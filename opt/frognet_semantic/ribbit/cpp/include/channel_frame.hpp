@@ -7,7 +7,7 @@
 // They would be able to switch protocols and etc. Without interrupting video." "Make it a library kind of thing so it
 // can apply to anything."
 //
-// This is core/channel_frame.py's frame (build channel-frame-v13), byte for byte, with no socket in it. A Codec is
+// This is core/channel_frame.py's frame (build channel-frame-v14), byte for byte, with no socket in it. A Codec is
 // one end of one connection. The program that owns the connection hands it a message and gets back the bytes to put
 // on the connection; it hands it the bytes that arrived and gets back the messages. So it goes under a program that
 // already has its own way of writing a socket (the Communicator's Plane, which sheds and aborts frames), as well as
@@ -24,6 +24,17 @@
 //   * A SWITCH travels in the stream: the sender's next unit after its setting changed begins with the call (SWP or
 //     SWE), sealed the old way, and everything after it is the new way. Nothing is closed or opened for it.
 //   * A frame that does not open goes back for a retry (NOT OPENED, AGAIN), as in core/channel_frame.py.
+//   * v14, 28 Nov 2026, as core/channel_frame.py v14 ([A_SWITCH_STATES_THE_SENDERS_NUMBER_V1],
+//     [THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1], [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1],
+//     [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1]): a sender states its number in the clear at every switch of
+//     encryption, not only when it names its sequence. A receiver computes the key from that number and the secret it
+//     holds, advancing the secret a step at a time in memory and trying each registered algorithm, until a frame
+//     opens (MAX_STEPS_AHEAD; past it, it says the secret must be taken again from the FrogNet QR code). A receiver
+//     that can open nothing says NOT OPENED at once, one time for each number stated. An end the program has given
+//     no setting for a Role runs what it learned that way until the program gives it one: so a connection whose
+//     far end is sealed can be started by an end that knows only the secret, and the Role's setting can be read
+//     through the sealed connection itself. John: "all we have to do is advance the existing secret until it has a
+//     key that matches the current one, and we're done." "Reset means using the qr code again."
 //   * One rule here is not in core/channel_frame.py: when the setting this end holds for a Role is sealed, an
 //     unsealed MESSAGE for it is not taken (it goes back for a retry the same way). There, a sender that names its
 //     sequence unsealed has its unsealed messages taken whatever the receiver's setting says.
@@ -48,7 +59,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v6-20261124f (the frame of channel-frame-v13-20261123f)";
+constexpr const char* BUILD = "channel-frame-cpp-v7-20261128a (the frame of channel-frame-v14-20261128b)";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -62,6 +73,7 @@ constexpr size_t MAX_FRAME = size_t(64) << 20;
 constexpr int STREAMS = 256;
 constexpr int SAY_RECEIVED_EVERY = 64;
 constexpr size_t TAG = 16;
+constexpr int MAX_STEPS_AHEAD = 100;   // John, 28 Nov 2026: "If we go too many generations (100?), it fails and must be reset by hand"
 
 struct Setting {
     std::string driver = "tcp";                    // the protocol: a registered driver's name
@@ -162,6 +174,9 @@ private:
         std::string word;                           // 4 bytes, or empty
         uint64_t number = 0, count = 0, got = 0, skip = 0, base = 0, since = 0;
         bool sealed = false, named = false, owed = false, lost = false, spoke = false;
+        long step = -1;                             // sending: the step of the Role's secret this side's key was computed at
+        bool unsure = false;                        // receiving: the sender stated its number and nothing has opened under it yet
+        int ask = 0;                                // receiving: 1 a number was stated and nothing asked since; 2 say NOT OPENED now
         Bytes key;
         DriverState state;
         std::vector<Kept> kept;
@@ -199,6 +214,9 @@ private:
     void frame(uint64_t pid, const Bytes& body, std::vector<Message>& out);
     bool open(Side& s, uint64_t pid, const Bytes& body, Bytes& data);
     void rekey_in(Side& s, uint64_t number, const std::string& protection);
+    void rekey_stated(Side& s, uint64_t number);
+    bool search(Side& s, uint64_t pid, const Bytes& body, Bytes& data);
+    static Bytes stated(const Side& s);
 
     const bool opener_;
     const std::string far_, secrets_;
@@ -207,6 +225,8 @@ private:
     std::function<void()> wake_;
     std::mutex guard_;                              // this end's settings and what is handed to the writer; nothing else
     std::map<std::string, std::optional<Setting>> settings_;
+    std::map<std::string, Setting> learned_;        // [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] a Role the program holds no setting for
+    std::set<int> tried_again_;                     // sequences this end asked for again: what comes is tried against the secret held now
     std::deque<Item> handed_;
     Out o_, before_;
     bool can_undo_ = false;

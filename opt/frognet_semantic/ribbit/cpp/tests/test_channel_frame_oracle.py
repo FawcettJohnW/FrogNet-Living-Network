@@ -234,8 +234,11 @@ def run(left, right, who):
           "4 %s: the protocol switched tcp, chorus, openqasm, tcp, openqasm, chorus under a sealed stream: 125 messages and replies each way; "
           "SWITCH PROTOCOL sent %d and %d times" % (who, ca["calls"]["protocol"][0], cb["calls"]["protocol"][0]))
 
-    # the sender's setting changes first; the receiver's arrives after 40 messages are already on the connection
+    # the sender's setting changes first; the receiver's arrives after 40 messages are already on the connection.
+    # v14 [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1]: the sender states its number when it switches and the receiver
+    # computes the key, so the 40 are taken at once (until v14: none, until the receiver's own setting arrived).
     ok = True
+    n0 = (a.counts()["not_opened"], b.counts()["not_opened"], a.counts()["sent_again"], b.counts()["sent_again"])
     for first, second in ((a, b), (b, a)):
         new = setting(R, driver="chorus", number=RNG.getrandbits(62))
         g0 = len(second.got)
@@ -243,17 +246,15 @@ def run(left, right, who):
         sent = [body(i, b"early") for i in range(40)]
         for m in sent:
             first.send(R, m)
-        time.sleep(0.3)
-        held_back = len(second.got) - g0
-        second.setting(R, new)
         wait_for(lambda: len(second.got) - g0 >= 40)
-        ok = ok and held_back == 0 and second.got[g0:] == [(R, False, m) for m in sent]
+        ok = ok and second.got[g0:] == [(R, False, m) for m in sent]      # taken before this end's own setting arrives
+        second.setting(R, new)
         ok = exchange(a, b, R, 10, b"after", "after the late setting") and ok
     ca, cb = a.counts(), b.counts()
-    check(ok and ca["sent_again"] >= 40 and cb["sent_again"] >= 40,
-          "5 %s: each end in turn switched its key 40 messages before the other's setting arrived: none taken until it did, then all 40 "
-          "in order, sent again (%d and %d messages sent again; frames that did not open: %d and %d)"
-          % (who, ca["sent_again"], cb["sent_again"], ca["not_opened"], cb["not_opened"]))
+    check(ok and (ca["not_opened"], cb["not_opened"], ca["sent_again"], cb["sent_again"]) == n0,
+          "5 %s: each end in turn switched its key 40 messages before the other's setting arrived: the sender stated its number, the "
+          "receiver computed the key, and all 40 were taken in order at once (messages sent again: %d and %d; frames that did not open: %d and %d)"
+          % (who, ca["sent_again"] - n0[2], cb["sent_again"] - n0[3], ca["not_opened"] - n0[0], cb["not_opened"] - n0[1]))
 
     # a Role with its own secret, moved forward
     own = "vault"
@@ -377,14 +378,16 @@ def a_repeat_is_sent_whole():
         a.feed(u)
     sent = [b"hello"]
     asks = []
-    for _ in range(2):                                      # twice the sender's setting changes before the receiver's
-        later = sealed()
-        a.setting("units", later)
-        for i in range(100):
+    for r in range(2):                                      # one frame is damaged on the way; the receiver asks twice for that one loss
+        for i in range(100):                                # (until v14 the loss was made with a setting that was behind)
             sent.append(body(len(sent), b"again"))
-            got += [m[4] for m in b.feed(a.pack("units", sent[-1]))]
-        b.setting("units", later)
-        asks += units(b)                                    # NOT OPENED: it asks each time its own setting catches up
+            u = a.pack("units", sent[-1])
+            if r == 0 and i == 0:
+                u = u[:-1] + bytes([u[-1] ^ 1])             # its seal no longer verifies: it does not open
+            got += [m[4] for m in b.feed(u)]
+        if r == 1:
+            b.setting("units", first)                       # its held read fires again: it asks again for what is parked
+        asks += units(b)                                    # NOT OPENED, once after the loss and once more
     for u in asks:
         a.feed(u)
     late, began, repeats = [], 0, 0
@@ -408,11 +411,79 @@ def a_repeat_is_sent_whole():
                 late = []
     for i in range(50):
         sent.append(body(len(sent), b"after"))
-        got += [m[4] for m in b.feed(a.pack("units", sent[-1]))]
+        u = a.pack("units", sent[-1])
+        while u is None:                                    # something owed goes first: send it, then pack the message
+            while True:
+                o = a.next()
+                if not o:
+                    break
+                got += [m[4] for m in b.feed(o)]
+                for x in units(b):
+                    a.feed(x)
+            u = a.pack("units", sent[-1])
+        got += [m[4] for m in b.feed(u)]
         for x in units(b):
             a.feed(x)
+    if got != sent:
+        at = next((i for i, (x, y) in enumerate(zip(sent, got)) if x != y), min(len(sent), len(got)))
+        print("     12: first difference at message %d of %d: sent %r, got %r; the receiver said: %s"
+              % (at, len(sent), sent[at][:24] if at < len(sent) else None, got[at][:24] if at < len(got) else None, b.said()[-3:]))
     a.close(); b.close()
     return got == sent, len(sent), len(got), repeats
+
+
+def an_end_that_knows_only_the_secret(ahead, protection="chacha20-poly1305"):
+    """v14. One end ("ram") holds the Role's sealed setting, its secret `ahead` steps on. The other ("app") has just
+    started: it was given NO setting and its secret file is at step 0. It sends plain. Returns (what ram took, what
+    app took, what app said, what ram said, the step app's file is at afterwards)."""
+    def pump(x, y, first=None):
+        """Carry units between the two until neither has any; returns what each took, as (from x at y, from y at x)."""
+        at_y, at_x = [], []
+        todo = [(y, first)] if first else []
+        for _ in range(400):
+            for c, other, got in ((x, y, at_y), (y, x, at_x)):
+                while True:
+                    u = c.next()
+                    if not u:
+                        break
+                    todo.append((other, u))
+            if not todo:
+                break
+            for dest, u in todo:
+                (at_y if dest is y else at_x).extend(m[4] for m in dest.feed(u))
+            todo = []
+        return at_y, at_x
+    role = "ramrole%d" % ahead
+    d_ram, d_app = os.path.join(T, "ram%d" % ahead), os.path.join(T, "app%d" % ahead)
+    for d in (d_ram, d_app):
+        os.mkdir(d)
+        open(os.path.join(d, role), "wb").write(b"the one secret of %s, placed on both machines" % role.encode())
+    sec = F.secret_of(role, d_ram)
+    for k in range(1, ahead + 1):
+        sec = F.next_secret(sec, role, k)
+    if ahead:
+        F.keep_secret(role, sec, ahead, d_ram)
+    ram, app = C.Codec(False, "app", "node-ram", d_ram), C.Codec(True, "ram", "node-app", d_app)
+    ram.setting(role, {"driver": "tcp", "number": 77000 + ahead, "protection": protection, "step": ahead if ahead else None})
+    at_ram, at_app = [], []
+    u = app.pack(role, b"a read of the Role's setting")
+    for _ in range(6):                                      # app has nothing to pack while it is being asked to send again
+        try:
+            r, a_ = pump(app, ram, u)
+        except Exception as e:
+            print("     13 (%d): %s\n       app said: %s\n       ram said: %s" % (ahead, e, app.said(), ram.said()))
+            raise
+        at_ram += r; at_app += a_
+        u = None
+        if at_ram:
+            break
+    u = ram.pack_reply(role, 0, 1, b"the setting, sealed") if at_ram else None
+    if u:
+        r, a_ = pump(ram, app, u)
+        at_app += r; at_ram += a_
+    out = (at_ram, at_app, app.said(), ram.said(), F.read_secret(role, d_app)[1])
+    app.close(); ram.close()
+    return out
 
 
 try:
@@ -425,6 +496,19 @@ try:
     lib, node = unsealed_into_sealed(LinkEnd, CodecEnd, "lib"), unsealed_into_sealed(CodecEnd, LinkEnd, "node")
     check(lib == 0, "11 a sender that names itself unsealed, into an end whose setting for the Role is sealed: the library takes %d of its 5 "
           "messages (the node's Link, in the same place, takes %d: it has no such rule)" % (lib, node))
+    for ahead, opens in ((0, True), (3, True), (C.MAX_STEPS_AHEAD if hasattr(C, "MAX_STEPS_AHEAD") else 100, True), (101, False)):
+        at_ram, at_app, app_said, ram_said, file_step = an_end_that_knows_only_the_secret(ahead)
+        if opens:
+            check(at_ram == [b"a read of the Role's setting"] and at_app == [b"the setting, sealed"] and file_step == 0
+                  and any("UNSEALED message" in t for t in ram_said) and any("moved forward %d step" % ahead in t for t in app_said)
+                  and any("runs what the far end stated" in t for t in app_said),
+                  "13 an end given no setting, its secret %d step(s) behind, starts against a sealed end: its plain message is not taken, the sealed "
+                  "end says NOT OPENED at once with its number stated, the starting end advances its secret in memory until that opens, seals, "
+                  "sends again and is taken, and the reply opens (its secret file still at step %d)" % (ahead, file_step))
+        else:
+            check(at_ram == [] and at_app == [] and any("NOTHING OPENS" in t and "QR code" in t for t in app_said),
+                  "13 the same with the secret %d steps behind, one past the limit: nothing opens either way and the starting end says the secret "
+                  "must be taken again from the QR code" % ahead)
     ok, n_sent, n_got, repeats = a_repeat_is_sent_whole()
     check(ok and repeats >= 2, "12 the receiver asks twice for one loss and says RECEIVED for the first repeat after the second has begun: "
           "%d of %d messages arrived, each once and in order (%d repeats)" % (n_got, n_sent, repeats))
