@@ -72,7 +72,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-BUILD = "channel-setting-is-in-the-roles-ram-v11-20261128c"
+BUILD = "channel-setting-kept-by-each-memory-host-v12-20261128d"
 SERVICE, VAR, SCOPE = "channel", "setting", "semantic"
 CONTROL_RAM = "databasehost_control.frognet"
 HOLD_S = 300.0
@@ -91,6 +91,8 @@ _me: Optional[str] = None
 _reports: "queue.SimpleQueue" = queue.SimpleQueue()
 _ignored: dict = {}                      # a Role -> the last setting for it this end ignored (said once)
 _mem: dict = {}                          # [A_ROLES_SETTING_IS_IN_THE_ROLES_OWN_RAM_V1] a Role memory's name -> (stamp, setting) as last read from it
+_own: dict = {}                          # [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] a Role memory's name -> this machine's own cell there, (stamp, setting), as last read
+_stamps: dict = {}                       # a Role -> the stamp of the setting this end holds for it
 _mem_holds: dict = {}                    # a Role memory's name -> the Event that wakes its hold when it waits for an event
 _mem_parked: set = set()                 # the Role memories whose hold was not taken and waits for an event
 
@@ -119,7 +121,7 @@ def _tuples():
 def check_text(role: str, value: dict) -> bytes:
     lines = [role.lower()]
     for k in sorted(value):
-        if k in ("check", "ts"):
+        if k in ("check", "ts", STAMP):
             continue
         v = value[k]
         lines.append("%s=%s" % (k, ("true" if v else "false") if isinstance(v, bool) else v))
@@ -164,26 +166,77 @@ def memories(role: Optional[str] = None) -> Dict[str, str]:
     return {as_written[n]: role_of(n) for n, a in sorted(at.items()) if len(a) == 1 and (not want or role_of(n) == want)}
 
 
-def _newest(rows, scope: str):
-    """The cell of (channel, setting, <scope>) a store stamped newest among `rows`: (stamp, the setting) or None."""
+# [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] (John's statement of work "Opportunistic Admin State Propagation", 28 Nov
+# 2026, and his answers the same day: the family is the Role's channel setting; "The tuple has an envelope and in that
+# is the database timestamp"; "Local tuple means you write it to the ram you own"; a machine "writes its own first,
+# then checks for more recent versions".)
+#
+# A Role's Admin makes ONE write: (channel, setting, <Role>) into one memory of the Role. Nothing is sent to any
+# machine. Each machine that hosts a memory of the Role keeps ITS OWN cell of that tuple, in the memory it hosts, at
+# the newest setting among the Role's memories: its ends hold a read on each of them already, and when a newer one
+# appears the host writes it into its own memory. The ends of every machine take the setting as before (the newest
+# cell among the Role's memories); nothing else is done where the read returns.
+#
+# THE STAMP. A cell's stamp is its envelope's database timestamp, then the cell's id in that store, then the name of
+# the memory it is in: (UpdatedAtEpoch, SensorID, memory). It is made once, by the store the Admin's write went into.
+# A host's copy carries that stamp in its value ("stamp": [epoch, id, memory]): the copy's own envelope says when
+# the COPY was made, and a host that had been away and wrote the old setting it held would otherwise be the newest
+# cell there is. So the order is the order of the Admin's writes, and a copy never outranks what it is a copy of.
+# Equal timestamps (two Admins in one second, in two memories) are settled by the id and then the memory's name:
+# every machine reads the same three values and picks the same cell. The stamp is not in the check and is not part
+# of the setting an end runs.
+STAMP = "stamp"
+
+
+def _stamp_of(r: dict, mem: str) -> tuple:
+    """A cell's stamp: the one its value carries (a host's copy), else its own envelope's and the memory it is in."""
+    v = r.get("data") if isinstance(r.get("data"), dict) else r.get("value")
+    c = v.get(STAMP) if isinstance(v, dict) else None
+    try:
+        if isinstance(c, (list, tuple)) and len(c) == 3:
+            return (int(c[0]), int(c[1]), str(c[2]).lower())
+        return (int(r.get("UpdatedAtEpoch") or r.get("ts_env") or 0), int(r.get("SensorID") or 0), str(mem or "").lower())
+    except (TypeError, ValueError):
+        return (0, 0, str(mem or "").lower())
+
+
+def _cells(rows, scope: str, mem: str) -> list:
+    """Every cell of (channel, setting, <scope>) among `rows` that says something: [(stamp, the setting, the row)]."""
     T, _ = _tuples()
-    name = T.var_name(VAR, scope)
-    for r in reversed(oldest_first(rows)):
+    name, out = T.var_name(VAR, scope), []
+    for r in rows or []:
         if str(r.get("SensorName") or r.get("name") or "") == name or (r.get("var") == VAR and str(r.get("scope") or "").lower() == scope):
             v = r.get("data") if isinstance(r.get("data"), dict) else r.get("value")
             if isinstance(v, dict):
-                v = dict(v); v.pop("ts", None)
+                v = {k: x for k, x in v.items() if k not in ("ts", STAMP)}
                 if v:
-                    try:
-                        stamp = (int(r.get("UpdatedAtEpoch") or r.get("ts_env") or 0), int(r.get("SensorID") or 0))
-                    except (TypeError, ValueError):
-                        stamp = (0, 0)
-                    return stamp, v
-    return None
+                    out.append((_stamp_of(r, mem), v, r))
+    return out
 
 
-def _rams_from_memories() -> dict:
-    """Each Role's setting, from what was last read of its memories: the cell stamped newest among them."""
+def _newest(rows, scope: str, mem: str = ""):
+    """The cell of (channel, setting, <scope>) with the newest stamp among `rows`: (stamp, the setting) or None."""
+    cells = _cells(rows, scope, mem)
+    if not cells:
+        return None
+    stamp, v, _r = max(cells, key=lambda c: c[0])
+    return stamp, v
+
+
+def _own_cell(rows, scope: str, mem: str):
+    """This machine's own cell of the setting among `rows` (the one it wrote: a tuple is one cell for each machine that
+    wrote it): (stamp, the setting) or None."""
+    T, _ = _tuples()
+    mine = [c for c in _cells(rows, scope, mem) if str(c[2].get("SensorAddress") or "") == T.my_ip()]
+    if not mine:
+        return None
+    stamp, v, _r = max(mine, key=lambda c: c[0])
+    return stamp, v
+
+
+def _rams_from_memories() -> tuple:
+    """Each Role's setting, from what was last read of its memories: the cell stamped newest among them. Returns
+    (Role -> setting, Role -> that cell's stamp)."""
     best: dict = {}
     for mem, cell in _mem.items():
         role = role_of(mem)
@@ -193,59 +246,106 @@ def _rams_from_memories() -> dict:
     for role in [r for r in _learned if r in out]:
         _learned.pop(role)                               # the Role's own setting is here: what was learned is done with
     out.update(_learned)
-    return out
+    return out, {role: cell[0] for role, cell in best.items()}
 
 
-def _kept_though_its_cell_is_gone(every: dict) -> list:
+def _kept_though_its_cell_is_gone(every: dict) -> None:
     """[A_MISSING_CELL_CHANGES_NOTHING_V1] A Role's setting that this end holds, and that proved itself, is not given up
     because its cell is no longer in the Role's memory. A store removes every tuple a machine wrote when that machine
     leaves ([WRITER_GONE_V1]); the Admin who wrote a Role's setting may work on another node than the one that hosts
     the Role's memory, and when that node's daemon restarted the cell went, every end read "no setting", and a sealed
     Role went back to unsealed (simulator, 28 Nov 2026). A Role is unsealed by its owner writing a setting that says
     so, which proves itself like any other: never by a cell that is missing. Only a memory the hosts file no longer
-    names ends a Role's setting here. Adds what is kept to `every`; returns [(memory, Role, setting)] for the
-    memories THIS node hosts, which it writes back (_write_back). Called with _lock held."""
-    back = []
-    here = None
+    names ends a Role's setting here. Adds what is kept to `every`. Called with _lock held. (The node that hosts the
+    memory has the setting in a cell of its own there, which does not go when the Admin's machine does: _keep_local.)"""
     for role, held in _rams.items():
         if role in every or held.get("learned"):
             continue
-        mems = [m for m in _mem_holds if role_of(m) == role]
-        if not mems:
-            continue                                     # the hosts file names no memory of the Role any more
-        every[role] = held
-        for mem in mems:
-            if _mem.get(mem) is None and mem in _mem:    # read, and the cell was not there
-                if here is None:
-                    T, H = _tuples()
-                    here = (T.my_ip(), {})
-                    try:
-                        with open(H.HOSTS) as f:
-                            for line in f:
-                                p = line.split("#", 1)[0].split()
-                                for n in p[1:]:
-                                    here[1].setdefault(n.lower(), set()).add(p[0])
-                    except OSError:
-                        pass
-                if here[1].get(mem.lower()) == {here[0]}:
-                    back.append((mem, role, held))
-    return back
+        if any(role_of(m) == role for m in _mem_holds):  # else the hosts file names no memory of the Role any more
+            every[role] = held
 
 
-def _write_back(mem: str, role: str, held: dict) -> None:
-    """The node that hosts a Role's memory writes the Role's setting back into it when the cell is gone: the same value,
-    with the check its owner made (this node makes nothing). It is this node's own write into its own store, so it
-    stays for as long as the memory is here. An end that starts later reads it there."""
-    ok = False
+def _hosted() -> dict:
+    """The Role memories THIS machine hosts: {memory: Role}. The hosts file puts the name at this machine's address."""
+    T, H = _tuples()
+    me, at = T.my_ip(), {}
     try:
-        ok = _put_setting(mem, role, held)
-    except Exception as e:
-        print("[CHANNEL-SETTING] %s [A_MISSING_CELL_CHANGES_NOTHING_V1] %s's setting was not written back into %s: %r; it is "
-              "written at this memory's next read" % (BUILD, role, mem, e), flush=True)
-        return
-    print("[CHANNEL-SETTING] %.6f %s [A_MISSING_CELL_CHANGES_NOTHING_V1] the cell of %s's setting was gone from its memory %s, "
-          "which this node hosts (the machine that wrote it left): this end keeps running the setting it holds, and %s"
-          % (time.time(), BUILD, role, mem, "wrote it back" if ok else "its write back was NOT taken; it is written at this memory's next read"), flush=True)
+        with open(H.HOSTS) as f:
+            for line in f:
+                p = line.split("#", 1)[0].split()
+                for n in p[1:]:
+                    at.setdefault(n.lower(), set()).add(p[0])
+    except OSError:
+        return {}
+    return {mem: role for mem, role in memories().items() if at.get(mem.lower()) == {me}}
+
+
+def _put_cell(mem: str, role: str, value: dict, stamp: Optional[tuple]) -> Optional[tuple]:
+    """This machine's cell of a Role's setting in one memory of the Role: written (one cell for each machine that
+    writes, so this replaces what this machine wrote there before), and the cells of other machines with an OLDER
+    stamp removed, so the setting is one cell again ([THE_NEWEST_CELL_IS_THE_SETTING_V1]). A cell with a newer stamp
+    is never removed: it is the setting, and whoever reads the memory takes it. `stamp`: the stamp the cell carries
+    (a host's copy), or None for a cell that takes its store's own (the Admin's write). Returns the cell's stamp, or
+    None when the write was not taken."""
+    T, _ = _tuples()
+    v = {k: x for k, x in value.items() if k not in ("ts", STAMP)}
+    if stamp is not None:
+        v[STAMP] = [stamp[0], stamp[1], stamp[2]]
+    if not T.put(SERVICE, VAR, role, v, dbhost=mem, own=False):
+        return None
+    cells = _cells(T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role)), role, mem)
+    mine = [c for c in cells if str(c[2].get("SensorAddress") or "") == T.my_ip()]
+    if not mine:
+        return None                                      # the write was answered and the cell is not there
+    at = max(c[0] for c in mine)
+    for c_stamp, _v, r in cells:
+        if str(r.get("SensorAddress") or "") != T.my_ip() and c_stamp < at:
+            try:
+                if T._delete_by_id(mem, r.get("SensorID")):
+                    print("[CHANNEL-SETTING] %s [THE_NEWEST_CELL_IS_THE_SETTING_V1] the cell of %s's setting in %s written from %s, "
+                          "stamped %s, is older than this machine's (%s) and removed" % (BUILD, role, mem, r.get("SensorAddress"), list(c_stamp), list(at)), flush=True)
+            except Exception as e:                       # not removed now: every reader takes the newest cell all the same
+                print("[CHANNEL-SETTING] %s an older cell of %s's setting in %s was not removed (%s: %s); readers take the newest "
+                      "one, and the next write removes it" % (BUILD, role, mem, type(e).__name__, e), flush=True)
+    return at
+
+
+def _keep_local() -> None:
+    """[A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] All that is done when a held read on a Role's memory returns, beyond
+    the end taking the setting as it always did: for each memory of a Role that THIS machine hosts, its own cell
+    there is made the setting this end holds, with that setting's stamp. Nothing is sent to any machine and nothing
+    is reported or waited for. The same setting with the same stamp is not written again.
+
+    The order John gave: a machine "writes its own first, then checks for more recent versions". A machine that comes
+    to host a memory (the memory moved to it, its store was emptied, it was away) reads its own memory first, finds
+    its own cell missing or older than what it holds, and writes what it holds, with the stamp it had. Its reads on
+    the Role's other memories then return, and a newer stamp there replaces it. What it wrote never outranks a
+    newer setting, because the stamp is the Admin's write's and not the copy's."""
+    with _lock:
+        owed = []
+        for mem, role in _hosted().items():
+            held, stamp = _rams.get(role), _stamps.get(role)
+            if held is None or held.get("learned") or stamp is None or mem not in _mem:
+                continue                                 # nothing held for the Role, or this memory has not been read yet
+            if _own.get(mem) != (stamp, held):
+                owed.append((mem, role, held, stamp, _own.get(mem)))
+    for mem, role, held, stamp, was in owed:
+        try:
+            at = _put_cell(mem, role, held, stamp)
+        except Exception as e:
+            print("[CHANNEL-SETTING] %s [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] %s: this machine's own cell in %s, which it "
+                  "hosts, was not written: %r; it is written when a read on a memory of the Role next returns" % (BUILD, role, mem, e), flush=True)
+            continue
+        if at is None:
+            print("[CHANNEL-SETTING] %s [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] %s: the write of this machine's own cell in %s "
+                  "was not taken; it is written when a read on a memory of the Role next returns" % (BUILD, role, mem), flush=True)
+            continue
+        with _lock:
+            _own[mem] = (stamp, held)
+        print("[CHANNEL-SETTING] %.6f %s [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] %s: this machine's own cell in %s, which it hosts, "
+              "now holds %s stamped %s (it held %s)"
+              % (time.time(), BUILD, role, mem, json.dumps({k: x for k, x in held.items() if k != "check"}, sort_keys=True), list(stamp),
+                 "none" if was is None else "the setting stamped %s" % (list(was[0]),)), flush=True)
 
 
 # [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] role -> {"number", "protection", "learned": True}. An end holding no
@@ -302,7 +402,7 @@ def read_setting(role: str) -> Optional[dict]:
     best = None
     for mem in memories(role):
         try:
-            cell = _newest(T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role.lower())), role.lower())
+            cell = _newest(T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role.lower())), role.lower(), mem)
         except Exception as e:
             print("[CHANNEL-SETTING] %s the setting of %s was not read from its memory %s: %r" % (BUILD, role, mem, e), flush=True)
             continue
@@ -391,20 +491,51 @@ def write(value: dict, dbhost: str = CONTROL_RAM, ram: Optional[str] = None) -> 
             value["check"] = c
     if not ram:
         return _put_setting(dbhost, SCOPE, value)        # traffic of no Role: the system's own setting, in the ControlRam
-    # [A_ROLES_SETTING_IS_IN_THE_ROLES_OWN_RAM_V1] a Role's setting is written into every memory of the Role, and
-    # nowhere else. `dbhost` is not consulted for a Role.
+    # [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] ONE write, into one memory of the Role: the one this machine hosts
+    # when it hosts one ("the ram you own"), else the first by name that its hosts file names. Nothing is written to
+    # the other memories from here: the machine that hosts each one takes it into its own (_keep_local), and every end
+    # takes the newest cell among the Role's memories. `dbhost` is not consulted for a Role. (Until v12 the owner
+    # wrote the setting into every memory of the Role, one write to each machine.)
     role = ram.lower()
-    mems = list(memories(role))
+    mems = sorted(memories(role), key=str.lower)
     if not mems:
         print("[CHANNEL-SETTING] %s NOT written: this node's hosts file names no memory of the Role %r (a Role's setting "
               "is kept in the Role's own memories: <app>Host.frognet, <team>Host.<app>)" % (BUILD, ram), flush=True)
         return False
-    took = [m for m in mems if _put_setting(m, role, value)]
-    if len(took) != len(mems):
-        print("[CHANNEL-SETTING] %s the setting of %s was taken by %d of its %d memories; NOT by: %s" % (BUILD, role, len(took), len(mems),
-              ", ".join(m for m in mems if m not in took)), flush=True)
+    mem = ([m for m in mems if m in _hosted()] or mems)[0]
+    # the newest stamp this machine can read among the Role's memories now; a memory that does not answer is said
+    seen = None
+    for m in mems:
+        try:
+            cell = _newest(T._values_raw(SERVICE, m, name_like=T.var_name(VAR, role)), role, m)
+        except Exception as e:
+            print("[CHANNEL-SETTING] %s %s's memory %s did not answer the read made before the write (%s: %s)" % (BUILD, role, m, type(e).__name__, e), flush=True)
+            continue
+        if cell is not None and (seen is None or cell[0] > seen):
+            seen = cell[0]
+    at = _put_cell(mem, role, value, None)
+    if at is None:
+        print("[CHANNEL-SETTING] %s the setting of %s was NOT taken by its memory %s" % (BUILD, role, mem), flush=True)
+        return False
+    if seen is not None and at <= seen:
+        # [AN_ADMINS_WRITE_IS_THE_NEWEST_V1] The store this write went into stamped it no later than a setting already
+        # in the Role's memories: that one was stamped by another store, whose clock is ahead of this one's (a node
+        # that started with no network has whatever time it woke with). By the stores' timestamps alone the Admin's
+        # write would lose to the setting it replaces, on every machine. So this cell carries its stamp, one second
+        # past the newest stamp the Admin's machine read: the order of an Admin's writes is the order they were made
+        # in, whatever the stores' clocks say.
+        later = (seen[0] + 1, at[1], mem.lower())
+        print("[CHANNEL-SETTING] %s [AN_ADMINS_WRITE_IS_THE_NEWEST_V1] %s: %s stamped this write %s, and the Role's memories "
+              "already hold a setting stamped %s (another store's clock is ahead of this one's by %d s or more): this "
+              "write carries the stamp %s" % (BUILD, role, mem, list(at), list(seen), seen[0] - at[0], list(later)), flush=True)
+        at = _put_cell(mem, role, value, later)
+        if at is None:
+            print("[CHANNEL-SETTING] %s the setting of %s was NOT taken by its memory %s" % (BUILD, role, mem), flush=True)
+            return False
+    print("[CHANNEL-SETTING] %.6f %s [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] %s: one write, into %s, stamped %s; each machine "
+          "that hosts a memory of the Role takes it into its own" % (time.time(), BUILD, role, mem, list(at)), flush=True)
     _nothing_of_a_role_is_left_in_the_controlram(role)
-    return len(took) == len(mems)
+    return True
 
 
 # [A_ROLES_OWN_SECRET_MOVES_FORWARD_V1] role -> (step, the Role's own secret at that step): the secret that goes with the
@@ -814,6 +945,7 @@ def _hold_the_memories() -> None:
     with _lock:
         for mem in [m for m in _mem_holds if m not in now]:
             _mem_holds.pop(mem).set()
+            _own.pop(mem, None)
             if _mem.pop(mem, None) is not None:
                 _woke.put(("memories", None, None))
         new = [m for m in now if m not in _mem_holds]
@@ -860,7 +992,8 @@ def _run_memory(mem: str) -> None:
             continue
         if _mem_holds.get(mem) is not ev:
             return
-        cell = _newest(rows, role)
+        newest = _newest(rows, role, mem)
+        cell = None if newest is None else (newest, _own_cell(rows, role, mem))
         if cell is None:
             print("[CHANNEL-SETTING] %.6f %s the held read on %s for %r returned no cell of the Role's setting: %d row(s): %s"
                   % (time.time(), BUILD, mem, role, len(rows or []),
@@ -871,6 +1004,17 @@ def _run_memory(mem: str) -> None:
             report()                                     # [A_REPORT_NOT_WRITTEN_IS_WRITTEN_AT_THE_NEXT_EVENT_V1] this memory has just answered
 
 
+def _stamp_what_is_held(every: dict, stamps: dict) -> None:
+    """The stamp of each Role's setting this end holds: the newest cell's, once the end has taken that cell (a setting
+    that did not prove itself is not held, and its stamp is not kept)."""
+    with _lock:
+        for role, stamp in stamps.items():
+            if _rams.get(role) is not None and _rams.get(role) == every.get(role):
+                _stamps[role] = stamp
+        for role in [r for r in _stamps if r not in _rams]:
+            _stamps.pop(role)
+
+
 def _taker() -> None:
     while True:
         v, rams, cell = (_woke.get() + (None,))[:3]
@@ -878,12 +1022,12 @@ def _taker() -> None:
             if v in ("memory", "memories"):              # what a Role memory's hold brought (or a memory that is gone)
                 with _lock:
                     if v == "memory" and rams in _mem_holds:
-                        _mem[rams] = cell
-                    every = _rams_from_memories()
-                    back = _kept_though_its_cell_is_gone(every)
-                for mem, role, held in back:
-                    _write_back(mem, role, held)
+                        _mem[rams], _own[rams] = cell if cell is None else cell[0], None if cell is None else cell[1]
+                    every, stamps = _rams_from_memories()
+                    _kept_though_its_cell_is_gone(every)
                 _take(_cur, "the held read on %s returned" % (rams or "a Role's memory"), every)
+                _stamp_what_is_held(every, stamps)
+                _keep_local()
                 continue
             _take(v, "the held read returned", rams)
         except Exception as e:
@@ -915,23 +1059,22 @@ def current() -> Optional[dict]:
     return _cur
 
 
-def _read_memories_now() -> dict:
+def _read_memories_now() -> tuple:
     """One read of each Role memory's setting, made at an event (see read_now)."""
     T, _ = _tuples()
     for mem, role in memories().items():
         try:
-            cell = _newest(T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role)), role)
+            rows = T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role))
+            cell, own = _newest(rows, role, mem), _own_cell(rows, role, mem)
         except Exception as e:
             print("[CHANNEL-SETTING] %s the read of %s made at an arrival failed: %r" % (BUILD, mem, e), flush=True)
             continue
         with _lock:
-            _mem[mem] = cell
+            _mem[mem], _own[mem] = cell, own
     with _lock:
-        every = _rams_from_memories()
-        back = _kept_though_its_cell_is_gone(every)
-    for mem, role, held in back:
-        _write_back(mem, role, held)
-    return every
+        every, stamps = _rams_from_memories()
+        _kept_though_its_cell_is_gone(every)
+    return every, stamps
 
 
 def connection_ended() -> None:
@@ -960,7 +1103,10 @@ def read_now() -> Optional[dict]:
             v = r.get("value")
             if isinstance(v, dict):
                 v = dict(v); v.pop("ts", None)
-    _take(v if v is not None else _cur, "a read made at an arrival", _read_memories_now())
+    every, stamps = _read_memories_now()
+    _take(v if v is not None else _cur, "a read made at an arrival", every)
+    _stamp_what_is_held(every, stamps)
+    _keep_local()
     return _cur
 
 
