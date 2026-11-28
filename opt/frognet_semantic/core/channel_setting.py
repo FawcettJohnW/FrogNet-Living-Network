@@ -1015,19 +1015,27 @@ def _stamp_what_is_held(every: dict, stamps: dict) -> None:
             _stamps.pop(role)
 
 
+def _memory_returned(mem: Optional[str], cell) -> None:
+    """A held read on a Role's memory returned (`cell`: (the newest cell, this machine's own cell there), None when
+    the memory holds no cell of the setting), or with no `mem` a memory is gone from the hosts file. The end takes the
+    newest setting among the Role's memories, as before; then, on a machine that hosts a memory of the Role, its own
+    cell there is kept at it (_keep_local). That is all that happens here."""
+    with _lock:
+        if mem is not None and mem in _mem_holds:
+            _mem[mem], _own[mem] = (None, None) if cell is None else cell
+        every, stamps = _rams_from_memories()
+        _kept_though_its_cell_is_gone(every)
+    _take(_cur, "the held read on %s returned" % (mem or "a Role's memory"), every)
+    _stamp_what_is_held(every, stamps)
+    _keep_local()
+
+
 def _taker() -> None:
     while True:
         v, rams, cell = (_woke.get() + (None,))[:3]
         try:
             if v in ("memory", "memories"):              # what a Role memory's hold brought (or a memory that is gone)
-                with _lock:
-                    if v == "memory" and rams in _mem_holds:
-                        _mem[rams], _own[rams] = cell if cell is None else cell[0], None if cell is None else cell[1]
-                    every, stamps = _rams_from_memories()
-                    _kept_though_its_cell_is_gone(every)
-                _take(_cur, "the held read on %s returned" % (rams or "a Role's memory"), every)
-                _stamp_what_is_held(every, stamps)
-                _keep_local()
+                _memory_returned(rams if v == "memory" else None, cell)
                 continue
             _take(v, "the held read returned", rams)
         except Exception as e:
