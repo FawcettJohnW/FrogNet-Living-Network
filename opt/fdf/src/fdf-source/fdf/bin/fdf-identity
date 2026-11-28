@@ -15,6 +15,13 @@ presented: reaching the region at all means this machine was invited, which is t
                                           existing NAME is refused. --wait=S: how long to wait for
                                           the region to admit it (default 60; [IDENTITY_WAIT_IS_SAID_V1] the door
                                           passes less than its callers wait, so its reason reaches them).
+  fdf-identity NAME --pubkey PUB --vouched-by MEMBER --row [--wait=S]
+                                          [INHERITED_ADMISSION_V1] a member asks for a machine it is connected to: NAME's
+                                          OWN public key is admitted, and what the region wrote is printed as one
+                                          line of JSON: {ok, edge, inv, site_key_sealed, why}. Nothing in it is a
+                                          secret: the site key is sealed to PUB, which only NAME's machine opens.
+                                          /opt/fdf/bin/fdf-inherit runs this; the same NAME with the same key again
+                                          gets the same edge (asked twice is admitted once).
   fdf-identity --serve                    the region's side (fdf-identity.service, on the machine that holds the
                                           region): admits each wanted key by running fdf-invite --pubkey.
 
@@ -25,6 +32,10 @@ truths, not a request and a reply ([IDENTITY_IS_OWNED_TRUTHS_V1], John 2026-11-0
 The asker makes its own WireGuard key; the private key never leaves it. The region admits the public key
 (fdf-invite NAME --pubkey) and writes what the asker needs: the invitation without the private key, and the
 region's site key [SEALED_TO_ITS_KEY_V1] to the asker's public key (fdf_seal), so nothing in the RAM is a secret.
+[INHERITED_ADMISSION_V1 - John 2026-11-28: "the invitation can be inherited ... if you connect to another machine that
+has a network RAM, then you inherit that invitation"; "This is probably a per ram setting"] a want that says vouched_by
+is a member asking for a machine connected to it. The region admits it unless this RAM's setting says no:
+  (inherit, setting, <area>)  bag {allow: true|false, by}    written by `fdf-inherit setting allow|deny`; no row = allow
 The asker removes its want once it has the admitted row; the region removes its admitted row when the want goes
 (it reads the gone row). Each side holds one read; nothing polls and nothing is acknowledged.
 """
@@ -34,7 +45,7 @@ import fdfram
 import fdf_seal
 
 SVC = "fdf-identity"
-BUILD_TAG = "fdf-identity-2026-11-03-r4"           # [APP_SAYS_ITS_BUILD_V1] in its first line, asking or serving
+BUILD_TAG = "fdf-identity-2026-11-28-r5"           # [APP_SAYS_ITS_BUILD_V1] in its first line, asking or serving
 ADMITTED = os.environ.get("FDF_ADMITTED", "/opt/fdf/hub/admitted")
 FDF_BIN = os.environ.get("FDF_BIN", "/opt/fdf/bin")
 
@@ -43,18 +54,24 @@ def log(*a):
     print("[FDF_IDENTITY] %s %s" % (time.strftime("%H:%M:%S"), " ".join(str(x) for x in a)), flush=True)
 
 
-def ask(name, kind, again, line_only=False, wait=60.0):
+def ask(name, kind, again, line_only=False, wait=60.0, pubkey="", vouched_by="", row=False):
     if not name or not all(c.isalnum() or c in "._-" for c in name) or len(name) > 63:
         sys.exit("fdf-identity: NAME '%s': letters, digits, . _ -, at most 63" % name)
     ram = fdfram.Ram()
     me = "%s-%d-%s" % (socket.gethostname(), os.getpid(), os.urandom(4).hex())
-    priv = base64.b64encode(fdf_seal.secrets.token_bytes(32)).decode()   # this asker's own key: it never leaves here
-    pub = fdf_seal.public(priv)
+    if pubkey:                                            # [INHERITED_ADMISSION_V1] NAME's own key: its private half is on NAME
+        priv, pub = "", pubkey
+    else:
+        priv = base64.b64encode(fdf_seal.secrets.token_bytes(32)).decode()   # this asker's own key: it never leaves here
+        pub = fdf_seal.public(priv)
     want = None
     try:
         # the region's read is held from BEFORE the want: an admitted row written between the two is not missed
         last = max([c["id"] for c in ram.read(SVC, "admitted")] + [0])
-        want = ram.write(SVC, "want", me, {"name": name, "kind": kind, "again": again, "pubkey": pub})
+        bag = {"name": name, "kind": kind, "again": again, "pubkey": pub}
+        if vouched_by:
+            bag["vouched_by"] = vouched_by
+        want = ram.write(SVC, "want", me, bag)
         sys.stderr.write("fdf-identity: %s: asked the region at %s for %s (%s), key %s\n" % (BUILD_TAG, ram.hostport, name, kind, pub[:12]))
         deadline = time.time() + wait
         got = None
@@ -70,6 +87,12 @@ def ask(name, kind, again, line_only=False, wait=60.0):
         if want is not None:
             try: ram.remove(SVC, "want", want)           # the region removes its admitted row when it reads this gone
             except fdfram.RamError as e: sys.stderr.write("fdf-identity: could not remove my want %d: %s\n" % (want, e))
+    if row:                                               # [INHERITED_ADMISSION_V1] the region's row as it wrote it; no secret
+        print(json.dumps(got, separators=(",", ":"), sort_keys=True))
+        if not got.get("ok"):
+            sys.stderr.write("fdf-identity: refused: %s\n" % got.get("why", "?"))
+            sys.exit(3)
+        return
     if not got.get("ok"):
         sys.exit("fdf-identity: refused: %s" % got.get("why", "?"))
     inv = got["inv"]
@@ -108,14 +131,41 @@ def serve():
                 continue
             if inst in mine:
                 continue
-            mine[inst] = ram.write(SVC, "admitted", inst, admit(c["bag"]))
+            mine[inst] = ram.write(SVC, "admitted", inst, admit(c["bag"], ram))
 
 
-def admit(bag):
+def inherit_allowed(ram, area):
+    """[INHERITED_ADMISSION_V1] this RAM's setting: (inherit, setting, <area>) {allow}. No row: allowed (John 2026-11-28:
+    "only one machine on a LAN is required to have an original invitation"). The newest row for this area is the setting."""
+    rows = [c for c in ram.read("inherit", "setting") if not c.get("gone") and c.get("instance") == area]
+    if not rows:
+        return True, "no setting written: inheriting is allowed"
+    newest = max(rows, key=lambda c: c["id"])
+    b = newest.get("bag") or {}
+    return bool(b.get("allow", True)), "set %s by %s" % ("allow" if b.get("allow", True) else "deny", b.get("by", "?"))
+
+
+def admit(bag, ram=None):
     name, kind, again, pub = str(bag.get("name", "")), bag.get("kind", "node"), bool(bag.get("again")), str(bag.get("pubkey", ""))
-    if os.path.exists(os.path.join(ADMITTED, name + ".json")) and not again:
-        log("want for", name, "refused: already admitted")
-        return {"ok": False, "why": "%s is already admitted; --again gives it a new key (its old one stops working)" % name}
+    by = str(bag.get("vouched_by", ""))
+    if by:
+        area = fdf_area()
+        ok, said = inherit_allowed(ram, area)
+        if not ok:
+            log("want for", name, "vouched for by", by, "refused: this RAM's setting (%s)" % said)
+            return {"ok": False, "why": "%s's RAM does not admit a machine on a member's word (%s); it needs its own invitation "
+                                        "(fdf-invite %s on the region's machine), or `fdf-inherit setting allow`" % (area, said, name)}
+        log("want for", name, "vouched for by", by, "(%s)" % said)
+    have = os.path.join(ADMITTED, name + ".json")
+    if os.path.exists(have) and not again:
+        try:
+            same = json.load(open(have)).get("pubkey") == pub
+        except (OSError, ValueError):
+            same = False
+        if not same:
+            log("want for", name, "refused: already admitted")
+            return {"ok": False, "why": "%s is already admitted with another key; --again gives it a new key (its old one stops working)" % name}
+        log("want for", name, "is the key it is already admitted with: the same edge again")   # asked twice, admitted once
     p = subprocess.run([sys.executable, os.path.join(FDF_BIN, "fdf-invite"), name, "--pubkey", pub] + (["--leaf"] if kind == "leaf" else []),
                        capture_output=True, text=True)
     line = next((l.strip() for l in p.stdout.splitlines() if l.startswith("fdfadm1.")), "")
@@ -128,15 +178,47 @@ def admit(bag):
     return {"ok": True, "edge": adm["inv"]["member"]["edge"], "inv": adm["inv"], "site_key_sealed": adm["site_key_sealed"]}
 
 
+def fdf_area():
+    """the area this identity service answers for: its hub.env's FDF_AREA -- FDF_HUB_ENV (its unit, fdf-identity@AREA,
+    sets it), else the one region this machine holds (fdf_regions.pick, as fdf-invite finds it)"""
+    path = os.environ.get("FDF_HUB_ENV", "")
+    if not path:
+        import fdf_regions
+        path, _adm, why = fdf_regions.pick("")
+        if not path:
+            raise SystemExit("fdf-identity: " + why)
+    for line in open(path):
+        if line.strip().startswith("FDF_AREA="):
+            return line.strip().split("=", 1)[1].strip().strip('"')
+    raise SystemExit("fdf-identity: %s has no FDF_AREA" % path)
+
+
 def main():
     a = sys.argv[1:]
     if a == ["--serve"]: return serve()
-    names = [x for x in a if not x.startswith("--")]
-    waits = [x[7:] for x in a if x.startswith("--wait=")]
-    if len(names) != 1 or any(x not in ("--leaf", "--again", "--line") and not x.startswith("--wait=") for x in a if x.startswith("--")) \
-            or any(not w.replace(".", "", 1).isdigit() or float(w) <= 0 for w in waits):
+    opt = {}
+    rest = []
+    i = 0
+    while i < len(a):                                     # --pubkey PUB and --vouched-by MEMBER take a value
+        if a[i] in ("--pubkey", "--vouched-by"):
+            if i + 1 >= len(a): sys.exit("fdf-identity: %s needs a value" % a[i])
+            opt[a[i]] = a[i + 1]; i += 2
+        else:
+            rest.append(a[i]); i += 1
+    names = [x for x in rest if not x.startswith("--")]
+    waits = [x[7:] for x in rest if x.startswith("--wait=")]
+    if len(names) != 1 or any(x not in ("--leaf", "--again", "--line", "--row") and not x.startswith("--wait=") for x in rest if x.startswith("--")) \
+            or any(not w.replace(".", "", 1).isdigit() or float(w) <= 0 for w in waits) \
+            or (("--row" in rest) != ("--pubkey" in opt)) or ("--vouched-by" in opt and "--pubkey" not in opt):
         sys.exit(__doc__.split("Tuples")[0].rstrip())
-    ask(names[0], "leaf" if "--leaf" in a else "node", "--again" in a, "--line" in a, float(waits[-1]) if waits else 60.0)
+    if "--pubkey" in opt:
+        try:
+            ok = len(base64.b64decode(opt["--pubkey"], validate=True)) == 32
+        except ValueError:
+            ok = False
+        if not ok: sys.exit("fdf-identity: --pubkey '%s': a WireGuard public key (base64 of 32 bytes)" % opt["--pubkey"])
+    ask(names[0], "leaf" if "--leaf" in rest else "node", "--again" in rest, "--line" in rest, float(waits[-1]) if waits else 60.0,
+        pubkey=opt.get("--pubkey", ""), vouched_by=opt.get("--vouched-by", ""), row="--row" in rest)
 
 
 if __name__ == "__main__":
