@@ -223,39 +223,56 @@ class Member:
             subprocess.run(["ip", "route", "del", r[0], "via", r[1], "dev", r[2], "metric", str(ROUTE_METRIC)], capture_output=True)
             log("route %s via %s removed: its node took its want back (joined: the region's graph carries it now)" % (r[0], r[1]))
 
-    def vouch(self, g, bag):
+    def vouch(self, g, bag, sig):
+        """one want, answered: the region's row for the asker's key is written where the asker holds its read. Two
+        things are waited for, each an event: this node reaching its RAM manager (its own tunnel is not up yet), and
+        the RAM's setting being written again after it said deny."""
         name, pub = str(bag.get("name", "")), str(bag.get("pubkey", ""))
-        answer = {"ok": False, "asked": bag.get("asked"), "by": self.name}
+        mine = lambda: joined() and self.done.get(g) == sig          # still this node's want to answer
+        where, why = self.place(bag)
+        if where is None:
+            return self.answer(g, bag, {"ok": False, "why": why})
         try:
-            where, why = self.place(bag)
-            if where is None:
-                answer["why"] = why
-            else:
-                if where[0] == "down":
-                    self.route(g, bag["subnet"], bag["link"], where[1])
-                log("%s (%s, %s, key %s) is connected to this node (%s) and wants admission: asking %s's RAM" %
-                    (name, g, bag.get("subnet"), pub[:12], where[0], area()))
-                while True:
-                    at, since = fdfram.where(), time.time()
-                    p = subprocess.run([sys.executable, os.path.join(FDF_BIN, "fdf-identity"), name, "--pubkey", pub,
-                                        "--vouched-by", self.name, "--row", "--wait=45"], capture_output=True, text=True)
-                    row = next((l for l in p.stdout.splitlines() if l.startswith("{")), "")
-                    if row:
-                        answer.update(json.loads(row))
-                        break
-                    # no row: the region did not answer (this node's own tunnel is not up yet, or is down). That is not
-                    # the region's no, so nothing is written for the asker. [EVENTS_NOT_TIMERS_V1] this node's member
-                    # says when its RAM manager is reached again (fdf_watch); the question is asked then.
+            if where[0] == "down":
+                self.route(g, bag["subnet"], bag["link"], where[1])
+        except RuntimeError as e:
+            return self.answer(g, bag, {"ok": False, "why": str(e)})
+        while mine():
+            at, since = fdfram.where(), time.time()
+            log("%s (%s, %s, key %s) is connected to this node (%s) and wants admission: asking %s's RAM" %
+                (name, g, bag.get("subnet"), pub[:12], where[0], area()))
+            p = subprocess.run([sys.executable, os.path.join(FDF_BIN, "fdf-identity"), name, "--pubkey", pub,
+                                "--vouched-by", self.name, "--row", "--wait=45"], capture_output=True, text=True)
+            row = next((l for l in p.stdout.splitlines() if l.startswith("{")), "")
+            try:
+                if not row:
+                    # no row: the region did not answer (this node's own tunnel is not up yet, or is down). That is
+                    # not the region's no, so nothing is written for the asker. [EVENTS_NOT_TIMERS_V1] this node's
+                    # member says when its RAM manager is reached again (fdf_watch); the question is asked then.
                     log("%s: %s's RAM at %s did not answer (%s); asked again when this node reaches it" % (
                         name, area(), at, (p.stderr.strip().splitlines() or ["fdf-identity exit %d" % p.returncode])[-1][-160:]))
                     fdf_watch.up_or_moved(at, since, lambda: fdfram.where() if joined() else "")
-                    if not joined():
-                        return
-        except Exception as e:                                # said in the row the asker reads, and here
-            answer["why"] = "%s: %s" % (type(e).__name__, e)
-        answer["asked"], answer["by"] = bag.get("asked"), self.name
-        self.ram.write(SVC, "admitted", g, answer)
-        log("%s: %s" % (name, "admitted, edge %s" % answer.get("edge") if answer.get("ok") else "NOT admitted: %s" % answer.get("why")))
+                    continue
+                got = json.loads(row)
+                self.answer(g, bag, got)
+                if got.get("ok") or got.get("setting") != "deny":
+                    return
+                # the RAM's setting said no. The asker keeps its read on the row just written; this node holds a read
+                # on the setting, and asks again when it is written.
+                ram = fdfram.Ram()
+                last = max([c["id"] for c in ram.read(SVC, "setting")] or [0])
+                while mine() and not ram.read(SVC, "setting", after=last, wait_s=fdfram.HOLD_S):
+                    pass
+                if mine():
+                    log("%s: %s's setting was written; asking again" % (name, area()))
+            except fdfram.RamError as e:
+                log("%s: %s; asked again when this node reaches its RAM manager" % (name, e))
+                fdf_watch.up_or_moved(at, since, lambda: fdfram.where() if joined() else "")
+
+    def answer(self, g, bag, got):
+        got = dict(got, asked=bag.get("asked"), by=self.name)
+        self.ram.write(SVC, "admitted", g, got)
+        log("%s: %s" % (bag.get("name"), "admitted, edge %s" % got.get("edge") if got.get("ok") else "NOT admitted: %s" % got.get("why")))
 
     def run(self):
         ar = area()
@@ -279,7 +296,7 @@ class Member:
                     if self.done.get(g) == sig:
                         continue
                     self.done[g] = sig
-                threading.Thread(target=self.vouch, args=(g, bag), daemon=True).start()   # one thread per want, when one comes
+                threading.Thread(target=self.vouch, args=(g, bag, sig), daemon=True).start()   # one thread per want, when one comes
             for g in [g for g in list(self.done) if g not in wants]:
                 with self.lock:
                     self.done.pop(g, None)
@@ -395,22 +412,33 @@ class Asker:
         except fdfram.RamError as e:
             log("the want was not written at %s (%s); asked again when a merge next ends here" % (host, e))
             return False
-        deadline = time.time() + ADMIT_WAIT
-        got = None
+        deadline, got, said = time.time() + ADMIT_WAIT, None, False
         try:
-            while got is None and time.time() < deadline:
-                for c in rm.read(SVC, "admitted", self.g, after=0, wait_s=min(fdfram.HOLD_S, max(1.0, deadline - time.time()))):
+            while True:                                       # held: the member writes this node's row
+                left = deadline - time.time()
+                if got is None and left <= 0:
+                    log("%s did not answer in %g s; asked again when a merge next ends here" % (host, ADMIT_WAIT))
+                    return False
+                for c in rm.read(SVC, "admitted", self.g, after=0, wait_s=fdfram.HOLD_S if got else min(fdfram.HOLD_S, max(1.0, left))):
                     if (c["bag"] or {}).get("asked") == asked:
                         got = c["bag"]
+                if joined() or (got or {}).get("ok"):          # (joined meanwhile: an invitation of its own)
+                    break
+                if got is None:
+                    continue
+                if not said:
+                    log("NOT admitted by %s: %s" % (got.get("by"), got.get("why")))
+                    said = True
+                if got.get("setting") != "deny":
+                    return False
+                # the RAM's setting: the member holds a read on it and writes this row again when it changes; this
+                # node keeps its read on the row
         except fdfram.RamError as e:
             log("the read on %s's answer ended (%s); asked again when a merge next ends here" % (host, e))
             return False
-        if got is None:
-            log("%s did not answer in %g s; asked again when a merge next ends here" % (host, ADMIT_WAIT))
-            return False
-        if not got.get("ok"):
-            log("NOT admitted by %s: %s" % (got.get("by"), got.get("why")))
-            return False
+        if joined():
+            log("this node joined region %s meanwhile, with an invitation of its own" % area())
+            return self.take_back(rm, host)
         try:
             inv = got["inv"]
             inv["site_key"] = fdf_seal.open_(priv, got["site_key_sealed"]).decode()
@@ -426,7 +454,11 @@ class Asker:
             log("%s exited %d and this node is %s: asked again when a merge next ends here" %
                 (argv[0], rc, "joined" if joined() else "not joined"))
             return False
-        try:                                                  # joined: the want is taken back; the member drops its route
+        return self.take_back(rm, host)
+
+    def take_back(self, rm, host):
+        """joined: the want is taken back; the member drops its row and its route"""
+        try:
             for c in rm.read(SVC, "want", self.g):
                 rm.remove(c)
         except fdfram.RamError as e:

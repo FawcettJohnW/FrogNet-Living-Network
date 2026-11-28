@@ -153,7 +153,7 @@ def admit(bag, ram=None):
         ok, said = inherit_allowed(ram, area)
         if not ok:
             log("want for", name, "vouched for by", by, "refused: this RAM's setting (%s)" % said)
-            return {"ok": False, "why": "%s's RAM does not admit a machine on a member's word (%s); it needs its own invitation "
+            return {"ok": False, "setting": "deny", "why": "%s's RAM does not admit a machine on a member's word (%s); it needs its own invitation "
                                         "(fdf-invite %s on the region's machine), or `fdf-inherit setting allow`" % (area, said, name)}
         log("want for", name, "vouched for by", by, "(%s)" % said)
     have = os.path.join(ADMITTED, name + ".json")
