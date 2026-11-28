@@ -1,5 +1,23 @@
 # Simulator status (last full run 2026-11-15)
 
+## The run of 2026-11-28, r55, on a two-core workspace: 34 tiers pass, 4 do not
+
+`run_all.py` on branch `inherited-admission-20261128` (r55: inherited admission; no file of the proxy, the daemon, the
+core or discovery's engine changed; the tunnel daemon's `region.py` only in its build tag). It ran to its end, in
+about an hour. The four, none in code r55 touches:
+
+- Ribbit-LISP: this workspace was set up without `--lisp`; the tier stops before it starts.
+- `door_semantic_tier`: fails the same on the commit r55 started from (42830a6), in this workspace.
+- `proxy/test_homa_ordering_oracle.py`: made no progress for 15 minutes and was ended by hand (rc -15). It failed on
+  42830a6 here too. `run_all.py` gives a tier no time limit, so the gate waits on it for ever.
+- `wire_between_machines_tier --transport chorus --topology all`: 19 of 20 topologies pass. On
+  `topo_multilan_shared_wg_transit` one request of 3,000,000 characters was answered `500 ... Lost connection to MySQL
+  server during query` (this workspace's MariaDB, under the gate's load); 145 of its 146 checks passed. Run alone
+  afterwards the topology passes, 240 checks.
+
+Outputs: `docs/inherited-admission-2026-11-28/logs/run_all-r55.out`, `wire_between_machines_tier.chorus.all.last.txt`,
+`wire-multilan-alone.txt`. The last run on a machine that carries the gate is the one of 2026-11-15, below.
+
 ## From a clean machine, 2026-11-15: `setup.sh`, then the gate
 
 A fresh Ubuntu 24.04 (debootstrap minbase; nothing of FrogNet's in `/opt` or `/usr/local`), the tree at d0a298ad with

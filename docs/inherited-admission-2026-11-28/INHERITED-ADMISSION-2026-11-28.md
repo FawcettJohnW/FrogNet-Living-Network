@@ -142,6 +142,10 @@ restarted for run 4.
 
 - `python3 -m discovery.run_discovery_oracles`: 87 pass, 0 regression. `test_inherited_admission_oracle.py` is new:
   who a node asks, whom a member vouches for and where the route goes, the setting, the same key twice, another key.
+- `simulation/run_all.py`, the whole simulator, on this two-core workspace: 34 tiers pass and 4 do not, none in code
+  this change touches (no file of the proxy, the daemon, the core or discovery's engine changed; the tunnel daemon's `region.py` only in its
+  build tag). The four are in
+  `opt/frognet_semantic/simulation/SIM_STATUS.md` with their outputs in `logs/`.
 - The node installer's 626 files were compared with the files on H3 after run 4: 624 identical; `opt/fdf/BUILD` (its
   build time) and `fdf-app.service` (rewritten by `fdf-join`) differ.
 
