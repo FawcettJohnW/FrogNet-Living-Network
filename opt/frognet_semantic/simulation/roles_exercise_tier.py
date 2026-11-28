@@ -587,7 +587,7 @@ def step_admin_restart(a, check):
     net, machines, by, tmp = sites_up(a, check)
     ctl = W.control_holder(machines)
     rc, out = admin(ctl, "set", "units", "--seal")
-    check(rc == 0 and "every end holds it (6)" in out, "before any restart, set units --seal from %s: %s" % (ctl.name, out.strip().splitlines()[-1][:150]))
+    check(rc == 0 and "every end holds it (6)" in out, "before any restart, set units --seal from %s: %s" % (ctl.name, out.strip().splitlines()[-1][:900]))
     marks = {m.name: (os.path.getsize(m.daemon_log), os.path.getsize(m.proxy_log)) for m in machines}
     for p in (ctl.daemon, ctl.proxy_main):
         p.send_signal(signal.SIGTERM)

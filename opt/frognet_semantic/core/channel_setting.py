@@ -95,6 +95,7 @@ _own: dict = {}                          # [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTI
 _stamps: dict = {}                       # a Role -> the stamp of the setting this end holds for it
 _mem_holds: dict = {}                    # a Role memory's name -> the Event that wakes its hold when it waits for an event
 _mem_parked: set = set()                 # the Role memories whose hold was not taken and waits for an event
+_mem_refused: set = set()                # those of them whose machine ANSWERED, and said no (see connection_opened)
 
 
 def _tuples():
@@ -382,7 +383,7 @@ def learned(role: str, number: int, protection: Optional[str] = None, step: Opti
           % (time.time(), BUILD, role, int(number), new["protection"],
              " and this machine's secret advanced in memory to step %d" % step if secret is not None and step is not None else ""), flush=True)
     with _lock:
-        every = _rams_from_memories()
+        every, _stamps_now = _rams_from_memories()
         _kept_though_its_cell_is_gone(every)
     _take(_cur, "the far end stated %s's number" % role, every)
     return True
@@ -981,9 +982,15 @@ def _run_memory(mem: str) -> None:
                 if refused <= 3:
                     continue
             refused = 0
-            _mem_parked.add(mem)                         # the next event: the hosts file rewritten, or a connection to this memory's machine opening (connection_opened)
+            # the next event: the hosts file rewritten; a connection to this memory's machine opening, when the
+            # machine did not answer; this process next using the channel, when something answered and said no
+            # (HTTP 4xx: the request was not understood yet, as at a start). See connection_opened.
+            if re.search(r"HTTP 4\d\d", str(e)):
+                _mem_refused.add(mem)
+            _mem_parked.add(mem)
             ev.wait()
             _mem_parked.discard(mem)
+            _mem_refused.discard(mem)
             waited = True
             continue
         if _mem_holds.get(mem) is not ev:
@@ -1056,6 +1063,11 @@ def current() -> Optional[dict]:
     start()
     if _parked:
         _kick.set()                      # this use of the channel is the event the hold was waiting for
+    if _mem_refused:
+        for mem in list(_mem_refused):   # and the event a Role memory's hold was waiting for, when it was answered no
+            ev = _mem_holds.get(mem)
+            if ev is not None:
+                ev.set()
     return _cur
 
 
@@ -1064,10 +1076,12 @@ def connection_opened(ip: str) -> None:
     `ip` has opened: that machine is reached again. That is the event a hold on a Role memory THERE was waiting for,
     when it was not taken.
 
-    Until v12 the event was "this process next using the channel", any use, to anywhere. In a node's proxy the hold's
-    own request is a use of the channel: a hold that could not be taken (its memory's machine was away) was tried
-    again by its own attempt, 40 times a second for as long as the machine was away, with as many reads and reports
-    beside it (between machines, 28 Nov 2026, topo_chain_3: 1,513 failed dials of A from C in the 15 s B was gone).
+    Until v12 the event was "this process next using the channel", any use, to anywhere, whatever the reason the hold
+    was not taken. That event is kept for a hold that was ANSWERED and told no (HTTP 4xx: at a start, a request
+    arrives before what serves it is ready, and the next use of the channel finds it ready). It is no longer the
+    event for a hold whose machine did not answer. In a node's proxy the hold's own request is a use of the channel:
+    a hold that could not be taken because its memory's machine was away was tried again by its own attempt, 40
+    times a second for as long as the machine was away, with as many reads and reports beside it (between machines, 28 Nov 2026, topo_chain_3: 1,513 failed dials of A from C in the 15 s B was gone).
     The dials did not stop when the network was whole again until one succeeded, and core/not_frognet, counting
     them, marked A not FrogNet just after the merge had flushed its marks: C never dialled A again. Now a hold that
     was not taken waits for the hosts file to be rewritten (the merge) or for its memory's machine to answer."""

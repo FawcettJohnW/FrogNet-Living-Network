@@ -178,7 +178,7 @@ def main():
     print("1. one write by the Admin reaches every machine's own memory")
     ok, w = admin_writes({"driver": "tcp"})
     check("the Admin's act is ONE write, into one memory of the Role", ok and len(w) == 1 and w[0][1] == "unitsHost.alpha", w)
-    n = rounds()
+    rounds()
     cells = says()
     check("every machine's own cell, in the memory it hosts, holds the setting", all(c and c[0] == "tcp" for c in cells.values()), cells)
     check("with the SAME stamp on every machine: the Admin's write's (the envelope's database timestamp, the cell's id, the memory)",
@@ -295,7 +295,19 @@ def main():
     check("merged, every machine holds the one written later (New-York-1's side, 6050)",
           all(c[0] == "openqasm" and c[1][0] == 6050 for c in cells.values()), cells)
 
-    print("9. no machine removes another machine's cell")
+    print("9. an end told a sealed Role's number before it has read the setting")
+    st = machine("Seattle7")
+    st["_rams"].clear(); st["_stamps"].clear(); st["_mem"].clear(); st["_own"].clear()
+    machine("Seattle7")
+    try:
+        told = C.learned(ROLE, 77)
+        keep("Seattle7")
+        check("it takes the number up as before ([AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1]) and writes no cell from it",
+              told is True and C._rams.get(ROLE, {}).get("learned") and C._rams[ROLE].get("number") == 77, C._rams)
+    except Exception as e:
+        check("it takes the number up as before ([AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1])", False, "%s: %r" % (type(e).__name__, e))
+
+    print("10. no machine removes another machine's cell")
     check("through all of the above no cell was removed by anyone: a machine rewrites its own cell and touches no other "
           "(removing 'the older cell' by its id lost a write between machines, 28 Nov 2026)", not REMOVED, REMOVED)
 
