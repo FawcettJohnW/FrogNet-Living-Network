@@ -155,7 +155,12 @@ def on(m, code, wait_s=120):
     line = [l for l in r.stdout.splitlines() if l.startswith("@@ ")]
     if not line:
         return {"error": (r.stdout[-300:] + " " + r.stderr[-1500:]).strip()}
-    return json.loads(line[-1][3:])
+    # (raw_decode: found 28 Nov 2026, chat-again failed with json "Extra data": something followed the json on the
+    # program's '@@ ' line. The json is the program's answer; what followed it is printed here so it is seen.)
+    got, end = json.JSONDecoder().raw_decode(line[-1][3:])
+    if line[-1][3 + end:].strip():
+        print("   (on %s, after the program's answer on the same line: %r)" % (m.name, line[-1][3 + end:][:300]))
+    return got
 
 
 def said(path, pattern, since=0.0):
