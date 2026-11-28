@@ -1,6 +1,6 @@
 # The Communicator's RAM connection under the frame
 
-Status: IN PROGRESS, 2026-11-28. Step 1 of 6 is done and pushed (0388532). Read this before touching
+Status: IN PROGRESS, 2026-11-28. Steps 1 and 2 of 6 are done and pushed. Read this before touching
 `ribbit/cpp/src/ram_host.cpp`, `frogram.cpp`, `channel_frame.cpp` or Android's `RamSession.java` / `ChannelFrame.java`.
 
 ## The ruling
@@ -33,7 +33,10 @@ runs what it learned until it reads the Role's own. An end needs only the secret
 
 - [x] 1. C++ frame v7: the v14 rules. Oracle 35 of 35 against the Python frame; a real call across C++ and Python
       with nine switches, the memory moving, the memory going and coming back: pass. (0388532)
-- [ ] 2. A sealed byte stream over the Codec (`ribbit/cpp`), with its own test.
+- [x] 2. A sealed byte stream over the Codec: `ribbit/cpp/include/sealed_stream.hpp`, `src/sealed_stream.cpp`. Its test,
+      `ribbit/cpp/tests/test_sealed_stream.cpp`, 9 of 9: plain; an end that knows only the secret starting against a
+      sealed one at 0, 3 and 100 steps; six changes of key, algorithm and protocol under traffic; a 3 MB piece; a socket
+      the opener only writes; another secret.
 - [ ] 3. Ribbit's RAM host and client use it when a Role is named; `comms-ram` names `mediahost`. The Windows app,
       `comms-media`, `comms-channel` and the Python window get it through the client.
 - [ ] 4. Android: `ChannelFrame.java` to the v14 rules; `RamSession.java` over the sealed stream.
@@ -46,3 +49,8 @@ runs what it learned until it reads the Role's own. An end needs only the secret
 
 - 28 Nov 11:40 to 12:30 PT. Merged the protocol layer's branch into `communicator-keys-20261124` (ad23583) for the
   Python frame v14. Step 1 built and tested.
+- 28 Nov 12:30 to 12:50 PT. Step 2 built and tested. The greeting (one round trip when a socket opens) is what lets an
+  end that knows only the secret start: the RAM session's request socket is written by the client and never read by
+  it, so without the greeting the host's NOT OPENED would sit unread and the session would never start. The HTTP front
+  of the RAM host (GET/POST on the same port, used by fdfram) is NOT under the frame: step 3 has to refuse it for a
+  host that names a Role.
