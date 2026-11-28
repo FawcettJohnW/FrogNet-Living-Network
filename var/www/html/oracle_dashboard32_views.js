@@ -193,6 +193,13 @@ const clockRe = "\\d\\d:\\d\\d:\\d\\d";
   const SNAP2 = {roles: {hosting: {databasehost: "10.188.188.1", databasehost_control: "10.188.188.1", "unitsHost.protocolchat": "10.130.130.1"},
                          supports: {"10.170.170.1": ["databasehost", "databasehost_control"], "10.188.188.1": ["databasehost", "databasehost_control"]}}};
   const say = ip => ctx.rolesOfNode(SNAP2, ip).map(r => (r.hosts ? "*" : "") + r.label).join(" ");
+  // [ROLES_IN_THE_MACHINES_BOX_V1] the lines drawn in a machine's box on the map, under its address
+  const L = ctx.roleLines([{label: "SystemRam", hosts: true}, {label: "ControlRam", hosts: false}, {label: "units", hosts: true}], 160, t => t.length * 8);
+  check(JSON.stringify(L) === JSON.stringify(["*SystemRam", "ControlRam  *units"]) && ctx.roleLines([], 160, t => t.length).length === 0,
+        "the machine's box lists its Roles under the address, * on those whose RAM it hosts now, wrapped to the box (" + JSON.stringify(L) + "); a machine with no Role gets no line");
+  const pageText = require("fs").readFileSync(process.argv[2], "utf8");
+  check(/rlines\.forEach\(\(line,i\)=>ctx\.fillText\(line,P\.x,P\.y\+h\/2/.test(pageText) && !pageText.includes("\u2605") && !pageText.includes("\\u2605"),
+        "the map draws those lines inside the machine's box, below the address, and the page uses * and no star");
   check(say("10.188.188.1") === "*ControlRam *SystemRam", "the node that hosts the SystemRam and the ControlRam shows both with the star", say("10.188.188.1"));
   check(say("10.170.170.1") === "ControlRam SystemRam", "a node that can host them and does not shows them without it", say("10.170.170.1"));
   check(say("10.130.130.1") === "*unitsHost.protocolchat", "a Team's memory is shown, starred, on the node that hosts it and on no other", say("10.130.130.1"));

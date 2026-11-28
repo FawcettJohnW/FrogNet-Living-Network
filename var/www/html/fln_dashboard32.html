@@ -826,10 +826,16 @@ function draw(){
     const fill=isPond?POND_FILL:nodeColorForId(n.id);
     const txtCol=isPond?"#0b0f14":bestTextColorForFill(fill);
 
+    // [ROLES_IN_THE_MACHINES_BOX_V1] the machine's Roles, under its address; the box grows down by a line for each
+    ctx.save(); ctx.font=`13px ${getCss("--mono")}`;
+    const rlines=isPond?[]:roleLines(rolesOfNode(SNAPSHOT,n.id),Math.max(w,180)-24,t=>ctx.measureText(t).width);
+    ctx.restore();
+    const extra=rlines.length?rlines.length*17+4:0;
+
     ctx.save();
     if(isDb){
-      const gw=w*1.25, gh=h*1.25;
-      const gx=P.x-gw/2, gy=P.y-gh/2;
+      const gw=w*1.25, gh=h*1.25+extra;
+      const gx=P.x-gw/2, gy=P.y-h*1.25/2;
       ctx.save();
       ctx.shadowColor="rgba(40,204,110,0.8)";
       ctx.shadowBlur=28*view.k;
@@ -847,11 +853,11 @@ function draw(){
       ctx.font=`600 ${Math.round(11*view.k)}px ${getCss("--sans")}`;
       ctx.textAlign="center";
       ctx.textBaseline="bottom";
-      ctx.fillText("Databasehost", P.x, P.y-gh/2-4*view.k);
+      ctx.fillText("Databasehost", P.x, P.y-h*1.25/2-4*view.k);
       ctx.restore();
     }
 
-    drawRoundedRect(x,y,w,h,12*view.k);
+    drawRoundedRect(x,y,w,h+extra,12*view.k);
     ctx.fillStyle=fill; ctx.globalAlpha=down?0.35:1.0; ctx.fill();
     ctx.strokeStyle="rgba(6,10,16,0.6)"; ctx.lineWidth=2; ctx.globalAlpha=0.9; ctx.stroke();
 
@@ -862,6 +868,8 @@ function draw(){
     ctx.globalAlpha=down?0.6:0.88;
     ctx.font=`15px ${getCss("--mono")}`;
     ctx.fillText((n.ip||"")+(down?"  down":""),P.x,P.y+16);
+    ctx.font=`13px ${getCss("--mono")}`;
+    rlines.forEach((line,i)=>ctx.fillText(line,P.x,P.y+h/2+4+i*17));
     ctx.restore();
   }
 }
@@ -1399,6 +1407,20 @@ async function buildFromSources(){
  * protected.
  **********************************************************************/
 function roleLabel(n){ return n==="databasehost"?"SystemRam":n==="databasehost_control"?"ControlRam":String(n); }
+/* [ROLES_IN_THE_MACHINES_BOX_V1] John, 28 Nov 2026: "list the active roles for a machine in the machine primary info box,
+ * under the IP address. Put a * on the machine that is primary for the role." roleLines turns a node's Roles into the
+ * lines drawn in its box on the map: "*" before a Role whose RAM this machine hosts now, wrapped to the box's width.
+ * measure(text) gives a width; it is passed in so this is plain data in, plain data out. */
+function roleLines(roles,maxW,measure){
+  const lines=[]; let cur="";
+  for(const r of roles||[]){
+    const word=(r.hosts?"*":"")+r.label;
+    const next=cur?cur+"  "+word:word;
+    if(cur&&measure(next)>maxW){ lines.push(cur); cur=word; } else cur=next;
+  }
+  if(cur) lines.push(cur);
+  return lines;
+}
 function rolesOfNode(snap,ip){
   const R=(snap&&snap.roles)||{}, hosting=R.hosting||{}, sup=(R.supports&&R.supports[ip])||[];
   const names=new Set(sup); for(const n of Object.keys(hosting)) if(hosting[n]===ip) names.add(n);
@@ -1442,17 +1464,17 @@ function renderHostTiles(){
       showModal(`${h.hostname} — All Sensors`,list||"No sensors");
     };
     mini.appendChild(allBtn);
-    // [THE_DASHBOARD_SHOWS_ROLES_V1] the Roles this node can host; a star on the ones whose RAM it hosts now
+    // [THE_DASHBOARD_SHOWS_ROLES_V1] the Roles this node can host; a * on the ones whose RAM it hosts now
     const rl=document.createElement("div"); rl.className="linkmeta";
     const roles=rolesOfNode(SNAPSHOT,hostIp);
     const lead=document.createElement("b"); lead.textContent="Roles: "; rl.append(lead);
     if(!roles.length) rl.append(document.createTextNode((SNAPSHOT&&SNAPSHOT.roles&&SNAPSHOT.roles.error)?SNAPSHOT.roles.error:"none"));
     roles.forEach((r,i)=>{
-      const sp=document.createElement(r.hosts?"b":"span"); sp.textContent=(r.hosts?"\u2605 ":"")+r.label;
+      const sp=document.createElement(r.hosts?"b":"span"); sp.textContent=(r.hosts?"*":"")+r.label;
       sp.title=r.hosts?`${r.label}: its RAM is hosted here now`:`${r.label}: this node can host it`;
       rl.append(sp); if(i<roles.length-1) rl.append(document.createTextNode(" · "));
     });
-    rl.title="\u2605 = hosts that Role's RAM now; the others it can host. "+((SNAPSHOT&&SNAPSHOT.roles&&SNAPSHOT.roles.source)||"");
+    rl.title="* = hosts that Role's RAM now; the others it can host. "+((SNAPSHOT&&SNAPSHOT.roles&&SNAPSHOT.roles.source)||"");
     t.append(row,rl,mini); el.appendChild(t);
   }
 }
