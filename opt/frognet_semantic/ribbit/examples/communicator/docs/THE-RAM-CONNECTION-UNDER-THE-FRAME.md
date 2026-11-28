@@ -45,6 +45,32 @@ runs what it learned until it reads the Role's own. An end needs only the secret
 - [ ] 6. Tests: the C++ room and channel tests and the phone's seven steps with the RAM sealed; a phone-to-Windows
       call sealed end to end here. Then the zips and the node tarball.
 
+## Step 3 as designed (read from the code 28 Nov 12:50 PT, not yet built)
+
+What the code is:
+- The client (`ribbit/cpp/src/frogram.cpp`, `Session::Session`) opens three sockets a session: `req_` (it only
+  writes), `ret_` (HELLO "RETURN:<token>", it only reads), `dat_` (HELLO "DATA:<token>"). All its socket I/O goes
+  through the file's `send_all(fd, ...)` and `recv_n(fd, ...)`; `Plane` (line ~1060) uses the same two.
+- The host (`ribbit/cpp/src/ram_host.cpp`) has its own `send_all`/`recv_n` (lines 110, 111), one gathered `::recv`
+  (line 125), and an HTTP front on the same port (line 1241, `serve_http`, lines 1213 to 1221).
+
+How it goes under the frame:
+1. A registry in the library, socket -> `sealed_stream::Stream`. `send_all`, `recv_n` and the gathered `recv` look
+   the socket up; a socket with no stream reads and writes as before. A stream is made when the socket is dialled
+   (client) or accepted (host) and removed when it is closed.
+2. The client is told the Role for an API path by the program, once, at start (`comms-app`, `comms-media`,
+   `comms-channel`, the Python window through `pyabi`): `/comms-api` -> `mediahost`. Each of the three sockets greets
+   before its HELLO.
+3. The host is told by its subclass: `virtual std::string channel_role() const` (default: none). `comms-ram` returns
+   `mediahost`. A host with a Role takes no connection that does not greet, and refuses its HTTP front.
+4. The Role's setting is held once a process and given to every stream of the Role, the ones open and the ones
+   opened later. `comms::Channel` already holds it for the planes; it gives it here too.
+5. The host has to hold the setting, or it cannot refuse a plain client. It reads it as every end does, with a
+   `comms::Channel` of its own on a connection to itself. After the RAM starts empty there is no setting tuple until
+   its owner or an end writes it again; until then the first socket that opens a sealed frame makes the WHOLE host
+   sealed at what that client stated (what a stream learns is given to the registry), so a plain client is not let
+   in behind a sealed one.
+
 ## Log
 
 - 28 Nov 11:40 to 12:30 PT. Merged the protocol layer's branch into `communicator-keys-20261124` (ad23583) for the
@@ -54,3 +80,5 @@ runs what it learned until it reads the Role's own. An end needs only the secret
   it, so without the greeting the host's NOT OPENED would sit unread and the session would never start. The HTTP front
   of the RAM host (GET/POST on the same port, used by fdfram) is NOT under the frame: step 3 has to refuse it for a
   host that names a Role.
+- 28 Nov 12:50 PT. Stopped here at a checkpoint: steps 1 and 2 pushed, step 3 designed above. Nothing of step 3 is in
+  the tree.
