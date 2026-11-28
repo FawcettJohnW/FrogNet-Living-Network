@@ -622,7 +622,11 @@ class EngineSession:
             print("[CHANNEL-SETTING] [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1] a request from %s for %s arrived outside the "
                   "frame, unsealed, and the Role %r is sealed: REFUSED, not run (%d so far in this daemon). The sender "
                   "runs a build that does not put a Role's traffic in the frame." % (self.peer_ip, dest_host, role, n), flush=True)
-        return wrap_error(403, "the Role %r is sealed: its traffic is taken only inside the frame" % role)
+        # [A_REFUSAL_STATES_THE_NUMBER_V1] the number is what a sequence's first frame states in the clear already. An
+        # end that has just started holds no setting for the Role, cannot know it is sealed, and is refused here: with
+        # the number it seals from the secret it holds and asks again (core/channel_setting.py). No key, no secret.
+        return wrap_error(403, "the Role %r is sealed: its traffic is taken only inside the frame [SEALED_AT_NUMBER %d]"
+                          % (role, int((channel_setting.setting_of(role) or {}).get("number") or 0)))
 
     def __init__(self, peer_ip: str, resolver, http_client=None):
         from core import channel_setting                 # [CHANNEL_SETTING_IS_A_TUPLE_V1] a session arriving is an event:
@@ -1095,12 +1099,17 @@ class EngineSession:
             headers = req_data.get("headers", {})
             body = req_data.get("body", "")
             host = req_data.get("host", "127.0.0.1")
-            if self._sealed_role_outside_the_frame(host) is not None:    # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
-                raise PermissionError("the Role at %s is sealed: its traffic is taken only inside the frame" % host)
             port = req_data.get("port", 8080)
         except Exception as e:
             _debug(f"failed to parse cached REQ_RAW: {e!r}")
             return wrap_req_miss(req_hash)
+        # [A_REFUSAL_STATES_THE_NUMBER_V1] the refusal itself is the answer, with the Role's number. Until 28 Nov 2026
+        # this path raised inside the try above and answered REQ_MISS: the sender tried again, ran out of tries, was
+        # told nothing, and an end that held no setting for the Role never learned it was sealed (the Roles exercise,
+        # machines told auto: New-York-1's two ends 60 s behind, "REQ_MISS from daemon; exhausted retries").
+        no = self._sealed_role_outside_the_frame(host)                   # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
+        if no is not None:
+            return no
 
         http = self._http_client
         try:
@@ -1576,12 +1585,17 @@ class EngineSession:
             headers = req_data.get("headers", {})
             body = req_data.get("body", "")
             host = req_data.get("host", "127.0.0.1")
-            if self._sealed_role_outside_the_frame(host) is not None:    # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
-                raise PermissionError("the Role at %s is sealed: its traffic is taken only inside the frame" % host)
             port = req_data.get("port", 8080)
         except Exception as e:
             _debug(f"failed to parse REQ_RAW: {e!r}")
             return wrap_req_miss(req_hash)
+        # [A_REFUSAL_STATES_THE_NUMBER_V1] the refusal itself is the answer, with the Role's number. Until 28 Nov 2026
+        # this path raised inside the try above and answered REQ_MISS: the sender tried again, ran out of tries, was
+        # told nothing, and an end that held no setting for the Role never learned it was sealed (the Roles exercise,
+        # machines told auto: New-York-1's two ends 60 s behind, "REQ_MISS from daemon; exhausted retries").
+        no = self._sealed_role_outside_the_frame(host)                   # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
+        if no is not None:
+            return no
 
         http = self._http_client
         try:

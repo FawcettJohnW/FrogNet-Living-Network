@@ -555,14 +555,15 @@ def main():
     #      of a run (the role moves); carrier per hop; liveness from the capability tuple.
     results.append(_run_proc("the door through the Homa driver on chorus (homa_door_tier)",
                              ["simulation/homa_door_tier.py"], retry=False))
-    results.append(_run_proc("Homa driver: the bus contract, pieces, the simulator, chorus, its memory moving (8 modes)",
-                             ["proxy/test_homa_ordering_oracle.py"], retry=False))
+    # [HOMA_ITSELF_IS_OUT_OF_THE_GATE_V1] John, 28 Nov 2026: "Remove homa from run_all." The two tiers that test Homa's own
+    # protocol are no longer run here: proxy/test_homa_ordering_oracle.py (15 of the gate's 62 minutes, 14 of them
+    # idle, failing before and after the change being gated) and core/test_homa_sim_oracle.py. Both files stay in the
+    # tree and run by hand. What stays below runs chorus and tcp on the driver the nodes use, which the Roles
+    # exercise and the protocol layer stand on.
     results.append(_run_proc("Homa driver: carrier per hop (auto, tcp, homa, chorus)",
                              ["core/test_homa_carrier_oracle.py"], retry=False))
     results.append(_run_proc("Homa driver: a peer leaving is learned from its capability tuple and the hosts block",
                              ["core/test_homa_liveness_oracle.py"], retry=False))
-    results.append(_run_proc("Homa simulator: Homa's own packets, loss and recovery",
-                             ["core/test_homa_sim_oracle.py"], retry=False))
     # [THE_WHOLE_RANGE_OF_TOPOLOGIES_V1] John 2026-11-17: "The Homa tests in the simulator need to activate the driver
     # between machines on the topology and use that as the transport for a full battery of tests. That is passing";
     # "The simulator should be able to run it across the entire range of topologies." Every topology with a hardware
@@ -583,6 +584,11 @@ def main():
     # made for it: the held-read sockets are left, and a fire reaches a process that was running before the merge.
     results.append(_run_proc("the merge's wipe of /run/frognet leaves the held-read sockets (test_held_sockets_survive_the_merge_oracle)",
                              ["core/test_held_sockets_survive_the_merge_oracle.py"], retry=False))
+    # [A_SETTING_IS_NOT_WRITTEN_FROM_BEHIND_V1] the owner's write from a node whose secret file is behind an end's
+    # reported step writes nothing and names the nodes ahead; `channel_admin.py show` says each node's step and what
+    # each end ignored. The numbers are the ones John's network printed on 25 Nov 2026.
+    results.append(_run_proc("a setting is not written from a node that is behind, and show says each node's step (test_setting_not_written_from_behind_oracle)",
+                             ["core/test_setting_not_written_from_behind_oracle.py"], retry=False))
     # [THE_FULL_TEST_FOR_A_REAL_NETWORK_V1] core/channel_test.py, the test John runs on his real network, between
     # machines: a memory for the Role on each other machine, traffic throughout, the settings, the three refusals,
     # the keys of its part L, one change made from another machine; then with one machine holding another secret,
@@ -598,6 +604,9 @@ def main():
     # chorus this passed; told auto every other machine stayed deaf until its hold's own bound (found 23 Nov 2026)
     results.append(_run_proc("a setting written after a node's daemon and proxy restart, machines told only auto (roles_exercise_tier --step admin-restart --told auto)",
                              ["simulation/roles_exercise_tier.py", "--step", "admin-restart", "--told", "auto"], retry=False))
+    # [THE_CONVERSATION_IS_STARTED_AGAIN_V1] core/channel_chat.py run eight times on the same machines, in both orders
+    results.append(_run_proc("the chat between machines, started again and again as John runs it (roles_exercise_tier --step chat-again)",
+                             ["simulation/roles_exercise_tier.py", "--step", "chat-again"], retry=False))
     results.append(_run_proc("the four runs of the Roles exercise, machines told only auto (roles_exercise_tier --run all --told auto)",
                              ["simulation/roles_exercise_tier.py", "--run", "all", "--told", "auto"], retry=False))
     results.append(_run_proc("transport factory self-test (sim+loopback+netem, 12)",

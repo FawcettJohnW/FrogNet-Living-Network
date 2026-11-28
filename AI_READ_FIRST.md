@@ -823,9 +823,19 @@ switched, the design as built, and in its section 11.3 what is built and what is
 
 - **A Role is a service; how a Role is reached is a separate thing.** A Role's memory is an application memory
   (`core/app_hosts.py`: `<app>Host.frognet`, `<team>Host.<app>`), elected as every application memory is. How it is
-  reached is its channel setting, the tuple (channel, setting, `<Role>`) in the ControlRam
-  (`core/channel_setting.py`): `{driver, number, protection, check}`. Its owner is the Role, and the Role's
-  admin tool is its only writer. (channel, setting, semantic) is the setting of traffic that belongs to no Role.
+  reached is its channel setting, the tuple (channel, setting, `<Role>`) **in the Role's own memory**
+  (`core/channel_setting.py` v11, 2026-11-28; `docs/ROLE-SETTING-IS-IN-THE-ROLES-RAM.md`):
+  `{driver, number, protection, step, check}`. Its owner is the Role, and the Role's admin tool is its only writer.
+  Each end's report for a Role, (channel, at, `<Role>~<ip>:<process>.<pid>`), is in that memory too. The ControlRam
+  holds only (channel, setting, semantic), the setting of traffic that belongs to no Role, and each end's
+  (channel, at, `<end>`) naming no Role. John: "Ciphers, key, and protocol are local to the role."
+  The setting is read through the Role's own sealed channel. That works because (`core/channel_frame.py` v14):
+  a sender states its number in the clear on a sequence's first frame AND at every switch of encryption; a receiver
+  computes the key from that number and the secret it holds, advancing the secret a step at a time in memory and
+  trying both algorithms until a frame opens (limit 100 steps, then it says to take the secret again from the QR
+  code); an end that has just started is refused with `[SEALED_AT_NUMBER n]` and seals from there; a setting whose
+  cell disappears (its writer's machine left: WRITER_GONE) stays in force and the memory's own node writes it back.
+  A Role is unsealed only by its owner writing a setting that says so.
   None of this is site-wide, and nothing in a Role's service names a protocol or a key.
 - **Protocol and encryption are different things and are switched separately** (John, 2026-11-21). The encryption is
   the outside of a frame; the protocol is the data inside it, beginning with the protocol's 4-byte word. One layer,
@@ -894,6 +904,10 @@ switched, the design as built, and in its section 11.3 what is built and what is
   `roles_exercise_tier.py --step chat`. `core/channel_test.py` part L also moves a memory between nodes (key h) and
   cycles tcp, chorus, openqasm (key p). All of the test's and the chat's memories on one node share that node's one
   store: give each its own value name.
+  v3 (2026-11-26, [A_CONVERSATION_HAS_A_NAME_V1]): the starter names the conversation and the other says it is here
+  FOR that name, again whenever a new one is named, so the chat can be ended and started again in either order. A
+  request in the first moment after a memory is elected can be refused (the proxy's 400 "Missing/invalid Host
+  header"); a caller says so and tries again. `simulation/roles_exercise_tier.py --step chat-again` is the test.
 - **Rules the full test taught, do not undo them.** (1) `[THE_NEWEST_CELL_IS_THE_SETTING_V1]`: a tuple is one cell
   per writing machine, and the store returns cells in no promised order; anything that reads "the" setting must go
   through `channel_setting.oldest_first` and let the last stand, and `channel_setting.write` removes the cells it
@@ -921,6 +935,21 @@ switched, the design as built, and in its section 11.3 what is built and what is
   check verifies, never let a setting take a secret back. A machine that cannot verify a Role's setting (it does not
   hold that Role's own secret) ignores it and says which setting it ignored in its report
   (`[AN_END_SAYS_WHAT_IT_IGNORED_V1]`); the owner's page does not wait for such an end.
+- **A setting is not written from a node that is behind** (John's network, 2026-11-25,
+  `[A_SETTING_IS_NOT_WRITTEN_FROM_BEHIND_V1]`; `core/channel_admin.py` v6 `ahead_of_here`, `steps_reported`,
+  `write_and_wait`; `core/test_setting_not_written_from_behind_oracle.py`). The step is in two places: the setting's
+  tuple and each machine's own secret file. A writer stamps `max(the tuple's step, its own file's step)`, so a node
+  whose file is behind writes a step the nodes ahead of it must refuse. That happened: Seattle7's secret for units
+  was at step 110, a setting arrived at step 107 and was refused, every end kept the last setting it could verify,
+  and a daemon refused traffic for the sealed Role from an end that held an unsealed setting (HTTP 403, "its
+  traffic is taken only inside the frame"). So `write_and_wait`, the one write behind `set` and `core/channel_test.py`,
+  writes NOTHING when any end reports a step above this node's own file, and names the nodes that are ahead. Nothing
+  is tried in its place. The owner places `/etc/frognet/channel_secrets/<role>` from a node at the highest step on
+  the nodes below it. `show <role>` says which node that is: it prints each node's step by name, this node's own
+  step and hash, the setting each end holds when it is not the ControlRam's, and the setting each end ignored.
+  Do NOT run `channel_admin.py secret <role>` to look at a node: on a node with no file it makes a new secret.
+  Not caught by `set`: a node that holds a different secret at a step that is not higher. `show` shows it as an end
+  that IGNORED the setting. A 403 from a daemon for a sealed Role is this symptom until `show` says otherwise.
 - **The transport file says what a node SENDS, and nothing else** (John, 2026-11-22: "I should never have to tell the
   system what protocol a distant node is using"). A daemon takes what arrives: its TCP listener reads each
   connection's first word, and starts the frame carrier's receiving end at the first framed arrival whatever the
