@@ -1,0 +1,48 @@
+# The Communicator's RAM connection under the frame
+
+Status: IN PROGRESS, 2026-11-28. Step 1 of 6 is done and pushed (0388532). Read this before touching
+`ribbit/cpp/src/ram_host.cpp`, `frogram.cpp`, `channel_frame.cpp` or Android's `RamSession.java` / `ChannelFrame.java`.
+
+## The ruling
+
+John, 28 Nov 2026 11:32 PT: "Why the hell isnt the communicator ram secured?" 11:33: "Fix it."
+
+Until this work only a call's audio and video were under the frame (Role `mediahost`). Presence, chat text, the call
+offers and the channel setting itself crossed the RAM connection (`comms-ram`, port 8800) plain.
+
+## Why it was left plain, and what removed the reason
+
+Each end reads the Role's setting from the Communicator's RAM. Sealing that connection meant an end needed the setting
+to read the setting. The frame's v14 rules (core/channel_frame.py, 28 Nov 2026; C++ v7) remove that: a sender states
+its number in the clear, a receiver advances the secret it holds until the key opens, and an end given no setting
+runs what it learned until it reads the Role's own. An end needs only the secret to start.
+
+## The design
+
+- One Role for the whole Communicator: `mediahost`. One secret, one setting, one Security tab.
+- The RAM connection is three sockets (request, RETURN, DATA). Each becomes a sealed byte stream: what the program
+  writes to the socket is one frame message; what arrives is opened and handed to the program's reader as the bytes
+  it expects. The RAM protocol (FNW1) above it does not change.
+- It is opt-in in Ribbit's stock RAM host and client: a host whose subclass names no Role reads and writes as before.
+  `comms-ram` names `mediahost`.
+- A plain client against a sealed RAM is not taken: the host says NOT OPENED at once, sealed, with its number stated.
+- The host needs the Role's setting to know it is sealed. It is the memory the setting lives in, so it reads its own
+  tuple; with no setting written yet it runs unsealed, as a Role with no setting does everywhere.
+
+## Steps
+
+- [x] 1. C++ frame v7: the v14 rules. Oracle 35 of 35 against the Python frame; a real call across C++ and Python
+      with nine switches, the memory moving, the memory going and coming back: pass. (0388532)
+- [ ] 2. A sealed byte stream over the Codec (`ribbit/cpp`), with its own test.
+- [ ] 3. Ribbit's RAM host and client use it when a Role is named; `comms-ram` names `mediahost`. The Windows app,
+      `comms-media`, `comms-channel` and the Python window get it through the client.
+- [ ] 4. Android: `ChannelFrame.java` to the v14 rules; `RamSession.java` over the sealed stream.
+- [ ] 5. The Communicator's own secret (`<secrets>/mediahost`), set from the Security tab and the QR code, so it never
+      writes `default` (the network's secret) again.
+- [ ] 6. Tests: the C++ room and channel tests and the phone's seven steps with the RAM sealed; a phone-to-Windows
+      call sealed end to end here. Then the zips and the node tarball.
+
+## Log
+
+- 28 Nov 11:40 to 12:30 PT. Merged the protocol layer's branch into `communicator-keys-20261124` (ad23583) for the
+  Python frame v14. Step 1 built and tested.
