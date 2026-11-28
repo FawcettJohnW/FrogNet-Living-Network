@@ -22,7 +22,8 @@
 # Handles fresh installs AND unclean/cloned boxes. All configuration
 # happens AFTER the world tar is extracted, so nothing gets overwritten.
 #
-# Two modes. Without --invite the node is LAN-only. With --invite it is also a
+# Two modes. Without --invite the node is in no region until a node it is connected
+# to vouches for it ([INHERITED_ADMISSION_V1], fdf-inherit). With --invite it is a
 # member of an FD&F region: at the end (after phase F, before the reboot) the
 # installer runs the FD&F node installer for this machine's architecture from
 # the payload, opt/fdf/dist/fdf-install-$(uname -m).run, with the site key, the
@@ -55,7 +56,8 @@
 #   --invite fdfinv1.<...>   This node's invitation to an FD&F region: `fdf-invite NAME`
 #                            on the region's machine prints it (a secret: it holds this
 #                            node's WireGuard key and the region's site key).
-#                            Omitted: the node is LAN-only. [ADMITTED_BY_INVITE_V1]
+#                            Omitted: the node is in no region; it inherits its admission from a
+#                            member it is connected to. [ADMITTED_BY_INVITE_V1][INHERITED_ADMISSION_V1]
 #   fdfjoin1.<...> | --join fdfjoin1.<...>
 #                            [ORG_NODE_JOIN_V1] the organization's join line for this node's level
 #                            (fdf-setup / fdf-org line LEVEL printed it): the node logs in at every
@@ -317,10 +319,10 @@ else
 fi
 # The FD&F node installer is found in the payload root (the checkout, or the
 # release root), at the path it has in the repository.
-if [[ -n "$REGION_RAM" ]]; then
-    FDF_RUN="${SCRIPT_DIR}/opt/fdf/dist/fdf-install-$(uname -m).run"
-    [[ -f "$FDF_RUN" ]] || die_early "--invite: $FDF_RUN not found. This machine is $(uname -m); a region member needs the FD&F node installer built for it (opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh puts it in opt/fdf/dist)."
-fi
+# [INHERITED_ADMISSION_V1] every install runs it: with an invitation it joins; without one it lays /opt/fdf and joins
+# nothing (the node is admitted on the word of a member it is connected to, fdf-inherit.service).
+FDF_RUN="${SCRIPT_DIR}/opt/fdf/dist/fdf-install-$(uname -m).run"
+[[ -f "$FDF_RUN" ]] || die_early "$FDF_RUN not found. This machine is $(uname -m); every node needs the FD&F node installer built for it (opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh puts it in opt/fdf/dist)."
 
 LOG=/var/log/frognet_install.log
 mkdir -p /var/log
@@ -331,7 +333,7 @@ log()       { echo "$(date '+%Y-%m-%d %H:%M:%S') [install] $*"; }
 warn()      { echo "$(date '+%Y-%m-%d %H:%M:%S') [WARN]    $*" >&2; }
 die()       { echo "$(date '+%Y-%m-%d %H:%M:%S') [FATAL]   $*" >&2; exit 1; }
 
-INSTALL_BUILD="frognet-install-2026-11-28-r29"   # [EVERY_COMPONENT_LOGS_ITS_BUILD_V1]
+INSTALL_BUILD="frognet-install-2026-11-28-r30"   # [EVERY_COMPONENT_LOGS_ITS_BUILD_V1]
 log "frognet_install.sh build ${INSTALL_BUILD} starting on $(hostname) - $(uname -m) - $(date) - $( [[ -n "$REGION_RAM" ]] && echo "region ${REGION_AREA} at ${REGION_RAM}" || echo "LAN-only" )"
 
 # [INSTALL_QUIESCE_MERGE_V1] Take runMerge's own lock and hold it for the whole
@@ -852,28 +854,6 @@ if (( FROM_REPO )); then
         echo "usr/local/share/frognet/${_d}" >> "$_NODE_LIST"
     done
     log "  laid the licence and documents in /usr/local/share/frognet from the checkout's root"
-    # [FROGNETHOST_ON_EVERY_NODE_V1] The FrogNetHost Admin is every node's own role ([ROLES_ON_API_V1] 10a.1: "independent,
-    # where every node holds its own"); it speaks to the roles' api.php on port 80 and needs no region. Its unit
-    # (etc/systemd/system/frognet-host.service) is in the node file set and F1 enables it, but its program is
-    # /opt/fdf/bin/frognet-host, and /opt/fdf reached a node only through the FD&F node installer (phase R, a region
-    # join). On a LAN-only node the unit was therefore enabled with nothing to run: found 2026-11-28 on five clean
-    # LAN-only installs, `python3: can't open file '/opt/fdf/bin/frognet-host'`, Restart=always, RestartSec=2 - 1,808
-    # restarts on H1 in 70 minutes, and no (frognethost, state, <guid>) tuple for any of them in the SystemRam.
-    # Laid here from the checkout's one copy of it, opt/fdf/src/fdf-source/fdf (full_tar.bash: /opt/fdf's scripts and lib
-    # ARE that source): the program and the Python library beside it. A later region join's .run lays the same paths.
-    _FH_SRC="${SCRIPT_DIR}/opt/fdf/src/fdf-source/fdf"
-    [[ -f "${_FH_SRC}/bin/frognet-host" ]] || die "--from-repo: ${_FH_SRC}/bin/frognet-host not found - the checkout has no FrogNetHost Admin"
-    install -D -m 0755 -o root -g root "${_FH_SRC}/bin/frognet-host" /opt/fdf/bin/frognet-host \
-        || die "--from-repo: could not lay /opt/fdf/bin/frognet-host"
-    echo "opt/fdf/bin/frognet-host" >> "$_NODE_LIST"
-    _fh_n=0
-    for _f in "${_FH_SRC}"/lib/python/*.py; do
-        [[ -f "$_f" ]] || die "--from-repo: ${_FH_SRC}/lib/python has no Python library for frognet-host"
-        install -D -m 0644 -o root -g root "$_f" "/opt/fdf/lib/python/${_f##*/}" \
-            || die "--from-repo: could not lay /opt/fdf/lib/python/${_f##*/}"
-        echo "opt/fdf/lib/python/${_f##*/}" >> "$_NODE_LIST"; _fh_n=$((_fh_n+1))
-    done
-    log "  laid the FrogNetHost Admin in /opt/fdf (bin/frognet-host and ${_fh_n} library files) from ${_FH_SRC} [FROGNETHOST_ON_EVERY_NODE_V1]"
 else
     log "Extracting $WORLD_TGZ -> / ($(du -h "$WORLD_TGZ" | cut -f1))"
     # [EXTRACT_PROGRESS_V1] tar without -v prints NOTHING, so a multi-minute extraction
@@ -2100,10 +2080,10 @@ if (( ${#MISSING[@]} )); then
 fi
 for svc in "${OPT_SERVICES[@]}"; do
     # [FROGNETHOST_ON_EVERY_NODE_V1] a unit whose program is not on the node is not enabled (it would restart every
-    # 2 s for ever): said, with where the program comes from. --from-repo lays it in C1; a release carries it when
-    # the machine that built the release had it.
+    # 2 s for ever). On a first install /opt/fdf is not here yet: phase R's node installer lays it and enables
+    # frognet-host and fdf-inherit itself.
     if [[ "$svc" == frognet-host && ! -f /opt/fdf/bin/frognet-host ]]; then
-        log "  NOT enabled: frognet-host (its program /opt/fdf/bin/frognet-host is not on this node: this release does not carry the FrogNetHost Admin; the FD&F node installer or an install --from-repo lays it)"
+        log "  frognet-host: enabled in phase R, by the FD&F node installer that lays its program"
         continue
     fi
     [[ -f "/etc/systemd/system/${svc}.service" ]] && systemctl enable "$svc" 2>/dev/null || true
@@ -2243,17 +2223,25 @@ TUNE="/usr/local/bin/frognet-system-tune.sh"
 [[ -x "$TUNE" ]] || die "F7: $TUNE missing after C1"
 bash "$TUNE" || warn "F7: $TUNE failed (above); the node runs untuned until it is run again"
 
-phase "R: Region ($( [[ -n "$REGION_RAM" ]] && echo "join $REGION_AREA at $REGION_RAM" || echo "none: LAN-only" ))"
+phase "R: Region ($( [[ -n "$REGION_RAM" ]] && echo "join $REGION_AREA at $REGION_RAM" || echo "none joined here: the programs are laid" ))"
 # [REGION_FROM_THE_INSTALLER_V1 - T4a] With --invite, this machine joins the region the
 # one way any FrogNet node does: the FD&F node installer for its architecture
 # (opt/fdf/dist/fdf-install-$(uname -m).run, checked before phase A), given the node's
 # invitation (fdf-invite NAME). It lays down /opt/fdf, runs fdf-region-join (the
 # invitation's key and hub, site.env, join.env, fdf-client + fdf-facts, the tunnel daemon
 # restarted into region mode: hub channel first, then the region through it) and shows
-# what happened. Without --invite the
-# node is LAN-only: no /opt/fdf, no WireGuard, FrogNet discovery and the election.
+# what happened. Without --invite the same file lays /opt/fdf and joins nothing.
 if [[ -z "$REGION_RAM" ]]; then
-    log "LAN-only node (no --invite): nothing to join"
+    # [INHERITED_ADMISSION_V1][FROGNETHOST_ON_EVERY_NODE_V1] John, 2026-11-28: "only one machine on a LAN is required to
+    # have an original invitation ... if you connect to another machine that has a network RAM, then you inherit that
+    # invitation". So every node has the FD&F programs, joined or not: the node installer with no argument lays
+    # /opt/fdf and its units (frognet-host, fdf-inherit) and joins nothing. fdf-inherit.service then asks the nodes
+    # this one is connected to; one that is in a region vouches for it, and it joins with a key of its own.
+    # (Until 2026-11-28 a LAN-only node had no /opt/fdf at all, and frognet-host.service had nothing to run.)
+    log "No --invite: laying the FD&F programs, joining nothing: $FDF_RUN"
+    bash "$FDF_RUN" \
+        || die "the FD&F node installer failed (output above): FrogNet is installed, /opt/fdf is not laid. Re-run it when the cause is fixed (it is re-runnable): sudo bash $FDF_RUN"
+    log "FD&F programs laid ($(sed -n 's/^build=//p' /opt/fdf/BUILD 2>/dev/null)); this node is in no region. It inherits its admission from a node in a region that it is connected to (fdf-inherit status)."
 elif (( FAIL > 0 )); then
     warn "F6 found $FAIL failure(s): NOT joining the region on a node that did not verify. Fix them and re-run the installer (with --preserve) and --invite."
 else

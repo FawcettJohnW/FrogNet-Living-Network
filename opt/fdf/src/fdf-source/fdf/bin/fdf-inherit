@@ -32,19 +32,17 @@ The asker makes its key; the private half never leaves it (/opt/fdf/var/inherit.
 is admitted once). With the admitted row it has what an invitation holds, and it joins as an invited node does:
 fdf-region-join. From then on it is a member like any other, it offers, and the node behind it inherits from it.
 
-The link. A node in a region does not run the walk, so it has no route to a node that is merely connected to it, and
-that node's own traffic leaves from its .1. Two things follow, and they are the whole of the bootstrap:
-  - the asker's first two requests (reading the offer, writing the want) leave from the address it holds ON THE LINK,
-    on a socket marked as the node's own (SO_MARK 1, etc/setup_iptables: not handed to the proxy), to the member's
-    address on that link. They need no route on either side.
-  - the want says the asker's /24 and its link address. The member that reads it installs that route (metric 23, its
-    own; the region's plan is metric 22), so everything after -- the asker's held read, its proxy's sessions -- is the
-    ordinary path. When the asker has joined it removes its want; the member removes the route, and the region's graph
-    carries that /24 from then on.
+The link. The two are on one link, so each reaches the other's address on it with no route: the asker's requests to
+the member's api.php are ordinary ones, which a node's proxy sends straight to a machine on one of its own links
+(proxy/decision.py [ONLINK_DIRECT_V1]). But a node in a region does not run the walk, so the member has no route to
+the /24 the asker serves, and a held read's fire rides a connection made from the asker's .1. So the want says the
+asker's /24 and the address it holds on the link, and the member that reads it installs that route (metric 23, its
+own; the region's plan is metric 22). When the asker has joined it removes its want; the member removes the route,
+and the region's graph carries that /24 from then on.
 Nothing polls. The asker acts on a merge ending on this node (a network event ran it) and on a neighbour's offer
 appearing (a held read); the member holds one read on its own (inherit, want) family.
 """
-import base64, http.client, ipaddress, json, os, socket, subprocess, sys, threading, time
+import base64, ipaddress, json, os, subprocess, sys, threading, time
 
 BUILD_TAG = "fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]"
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
@@ -63,9 +61,7 @@ SENTINELS = os.environ.get("FROGNET_SENTINEL_DIR", "/etc/sentinels")
 KEY_FILE = os.path.join(VAR, "inherit.key")
 JOIN = os.environ.get("FDF_INHERIT_JOIN", "")           # a test's stand-in for fdf-region-join: run with the line as $1
 ROUTE_METRIC = 23                                       # this program's routes; the region's plan is 22 (graph_apply)
-LINK_TIMEOUT = 3.0                                      # one request on the link: a neighbour that is not a node is silent
 ADMIT_WAIT = 120.0                                      # the asker's bound on one held wait for its admitted row
-_SO_MARK = getattr(socket, "SO_MARK", 36)
 
 
 def log(m):
@@ -172,57 +168,6 @@ def neighbours(gw):
     except FileNotFoundError:
         pass
     return sorted(set(out))
-
-
-# ---------------------------------------------------------------- the link: this node's own socket, from its link address
-class _Link(http.client.HTTPConnection):
-    """A request to a neighbour's port 80 from the address this node holds on the link they share, on a socket marked
-    as the node's own (SO_MARK 1: etc/setup_iptables returns it before the redirect to the proxy). [NO_FALLBACK_V1] a
-    mark that cannot be set is an error: unmarked, the request would go to this node's proxy and leave from its .1."""
-    def __init__(self, host, src, timeout=LINK_TIMEOUT):
-        super().__init__(host, 80, timeout=timeout)
-        self.src = src
-
-    def connect(self):
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.setsockopt(socket.SOL_SOCKET, _SO_MARK, 1)
-        s.bind((self.src, 0))
-        s.settimeout(self.timeout)
-        s.connect((self.host, self.port))
-        self.sock = s
-
-
-def link_call(host, src, method, query, body=None):
-    import urllib.parse
-    c = _Link(host, src)
-    try:
-        data = json.dumps(body).encode() if body is not None else None
-        c.request(method, "/api.php?" + urllib.parse.urlencode(query), body=data,
-                  headers={"Content-Type": "application/json", "Host": host} if data else {"Host": host})
-        r = c.getresponse()
-        raw = r.read()
-    except OSError as e:
-        raise fdfram.RamError("%s %s from %s on the link: %s" % (method, host, src, e))
-    finally:
-        c.close()
-    try:
-        j = json.loads(raw.decode())
-    except ValueError:
-        raise fdfram.RamError("%s %s from %s on the link: HTTP %s, not an api.php answer" % (method, host, src, r.status))
-    if not j.get("ok"):
-        raise fdfram.RamError("%s %s from %s on the link refused: %s" % (method, host, src, j.get("error") or j))
-    return j
-
-
-def link_read(host, src, variable, instance=""):
-    q = {"entity": "sensors", "action": "values", "parse": "1"}
-    q.update(fdfram.RoleRam._filter(SVC, variable, instance))
-    return fdfram.RoleRam._cells(link_call(host, src, "GET", q)["rows"])
-
-
-def link_write(host, src, variable, instance, bag):
-    body = {"SensorType": SVC, "SensorName": "%s.%s" % (variable, instance), "SensorAddress": src, "jsonData": bag}
-    return int(link_call(host, src, "POST", {"entity": "sensor_data", "action": "upsert_by_name"}, body)["sensor_id"])
 
 
 def newest(cells):
@@ -397,8 +342,8 @@ class Asker:
         offers, nodes, found = [], [], {}
 
         def one(host, src):                                   # each neighbour on its own thread: one that is not a
-            try:                                              # node costs its LINK_TIMEOUT once, not once per neighbour
-                found[host] = link_read(host, src, "offer")
+            try:                                              # node is waited for once, not once per neighbour
+                found[host] = fdfram.RoleRam(host).read(SVC, "offer")
             except fdfram.RamError as e:
                 found[host] = e
         ts = [threading.Thread(target=one, args=x, daemon=True) for x in nb]
@@ -407,7 +352,7 @@ class Asker:
         for host, src in nb:
             cells = found.get(host)
             if isinstance(cells, Exception) or cells is None:
-                log("%s: no api.php answered on the link (%s)" % (host, str(cells)[-90:]))
+                log("%s: no api.php answered there (%s)" % (host, str(cells)[-90:]))
                 continue
             nodes.append(host)
             if cells:
@@ -428,14 +373,14 @@ class Asker:
         asked = int(time.time())
         want = {"name": self.name, "guid": self.g, "subnet": _net24(self.gw), "link": src, "pubkey": fdf_seal.public(priv),
                 "asked": asked, "build": BUILD_TAG}
-        log("%s (%s) has a network RAM, region %s: asking it for this node's admission, from %s on the link" %
+        log("%s (%s) has a network RAM, region %s: asking it for this node's admission; this node is %s on the link" %
             (offer.get("name"), host, offer.get("area"), src))
+        rm = fdfram.RoleRam(host)
         try:
-            link_write(host, src, "want", self.g, want)
+            rm.write(SVC, "want", self.g, want)
         except fdfram.RamError as e:
             log("the want was not written at %s (%s); asked again when a merge next ends here" % (host, e))
             return False
-        rm = fdfram.RoleRam(host)
         deadline = time.time() + ADMIT_WAIT
         got = None
         try:
@@ -520,11 +465,11 @@ def status():
     print("in no region: it asks. key: %s" % ("held (%s)" % KEY_FILE if os.path.exists(KEY_FILE) else "not made yet"))
     for host, src in neighbours(gw):
         try:
-            cells = link_read(host, src, "offer")
+            cells = fdfram.RoleRam(host).read(SVC, "offer")
             print("  %-15s from %-15s %s" % (host, src, "offers region %s (%s)" % (newest(cells)["bag"].get("area"), newest(cells)["bag"].get("name"))
                                               if cells else "a node; no network RAM"))
         except fdfram.RamError as e:
-            print("  %-15s from %-15s no api.php on the link (%s)" % (host, src, str(e)[-60:]))
+            print("  %-15s from %-15s no api.php there (%s)" % (host, src, str(e)[-60:]))
 
 
 def main(argv):
