@@ -1,0 +1,32 @@
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#                                                              #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+#                                                              #
+#  This program is free software; you can redistribute it      #
+#  and/or modify it under the terms of the GNU General Public  #
+#  License as published by the Free Software Foundation;       #
+#  version 2 of the License, and no other version.             #
+#                                                              #
+#  This program is distributed in the hope that it will be     #
+#  useful, but WITHOUT ANY WARRANTY; without even the implied  #
+#  warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR     #
+#  PURPOSE.  See the GNU General Public License for details.   #
+#                                                              #
+#  See COPYRIGHT and LICENSE at the root of this tree.         #
+################################################################
+# [INHERITED_ADMISSION_V1] on every node. A node in a region offers: it vouches for the nodes connected to it, and
+# each is admitted to the region with a key of its own. A node in no region asks the nodes it is connected to.
+# /opt/fdf/bin/fdf-inherit status says which, and what it has asked or answered.
+[Unit]
+Description=FrogNet inherited admission (a node connected to a member is admitted on that member's word)
+After=network-online.target frognet-proxy.service frognet-daemon.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/fdf/bin/fdf-inherit serve
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

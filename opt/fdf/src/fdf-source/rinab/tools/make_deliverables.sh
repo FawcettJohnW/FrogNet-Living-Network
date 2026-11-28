@@ -67,6 +67,7 @@ FROGNET_FILES=(
   opt/frognet_semantic/internet_tunnels_v3/wg.py
   etc/systemd/system/fdf-app.service
   etc/systemd/system/frognet-host.service
+  etc/systemd/system/fdf-inherit.service
   usr/local/bin/frognet-merge-watcher.sh
   usr/local/bin/frognet_setup_helper.bash
   usr/local/bin/frognet_dbhost_elector.py

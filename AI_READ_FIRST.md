@@ -716,7 +716,8 @@ reconciled. The procedure is in `opt/fdf/docs/APP-SETUP-AND-OPERATION.md`.
    `api.php`. There is no separate RAM manager for them, no RAM port (`ram_port`, 8841, `--ram-port`,
    `FDF_LAN_RAM_PORT`, `ensure_lan_ram`, `lan-rams.json` are gone) and no LAN fallback list.
    Two kinds (John, 2026-11-10): **independent**, where every node holds its own and nothing is selected (the
-   FrogNetHost role, installed by `setup_lillypad` and kept by `frognet-host serve`), and **floating**, where one host
+   FrogNetHost role, kept by `frognet-host serve`: the program is in `/opt/fdf`, which the FD&F node installer lays on
+   every node, invited or not, `[FROGNETHOST_ON_EVERY_NODE_V1]`), and **floating**, where one host
    among the machines that can see each other holds it and selection moves it on a split or merge (the SystemRam,
    the ControlRam, and the app roles `<app>Host.frognet` / `<team>Host.<app>`). Magnum Croakus §17a.
 2. **Port 80 only**, except services (an AppRam, the region's RAM manager on 8840: each keeps its own port). A role
@@ -758,6 +759,44 @@ reconciled. The procedure is in `opt/fdf/docs/APP-SETUP-AND-OPERATION.md`.
 
 Passwords are never stored or logged, only their verifiers. A machine with no FrogNet 10/8 address cannot hold (it
 has nowhere to be fired at); it says so.
+
+## 10a.2 Admission to a region is inherited (`[INHERITED_ADMISSION_V1]`, John 2026-11-28)
+
+John: "the invitation can be inherited ... only one machine on a LAN is required to have an original invitation ...
+if you connect to another machine that has a network RAM, then you inherit that invitation"; "This is probably a per
+ram setting"; and "If a machine joins the net and gets a route, then splits, it has no wg tunnel of its own. This is
+probably wrong."
+
+1. **Every node holds its own admission.** A node is never in a region by a route through a neighbour. It has its
+   own WireGuard key (made on the node, the private half never leaves), its own edge address and its own tunnel to
+   the hub. What is inherited is the *asking*: a member the node is connected to asks the region for it.
+2. **Connected means on one link**: the node holds a lease on the /24 the member serves, or the member holds an
+   address on the /24 the node serves. Both directions. A member vouches only for a node on a link with it
+   (`fdf-inherit` `Member.place`).
+3. **`/opt/fdf/bin/fdf-inherit serve`, `fdf-inherit.service`, on every node.** In a region (its `join.env`) it
+   *offers*; in none it *asks*. The tuples are in the member's own `api.php`, each written only by its owner:
+   `(inherit, offer, <member>)`, `(inherit, want, <asker's guid>)` {name, guid, subnet, link, pubkey, asked},
+   `(inherit, admitted, <asker's guid>)` {ok, edge, inv, site_key_sealed, why}. The member gets the row from the
+   region with `fdf-identity NAME --pubkey KEY --vouched-by MEMBER --row` (the existing `fdf-identity` exchange in
+   the region's RAM); the site key in it is sealed to the asker's key (`fdf_seal`). The asker then runs
+   `fdf-region-join`, exactly as an invited node does, and offers in its turn: it recurses.
+4. **The setting is the RAM's.** `(inherit, setting, <area>)` {allow, by}, permanent, in the region's RAM; no row
+   means allow. `fdf-identity --serve` on the region host enforces it, so no member can admit past it.
+   `fdf-inherit setting [allow|deny]` on any member. The same name with the same key asked again gets the same edge
+   (after a reboot, a split, a power loss); the same name with another key is refused.
+5. **Nothing polls.** The asker acts on its node's events (a merge ending, its proxy starting, its `join.env`
+   written) and on a held read on a neighbour's offer. The member holds one read on its own `(inherit, want)`, one on
+   the setting while it says deny, and waits on its member session's word (`fdf_watch`) when its RAM manager is not
+   reached. A failed step is logged with what it waits for; nothing is tried in its place.
+6. **One route, for the bootstrap only.** A region member does not walk, so it has no route to a neighbour that is
+   in no region, and a held read's fire rides a connection made from the asker's `.1`. The member installs the
+   asker's /24 via its link address at metric 23 (the region's plan is metric 22) and removes it when the asker has
+   joined; the region's graph carries that /24 from then on.
+7. **Every install lays `/opt/fdf`.** `frognet_install.sh` runs `opt/fdf/dist/fdf-install-<arch>.run` in phase R on
+   every install: with `--invite` it joins; without, it lays the programs and joins nothing (`header.sh` with no
+   argument). A node without `/opt/fdf` cannot inherit.
+
+Oracle: `discovery/test_inherited_admission_oracle.py`. On real installs: `docs/inherited-admission-2026-11-28/`.
 
 ## 10b. FrogTorch: one RAM; PyTorch's tensors are cells in it; every session is a transport driver's connection
 

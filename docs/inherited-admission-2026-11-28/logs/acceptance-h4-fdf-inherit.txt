@@ -1,0 +1,13 @@
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:34:18 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H4 (10.74.74.1) is in no region: it asks the machines it is connected to
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:34:18 connected to 10.72.72.1; none has a network RAM to offer yet
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:35:03 connected to 10.72.72.1; none has a network RAM to offer yet
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:35:36 connected to 10.72.72.1; none has a network RAM to offer yet
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:36:40 connected to 10.72.72.1; none has a network RAM to offer yet
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:37:09 connected to 10.72.72.1; none has a network RAM to offer yet
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:37:09 connected to 10.72.72.1; none has a network RAM to offer yet
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:37:14 10.72.72.1 offers now
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:37:14 made this node's key for its admission: /opt/fdf/var/inherit.key (public EF2Xp9N1VgIw)
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:37:14 H2 (10.72.72.1) has a network RAM, region rig: asking it for this node's admission; this node is 10.72.72.68 on the link
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:37:14 admitted on H2's word: region rig, edge 10.253.1.7; joining as an invited node does
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:37:55 this node is in region rig
+FrogNetHost.H4 python3[16192]: [fdf-inherit] 15:37:55 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H4 (10.74.74.1) is in region rig: it offers
