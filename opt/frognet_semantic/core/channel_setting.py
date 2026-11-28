@@ -281,33 +281,26 @@ def _hosted() -> dict:
 
 
 def _put_cell(mem: str, role: str, value: dict, stamp: Optional[tuple]) -> Optional[tuple]:
-    """This machine's cell of a Role's setting in one memory of the Role: written (one cell for each machine that
-    writes, so this replaces what this machine wrote there before), and the cells of other machines with an OLDER
-    stamp removed, so the setting is one cell again ([THE_NEWEST_CELL_IS_THE_SETTING_V1]). A cell with a newer stamp
-    is never removed: it is the setting, and whoever reads the memory takes it. `stamp`: the stamp the cell carries
-    (a host's copy), or None for a cell that takes its store's own (the Admin's write). Returns the cell's stamp, or
-    None when the write was not taken."""
+    """This machine's cell of a Role's setting in one memory of the Role (a tuple is one cell for each machine that
+    writes it, so this replaces what this machine wrote there before, and touches no other machine's cell). `stamp`:
+    the stamp the cell carries (a host's copy), or None for a cell that takes its store's own (the Admin's write).
+    Returns the cell's stamp, or None when the write was not taken.
+
+    No other machine's cell is removed. Until v12 a write removed the cells that other machines had written before
+    it, so the setting was one cell ([THE_NEWEST_CELL_IS_THE_SETTING_V1]). The setting is now the cell with the newest
+    stamp, whatever else is there, so an older cell is only an older cell. And removing one lost a write: the Admin
+    read the memory, its host rewrote its own cell there with the new setting, and the Admin then removed that cell
+    by its id, as the older one it had read (between machines, 28 Nov 2026: Seattle5 was left with no cell of its
+    own, and a store tells no one of a removal)."""
     T, _ = _tuples()
     v = {k: x for k, x in value.items() if k not in ("ts", STAMP)}
     if stamp is not None:
         v[STAMP] = [stamp[0], stamp[1], stamp[2]]
     if not T.put(SERVICE, VAR, role, v, dbhost=mem, own=False):
         return None
-    cells = _cells(T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role)), role, mem)
-    mine = [c for c in cells if str(c[2].get("SensorAddress") or "") == T.my_ip()]
-    if not mine:
-        return None                                      # the write was answered and the cell is not there
-    at = max(c[0] for c in mine)
-    for c_stamp, _v, r in cells:
-        if str(r.get("SensorAddress") or "") != T.my_ip() and c_stamp < at:
-            try:
-                if T._delete_by_id(mem, r.get("SensorID")):
-                    print("[CHANNEL-SETTING] %s [THE_NEWEST_CELL_IS_THE_SETTING_V1] the cell of %s's setting in %s written from %s, "
-                          "stamped %s, is older than this machine's (%s) and removed" % (BUILD, role, mem, r.get("SensorAddress"), list(c_stamp), list(at)), flush=True)
-            except Exception as e:                       # not removed now: every reader takes the newest cell all the same
-                print("[CHANNEL-SETTING] %s an older cell of %s's setting in %s was not removed (%s: %s); readers take the newest "
-                      "one, and the next write removes it" % (BUILD, role, mem, type(e).__name__, e), flush=True)
-    return at
+    mine = [c for c in _cells(T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role)), role, mem)
+            if str(c[2].get("SensorAddress") or "") == T.my_ip()]
+    return max(c[0] for c in mine) if mine else None     # (None: the write was answered and the cell is not there)
 
 
 def _keep_local() -> None:

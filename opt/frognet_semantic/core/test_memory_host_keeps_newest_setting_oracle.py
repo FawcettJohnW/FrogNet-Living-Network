@@ -55,6 +55,7 @@ class Store:
 STORES = {}
 ME = {"ip": ADMIN}
 WRITES = []                                               # (who, memory, value) for every write made
+REMOVED = []                                              # (who, memory, cell id) for every cell removed
 
 
 class T:
@@ -92,6 +93,7 @@ class T:
     def _delete_by_id(dbhost, sensor_id, **k):
         st = STORES[dbhost]
         n = len(st.rows)
+        REMOVED.append((ME["ip"], dbhost, sensor_id))
         st.rows = [r for r in st.rows if r["SensorID"] != sensor_id]
         return len(st.rows) != n
 
@@ -292,6 +294,10 @@ def main():
     cells = says()
     check("merged, every machine holds the one written later (New-York-1's side, 6050)",
           all(c[0] == "openqasm" and c[1][0] == 6050 for c in cells.values()), cells)
+
+    print("9. no machine removes another machine's cell")
+    check("through all of the above no cell was removed by anyone: a machine rewrites its own cell and touches no other "
+          "(removing 'the older cell' by its id lost a write between machines, 28 Nov 2026)", not REMOVED, REMOVED)
 
     print("\n%d passed, %d failed" % (passed, failed))
     print("ORACLE: %s" % ("PASS" if not failed else "FAIL"))

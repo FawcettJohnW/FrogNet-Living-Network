@@ -162,11 +162,13 @@ def said(path, pattern, since=0.0):
     return [x for x in re.findall(pattern, open(path, errors="replace").read()) if float(x if isinstance(x, str) else x[0]) >= since]
 
 
-def sites_up(a, check):
-    """The three sites, their network software, the keys, the election, and the seven memories' role lines."""
+def sites_up(a, check, key="trial3", elect=True):
+    """The three sites, their network software, the keys, the election, and the seven memories' role lines.
+    (`key`, `elect`: simulation/admin_state_tier.py brings the same machines up on another topology and places the
+    memories it needs itself.)"""
     dbc = json.load(open(os.environ["FROGNET_DB_CONFIG"]))
     tmp = tempfile.mkdtemp(prefix="roles-exercise-")
-    net = W.net_of("trial3")
+    net = W.net_of(key)
     machines = [W.Machine(i, name, ip, roles, tmp, ifaces) for i, (name, ip, roles, ifaces) in enumerate(net["machines"])]
     by = {m.name: m for m in machines}
     W.tear_down(machines)
@@ -219,6 +221,8 @@ def sites_up(a, check):
         # [A_ROLE_WITH_A_SETTING_TRAVELS_IN_THE_FRAME_V1] machines told %r, as John's nodes are: a daemon starts its
         # frame end at the first framed arrival, and a proxy takes the frame when it first sends for a Role
         print("   machines told %r: no daemon listens on chorus until a framed connection arrives" % START, flush=True)
+    if not elect:
+        return net, machines, by, tmp
     elect_memories(machines, by, check)
     named = {m.name: all(m.exec(["getent", "hosts", memory(role)]).stdout.split()[:1] == [by[SITES[site]].ip] for role, site in ROLES)
              for m in machines}
