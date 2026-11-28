@@ -874,6 +874,8 @@ def _say_where_i_am(v: Optional[dict]) -> None:
                 print("[CHANNEL-SETTING] this end's own tuple (what it runs) was not taken by the ControlRam; it is written "
                       "again when this end's held read next returns", flush=True)
             for mem, role in memories().items():
+                if mem in _mem_parked:
+                    continue                             # its machine does not answer: the report is written there when its hold is next taken (_run_memory)
                 mine = {"build": builds()}
                 if role in holds:
                     mine["rams"] = {role: holds[role]}
@@ -952,7 +954,7 @@ def _hold_the_memories() -> None:
 
 def _run_memory(mem: str) -> None:
     T, H = _tuples()
-    role, seen, refused = role_of(mem), None, 0
+    role, seen, refused, waited = role_of(mem), None, 0, False
     while True:
         ev = _mem_holds.get(mem)
         if ev is None:
@@ -979,9 +981,10 @@ def _run_memory(mem: str) -> None:
                 if refused <= 3:
                     continue
             refused = 0
-            _mem_parked.add(mem)                         # the next event: the hosts file rewritten, or this process next using the channel
+            _mem_parked.add(mem)                         # the next event: the hosts file rewritten, or a connection to this memory's machine opening (connection_opened)
             ev.wait()
             _mem_parked.discard(mem)
+            waited = True
             continue
         if _mem_holds.get(mem) is not ev:
             return
@@ -993,8 +996,9 @@ def _run_memory(mem: str) -> None:
                      [(r.get("SensorName"), r.get("SensorAddress"), r.get("UpdatedAtEpoch"), sorted((r.get("data") or {}).keys()) if isinstance(r.get("data"), dict) else type(r.get("data")).__name__)
                       for r in (rows or [])][:8]), flush=True)
         _woke.put(("memory", mem, cell))
-        if _report_owed:
+        if _report_owed or waited:
             report()                                     # [A_REPORT_NOT_WRITTEN_IS_WRITTEN_AT_THE_NEXT_EVENT_V1] this memory has just answered
+            waited = False                               # (waited: no report was written here while its machine did not answer)
 
 
 def _stamp_what_is_held(every: dict, stamps: dict) -> None:
@@ -1052,18 +1056,50 @@ def current() -> Optional[dict]:
     start()
     if _parked:
         _kick.set()                      # this use of the channel is the event the hold was waiting for
-    if _mem_parked:
-        for mem in list(_mem_parked):    # and the event a Role memory's hold was waiting for
+    return _cur
+
+
+def connection_opened(ip: str) -> None:
+    """[A_HOLD_NOT_TAKEN_IS_HELD_WHEN_ITS_MACHINE_ANSWERS_V1] A connection of the channel to or from the machine at
+    `ip` has opened: that machine is reached again. That is the event a hold on a Role memory THERE was waiting for,
+    when it was not taken.
+
+    Until v12 the event was "this process next using the channel", any use, to anywhere. In a node's proxy the hold's
+    own request is a use of the channel: a hold that could not be taken (its memory's machine was away) was tried
+    again by its own attempt, 40 times a second for as long as the machine was away, with as many reads and reports
+    beside it (between machines, 28 Nov 2026, topo_chain_3: 1,513 failed dials of A from C in the 15 s B was gone).
+    The dials did not stop when the network was whole again until one succeeded, and core/not_frognet, counting
+    them, marked A not FrogNet just after the merge had flushed its marks: C never dialled A again. Now a hold that
+    was not taken waits for the hosts file to be rewritten (the merge) or for its memory's machine to answer."""
+    if not _mem_parked:
+        return
+    _, H = _tuples()
+    at: dict = {}
+    try:
+        with open(H.HOSTS) as f:
+            for line in f:
+                p = line.split("#", 1)[0].split()
+                if p and p[0] == ip:
+                    for n in p[1:]:
+                        at[n.lower()] = True
+    except OSError:
+        return
+    for mem in list(_mem_parked):
+        if mem.lower() in at:
             ev = _mem_holds.get(mem)
             if ev is not None:
                 ev.set()
-    return _cur
 
 
 def _read_memories_now() -> tuple:
     """One read of each Role memory's setting, made at an event (see read_now)."""
     T, _ = _tuples()
     for mem, role in memories().items():
+        if mem in _mem_parked:
+            # its hold was not taken: its machine did not answer. It is not asked again here (the asking would be one
+            # more connection that ends, which is what this read is made at); its hold is taken when that machine
+            # answers or the hosts file is rewritten, and what the hold returns is what this read would have read.
+            continue
         try:
             rows = T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role))
             cell, own = _newest(rows, role, mem), _own_cell(rows, role, mem)

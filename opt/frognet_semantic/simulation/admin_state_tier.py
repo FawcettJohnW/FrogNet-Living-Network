@@ -261,23 +261,36 @@ def run_split(a, check):
     hosts = [(A, "unitsHost.alpha"), (C, "unitsHost.charlie")]
     say("")
     say("== %s, run split: the chain A (%s) - B (%s) - C (%s). The Role units: unitsHost.alpha on A, unitsHost.charlie on C." % (BUILD, A.ip, B.ip, C.ip))
-    rc, last, out = set_units(B, "--protocol", "chorus")
-    check(rc == 0, "the Admin on B: set units --protocol chorus: %s" % last[:160])
-    got, took = table("0. whole: after the Admin on B wrote chorus", hosts, same("chorus"))
-    check(same("chorus")(got), "whole, A and C each hold chorus in their own cell, same stamp")
+    rc, last, out = set_units(B, *a.whole.split())
+    check(rc == 0, "the Admin on B: set units %s: %s" % (a.whole, last[:160]))
+    got, took = table("0. whole: after the Admin on B wrote (set units %s)" % a.whole, hosts, same())
+    check(same()(got), "whole, A and C each hold it in their own cell, same stamp")
     whole = got["A"]
     gone = leave(net, machines, B)
     blocks = sorted("+".join(o.name for o in m.block) for m in (A, C))
     check(len(gone) >= 2 and blocks == ["A", "C"], "B is killed where it stands; the merge ran: A and C are apart, each alone (%s)" % blocks)
-    rc, last, out = set_units(A, "--protocol", "tcp", "--wait", "20")
-    check(rc == 0, "apart, the Admin on A's side: set units --protocol tcp: %s" % last[:160])
+    wa, wc = a.side_a.split(), a.side_c.split()
+    if wa:
+        rc, last, out = set_units(A, *wa, "--wait", "20")
+        check(rc == 0, "apart, the Admin on A's side: set units %s: %s" % (a.side_a, last[:160]))
+    else:
+        say("  apart, no Admin writes on A's side: A keeps running the setting it had")
     time.sleep(2.1)                                                   # the two sides' writes are in different database seconds
-    rc, last, out = set_units(C, "--protocol", "openqasm", "--wait", "20")
-    check(rc == 0, "apart, the Admin on C's side, later: set units --protocol openqasm: %s" % last[:160])
+    if not wc:
+        back = come_back(net, machines, B, R.START)
+        check(back and all(len(m.block) == 3 for m in machines), "no Admin wrote while they were apart. B is back and the merge ran: every machine knows all three")
+        rc, last, out = set_units(B, *a.after.split(), "--wait", "40")
+        check(rc == 0, "merged, the Admin on B: set units %s: %s" % (a.after, last[:200]))
+        want = lambda g: all(c is not None for c in g.values()) and len({c[1] for c in g.values()}) == 1 and g["A"][1] > whole[1]
+        got, took = table("1. merged, after the Admin on B wrote (set units %s)" % a.after, hosts, want)
+        check(want(got), "merged, A and C each took the write made after the merge, same stamp")
+        return machines
+    rc, last, out = set_units(C, *wc, "--wait", "20")
+    check(rc == 0, "apart, the Admin on C's side, later: set units %s: %s" % (a.side_c, last[:160]))
     got, took = table("1. apart: each side after its own Admin's write", hosts,
-                      lambda g: g["A"] and g["C"] and g["A"][0].get("driver") == "tcp" and g["C"][0].get("driver") == "openqasm")
-    check(got["A"][0].get("driver") == "tcp" and got["C"][0].get("driver") == "openqasm" and got["C"][1] > got["A"][1] > whole[1],
-          "apart, A holds tcp and C holds openqasm; C's is stamped later")
+                      lambda g: g["A"] and g["C"] and g["A"][1] >= whole[1] and g["C"][1] > g["A"][1])
+    check(got["A"] and got["C"] and got["C"][1] > got["A"][1] >= whole[1] and show(got["A"][0]) != show(got["C"][0]),
+          "apart, A holds its side's setting and C holds its side's; C's is stamped later")
     later = got["C"]
     back = come_back(net, machines, B, R.START)
     check(back and all(len(m.block) == 3 for m in machines), "B is back and the merge ran: every machine knows all three")
@@ -294,6 +307,10 @@ def main():
     ap.add_argument("--links", default="none")
     ap.add_argument("--told", default="auto", help="what every machine's transport file says; `auto` is what John's nodes say")
     ap.add_argument("--report", default="", help="write the run report to this file")
+    ap.add_argument("--whole", default="--protocol chorus", help="run split: what the Admin sets before the split")
+    ap.add_argument("--after", default="--protocol openqasm", help="run split with no write on either side: what the Admin sets after the merge")
+    ap.add_argument("--side-a", default="--protocol tcp", help="run split: what the Admin on A's side sets while the sides are apart")
+    ap.add_argument("--side-c", default="--protocol openqasm", help="run split: what the Admin on C's side sets, later")
     ap.add_argument("--keep", action="store_true")
     a = ap.parse_args()
     R.START = a.told

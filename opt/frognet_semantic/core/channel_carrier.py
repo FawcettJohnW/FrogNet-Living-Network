@@ -109,6 +109,17 @@ SHARED_PORT = False                  # True when the daemon's TCP listener holds
 WIRE_BYTES = os.environ.get("FROGNET_WIRE_BYTES") == "1"      # [BYTES_ON_THE_CONNECTION_V1] a measurement's switch
 
 
+def _opened(ip: str) -> None:
+    """[A_HOLD_NOT_TAKEN_IS_HELD_WHEN_ITS_MACHINE_ANSWERS_V1] The machine at `ip` is reached: a connection to it opened,
+    one from it was taken, or it said its first thing on a wire session this layer rides. core/channel_setting takes
+    that as the event a hold on a memory there was waiting for."""
+    try:
+        from core import channel_setting
+        channel_setting.connection_opened(ip)
+    except Exception as e:
+        print("[CHANNEL-FRAME] %s what waits on %s was not told it is reached: %s: %r" % (BUILD, ip, type(e).__name__, e), flush=True)
+
+
 def _setting(role: str) -> dict:
     from core import channel_setting
     s = dict(channel_setting.setting_of(role) or {})
@@ -247,6 +258,7 @@ class FrameCarrier:
         with self._lock:
             self._accepted.add(link)
         self._say("%s a connection from %s:%d is this carrier's; it is held open" % (BUILD, addr[0], addr[1]))
+        _opened(addr[0])
         threading.Thread(target=self._read, args=(link,), daemon=True, name="frame-read-%s" % addr[0]).start()
         return True
 
@@ -267,6 +279,7 @@ class FrameCarrier:
             self._accepted.add(link)
         self._say("%s [THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] the wire session from %s carries this layer's packets (%d); no "
                   "connection is opened for them" % (BUILD, peer_ip, addr[1]))
+        _opened(peer_ip)
         threading.Thread(target=self._read, args=(link,), daemon=True, name="frame-read-%s" % peer_ip).start()
 
     def send_reply(self, dest: Tuple[str, int], rpc_id: int, payload: bytes) -> None:
@@ -326,6 +339,7 @@ class FrameCarrier:
                 self._links[far] = link
             self._say("%s the connection to %s:%d is open; it is held open, and everything for that destination crosses it"
                       % (BUILD, far[0], far[1]))
+            _opened(far[0])
             threading.Thread(target=self._read, args=(link,), daemon=True, name="frame-read-%s" % far[0]).start()
             return link
 
@@ -462,6 +476,9 @@ class FrameCarrier:
     def _arrived(self, link: F.Link, role: str, stream: int, counter: int, reply: bool, payload: bytes) -> None:
         """One message opened on a connection, in the order it was opened (the Link calls this)."""
         self.bytes_in += len(payload)
+        if not getattr(link, "_answered", False):     # the first thing the far machine has said on this connection
+            link._answered = True
+            _opened(link.far[0])
         if len(link._in) != getattr(link, "_reported", 0):     # a Role this end had not carried: it is in the report from here
             link._reported = len(link._in)
             threading.Thread(target=self._report, daemon=True, name="frame-report").start()
