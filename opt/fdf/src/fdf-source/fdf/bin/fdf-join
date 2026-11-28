@@ -80,20 +80,6 @@ RestartSec=2
 [Install]
 WantedBy=multi-user.target
 UNIT
-[Unit]
-Description=FD&F apps: serve the app RAMs this member is chosen for, and say where each is
-After=fdf-client.service
-Wants=fdf-client.service
-
-[Service]
-Environment=FDF_FACTS=/opt/fdf/var/facts.json
-ExecStart=/usr/bin/python3 /opt/fdf/bin/fdf-app serve
-Restart=always
-RestartSec=2
-
-[Install]
-WantedBy=multi-user.target
-UNIT
 systemctl daemon-reload
 systemctl enable fdf-facts.service fdf-client.service fdf-app.service
 T1=$(date +%s.%N); systemctl restart fdf-facts.service

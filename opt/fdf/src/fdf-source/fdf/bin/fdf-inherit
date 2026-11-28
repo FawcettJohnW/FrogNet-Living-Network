@@ -235,13 +235,22 @@ class Member:
                     self.route(g, bag["subnet"], bag["link"], where[1])
                 log("%s (%s, %s, key %s) is connected to this node (%s) and wants admission: asking %s's RAM" %
                     (name, g, bag.get("subnet"), pub[:12], where[0], area()))
-                p = subprocess.run([sys.executable, os.path.join(FDF_BIN, "fdf-identity"), name, "--pubkey", pub,
-                                    "--vouched-by", self.name, "--row", "--wait=45"], capture_output=True, text=True)
-                row = next((l for l in p.stdout.splitlines() if l.startswith("{")), "")
-                if row:
-                    answer.update(json.loads(row))
-                else:
-                    answer["why"] = (p.stderr.strip().splitlines() or ["fdf-identity gave no row (exit %d)" % p.returncode])[-1]
+                while True:
+                    at, since = fdfram.where(), time.time()
+                    p = subprocess.run([sys.executable, os.path.join(FDF_BIN, "fdf-identity"), name, "--pubkey", pub,
+                                        "--vouched-by", self.name, "--row", "--wait=45"], capture_output=True, text=True)
+                    row = next((l for l in p.stdout.splitlines() if l.startswith("{")), "")
+                    if row:
+                        answer.update(json.loads(row))
+                        break
+                    # no row: the region did not answer (this node's own tunnel is not up yet, or is down). That is not
+                    # the region's no, so nothing is written for the asker. [EVENTS_NOT_TIMERS_V1] this node's member
+                    # says when its RAM manager is reached again (fdf_watch); the question is asked then.
+                    log("%s: %s's RAM at %s did not answer (%s); asked again when this node reaches it" % (
+                        name, area(), at, (p.stderr.strip().splitlines() or ["fdf-identity exit %d" % p.returncode])[-1][-160:]))
+                    fdf_watch.up_or_moved(at, since, lambda: fdfram.where() if joined() else "")
+                    if not joined():
+                        return
         except Exception as e:                                # said in the row the asker reads, and here
             answer["why"] = "%s: %s" % (type(e).__name__, e)
         answer["asked"], answer["by"] = bag.get("asked"), self.name
@@ -251,8 +260,6 @@ class Member:
     def run(self):
         ar = area()
         log("build %s; %s (%s) is in region %s: it offers" % (BUILD_TAG, self.name, self.gw, ar))
-        hosts_event = threading.Event()
-        threading.Thread(target=watch_merges, args=(hosts_event,), daemon=True).start()
         offered = False
         while joined():
             try:
@@ -263,7 +270,7 @@ class Member:
             except fdfram.RamError as e:
                 log("the read on this node's own (inherit, want) ended (%s); held again when a merge next ends here" % e)
                 offered = False
-                hosts_event.wait(); hosts_event.clear()
+                EVENT.wait(); EVENT.clear()
                 continue
             wants = {c["instance"]: c["bag"] for c in cells}
             for g, bag in wants.items():
@@ -284,13 +291,21 @@ class Member:
             self.ram.remove(c)
 
 
-def watch_merges(event):
-    """A merge ending on this node is the event: a network event ran it (an interface, a lease, a neighbour's word).
-    runMerge.bash makes /etc/sentinels/mergePending at its start and removes it at its end."""
+EVENT = threading.Event()                                 # this node has something new to act on
+
+
+def watch_events(event):
+    """This node's own events, one thread:
+      a merge ended here   a network event ran it (an interface, a lease, a neighbour's word): runMerge.bash makes
+                           /etc/sentinels/mergePending at its start and removes it at its end
+      it joined, or left   /opt/fdf/var/join.env written (fdf-region-join) or removed (fdf-leave)"""
     os.makedirs(SENTINELS, exist_ok=True)
+    os.makedirs(VAR, exist_ok=True)
     w = fdf_watch.Inotify(SENTINELS)
+    w.add(VAR)
     while True:
-        if "mergePending" in w.read() and not os.path.exists(os.path.join(SENTINELS, "mergePending")):
+        names = w.read()
+        if "join.env" in names or ("mergePending" in names and not os.path.exists(os.path.join(SENTINELS, "mergePending"))):
             event.set()
 
 
@@ -299,7 +314,6 @@ class Asker:
     def __init__(self):
         self.g = guid()
         self.name, self.gw = in_place()
-        self.event = threading.Event()
         self.holding = set()                                  # neighbours whose offer this node holds a read for
 
     def key(self):
@@ -327,7 +341,7 @@ class Asker:
             while not joined():
                 if rm.read(SVC, "offer", after=0, wait_s=fdfram.HOLD_S):
                     log("%s offers now" % host)
-                    self.event.set()
+                    EVENT.set()
                     return
         except fdfram.RamError as e:
             log("the read on %s's offer ended (%s); held again when a merge next ends here" % (host, e))
@@ -421,14 +435,13 @@ class Asker:
 
     def run(self):
         log("build %s; %s (%s) is in no region: it asks the machines it is connected to" % (BUILD_TAG, self.name, self.gw))
-        threading.Thread(target=watch_merges, args=(self.event,), daemon=True).start()
         while not joined():
             try:
                 if self.attempt():
                     break
             except Exception as e:                            # said; the next event asks again
                 log("this pass ended: %s: %s; asked again when a merge next ends here" % (type(e).__name__, e))
-            self.event.wait(); self.event.clear()             # a merge ended here, or a neighbour's offer appeared
+            EVENT.wait(); EVENT.clear()             # a merge ended here, or a neighbour's offer appeared
         log("this node is in region %s" % area())
 
 
@@ -475,6 +488,7 @@ def status():
 def main(argv):
     a = argv[1:]
     if a == ["serve"]:
+        threading.Thread(target=watch_events, args=(EVENT,), daemon=True).start()
         while True:                                           # a node's place changes: it joins (asks -> offers), it leaves
             (Member() if joined() else Asker()).run()
     if a and a[0] == "setting" and len(a) <= 2:
