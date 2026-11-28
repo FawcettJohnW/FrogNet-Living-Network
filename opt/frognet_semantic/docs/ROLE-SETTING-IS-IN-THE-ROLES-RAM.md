@@ -35,8 +35,10 @@ One held read per process, on the ControlRam's `channel` service.
         (channel, setting, semantic)           traffic of no Role (the SystemRam's and the ControlRam's own)
         (channel, at, ...)                     each end's report for `semantic` only: no Role is named in it
 
-- The owner's tool (`channel_admin.py`) writes a Role's setting into every memory of that Role its node's hosts file
-  names, and reads the ends' reports from those memories.
+- The owner's tool (`channel_admin.py`) makes ONE write of a Role's setting, into one memory of the Role (the one its
+  own node hosts, else the first by name), and reads the ends' reports from the Role's memories. Each machine that
+  hosts a memory of the Role keeps its own cell there at the newest setting among the Role's memories (v12, "One
+  write, and each memory host keeps it" below). Through v11 the tool wrote the setting into every memory itself.
 - An end holds its read on each Role memory its hosts file names (one held read per memory), and on the ControlRam for
   `semantic`. A memory that leaves the hosts file ends its hold; a new one starts one. Nothing polls.
 - A machine that does not carry a Role reads nothing about it, and the ControlRam says nothing of any Role's protocol,
@@ -159,6 +161,53 @@ the between-machines tier, the five Roles-exercise tiers and the discovery gate 
 John, 08:20: "Remove homa from run_all." `proxy/test_homa_ordering_oracle.py` (15 of the 62 minutes, 14 idle, failing
 before and after this work) and `core/test_homa_sim_oracle.py` are out of the gate; the files stay. The tiers that
 run chorus and tcp on the driver the nodes use stay.
+
+## One write, and each memory host keeps it (v12, 28 Nov 2026)
+
+John's statement of work "Opportunistic Admin State Propagation", 28 Nov 2026, and his answers that day: the family is
+the Role's channel setting; "The tuple has an envelope and in that is the database timestamp"; "Local tuple means you
+write it to the ram you own"; a machine "writes its own first, then checks for more recent versions".
+`[A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1]`, `core/channel_setting.py`.
+
+- **The Admin makes one write**, into one memory of the Role. Nothing is sent to any machine, and nothing new is
+  reported or waited for.
+- **Each machine that hosts a memory of the Role keeps its own cell** of (channel, setting, `<Role>`) in the memory it
+  hosts. Its ends already hold a read on every memory of the Role. When one of those reads returns, the end takes the
+  newest setting as it always did, and then the host's own cell is made that setting (`_keep_local`). That is all
+  that is done where the read returns. The same setting with the same stamp is not written again.
+- **The stamp** is the envelope's database timestamp, then the cell's id in that store, then the name of the memory:
+  (`UpdatedAtEpoch`, `SensorID`, memory). The store the Admin's write went into makes it. A host's copy carries it
+  in its value (`"stamp": [epoch, id, memory]`), because the copy's own envelope says when the copy was made: a host
+  that had been away and wrote the old setting it held would otherwise be the newest cell there is. Equal timestamps
+  are settled by the id and then the memory's name, the same on every machine. The stamp is not in the check.
+- **Its own first, then what is newer.** A machine that comes to host a memory (the memory moved to it, its store was
+  emptied) reads its own memory first and writes what it holds, with the stamp that setting had. Its reads on the
+  Role's other memories then return, and a newer stamp replaces it.
+- **A store whose clock is behind** (`[AN_ADMINS_WRITE_IS_THE_NEWEST_V1]`): the Admin's machine reads the newest stamp
+  among the Role's memories before it writes. If the store stamps the write no later than that, the write carries
+  a stamp one second past it. By the stores' clocks alone an Admin's write into a store with an old clock would lose
+  to the setting it replaces.
+- **No machine removes another machine's cell.** Through v11 a write removed the cells other machines had written
+  before it. Between machines that lost a write: the Admin read the memory, the host rewrote its own cell with the
+  new setting, and the Admin then removed that cell by its id. The setting is the cell with the newest stamp,
+  whatever else is there.
+- **When a memory's machine does not answer** (`[A_HOLD_NOT_TAKEN_IS_HELD_WHEN_ITS_MACHINE_ANSWERS_V1]`): the hold on
+  it waits for the hosts file to be rewritten (the merge) or for a connection to or from that machine to open. It
+  is not read at other events and no report is written into it until its hold is taken. Through v11 the event was any
+  use of the channel, and in a node's proxy the hold's own request is one: 1,513 failed dials in 15 s between two
+  machines that were apart, which left one marked not FrogNet after the merge.
+- **A frame connection that ended ends its wire session** (`[A_FRAME_CONNECTION_THAT_ENDED_ENDS_ITS_SESSION_V1]`,
+  `proxy/transport_semantic.py`): when the path between two machines was gone for a few seconds the frame
+  connection ended at one end and the TCP session under it lived on. The next frame connection on the same session
+  started its sequences again while the far end kept the old ones, and every request for the Role failed ("a
+  frame on sequence 255, which nothing has named") until a process was restarted.
+
+Tests: `core/test_memory_host_keeps_newest_setting_oracle.py` (the rules, on stand-in stores with clocks the oracle
+sets) and `simulation/admin_state_tier.py` (between machines; it prints each machine's own cell and stamp at each
+point). The record of the runs: `docs/admin-state-2026-11-28/`.
+
+Not in this build: the Communicator's own memory (comms-ram) and the Android and Windows apps' copy of the channel
+code (`Channel.java`, `channel.hpp`) read and write the setting as before.
 
 ## Known limits
 

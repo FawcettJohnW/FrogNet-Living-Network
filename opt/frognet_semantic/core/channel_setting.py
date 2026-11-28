@@ -39,8 +39,10 @@ able to tell that a connection is encrypted or what the parameters are.") WHERE 
 Until this build both were in the ControlRam, which every machine of the network reads. The ControlRam now holds
 nothing of any Role's protocol, whether it is sealed, its algorithm or its number; a machine that does not carry a
 Role reads nothing of it. An end holds its read on each Role memory its hosts file names (one held read for each),
-and the owner writes a Role's setting into every memory of the Role. A Role's memories carry one setting: an end
-takes the cell a store stamped newest among them. The setting is read through the Role's own channel, sealed like
+and the owner makes ONE write of a Role's setting, into one memory of the Role; each machine that hosts a memory of
+the Role keeps its own cell there at the newest setting among the Role's memories
+([A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1], v12, below: the stamp, and what a host does). A Role's memories carry
+one setting: an end takes the cell with the newest stamp among them. The setting is read through the Role's own channel, sealed like
 the rest of the Role's traffic: an end can open what tells it of a new key because the sender states its number in the
 clear when it switches, and the receiver advances its secret until the key opens ([THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1],
 core/channel_frame.py).
@@ -953,9 +955,20 @@ def _hold_the_memories() -> None:
         threading.Thread(target=_run_memory, args=(mem,), daemon=True, name="channel-setting-" + mem[:24]).start()
 
 
+_NO_ANSWER = re.compile(r"Errno 11[0-3]\b|errno=11[0-3]\b|ConnectionRefused|No route to host|Network is unreachable|timed out|TimeoutError|"
+                        r"cached non-FrogNet|no connection to |name resolution", re.I)
+
+
+def _did_not_answer(e: Exception) -> bool:
+    """A hold was not taken because its memory's machine did not answer at all: there is no route to it, it refused
+    the connection, nothing came back in time, this node has marked it not FrogNet, or the hosts file does not name
+    it. (What the node's own proxy says of the attempt is the text looked at; the errors are the kernel's.)"""
+    return bool(_NO_ANSWER.search(str(e)))
+
+
 def _run_memory(mem: str) -> None:
     T, H = _tuples()
-    role, seen, refused, waited = role_of(mem), None, 0, False
+    role, seen, refused, waited, used = role_of(mem), None, 0, False, False
     while True:
         ev = _mem_holds.get(mem)
         if ev is None:
@@ -968,7 +981,7 @@ def _run_memory(mem: str) -> None:
             # setting woke the read made for command, and units' read never returned (simulator, 28 Nov 2026).
             rows = H.wait_change(SERVICE, mem, seen, name=T.var_name(VAR, role), wait_s=HOLD_S)
             seen = H.signature(rows)
-            refused = 0
+            refused, used = 0, False
         except Exception as e:
             print("[CHANNEL-SETTING] %s the hold on (%s, %s) in the Role %s's memory %s was not taken: %r; holding again at the "
                   "next event" % (BUILD, SERVICE, VAR, role, mem, e), flush=True)
@@ -982,10 +995,17 @@ def _run_memory(mem: str) -> None:
                 if refused <= 3:
                     continue
             refused = 0
-            # the next event: the hosts file rewritten; a connection to this memory's machine opening, when the
-            # machine did not answer; this process next using the channel, when something answered and said no
-            # (HTTP 4xx: the request was not understood yet, as at a start). See connection_opened.
-            if re.search(r"HTTP 4\d\d", str(e)):
+            # the next event: the hosts file rewritten; a connection with this memory's machine opening; and this
+            # process next using the channel, unless the memory's machine DID NOT ANSWER (no route, refused, no
+            # reply in time, marked not FrogNet). For that, the channel's use is the event ONCE (at a start the far
+            # daemon is not listening yet and is a moment later); a second time running, its machine is away, and
+            # the channel's use is no event for it. Anything else that went wrong was said by something that
+            # answered (a request not understood yet, a reply that did not decode), and the next use finds it
+            # well, as before. See connection_opened.
+            if not _did_not_answer(e):
+                _mem_refused.add(mem)
+            elif not used:
+                used = True
                 _mem_refused.add(mem)
             _mem_parked.add(mem)
             ev.wait()
@@ -1079,14 +1099,12 @@ def connection_opened(ip: str) -> None:
     Until v12 the event was "this process next using the channel", any use, to anywhere, whatever the reason the hold
     was not taken. That event is kept for a hold that was ANSWERED and told no (HTTP 4xx: at a start, a request
     arrives before what serves it is ready, and the next use of the channel finds it ready). It is no longer the
-    event for a hold whose machine did not answer. In a node's proxy the hold's own request is a use of the channel:
+    event, after the first time, for a hold whose machine did not answer. In a node's proxy the hold's own request is a use of the channel:
     a hold that could not be taken because its memory's machine was away was tried again by its own attempt, 40
     times a second for as long as the machine was away, with as many reads and reports beside it (between machines, 28 Nov 2026, topo_chain_3: 1,513 failed dials of A from C in the 15 s B was gone).
     The dials did not stop when the network was whole again until one succeeded, and core/not_frognet, counting
     them, marked A not FrogNet just after the merge had flushed its marks: C never dialled A again. Now a hold that
     was not taken waits for the hosts file to be rewritten (the merge) or for its memory's machine to answer."""
-    if not _mem_parked:
-        return
     _, H = _tuples()
     at: dict = {}
     try:
@@ -1098,11 +1116,11 @@ def connection_opened(ip: str) -> None:
                         at[n.lower()] = True
     except OSError:
         return
-    for mem in list(_mem_parked):
+    # (whether or not its hold is waiting now: one that is being tried and fails finds the event there, and tries once
+    # more; [AN_EVENT_DURING_THE_ATTEMPT_IS_NOT_LOST_V1])
+    for mem, ev in list(_mem_holds.items()):
         if mem.lower() in at:
-            ev = _mem_holds.get(mem)
-            if ev is not None:
-                ev.set()
+            ev.set()
 
 
 def _read_memories_now() -> tuple:

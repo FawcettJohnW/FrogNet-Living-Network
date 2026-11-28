@@ -1,0 +1,173 @@
+# One write by a Role's Admin, kept by each machine that hosts the Role's memory
+
+28 November 2026. Branch `admin-state-propagation-20261128` (from `setting-not-written-from-behind-20261126`, ca71796).
+Build `channel-setting-kept-by-each-memory-host-v12-20261128d`.
+
+## What was asked
+
+John Fawcett's statement of work "Opportunistic Admin State Propagation", 28 November 2026: an authorized admin app
+writes an admin tuple; each machine maintains its own local admin tuple from the latest value in the admin tuple
+family, by a scan and a held read; nothing is sent to individual machines; a change is not missed between the scan
+and the held read; when the RAM is unavailable or moves, the machine scans again and holds again; the handler does
+nothing but maintain the local tuple.
+
+His answers the same day, to what the statement left open:
+
+- The family is a Role's channel setting, the tuple (channel, setting, `<Role>`): what `channel_admin.py` and the
+  Security tab write.
+- After a move: "It writes its own first, then checks for more recent versions."
+- The stamp: "The tuple has an envelope and in that is the database timestamp."
+- Which machines keep a local tuple: "Local tuple means you write it to the ram you own."
+
+## The words used here
+
+- A **Role** is a service. A **memory of a Role** is an application memory named `<team>Host.<app>` or
+  `<app>Host.frognet`; the machine its name is at in the hosts file **hosts** it, in that machine's own store.
+  A Role can have several memories on several machines.
+- A Role's **setting** is how its traffic is carried: protocol, key number, algorithm. It is one tuple in each memory
+  of the Role. A tuple is one **cell** for each machine that wrote it.
+- An **end** is a daemon or a proxy on a node. Every end already holds a read on each memory of each Role its hosts
+  file names, and takes the newest setting among them.
+- A **stamp** orders settings: (the envelope's database timestamp, the cell's id in that store, the memory's name).
+
+## What was built
+
+Until this build the Admin's tool wrote the setting into every memory of the Role, one write to each machine.
+
+1. **The Admin makes one write**, into one memory of the Role (`core/channel_setting.py` `write`).
+2. **Each machine that hosts a memory of the Role keeps its own cell there** at the newest setting among the Role's
+   memories (`_keep_local`), when a read its ends already hold returns. Nothing else is done there. The same
+   setting with the same stamp is not written again.
+3. **A host's copy carries the stamp of the Admin's write** in its value (`"stamp"`). Its own envelope says when the
+   copy was made; without the carried stamp, a machine that had been away and wrote the old setting it held would
+   be the newest cell there is. Equal timestamps are settled by the cell's id, then the memory's name.
+4. **Its own first.** A machine that comes to host a memory reads its own memory first and writes what it holds, with
+   the stamp it had; then the reads on the Role's other memories return and a newer one replaces it.
+5. **A store whose clock is behind.** The Admin's machine reads the newest stamp among the Role's memories before it
+   writes. If the store stamps the write no later than that, the write carries a stamp one second past it. This goes
+   beyond "the database timestamp": by the stores' clocks alone, an Admin's write into a store with an old clock (a
+   node that started with no network) loses to the setting it replaces, on every machine.
+
+The scan and the held read are one call that already existed: `frognet_held.wait_change(service, memory, seen)`
+answers with the rows as they are whenever they are not the rows the caller last saw. So a write made after a
+machine's read and before its next hold is answered at once by that hold (run flat, step 2: 0.01 s).
+
+## What the runs found and what was changed for it
+
+1. **Removing "the older cell" lost a write.** The Admin's write removed the cells other machines had written before
+   it. The Admin read the memory, the host rewrote its own cell with the new setting, and the Admin then removed
+   that cell by its id. No machine removes another machine's cell now; the setting is the cell with the newest
+   stamp.
+2. **A hold on a memory whose machine was away was retried 40 times a second**, by its own attempt: the event for
+   trying again was "this process next using the channel", and in a node's proxy the hold's own request is that.
+   With the reads and reports made beside it, C dialled A 1,513 times in the 15 s they were apart, and
+   `core/not_frognet`, counting the failures, marked A not FrogNet just after the merge had flushed its marks. C
+   never dialled A again. Now such a hold waits for the merge or for a connection with that machine to open, a
+   memory whose hold is waiting is left out of reads and reports, and a hold that was answered and refused keeps the
+   old event (`[A_HOLD_NOT_TAKEN_IS_HELD_WHEN_ITS_MACHINE_ANSWERS_V1]`).
+3. **After ten seconds apart, two machines could not read each other's Role memory at all.** The frame connection
+   had ended at one end; the TCP session under it had not. The new frame connection on the same session started
+   its sequences again and the far end kept its old ones: "a frame on sequence 255, which nothing has named", on
+   every request, until a process was restarted. Now the session ends with the frame connection it carried
+   (`[A_FRAME_CONNECTION_THAT_ENDED_ENDS_ITS_SESSION_V1]`, `proxy/transport_semantic.py`).
+4. **The simulator's merge.** After a merge the harness rewrites each machine's hosts file once more, "as by its own
+   merge", and that merge did not begin with the flush of `not_frognet` a real merge begins with. It does now
+   (`simulation/wire_between_machines_tier.py`).
+
+## The run report: each machine's own cell and its stamp
+
+`simulation/admin_state_tier.py --run all`, 28 checks, all pass. Machines are network namespaces, each with a node's
+own daemon, proxy, api.php and store; the Admin's command is `channel_admin.py set`, as typed on a node. Every
+machine is told `auto`, as the nodes are. The whole output: `logs/admin-state-run-report.txt`.
+
+**Run flat.** One segment: Seattle5, Seattle3B, New-York-1. The Role units has unitsHost.alpha on Seattle5 and
+unitsHost.bravo on Seattle3B.
+
+    0. before any write
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    Seattle5     unitsHost.alpha      (no cell)
+    Seattle3B    unitsHost.bravo      (no cell)
+
+    1. after one write by the Admin on New-York-1 (set units --protocol chorus)
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    Seattle5     unitsHost.alpha      {"driver": "chorus"}                                             [1795895244, 7, 'unitshost.alpha']
+    Seattle3B    unitsHost.bravo      {"driver": "chorus"}                                             [1795895244, 7, 'unitshost.alpha']
+
+    2. after the Admin on Seattle5 wrote tcp
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    Seattle5     unitsHost.alpha      {"driver": "tcp"}                                                [1795895245, 8, 'unitshost.alpha']
+    Seattle3B    unitsHost.bravo      {"driver": "tcp"}                                                [1795895245, 8, 'unitshost.alpha']
+
+    3a. Seattle3B away, after three writes (its store still holds what it had)
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
+    Seattle3B    unitsHost.bravo      {"driver": "tcp"}                                                [1795895245, 8, 'unitshost.alpha']
+
+    3b. after Seattle3B reconnected
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
+    Seattle3B    unitsHost.bravo      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
+
+    4. after an OLD setting (tcp, stamped [1, 1, unitshost.alpha]) was written late into unitsHost.bravo, as from New-York-1
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
+    Seattle3B    unitsHost.bravo      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
+
+    5a. after unitsHost.bravo moved to New-York-1 (no Admin wrote)
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
+    New-York-1   unitsHost.bravo      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
+
+    5b. after one more write by the Admin, on Seattle3B (set units --new-key)
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 220674600505267041, "protection": "aes-256-gcm", "step": 2} [1795895257, 101, 'unitshost.alpha']
+    New-York-1   unitsHost.bravo      {"driver": "openqasm", "number": 220674600505267041, "protection": "aes-256-gcm", "step": 2} [1795895257, 101, 'unitshost.alpha']
+
+What each step shows:
+
+- 1: one write, made on New-York-1, which hosts no memory. Both hosts hold it 1.0 s after the command began, with one
+  stamp. Seattle3B, which was not written to, wrote its own cell itself.
+- 2: a program on Seattle3B read the setting; the Admin wrote; the program's held read, taken after the write with
+  what it had read, returned in 0.01 s with the new setting.
+- 3a, 3b: Seattle3B was killed and three settings were written without it. Back, it took the last of the three 0.3 s
+  after the merge, with that write's stamp. Seattle5 did not go back to what Seattle3B returned with.
+- 4: an old setting written late into unitsHost.bravo replaced nothing and caused no write.
+- 5a: the memory unitsHost.bravo moved to New-York-1 and no Admin wrote. New-York-1 wrote its own cell from what it
+  held, with the setting's own stamp, 0.2 s after the merge.
+- 5b: one more write by the Admin, made on Seattle3B, reached both hosts.
+
+**Run split.** The chain A - B - C. units has unitsHost.alpha on A and unitsHost.charlie on C. B is killed: A and C
+are apart, each with its own ControlRam, both still running.
+
+    0. whole: after the Admin on B wrote (set units --protocol chorus)
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    A            unitsHost.alpha      {"driver": "chorus"}                                             [1795895268, 5, 'unitshost.alpha']
+    C            unitsHost.charlie    {"driver": "chorus"}                                             [1795895268, 5, 'unitshost.alpha']
+
+    1. apart: each side after its own Admin's write
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    A            unitsHost.alpha      {"driver": "tcp"}                                                [1795895271, 6, 'unitshost.alpha']
+    C            unitsHost.charlie    {"driver": "openqasm"}                                           [1795895273, 18, 'unitshost.charlie']
+
+    2. merged
+    machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
+    A            unitsHost.alpha      {"driver": "openqasm"}                                           [1795895273, 18, 'unitshost.charlie']
+    C            unitsHost.charlie    {"driver": "openqasm"}                                           [1795895273, 18, 'unitshost.charlie']
+
+Apart, an Admin on A's side wrote tcp and, two seconds later, an Admin on C's side wrote openqasm. B returned, the
+merge ran, and 0.3 s later A held C's side's setting, with its stamp. The same run with each side sealing the Role
+under a key of its own (`--side-a=--seal --side-c=--seal`) ends the same way.
+
+## The rules alone
+
+`core/test_memory_host_keeps_newest_setting_oracle.py`, 21 checks: three machines over stand-in stores whose clocks the
+oracle sets. One write; nothing rewritten on a second read; a machine away for three writes; its own first with the
+old stamp, and the others not going back; an older and a duplicate cell; equal timestamp and id in two memories
+(every machine picks the memory whose name sorts last, whichever is read first); a store whose clock is behind; a
+split with an Admin on each side; no cell removed by anyone.
+
+## Not in this build
+
+- The Communicator's own memory (comms-ram) and the Android and Windows apps' copy of the channel code
+  (`Channel.java`, `channel.hpp`) read and write the setting as before.
+- Not run on a real node.
