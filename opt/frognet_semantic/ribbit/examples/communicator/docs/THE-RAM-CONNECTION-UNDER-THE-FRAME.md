@@ -82,3 +82,18 @@ How it goes under the frame:
   host that names a Role.
 - 28 Nov 12:50 PT. Stopped here at a checkpoint: steps 1 and 2 pushed, step 3 designed above. Nothing of step 3 is in
   the tree.
+
+## After this work: the secret is stored encoded by its own node (ruled 28 Nov 2026 13:22 to 13:26 PT, NOT built)
+
+John: "the item reads the value from sealed memory, but it is its own sealed memory, not somebody else. That will only
+decode with the key it has and no other. It can then use that to advance." "nobody but the node needs to know the
+encoded secret." "It is some random string or a guid or whatever."
+
+Today a Role's secret file (`<secrets>/<Role>`, `/etc/frognet/channel_secrets`) is the raw bytes, and
+`next_secret(secret, role, step)` needs nothing else. To build, in the Python, C++ and Java frames alike:
+- Each node makes a random value of its own, once, and keeps it. No other machine has it or needs it.
+- The node stores each Role's secret encoded with that value. Enrollment (the QR code, a file placed by the admin)
+  hands the secret over once; the node encodes it on receipt.
+- To advance, the node decodes what it stored, advances (the same computation on every node, so every node arrives at
+  the same next secret), and stores the result encoded again. An absent end still catches up alone, up to 100 steps.
+- An administrator who no longer wants a Role on a machine removes it from that machine. A key change is not for that.
