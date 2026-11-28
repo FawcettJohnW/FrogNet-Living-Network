@@ -555,14 +555,15 @@ def main():
     #      of a run (the role moves); carrier per hop; liveness from the capability tuple.
     results.append(_run_proc("the door through the Homa driver on chorus (homa_door_tier)",
                              ["simulation/homa_door_tier.py"], retry=False))
-    results.append(_run_proc("Homa driver: the bus contract, pieces, the simulator, chorus, its memory moving (8 modes)",
-                             ["proxy/test_homa_ordering_oracle.py"], retry=False))
+    # [HOMA_ITSELF_IS_OUT_OF_THE_GATE_V1] John, 28 Nov 2026: "Remove homa from run_all." The two tiers that test Homa's own
+    # protocol are no longer run here: proxy/test_homa_ordering_oracle.py (15 of the gate's 62 minutes, 14 of them
+    # idle, failing before and after the change being gated) and core/test_homa_sim_oracle.py. Both files stay in the
+    # tree and run by hand. What stays below runs chorus and tcp on the driver the nodes use, which the Roles
+    # exercise and the protocol layer stand on.
     results.append(_run_proc("Homa driver: carrier per hop (auto, tcp, homa, chorus)",
                              ["core/test_homa_carrier_oracle.py"], retry=False))
     results.append(_run_proc("Homa driver: a peer leaving is learned from its capability tuple and the hosts block",
                              ["core/test_homa_liveness_oracle.py"], retry=False))
-    results.append(_run_proc("Homa simulator: Homa's own packets, loss and recovery",
-                             ["core/test_homa_sim_oracle.py"], retry=False))
     # [THE_WHOLE_RANGE_OF_TOPOLOGIES_V1] John 2026-11-17: "The Homa tests in the simulator need to activate the driver
     # between machines on the topology and use that as the transport for a full battery of tests. That is passing";
     # "The simulator should be able to run it across the entire range of topologies." Every topology with a hardware

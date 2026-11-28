@@ -59,7 +59,8 @@ whatever Role it is for and whatever protocol that Role's channel is set to.
     A setting with no number is not sealed.
   * A frame that does NOT OPEN under that one key is not tried under any other. It goes back for a retry: the
     receiver takes nothing more of that sequence, and says NOT OPENED (with the number of the first message it does
-    not have) when its own setting changes or something of the sequence opens again; the sender then starts again
+    not have) when its own setting changes, when something of the sequence opens again, or at once (one time for
+    each number the sender states) when nothing opened at this end's secret or the 100 steps after it; the sender then starts again
     from that message under its current key (AGAIN), from an empty protocol state. A sender keeps a copy of each
     message until the receiver has said RECEIVED for it (every 64 messages).
   * The length and the packet ID cross as small numbers: the length as a varint, the ID as what the far end does
@@ -92,7 +93,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from core import channel_protection as CP
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-frame-v14-20261128a"
+BUILD = "channel-frame-v14-20261128b"
 SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 SWITCH_PROTOCOL = b"SWP\x01"
 SWITCH_ENCRYPTION = b"SWE\x01"
@@ -331,7 +332,7 @@ def _varint(z: int) -> bytes:
 
 class _Side:
     """One Role, one direction of one connection: the protocol in use, the number its key was computed from, the key."""
-    __slots__ = ("role", "word", "number", "key", "protection", "state", "named", "count", "fnid", "owed", "unsure", "step", "lost",
+    __slots__ = ("role", "word", "number", "key", "protection", "state", "named", "count", "fnid", "owed", "unsure", "step", "ask", "lost",
                  "got", "skip", "kept", "base", "since")
 
     def __init__(self, role: str, fnid: str = ""):
@@ -342,6 +343,7 @@ class _Side:
         self.owed = False               # receiving: a switch call was read and this end's setting had not changed yet
         self.unsure = False             # receiving: the sender stated its number and nothing has opened under it yet: a frame that does not open is searched for
         self.step = None                # sending: the step of the Role's secret this side's key was computed at
+        self.ask = 0                    # receiving: 1 the sender stated a number and nothing has been asked since; 2 say NOT OPENED now
         self.lost = False               # receiving: a frame did not open; nothing is taken until the sender starts again
         self.got = 0                    # receiving: messages taken, in order
         self.skip = 0                   # receiving: messages the sender is sending again that this end already took
@@ -681,6 +683,18 @@ class Link:
         if first < side.base or first > side.base + len(side.kept):
             raise ConnectionGone("%s:%d asks for %r's messages again from number %d and this end holds %d to %d"
                                  % (self.far[0], self.far[1], side.role, first, side.base, side.base + len(side.kept)))
+        # [A_KEY_FROM_A_SECRET_THAT_HAS_MOVED_IS_COMPUTED_AGAIN_V1] The far end could not open what this side sent. If the
+        # secret this process is handed for the Role is no longer the one this side's key was computed from, the key
+        # is computed again before anything is sent again. Seen in the simulator, 28 Nov 2026: a node's proxy read the
+        # Role's secret file at step 0 and sealed with it; 28 ms later the same node's daemon moved the file to step 1;
+        # the far end, at step 1, said NOT OPENED, and the proxy sent the same frames again under the step-0 key for
+        # as long as it was asked.
+        if side.number:
+            try:
+                if key_for(self._secret(side.role), side.fnid, side.role, side.number) != side.key:
+                    side.step = ()                       # not any step a setting names: _catch_up switches and states the number
+            except DoesNotOpen:
+                pass
         self._catch_up(stream, side)
         side.state = {}
         self._call(stream, side, AGAIN + _varint(first))
@@ -713,6 +727,10 @@ class Link:
                     continue
                 if kind == "not opened":                       # from the reader: a receiving sequence is lost from here
                     self._parked.setdefault(item[1], item[2])
+                    there = self._in.get(item[1])
+                    if there is not None and there.ask == 2:   # [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1]
+                        there.ask = 0
+                        self._ask_again(item[1])
                     continue
                 if kind == "in step":                          # from the reader: something of a lost sequence opened
                     # A message that opens is asked on once (those already on their way open too). The sender's own
@@ -787,6 +805,7 @@ class Link:
         side.owed = False
         held_number, protection = wanted(self._setting(side.role))
         side.unsure = bool(number)       # (the search runs only if a frame does not open under the key computed here)
+        side.ask = 1 if number else 0
         if protection not in CP.PROTECTIONS:
             protection = DEFAULT_PROTECTION
         side.protection, side.number = protection, int(number)
@@ -828,6 +847,13 @@ class Link:
                           % (self.far[0], self.far[1], side.role, side.number, ahead, name))
                 return data
         side.unsure = False
+        if side.ask == 1:
+            # [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1] Once for each number the sender states. The sender may be the
+            # one whose secret is behind: this end cannot go back to it, but what this end says is sealed under its own
+            # key with its own number stated, and the sender advances to that. Seen in the simulator, 28 Nov 2026: two
+            # ends that had just started sealed from step 0 to a daemon at step 1, which waited for its own setting to
+            # change before saying anything, and it never did.
+            side.ask = 2
         self._say("from %s:%d for %r: NOTHING OPENS under the sender's number %d with this machine's secret or any of the %d steps after it. "
                   "This machine's secret for the Role must be set again: take it again from the FrogNet QR code" % (self.far[0], self.far[1], side.role, side.number, self.MAX_STEPS_AHEAD))
         return None

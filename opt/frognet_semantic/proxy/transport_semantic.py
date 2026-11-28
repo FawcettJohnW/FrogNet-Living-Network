@@ -2754,6 +2754,24 @@ def _dispatch_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes, path
 # MAIN ENTRY POINT
 # ====================================================================
 
+def _a_refusal_states_the_number(ctx: Dict[str, Any], error_msg: str) -> None:
+    """[AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] A daemon refused a request this proxy carried outside the frame,
+    because the Role it is for is sealed, and said the Role's number ([A_REFUSAL_STATES_THE_NUMBER_V1]). This proxy is
+    the carrier: it takes the number here, as the refusal passes, so the next request for that Role goes in the frame,
+    whoever on this node made this one. Until 28 Nov 2026 only this proxy's own held read learned it; the node's
+    daemon, which holds the Role's setting already, was refused through a proxy that did not yet, parked its held
+    read and its report "until the next event", and no event came (the Roles exercise, machines told auto)."""
+    import re as _re
+    told = _re.search(r"\[SEALED_AT_NUMBER (\d+)\]", error_msg or "")
+    if not told:
+        return
+    from core import channel_setting as _cs
+    try:
+        _cs.learned(_cs.role_of(ctx.get("memory") or ""), int(told.group(1)))
+    except Exception as e:
+        _debug(f"a refusal's number was not taken: {e!r}")
+
+
 def handle_request(
     handler,
     ctx: Dict[str, Any],
@@ -2778,6 +2796,7 @@ def handle_request(
     # (its Host), when that memory has a setting tuple of its own. Its session is that memory's, under that setting.
     from core import channel_setting as _cs
     ctx["ram"] = _cs.ram_of((headers or {}).get("Host") or (headers or {}).get("host"))
+    ctx["memory"] = (headers or {}).get("Host") or (headers or {}).get("host") or ""    # for _a_refusal_states_the_number
     if ctx["ram"] and target_ip == _get_local_gw():
         ctx["ram"] = ""         # the memory is on this machine: the request is where it is going, and crosses no channel
     # [OPENQASM_CODEX_V1] the circuit codex acts on a channel whose setting names the driver openqasm, and on no other
@@ -3114,6 +3133,7 @@ def _apply_semantic_reply(*, handler, ctx, store, codec, target_ip, method, path
             bytes_actual=len(wire_req) + len(wire_reply),
             rtt_ms=rtt_ms,
         )
+        _a_refusal_states_the_number(ctx, error_msg)
         return send_error_reply(handler, error_status, f"Daemon: {error_msg}", ctx=ctx, where="sem_op_error", extras={"target_ip": target_ip, "error_status": error_status, "error_msg": error_msg, "opcode": opcode, "req_type": req_type})
 
     resp_type = op_name(msg.op)
@@ -3328,6 +3348,7 @@ def _handle_raw_and_learn(
             bytes_actual=len(wire_req) + len(wire_reply),
             rtt_ms=rtt_ms,
         )
+        _a_refusal_states_the_number(ctx, error_msg)
         return send_error_reply(handler, error_status, f"Daemon: {error_msg}", ctx=ctx, where="bootstrap_op_error", extras={"target_ip": target_ip, "error_status": error_status, "error_msg": error_msg, "req_type": req_type})
 
     if msg.op == OP_RESP_SAME:

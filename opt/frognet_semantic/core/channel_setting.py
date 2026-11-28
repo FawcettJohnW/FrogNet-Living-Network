@@ -72,7 +72,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-BUILD = "channel-setting-is-in-the-roles-ram-v11-20261128b"
+BUILD = "channel-setting-is-in-the-roles-ram-v11-20261128c"
 SERVICE, VAR, SCOPE = "channel", "setting", "semantic"
 CONTROL_RAM = "databasehost_control.frognet"
 HOLD_S = 300.0
@@ -827,7 +827,7 @@ def _hold_the_memories() -> None:
 
 def _run_memory(mem: str) -> None:
     T, H = _tuples()
-    role, seen = role_of(mem), None
+    role, seen, refused = role_of(mem), None, 0
     while True:
         ev = _mem_holds.get(mem)
         if ev is None:
@@ -840,12 +840,20 @@ def _run_memory(mem: str) -> None:
             # setting woke the read made for command, and units' read never returned (simulator, 28 Nov 2026).
             rows = H.wait_change(SERVICE, mem, seen, name=T.var_name(VAR, role), wait_s=HOLD_S)
             seen = H.signature(rows)
+            refused = 0
         except Exception as e:
             print("[CHANNEL-SETTING] %s the hold on (%s, %s) in the Role %s's memory %s was not taken: %r; holding again at the "
                   "next event" % (BUILD, SERVICE, VAR, role, mem, e), flush=True)
             told = re.search(r"\[SEALED_AT_NUMBER (\d+)\]", str(e))
-            if told and learned(role, int(told.group(1))):
-                continue                                 # the event: this end now seals for the Role. It holds again.
+            if told:
+                # The refusal is the event. It came back through this node's proxy, which took the number as it
+                # passed (proxy/transport_semantic.py) and seals for the Role from here on: this end holds again at
+                # once. Three refusals in a row and it waits for the next event like any other failure.
+                learned(role, int(told.group(1)))
+                refused += 1
+                if refused <= 3:
+                    continue
+            refused = 0
             _mem_parked.add(mem)                         # the next event: the hosts file rewritten, or this process next using the channel
             ev.wait()
             _mem_parked.discard(mem)

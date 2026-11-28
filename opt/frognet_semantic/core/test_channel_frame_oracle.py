@@ -15,6 +15,7 @@ Nothing here waits by asking again: each end's reader hands what it opens to a q
 
     python3 core/test_channel_frame_oracle.py
 """
+import time
 import copy
 import hashlib
 import os
@@ -327,8 +328,15 @@ def main():
     # ---- an end with another secret, and an end with none
     A4, B4, _t = pair(copy.deepcopy(base), copy.deepcopy(base), S, secrets(["assessment", "units"], salt="another site's "))
     A4.link.submit("assessment", b"x"); A4.link.settle()
-    check(B4.nothing() == [] and B4.link.not_opened == 1 and any("did not open" in t for t in B4.said),
+    check(B4.nothing() == [] and B4.link.not_opened >= 1 and any("did not open" in t for t in B4.said),
           "an end holding another secret: the frame does not open, is not taken, and the end says so")
+    # [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1] it says NOT OPENED at once, one time; the other end cannot open
+    # that either and says so one time; and there it ends: neither asks again for a number already stated.
+    time.sleep(1.0)
+    seen = (B4.link.calls["not opened"][0], A4.link.calls["not opened"][0], B4.link.not_opened, A4.link.not_opened)
+    time.sleep(1.0)
+    check(seen == (1, 1, B4.link.not_opened, A4.link.not_opened) and B4.why is None and A4.why is None,
+          "each end said NOT OPENED exactly once for the number the other stated, and nothing more crosses (%r)" % (seen,))
     A5, B5, _t = pair(copy.deepcopy(base), copy.deepcopy(base), S, secrets(["units"]))
     A5.link.submit("assessment", b"x"); A5.link.settle()
     check(B5.nothing() == [] and any("holds no secret" in t for t in B5.said),

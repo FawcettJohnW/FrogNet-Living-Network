@@ -830,7 +830,7 @@ def battery_door(machines, check):
             check(fine, "(d) %s asks %s's door, \"%s\": %d calls, every answer the door's own, and the door was given the %d logins "
                         "and enrolments that were sent, in order%s" % (asking.name, origin.name, name, n, len(sent),
                         "" if fine else " -- WRONG: %s; sent %d, given %d%s" % ("; ".join(wrong[:3]) or "answers right", len(sent), len(given),
-                        "" if given == sent else ", first difference %s" % next(((s_, g_) for s_, g_ in zip(sent, given) if s_ != g_), (sent[len(given):][:1], given[len(sent):][:1])))))
+                        "" if given == sent else ", first difference %s" % (next(((s_, g_) for s_, g_ in zip(sent, given) if s_ != g_), (sent[len(given):][:1], given[len(sent):][:1])),))))
             ok_all = ok_all and fine
     return ok_all
 

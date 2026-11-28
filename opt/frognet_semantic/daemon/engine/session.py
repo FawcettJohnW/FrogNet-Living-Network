@@ -1099,12 +1099,17 @@ class EngineSession:
             headers = req_data.get("headers", {})
             body = req_data.get("body", "")
             host = req_data.get("host", "127.0.0.1")
-            if self._sealed_role_outside_the_frame(host) is not None:    # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
-                raise PermissionError("the Role at %s is sealed: its traffic is taken only inside the frame" % host)
             port = req_data.get("port", 8080)
         except Exception as e:
             _debug(f"failed to parse cached REQ_RAW: {e!r}")
             return wrap_req_miss(req_hash)
+        # [A_REFUSAL_STATES_THE_NUMBER_V1] the refusal itself is the answer, with the Role's number. Until 28 Nov 2026
+        # this path raised inside the try above and answered REQ_MISS: the sender tried again, ran out of tries, was
+        # told nothing, and an end that held no setting for the Role never learned it was sealed (the Roles exercise,
+        # machines told auto: New-York-1's two ends 60 s behind, "REQ_MISS from daemon; exhausted retries").
+        no = self._sealed_role_outside_the_frame(host)                   # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
+        if no is not None:
+            return no
 
         http = self._http_client
         try:
@@ -1580,12 +1585,17 @@ class EngineSession:
             headers = req_data.get("headers", {})
             body = req_data.get("body", "")
             host = req_data.get("host", "127.0.0.1")
-            if self._sealed_role_outside_the_frame(host) is not None:    # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
-                raise PermissionError("the Role at %s is sealed: its traffic is taken only inside the frame" % host)
             port = req_data.get("port", 8080)
         except Exception as e:
             _debug(f"failed to parse REQ_RAW: {e!r}")
             return wrap_req_miss(req_hash)
+        # [A_REFUSAL_STATES_THE_NUMBER_V1] the refusal itself is the answer, with the Role's number. Until 28 Nov 2026
+        # this path raised inside the try above and answered REQ_MISS: the sender tried again, ran out of tries, was
+        # told nothing, and an end that held no setting for the Role never learned it was sealed (the Roles exercise,
+        # machines told auto: New-York-1's two ends 60 s behind, "REQ_MISS from daemon; exhausted retries").
+        no = self._sealed_role_outside_the_frame(host)                   # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
+        if no is not None:
+            return no
 
         http = self._http_client
         try:

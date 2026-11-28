@@ -1,6 +1,6 @@
 # A Role's protocol, cipher and key number live in the Role's own RAM, not the ControlRam
 
-Status: DONE IN THE SIMULATOR, 2026-11-28 02:50 PT (channel-setting v11, channel-frame v14), on branch
+Status: DONE IN THE SIMULATOR, 2026-11-28 (see the Log for the gate's result), (channel-setting v11, channel-frame v14), on branch
 `setting-not-written-from-behind-20261126`. Every step of `simulation/roles_exercise_tier.py` passes, with a check that
 the ControlRam holds nothing of the Role. NOT yet run on John's nodes. The C++ and Java frames (the Communicator's
 planes) do not use this module's settings and were not changed. Read this before touching `core/channel_setting.py`.
@@ -129,6 +129,36 @@ admin-restart 10, holds 9, fires 9, test (the hardware test, 92 checks, and its 
 chat-again 25: all pass; wire_between_machines (chorus, topo_dual_wg_transit_bridge) 213/213.
 run_all.py: door_semantic_tier and proxy/test_homa_ordering_oracle.py fail the same way on the branch before this
 work (d826c68); the rest of what ran passed; it was stopped in wire_between_machines `--topology all` for time.
+
+### 2026-11-28 06:00 to 09:30 PT: the whole gate, and what it found
+
+The first report of this work said every step passed; `run_all.py` had not been run to its end. Run to its end
+(62 minutes on this 2-core workspace; the between-machines tier is 30 of them, 20 topologies one after another, peak
+load 8.4), "the four runs of the Roles exercise, machines told only auto" failed in about half its runs. Machines told
+auto come up holding no setting while the owners are already sealing. Each failure was an end that had failed a step
+and waited for a "next event" that never came:
+
+| Marker | What | Seen |
+|---|---|---|
+| A_REFUSAL_STATES_THE_NUMBER_V1 (daemon/engine/session.py, the two raw-request paths) | they raised inside a try and answered REQ_MISS: the sender ran out of tries and was never told the number | New-York-1's two ends 60 s behind, "REQ_MISS from daemon; exhausted retries" |
+| A_KEY_FROM_A_SECRET_THAT_HAS_MOVED_IS_COMPUTED_AGAIN_V1 (channel_frame) | a proxy sealed from the secret file at step 0; 28 ms later the same node's daemon moved the file to step 1; told NOT OPENED, the proxy sent again under the step-0 key | Seattle5's daemon behind on instructor |
+| NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1 (channel_frame) | a receiver that could open nothing waited for its own setting to change before saying NOT OPENED; the senders were the ones behind, and what it says, sealed under its own key with its number stated, is what they advance to. Once per stated number, so two ends with different secrets say it once each and stop | two ends at step 0 sealing to a daemon at step 1 |
+| AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1 (proxy/transport_semantic.py) | the proxy takes the number from a refusal as it passes, whoever on the node made the request; the refused end holds again at once (three in a row, then the next event) | a daemon holding the setting, refused through its own proxy that did not yet, parked for good |
+
+After these: the told-auto exercise 109 of 109 in five runs of five (a sixth was cut off by its own 175 s limit at 100
+passed, 0 failed). Also from the gate: `simulation/snapshot_roles/` had no license header (test_license_oracle); the
+between-machines tier's failure message for a door given other logins than were sent crashed with a TypeError
+instead of printing the difference (seen once in three runs of `topo_multilan_shared_wg_transit`, not seen again;
+the message is fixed so the next one prints).
+
+The whole gate on the tree with these fixes, 08:59 to 09:51 PT (`/root/.frogsim/venv/bin/python3 simulation/run_all.py`
+after `simulation/setup.sh --yes`): 52 minutes, 35 tiers pass, 2 fail. The two: Ribbit-LISP (its setup, `setup.sh
+--lisp`, was not run) and door_semantic_tier (fails the same way on d826c68, before this work). All 20 topologies of
+the between-machines tier, the five Roles-exercise tiers and the discovery gate (84, 0 regression) pass.
+
+John, 08:20: "Remove homa from run_all." `proxy/test_homa_ordering_oracle.py` (15 of the 62 minutes, 14 idle, failing
+before and after this work) and `core/test_homa_sim_oracle.py` are out of the gate; the files stay. The tiers that
+run chorus and tcp on the driver the nodes use stay.
 
 ## Known limits
 
