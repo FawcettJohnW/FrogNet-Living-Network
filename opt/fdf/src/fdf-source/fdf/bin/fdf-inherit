@@ -39,8 +39,10 @@ the /24 the asker serves, and a held read's fire rides a connection made from th
 asker's /24 and the address it holds on the link, and the member that reads it installs that route (metric 23, its
 own; the region's plan is metric 22). When the asker has joined it removes its want; the member removes the route,
 and the region's graph carries that /24 from then on.
-Nothing polls. The asker acts on a merge ending on this node (a network event ran it) and on a neighbour's offer
-appearing (a held read); the member holds one read on its own (inherit, want) family.
+Nothing polls. The asker acts on this node's events (a merge ending here, which a network event ran; its proxy
+starting; its joining) and on a neighbour's offer appearing (a held read); the member holds one read on its own
+(inherit, want) family, one on the RAM's setting while that says deny, and waits on its member's word that the RAM
+manager is reached when it was not.
 """
 import base64, ipaddress, json, os, subprocess, sys, threading, time
 
@@ -281,11 +283,18 @@ class Member:
         while joined():
             try:
                 if not offered:
+                    if not self.ram.read(SVC, "offer", self.name):
+                        # this node did not offer until now: a want already here was written to an earlier offer (this
+                        # node was in a region before and left). It is not answered; who wants admission asks the
+                        # offer written now (an asker holds a read on it).
+                        for c in self.ram.read(SVC, "want") + self.ram.read(SVC, "admitted"):
+                            self.ram.remove(c)
+                            log("removed %s.%s, left from before this node offered" % (c["variable"], c["instance"]))
                     self.ram.write(SVC, "offer", self.name, {"area": ar, "name": self.name, "build": BUILD_TAG})
                     offered = True
                 cells = self.ram.read(SVC, "want", after=0, wait_s=fdfram.HOLD_S)      # held: returns when a want changes
             except fdfram.RamError as e:
-                log("the read on this node's own (inherit, want) ended (%s); held again when a merge next ends here" % e)
+                log("the read on this node's own (inherit, want) ended (%s); held again at this node's next event (its proxy starting, a merge ending)" % e)
                 offered = False
                 EVENT.wait(); EVENT.clear()
                 continue
@@ -309,6 +318,26 @@ class Member:
 
 
 EVENT = threading.Event()                                 # this node has something new to act on
+
+
+def watch_proxy(event):
+    """This node's proxy started, or a session of its ended: it tells every holder on this node, a datagram to each
+    socket in the held directory (core/held_fire.py holds_ended, [A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1]). This program
+    holds reads, so it has a socket there of its own for that word; a read that could not be held (this node's own
+    port 80 was not answering yet, after a power loss say) is held then."""
+    import socket
+    d = os.environ.get("FROGNET_HELD_DIR", "/run/frognet/held")
+    os.makedirs(d, exist_ok=True)
+    for old in os.listdir(d):                             # an earlier run's (one fdf-inherit serve runs on a node)
+        if old.startswith("fdf-inherit-told."):
+            os.unlink(os.path.join(d, old))
+    path = os.path.join(d, "fdf-inherit-told.%d.sock" % os.getpid())
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    s.bind(path)
+    os.chmod(path, 0o666)
+    while True:
+        s.recv(4096)
+        event.set()
 
 
 def watch_events(event):
@@ -361,7 +390,7 @@ class Asker:
                     EVENT.set()
                     return
         except fdfram.RamError as e:
-            log("the read on %s's offer ended (%s); held again when a merge next ends here" % (host, e))
+            log("the read on %s's offer ended (%s); held again at this node's next event (its proxy starting, a merge ending)" % (host, e))
         finally:
             self.holding.discard(host)
 
@@ -410,14 +439,14 @@ class Asker:
         try:
             rm.write(SVC, "want", self.g, want)
         except fdfram.RamError as e:
-            log("the want was not written at %s (%s); asked again when a merge next ends here" % (host, e))
+            log("the want was not written at %s (%s); asked again at this node's next event (its proxy starting, a merge ending)" % (host, e))
             return False
         deadline, got, said = time.time() + ADMIT_WAIT, None, False
         try:
             while True:                                       # held: the member writes this node's row
                 left = deadline - time.time()
                 if got is None and left <= 0:
-                    log("%s did not answer in %g s; asked again when a merge next ends here" % (host, ADMIT_WAIT))
+                    log("%s did not answer in %g s; asked again at this node's next event (its proxy starting, a merge ending)" % (host, ADMIT_WAIT))
                     return False
                 for c in rm.read(SVC, "admitted", self.g, after=0, wait_s=fdfram.HOLD_S if got else min(fdfram.HOLD_S, max(1.0, left))):
                     if (c["bag"] or {}).get("asked") == asked:
@@ -434,7 +463,7 @@ class Asker:
                 # the RAM's setting: the member holds a read on it and writes this row again when it changes; this
                 # node keeps its read on the row
         except fdfram.RamError as e:
-            log("the read on %s's answer ended (%s); asked again when a merge next ends here" % (host, e))
+            log("the read on %s's answer ended (%s); asked again at this node's next event (its proxy starting, a merge ending)" % (host, e))
             return False
         if joined():
             log("this node joined region %s meanwhile, with an invitation of its own" % area())
@@ -451,7 +480,7 @@ class Asker:
         argv = [JOIN, line] if JOIN else [os.path.join(FDF_BIN, "fdf-region-join"), line]
         rc = subprocess.run(argv).returncode
         if rc != 0 or not joined():
-            log("%s exited %d and this node is %s: asked again when a merge next ends here" %
+            log("%s exited %d and this node is %s: asked again at this node's next event (its proxy starting, a merge ending)" %
                 (argv[0], rc, "joined" if joined() else "not joined"))
             return False
         return self.take_back(rm, host)
@@ -472,7 +501,7 @@ class Asker:
                 if self.attempt():
                     break
             except Exception as e:                            # said; the next event asks again
-                log("this pass ended: %s: %s; asked again when a merge next ends here" % (type(e).__name__, e))
+                log("this pass ended: %s: %s; asked again at this node's next event (its proxy starting, a merge ending)" % (type(e).__name__, e))
             EVENT.wait(); EVENT.clear()             # a merge ended here, or a neighbour's offer appeared
         log("this node is in region %s" % area())
 
@@ -521,6 +550,7 @@ def main(argv):
     a = argv[1:]
     if a == ["serve"]:
         threading.Thread(target=watch_events, args=(EVENT,), daemon=True).start()
+        threading.Thread(target=watch_proxy, args=(EVENT,), daemon=True).start()
         while True:                                           # a node's place changes: it joins (asks -> offers), it leaves
             (Member() if joined() else Asker()).run()
     if a and a[0] == "setting" and len(a) <= 2:

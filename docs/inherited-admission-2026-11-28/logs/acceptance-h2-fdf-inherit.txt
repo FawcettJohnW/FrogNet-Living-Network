@@ -1,0 +1,27 @@
+FrogNetHost.H2 python3[7905]: [fdf-inherit] 15:34:12 10.72.72.109: no api.php answered there (GET 10.72.72.109 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H2 python3[7905]: [fdf-inherit] 15:34:12 10.72.72.21: no api.php answered there (GET 10.72.72.21 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H2 python3[7905]: [fdf-inherit] 15:34:12 connected to 10.71.71.1, 10.72.72.68; none has a network RAM to offer yet
+FrogNetHost.H2 python3[7905]: [fdf-inherit] 15:34:15 connected to 10.71.71.1, 10.72.72.68; none has a network RAM to offer yet
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:34:18 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H2 (10.72.72.1) is in no region: it asks the machines it is connected to
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:34:18 connected to 10.71.71.1, 10.72.72.68; none has a network RAM to offer yet
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:34:21 connected to 10.71.71.1, 10.72.72.68; none has a network RAM to offer yet
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:34:55 connected to 10.71.71.1, 10.72.72.68; none has a network RAM to offer yet
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:35:00 10.72.72.109: no api.php answered there (GET 10.72.72.109 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:35:00 10.72.72.208: no api.php answered there (GET 10.72.72.208 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:35:00 10.72.72.21: no api.php answered there (GET 10.72.72.21 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:35:00 connected to 10.71.71.1, 10.72.72.68; none has a network RAM to offer yet
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:35:31 connected to 10.71.71.1, 10.72.72.68; none has a network RAM to offer yet
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:35:36 connected to 10.71.71.1, 10.72.72.68; none has a network RAM to offer yet
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:36:04 connected to 10.71.71.1, 10.72.72.68; none has a network RAM to offer yet
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:36:31 10.71.71.1 offers now
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:36:33 10.72.72.208: no api.php answered there (GET 10.72.72.208 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:36:33 H1 (10.71.71.1) has a network RAM, region rig: asking it for this node's admission; this node is 10.71.71.8 on the link
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:36:33 admitted on H1's word: region rig, edge 10.253.1.6; joining as an invited node does
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:37:14 this node is in region rig
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:37:14 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H2 (10.72.72.1) is in region rig: it offers
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:37:14 removed want.5090212bde06413387e6d2450d1776f9, left from before this node offered
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:37:14 removed admitted.5090212bde06413387e6d2450d1776f9, left from before this node offered
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:37:14 route 10.74.74.0/24 via 10.72.72.68 dev eth2 metric 23: 10.74.74.0/24 is connected to this node
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:37:14 H4 (244e1d8a417a486881d78b5831fa7f89, 10.74.74.0/24, key EF2Xp9N1VgIw) is connected to this node (down) and wants admission: asking rig's RAM
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:37:14 H4: admitted, edge 10.253.1.7
+FrogNetHost.H2 python3[21855]: [fdf-inherit] 15:38:03 route 10.74.74.0/24 via 10.72.72.68 removed: its node took its want back (joined: the region's graph carries it now)

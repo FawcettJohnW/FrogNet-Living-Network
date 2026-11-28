@@ -34,7 +34,8 @@ removed by `fdf-leave`).
 | `frognet-tunnel-daemon-v3` | yes, `mode lan-only` | yes, `mode region` | — |
 | `frognet-merge-watcher` (runs `runMerge.bash` on requests: the NetworkManager hook's, a DHCP lease's, a neighbour's notification; a request is kept until a merge is started for it) | yes | yes | — |
 | `frognet-sysperf`, `frognet-gps`, `frognet-transit-boot` (once at boot: a direct cable to another node becomes a 10.253.253.x/30 link) | yes | yes | — |
-| `frognet-host` (the FrogNetHost Admin: holds a read on this node's configuration tuple at the ControlRam, writes its state in the SystemRam; `/opt/fdf/bin/frognet-host`) | yes: `--from-repo` lays the program from the checkout | yes: the FD&F node installer lays it | — |
+| `frognet-host` (the FrogNetHost Admin: holds a read on this node's configuration tuple at the ControlRam, writes its state in the SystemRam; `/opt/fdf/bin/frognet-host`) | yes: the FD&F node installer lays `/opt/fdf` on every install | yes | — |
+| `fdf-inherit` (inherited admission: a node in no region asks the nodes it is connected to; a node in a region vouches for the nodes connected to it; `/opt/fdf/bin/fdf-inherit`, section 3) | yes: it asks | yes: it offers | — |
 | `frognet-dbhost-elect.timer` (1/min; works only on the control, the highest .1, for 10 min after a merge) | yes | stopped and disabled by `fdf-region-join`; `fdf-leave` enables it again | — |
 | `apache2` (:8080, :8443), `mariadb`, `dnsmasq`, `NetworkManager`, `cron` | yes | yes | — |
 | `fdf-client` (the node's session to the RAM manager), `fdf-facts` | — | yes | — |
@@ -82,7 +83,7 @@ installer takes (`--help` prints all of them):
 | `--wifi-psk PSK`, `--country CC`, `--ap-iface IFACE` | the projected Wi-Fi network's passphrase (8–63 characters, the same on every node of the pond), regulatory country, radio |
 | `--no-reboot` | stop at the end instead of rebooting |
 | `--preserve` | upgrade in place (section 4) |
-| `--invite fdfinv1.<...>` | also join a region, with the line `fdf-invite NAME` printed on the region host (section 3) |
+| `--invite fdfinv1.<...>` | also join a region, with the line `fdf-invite NAME` printed on the region host (section 3). Without it the node is in no region until a member it is connected to vouches for it (section 3) |
 | `--rebuild-venv` | rebuild the Python environment the services run on, even when the existing one fits |
 | `--uninstall [--keep-identity] [--keep-db]` | remove FrogNet (section 4) |
 
@@ -138,8 +139,44 @@ The order:
 1. Set up the region host (`fdf-region-create`).
 2. Invite the first member on the region host (`fdf-invite NAME`) and install it with that line. The first member is
    a desktop: a FrogNet node, a Linux machine with the core bundle, or a Windows PC with WSL.
-3. Every later member gets its line from any machine already in the region (`fdf-identity NAME`). Give the line to
-   that machine's installer, or to the phone or Windows PC.
+3. A FrogNet node that is connected to a member needs no line of its own: it inherits its admission (below).
+4. Any other later member (a phone, a Windows PC, a node connected to no member) gets its line from any machine
+   already in the region (`fdf-identity NAME`). Give the line to that machine's installer, or to the phone or PC.
+
+### A node connected to a member inherits its admission
+
+Only one node on a LAN needs an invitation. A node that is connected to a member, on that member's LAN or with
+that member on its own LAN, is admitted to the member's region on the member's word. It gets what an invitation
+gives, and it is its own: its own WireGuard key (made on the node; the private half never leaves it), its own edge
+address, and its own tunnel to the hub. It is then a member like any other, and the next node connected to it
+inherits from it. So one invitation carries a whole chain or tree of connected nodes into the region, in either
+direction. Because each node holds its own admission, a node that is later cut off from the member it joined
+through stays in the region as long as it has any way to the hub, and it rejoins with the same key and edge after
+a reboot or a power loss with nothing asked again.
+
+Every node runs `fdf-inherit.service` (`/opt/fdf/bin/fdf-inherit serve`); nothing is configured.
+
+    /opt/fdf/bin/fdf-inherit status
+    /opt/fdf/bin/fdf-inherit setting
+    /opt/fdf/bin/fdf-inherit setting deny
+    /opt/fdf/bin/fdf-inherit setting allow
+
+`status` says what this node is doing: asking, and whom, or offering, and for whom. `setting` shows the region's
+setting; on any member, `deny` makes every node need its own invitation and `allow` is the default again.
+
+The setting is the region's RAM's, one permanent tuple `(inherit, setting, <area>)`; with none written, inheriting is
+allowed. The region enforces it (`fdf-identity --serve` on the region host), so a member cannot admit past it. Under
+`deny` a node that asks is told why in its own log (`journalctl -u fdf-inherit`) and is admitted the moment the
+setting is written `allow`. A name that is already admitted with another key is refused; `fdf-invite NAME` (a new
+key) or `fdf-invite NAME --revoke` on the region host is how that is changed.
+
+How it goes, each step a tuple in the member's own `api.php` and a held read, nothing polled: the member writes
+`(inherit, offer, <its name>)`; the node writes `(inherit, want, <its guid>)` with its name, the /24 it serves, the
+address it holds on the link between them and its public key; the member asks the region for that key
+(`fdf-identity NAME --pubkey KEY --vouched-by MEMBER --row`) and writes what the region wrote as
+`(inherit, admitted, <guid>)`, with the region's site key sealed to the node's key; the node opens it with its key
+and runs `fdf-region-join`, as an invited node does. While the node is not yet in the region the member holds a
+route to the node's /24 (metric 23), and removes it when the node has joined.
 
 ### Create a region (on the region host)
 
@@ -213,8 +250,9 @@ Install as in section 2, with the invitation:
     sudo bash usr/local/bin/installer/frognet_install.sh --from-repo --name NODE1 --ip 10.81.81.1 --no-ssid-projection --invite fdfinv1.<...>
 
 The installer checks before phase A that `opt/fdf/dist/fdf-install-$(uname -m).run` is in the checkout and that the
-invitation decodes. After F6 (and only when F6 passed) its phase R runs that file with the invitation. A node already
-installed LAN-only joins with the same file:
+invitation decodes. After F6 (and only when F6 passed) its phase R runs that file with the invitation. Without `--invite`, phase R
+runs the same file with no argument: it lays `/opt/fdf` and its units and joins nothing, and the node then inherits
+its admission from a member it is connected to (above). A node already installed joins with the same file:
 
     sudo bash opt/fdf/dist/fdf-install-x86_64.run fdfinv1.<...>
 
@@ -312,9 +350,9 @@ longer ships (`usr/local/bin/frognet_prune_removed.sh --apply`, every section): 
 scripts, web pages and configuration files; the old tunnel.conf keys, `RINA_RAM` and `RINA_AREA` included
 (`join.env` is the region switch); old configuration backups that carried credentials; the console scripts an old
 system `pip` put in `/usr/local/bin` when no OS package owns them. Each removal is logged; a removal that fails is
-logged and the next install retries it. The upgrade that was tested is a LAN-only node (T4a–T4c, G4). On a region
-node, run its `.run` again after the upgrade (it is re-runnable; T5b re-ran it on a member): that also brings the
-newer FD&F build.
+logged and the next install retries it. The upgrade that was tested is a LAN-only node (T4a–T4c, G4). Phase R then runs the
+node's `.run` with no argument, which brings the newer FD&F build to a node in a region and to a node in none (it
+is re-runnable; T5b re-ran it on a member).
 
 **An update over the base** is a tarball of the changed files, named for its tag (`frognet-node-<tag>.tgz` for every
 node, `frognet-eoc-<tag>.tgz` for a node that holds a door). It carries `/opt/frognet_semantic/BUILD.d/<tag>`, so the
@@ -411,6 +449,7 @@ node's identity, reset with `--keep-identity` first, from the checkout's root:
 | the snapshot has errors, or no members, right after install | `snapshot: ... errors=['/usr/local/bin/makeHostJson.bash: no output']` | normal before the first merge (after the reboot) |
 | a node's LAN has no address | `getEth0Address` prints `no 10.x address on the LAN dev <dev>` on stderr; the echo's .1 field is empty | `nmcli connection show`; the node's profile owns the address |
 | no merges | `[MERGE-ACCUM] inotifywait not found (install inotify-tools): ...` in `/var/log/frognet-merge-watcher.log` | `apt-get install inotify-tools`, then `systemctl restart frognet-merge-watcher` |
+| a node connected to a member does not join | `journalctl -u fdf-inherit`: `NOT admitted by <member>: <why>` (the region's setting, or the name is admitted with another key), `<member>'s RAM ... did not answer` (the member's own tunnel is down), or `none has a network RAM to offer yet` (no neighbour is in a region) | `/opt/fdf/bin/fdf-inherit status` on the node and on the member; `fdf-inherit setting` on a member |
 | a node stays LAN-only after joining | `LAN-only mode: no region switch (...)` in the tunnel daemon's journal | `/opt/fdf/var/join.env` is missing: run the `.run` again |
 | old settings are ignored | `old broker keys ignored: ...` in the tunnel daemon's journal | nothing: the upgrade's C1c removes them from tunnel.conf |
 | a region node's /24 is not routed | `fdf-client: mapping 10.X.Y.0/24 -> ... REFUSED by the region: ... EPERM ... = RINA_SITE_KEY in /opt/fdf/var/site.env is not the key map_site holds for this area` in `journalctl -u fdf-client` | run the `.run` again with a fresh invitation from `fdf-invite NAME` on the region host |

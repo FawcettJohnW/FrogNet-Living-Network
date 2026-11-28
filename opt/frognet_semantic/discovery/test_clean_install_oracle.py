@@ -364,8 +364,10 @@ def plane_units():
     """[FROGNETHOST_ON_EVERY_NODE_V1] Every unit the installer enables must have its program on a clean machine.
     Field case 2026-11-28, five clean LAN-only installs: frognet-host.service enabled, its program
     /opt/fdf/bin/frognet-host laid only by a region join - `can't open file`, Restart=always, 1,808 restarts in 70
-    minutes on H1. A program reaches a clean LAN-only node one of two ways: it is in the tree at its node path (the
-    node file set), or the installer lays it and says where."""
+    minutes on H1. A program reaches a clean node one of three ways: it is in the tree at its node path (the node file
+    set); the installer lays it and says where; or it is in /opt/fdf, which the FD&F node installer lays, and the
+    installer runs that on EVERY install, invited or not ([INHERITED_ADMISSION_V1], 2026-11-28: every node has the
+    FD&F programs, so a node connected to a member can be admitted on that member's word)."""
     print("\n=== PLANE 1f: every unit the installer enables has its program on a clean LAN-only node ===")
     check(_unit_program("/usr/bin/python3 /opt/nowhere/prog serve") == "/opt/nowhere/prog",
           "CONTROL: a unit's program is read from its ExecStart (the script after the interpreter)")
@@ -400,11 +402,21 @@ def plane_units():
             continue
         in_tree = _os.path.exists(_os.path.join(_TREE, prog.lstrip("/")))
         laid = re.search(r"install\s[^\n]*\s" + re.escape(prog) + r"(\s|$)", itext) is not None
-        check(in_tree or laid,
+        # /opt/fdf/<x> is the tree's opt/fdf/src/fdf-source/fdf/<x>: the node bundle carries that whole directory
+        # (make_deliverables.sh fdf_tree), and the installer runs the bundle with no invitation too
+        fdf_src = _os.path.join(_TREE, "opt", "fdf", "src", "fdf-source")
+        mk = _os.path.join(fdf_src, "rinab", "tools", "make_deliverables.sh")
+        in_bundle = (prog.startswith("/opt/fdf/") and _os.path.exists(_os.path.join(fdf_src, "fdf", prog[len("/opt/fdf/"):]))
+                     and _os.path.exists(mk) and 'cp -a "$TOP/fdf" "$R/opt/fdf"' in open(mk, errors="replace").read()
+                     and re.search(r'log "No --invite: laying the FD&F programs[^\n]*\n\s*bash "\$FDF_RUN" \\\n', itext) is not None)
+        check(in_tree or laid or in_bundle,
               f"{n}: its program {prog} is "
-              + ("in the tree" if in_tree else "laid by the installer" if laid else "NOWHERE a clean LAN-only install puts it"))
-    check("NOT enabled: frognet-host" in itext,
-          "a release that does not carry /opt/fdf/bin/frognet-host does not enable the unit (and says so)")
+              + ("in the tree" if in_tree else "laid by the installer" if laid
+                 else "in the node bundle, which every install runs" if in_bundle else "NOWHERE a clean install puts it"))
+    hdr = _os.path.join(_TREE, "opt", "fdf", "src", "fdf-source", "deliverables", "header.sh")
+    if _os.path.exists(hdr):
+        check("systemctl enable fdf-app.service frognet-host.service fdf-inherit.service" in open(hdr, errors="replace").read(),
+              "the node bundle's installer enables the units whose programs it lays (frognet-host, fdf-inherit)")
 
 
 def plane_merge():
