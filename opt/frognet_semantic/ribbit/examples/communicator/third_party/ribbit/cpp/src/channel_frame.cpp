@@ -213,12 +213,93 @@ bool is_file(const std::string& path) {
 #endif
 }
 
-Secret read_secret_held(const std::string& role, const std::string& d) {
+// [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] core/channel_frame.py v15, byte for byte. John, 28 Nov 2026: "the item reads the
+// value from sealed memory, but it is its own sealed memory, not somebody else. That will only decode with the key it
+// has and no other. It can then use that to advance." "nobody but the node needs to know the encoded secret." "It is
+// some random string or a guid or whatever."
+//     <secrets>/<Role>                  "FROGNET SECRET ENCODED 1 <step>\n" <12 bytes> <the secret, sealed: aes-256-gcm>
+//     <secrets>/../channel_node_value   this machine's random value, 64 hex characters, mode 600 (FROGNET_NODE_VALUE names another)
+const std::string ENCODED = "FROGNET SECRET ENCODED 1 ";
+
+std::string node_value_path(const std::string& d) {
+    if (const char* e = std::getenv("FROGNET_NODE_VALUE")) if (*e) return e;
+    std::string a = d;
+#ifndef _WIN32
+    if (a.empty() || a[0] != '/') { char cwd[4096]; if (::getcwd(cwd, sizeof cwd)) a = std::string(cwd) + "/" + a; }
+#endif
+    while (a.size() > 1 && (a.back() == '/' || a.back() == '\\')) a.pop_back();
+    const size_t cut = a.find_last_of("/\\");
+    return (cut == std::string::npos ? std::string(".") : cut == 0 ? std::string("") : a.substr(0, cut)) + "/channel_node_value";
+}
+
+// This machine's own random value, made the first time it is needed.
+Bytes node_value(const std::string& d) {
+    const std::string path = node_value_path(d);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        bool there = false;
+        std::string v = read_file(path, there);
+        while (!v.empty() && (v.back() == '\n' || v.back() == '\r' || v.back() == ' ')) v.pop_back();
+        if (there) {
+            if (v.size() >= 32) return bytes_of(v);
+            throw DoesNotOpen("this machine's own value for its stored secrets, " + path + ", is " + std::to_string(v.size()) + " bytes: it is damaged. The secrets stored with it cannot be read; place them again");
+        }
+        uint8_t r[32];
+        if (RAND_bytes(r, sizeof r) != 1) throw DoesNotOpen("this machine's libcrypto gave no random bytes for its own value");
+        const std::string text = hex(r, sizeof r) + "\n";
+#ifdef _WIN32
+        std::ofstream f(path, std::ios::binary); f << text;
+        if (!f) throw DoesNotOpen("this machine's own value for its stored secrets cannot be made at " + path);
+#else
+        int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);   // another process of this machine may make it first
+        if (fd < 0) { if (errno == EEXIST) continue; throw DoesNotOpen("this machine's own value for its stored secrets cannot be made at " + path + ": " + std::strerror(errno)); }
+        const bool ok = ::write(fd, text.data(), text.size()) == ssize_t(text.size()) && ::fsync(fd) == 0;
+        ::close(fd);
+        if (!ok) throw DoesNotOpen("this machine's own value for its stored secrets could not be written at " + path);
+#endif
+    }
+    throw DoesNotOpen("this machine's own value for its stored secrets could not be made or read at " + path);
+}
+
+Bytes store_key(const std::string& d, const std::string& name, long step) {
+    Bytes k = hmac(EVP_sha384(), node_value(d), "frognet secret store\n" + name + "\n" + std::to_string(step));
+    k.resize(32);
+    return k;
+}
+
+std::string encoded(const std::string& d, const std::string& name, long step, const Bytes& secret) {
+    uint8_t nonce[12]; const uint8_t aad[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    if (RAND_bytes(nonce, sizeof nonce) != 1) throw Gone("this machine's libcrypto gave no random bytes to store a secret with");
+    const Bytes sealed = protections()["aes-256-gcm"].seal(store_key(d, name, step), nonce, aad, secret.data(), secret.size());
+    std::string out = ENCODED + std::to_string(step) + "\n";
+    out.append(reinterpret_cast<const char*>(nonce), sizeof nonce);
+    out.append(reinterpret_cast<const char*>(sealed.data()), sealed.size());
+    return out;
+}
+
+Secret read_secret_held(const std::string& role, const std::string& d, bool* plain = nullptr) {
     bool own = !role.empty() && role != DEFAULT_SECRET && is_file(d + "/" + role);
     const std::string path = d + "/" + (own ? role : DEFAULT_SECRET);
     bool there = false;
     std::string raw = read_file(path, there);
     if (!there) throw DoesNotOpen("this machine holds no secret for '" + role + "' and no default secret (" + path + "): it does not carry that Role's sealed traffic");
+    if (plain) *plain = true;
+    if (raw.compare(0, ENCODED.size(), ENCODED) == 0) {      // [A_NODE_STORES_ITS_SECRETS_ENCODED_V1]
+        const std::string name = own ? role : std::string(DEFAULT_SECRET);
+        const size_t nl = raw.find('\n');
+        const std::string line = raw.substr(ENCODED.size(), nl == std::string::npos ? std::string::npos : nl - ENCODED.size());
+        char* end = nullptr; const long at = std::strtol(line.c_str(), &end, 10);
+        if (line.empty() || *end || nl == std::string::npos) throw DoesNotOpen("the stored secret for '" + name + "' in " + path + " does not say its step");
+        const std::string rest = raw.substr(nl + 1);
+        const uint8_t aad[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+        Bytes value;
+        if (rest.size() < 12 + TAG || !protections()["aes-256-gcm"].open(store_key(d, name, at), reinterpret_cast<const uint8_t*>(rest.data()), aad,
+                                                                       reinterpret_cast<const uint8_t*>(rest.data()) + 12, rest.size() - 12, value))
+            throw DoesNotOpen("the stored secret for '" + name + "' in " + path + " does not decode with this machine's own value: it was encoded on another machine, "
+                              "or this machine's value has been replaced. It is not a secret this machine holds: place the secret here again, or take it again from the FrogNet QR code");
+        if (value.size() < 32) throw DoesNotOpen("the secret for '" + role + "' in " + path + " is " + std::to_string(value.size()) + " bytes; a secret is at least 32");
+        if (plain) *plain = false;
+        return Secret{value, own ? at : 0, own};
+    }
     long step = 0;
     if (own && raw.compare(0, STEPPED.size(), STEPPED) == 0) {
         size_t nl = raw.find('\n');
@@ -236,14 +317,60 @@ Secret read_secret_held(const std::string& role, const std::string& d) {
 // ------------------------------------------------------------------------------------------ secrets, keys, checks
 Secret read_secret(const std::string& role, const std::string& dir) {
 #ifdef _WIN32
-    return read_secret_held(role, dir);
+    // Windows: the same store, the file rewritten in place (no other process of the machine moves it).
+    bool plain = false; Secret s = read_secret_held(role, dir, &plain);
+    if (plain) {
+        try {
+            const std::string name = s.own ? role : std::string(DEFAULT_SECRET);
+            const std::string text = encoded(dir, name, s.step, s.value);
+            std::ofstream f(dir + "/" + name, std::ios::binary | std::ios::trunc); f << text;
+            if (f) std::fprintf(stderr, "[channel-frame] %s [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] the secret for '%s' in %s arrived plain: it is stored encoded with "
+                                        "this machine's own value from here on\n", BUILD, name.c_str(), dir.c_str());
+        } catch (const std::exception&) {}
+    }
+    return s;
 #else
     // [A_SECRET_IS_NOT_READ_WHILE_IT_IS_BEING_REPLACED_V1] a read holds the directory shared while it has the file open
     int dfd = ::open(dir.c_str(), O_RDONLY);
     if (dfd < 0) throw DoesNotOpen("this machine holds no secret for '" + role + "' and no default secret (" + dir + "): it does not carry that Role's sealed traffic");
     ::flock(dfd, LOCK_SH);
-    try { Secret s = read_secret_held(role, dir); ::close(dfd); return s; }
+    bool plain = false; Secret s;
+    try { s = read_secret_held(role, dir, &plain); ::close(dfd); }
     catch (...) { ::close(dfd); throw; }
+    if (!plain) return s;
+    // [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] it arrived plain: it is stored encoded from here on, and its plain bytes
+    // are overwritten. Every process of the machine that reads it plain does this; the first writes, the rest find it done.
+    dfd = ::open(dir.c_str(), O_RDONLY);
+    if (dfd < 0) return s;
+    ::flock(dfd, LOCK_EX);
+    int old = -1;
+    try {
+        bool still = false; const Secret now = read_secret_held(role, dir, &still);
+        if (still) {
+            const std::string name = now.own ? role : std::string(DEFAULT_SECRET);
+            const std::string path = dir + "/" + name, tmp = path + ".encoded." + std::to_string(::getpid());
+            struct stat st; old = ::open(path.c_str(), O_RDWR);
+            int fd = old >= 0 && ::fstat(old, &st) == 0 ? ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600) : -1;
+            if (fd >= 0) {
+                const std::string text = encoded(dir, name, now.step, now.value);
+                const bool ok = ::write(fd, text.data(), text.size()) == ssize_t(text.size()) && ::fsync(fd) == 0;
+                ::close(fd);
+                if (ok && ::rename(tmp.c_str(), path.c_str()) == 0) {
+                    const std::string zeros(size_t(st.st_size), '\0');
+                    ::lseek(old, 0, SEEK_SET);
+                    if (::write(old, zeros.data(), zeros.size()) == ssize_t(zeros.size())) ::fsync(old);
+                    ::fsync(dfd);
+                    std::fprintf(stderr, "[channel-frame] %s [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] the secret for '%s' in %s arrived plain: it is stored encoded with "
+                                         "this machine's own value from here on, and its plain bytes are overwritten\n", BUILD, name.c_str(), dir.c_str());
+                } else ::unlink(tmp.c_str());
+            } else
+                std::fprintf(stderr, "[channel-frame] %s [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] the secret for '%s' in %s arrived plain and could not be stored "
+                                     "encoded (%s)\n", BUILD, name.c_str(), dir.c_str(), std::strerror(errno));
+        }
+    } catch (...) {}
+    if (old >= 0) ::close(old);
+    ::close(dfd);
+    return s;
 #endif
 }
 
@@ -277,9 +404,8 @@ bool keep_secret(const std::string& role, const Bytes& secret, long step, const 
             struct stat st; if (old < 0 || ::fstat(old, &st) != 0) throw Gone("the secret file " + path + " cannot be opened to be replaced");
             int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
             if (fd < 0) throw Gone("cannot write " + tmp);
-            const std::string head = STEPPED + std::to_string(step) + "\n";
-            bool ok = ::write(fd, head.data(), head.size()) == ssize_t(head.size())
-                      && ::write(fd, secret.data(), secret.size()) == ssize_t(secret.size()) && ::fsync(fd) == 0;
+            const std::string text = encoded(dir, role, step, secret);        // [A_NODE_STORES_ITS_SECRETS_ENCODED_V1]
+            bool ok = ::write(fd, text.data(), text.size()) == ssize_t(text.size()) && ::fsync(fd) == 0;
             ::close(fd);
             if (!ok || ::rename(tmp.c_str(), path.c_str()) != 0) throw Gone("the secret for '" + role + "' could not be written at step " + std::to_string(step));
             const std::string zeros(size_t(st.st_size), '\0');          // erase the secret it replaced

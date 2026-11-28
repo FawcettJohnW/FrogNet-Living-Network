@@ -28,7 +28,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-A_DIR, B_DIR = tempfile.mkdtemp(prefix="secrets-a-"), tempfile.mkdtemp(prefix="secrets-b-")
+# each "machine" is a directory of its own with its secrets directory inside it: a machine's own value for its stored
+# secrets is beside its secrets directory ([A_NODE_STORES_ITS_SECRETS_ENCODED_V1])
+MACHINES = tempfile.mkdtemp(prefix="secret-machines-")
+A_DIR, B_DIR = os.path.join(MACHINES, "a", "channel_secrets"), os.path.join(MACHINES, "b", "channel_secrets")
+os.makedirs(A_DIR); os.makedirs(B_DIR)
 os.environ["FROGNET_CHANNEL_SECRETS"] = A_DIR
 from core import channel_frame as F  # noqa: E402
 from core import channel_setting as C  # noqa: E402
@@ -115,7 +119,9 @@ def main():
     check("the setting at step 1 is taken", why is None, why)
     check("secret(1) = HMAC-SHA384(secret(0), 'next', the Role's name, 1)", got[0] == s1)
     check("2. it is written over the Role's file with its step", got == (s1, 1, True))
-    check("2. the file is whole: one line saying the step, then the 48 bytes", open(os.path.join(B_DIR, "units"), "rb").read() == F.STEPPED + b"1\n" + s1)
+    on_disk = open(os.path.join(B_DIR, "units"), "rb").read()
+    check("2. the file is whole and encoded: one line saying the step, then the secret sealed with this machine's own value (v15)",
+          on_disk.startswith(F.ENCODED + b"1\n") and s1 not in on_disk and placed not in on_disk and len(on_disk) == len(F.ENCODED) + 2 + 12 + 48 + 16)
     check("2. nothing is left beside it", sorted(os.listdir(B_DIR)) == ["default", "units"], os.listdir(B_DIR))
     check("the default secret did not move", open(os.path.join(B_DIR, "default"), "rb").read() == default)
     k = F.key_for(C.secret_in_use("units"), "fnid-a", "units", 111)
@@ -180,7 +186,48 @@ def main():
     # ---- one way
     check("secret(s-1) is not in the file at step s, and is not secret(s) run again", s1 not in open(os.path.join(B_DIR, "units"), "rb").read()
           and F.next_secret(s2, "units", 1) != s1)
-    for d in (A_DIR, B_DIR, third):
+    # ---- [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] a machine stores its secrets encoded with a random value of its own
+    m1, m2 = os.path.join(MACHINES, "m1", "channel_secrets"), os.path.join(MACHINES, "m2", "channel_secrets")
+    os.makedirs(m1); os.makedirs(m2)
+    plain = b"a Role's secret as the admin placed it, any bytes, 32 or more"
+    for d in (m1, m2):
+        open(os.path.join(d, "water"), "wb").write(plain)
+        open(os.path.join(d, "default"), "wb").write(b"the network's secret, the same on every machine of it")
+    first = F.read_secret("water", m1)
+    stored = open(os.path.join(m1, "water"), "rb").read()
+    value1 = os.path.join(MACHINES, "m1", F.NODE_VALUE)
+    check("a secret that arrives plain is read as it is, step 0", first == (plain, 0, True))
+    check("... and from that read on it is stored encoded: its bytes are not in the file", stored.startswith(F.ENCODED + b"0\n") and plain not in stored)
+    check("... with a random value the machine made for itself, beside its secrets directory and not in it, mode 600",
+          os.path.isfile(value1) and (os.stat(value1).st_mode & 0o777) == 0o600 and len(open(value1, "rb").read().strip()) == 64
+          and F.NODE_VALUE not in os.listdir(m1))
+    check("the machine reads its own encoded secret back", F.read_secret("water", m1) == (plain, 0, True))
+    F.read_secret("default", m1)
+    check("the network's secret is stored encoded too, and read back (it has no steps)",
+          open(os.path.join(m1, "default"), "rb").read().startswith(F.ENCODED) and F.read_secret("default", m1)[1:] == (0, False)
+          and F.secret_of("nosuchrole", m1) == b"the network's secret, the same on every machine of it")
+    F.read_secret("water", m2)
+    check("two machines given the same secret store it differently, each with its own value",
+          open(os.path.join(m2, "water"), "rb").read() != stored
+          and open(os.path.join(MACHINES, "m2", F.NODE_VALUE), "rb").read() != open(value1, "rb").read())
+    a1 = F.next_secret(plain, "water", 1)
+    F.keep_secret("water", a1, 1, m1)
+    for k in (1, 2, 3):
+        F.keep_secret("water", F.secret_at("water", k, m2)[0], k, m2)
+    check("each machine decodes its own copy to advance, and both arrive at the same secret: m1 at step 1, m2 at step 3, m1 catches up in memory",
+          F.read_secret("water", m1) == (a1, 1, True) and F.secret_at("water", 3, m1)[0] == F.read_secret("water", m2)[0]
+          and F.read_secret("water", m2)[1] == 3 and plain not in open(os.path.join(m2, "water"), "rb").read())
+    shutil.copyfile(os.path.join(m2, "water"), os.path.join(m1, "water"))
+    try:
+        F.read_secret("water", m1)
+        refused = ""
+    except F.DoesNotOpen as e:
+        refused = str(e)
+    check("a stored secret copied from another machine does not decode here, and the machine says so", "encoded on another machine" in refused, refused[:90])
+    open(os.path.join(m1, "water"), "wb").write(plain)
+    check("the secret placed again is taken and encoded again", F.read_secret("water", m1) == (plain, 0, True)
+          and open(os.path.join(m1, "water"), "rb").read().startswith(F.ENCODED))
+    for d in (MACHINES, third):
         shutil.rmtree(d, ignore_errors=True)
     print("\n%d passed, %d failed  (%s, %s)" % (passed, failed, F.BUILD, C.BUILD))
     return 1 if failed else 0
