@@ -844,7 +844,7 @@ void Codec::rekey_in(Side& s, uint64_t number, const std::string& protection) {
 void Codec::rekey_stated(Side& s, uint64_t number) {
     std::string protection = wanted(setting_of(s.role)).second;
     if (!protection_known(protection)) protection = DEFAULT_PROTECTION;
-    s.unsure = number != 0; s.ask = number ? 1 : 0;
+    s.unsure = number != 0; s.ask = 1;
     rekey_in(s, number, protection);
 }
 
@@ -1059,8 +1059,10 @@ void Codec::frame(uint64_t pid, const Bytes& body, std::vector<Message>& out) {
                 "this sequence is, from message number " + std::to_string(side.got) + ", until the sender starts again under the key");
             // [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1] said at once: what this end says is sealed under its own
             // key with its own number stated, and a sender that has just started, knowing only the secret, goes from that
+            // Once for each number the sender states: a sender whose own setting is still unsealed sends again
+            // unsealed, and asking it again each time would go round until its setting arrives.
             hand(Item{LOST, stream, side.got, false, ""});
-            hand(Item{IN_STEP, stream, 0, true, ""});
+            if (side.ask == 1) { side.ask = 0; hand(Item{IN_STEP, stream, 0, true, ""}); }
             return;
         }
         hand(Item{LOST, stream, side.got, false, ""});

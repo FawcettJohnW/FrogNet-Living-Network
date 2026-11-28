@@ -43,9 +43,10 @@ import javax.crypto.spec.SecretKeySpec;
  * Java only: javax.crypto has AES-GCM, HMAC-SHA384 and (Android 9 / API 28 and later) ChaCha20-Poly1305.
  */
 public final class ChannelFrame {
-    public static final String BUILD = "channel-frame-java-v1-20261125a (the frame of channel-frame-cpp-v6-20261124f)";
+    public static final String BUILD = "channel-frame-java-v2-20261128a (the frame of channel-frame-cpp-v8-20261128b)";
     public static final String DEFAULT_PROTECTION = "aes-256-gcm";
-    public static final int MAX_FRAME = 64 << 20, STREAMS = 256, SAY_RECEIVED_EVERY = 64, TAG = 16;
+    public static final int MAX_FRAME = 64 << 20, STREAMS = 256, SAY_RECEIVED_EVERY = 64, TAG = 16,
+            MAX_STEPS_AHEAD = 100;   // John, 28 Nov 2026: "If we go too many generations (100?), it fails and must be reset by hand"
 
     /** The connection cannot go on; the reason is the message. */
     public static class Gone extends Exception { public Gone(String m) { super(m); } }
@@ -242,6 +243,73 @@ public final class ChannelFrame {
     // ---------------------------------------------------------------------------------------- secrets, keys, checks
     public static final class Secret { public byte[] value; public long step; public boolean own; }
 
+    // [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] core/channel_frame.py v15 and channel_frame.cpp v8, the same bytes. John, 28 Nov
+    // 2026: "the item reads the value from sealed memory, but it is its own sealed memory, not somebody else. That will
+    // only decode with the key it has and no other. It can then use that to advance." "nobody but the node needs to
+    // know the encoded secret." "It is some random string or a guid or whatever."
+    //     [dir]/[Role]                 "FROGNET SECRET ENCODED 1 [step]\n" [12 bytes] [the secret, sealed: aes-256-gcm]
+    //     [dir]/../channel_node_value  this device's random value, 64 hex characters, in the app's private storage
+    // A secret that arrives plain (kept by a build before this one) is encoded where it lies at its first read.
+    private static final String ENCODED = "FROGNET SECRET ENCODED 1 ", NODE_VALUE = "channel_node_value";
+    private static final SecureRandom STORE_RANDOM = new SecureRandom();
+
+    /** This device's own random value, made the first time it is needed. With FILES held. */
+    private static byte[] nodeValue(String dir) throws DoesNotOpen {
+        File parent = new File(dir).getAbsoluteFile().getParentFile();
+        File path = new File(parent == null ? new File(".") : parent, NODE_VALUE);
+        try {
+            if (path.isFile()) {
+                byte[] v = new String(readFile(path), StandardCharsets.ISO_8859_1).trim().getBytes(StandardCharsets.ISO_8859_1);
+                if (v.length >= 32) return v;
+                throw new DoesNotOpen("this device's own value for its stored secrets, " + path + ", is " + v.length + " bytes: it is damaged. The secrets stored with it cannot be read; take them again from the FrogNet QR code");
+            }
+            byte[] r = new byte[32]; STORE_RANDOM.nextBytes(r);
+            byte[] text = latin(hex(r, r.length) + "\n");
+            FileOutputStream f = new FileOutputStream(path);
+            try { f.write(text); f.getFD().sync(); } finally { f.close(); }
+            path.setReadable(false, false); path.setReadable(true, true); path.setWritable(false, false); path.setWritable(true, true);
+            return latin(hex(r, r.length));
+        } catch (IOException e) {
+            throw new DoesNotOpen("this device's own value for its stored secrets cannot be made or read at " + path + ": " + e.getMessage());
+        }
+    }
+
+    private static byte[] storeKey(String dir, String name, long step) throws DoesNotOpen {
+        Mac m;
+        try { m = Mac.getInstance("HmacSHA384"); m.init(new SecretKeySpec(nodeValue(dir), "HmacSHA384")); }
+        catch (GeneralSecurityException e) { throw new DoesNotOpen("this device cannot compute HmacSHA384: " + e.getMessage()); }
+        return Arrays.copyOf(m.doFinal(utf8("frognet secret store\n" + name + "\n" + step)), 32);
+    }
+
+    private static byte[] encoded(String dir, String name, long step, byte[] secret) throws Gone {
+        byte[] nonce = new byte[12]; STORE_RANDOM.nextBytes(nonce);
+        try {
+            byte[] sealed = cipher("aes-256-gcm", Cipher.ENCRYPT_MODE, storeKey(dir, name, step), nonce, new byte[8]).doFinal(secret);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] head = latin(ENCODED + step + "\n");
+            out.write(head, 0, head.length); out.write(nonce, 0, 12); out.write(sealed, 0, sealed.length);
+            return out.toByteArray();
+        } catch (GeneralSecurityException e) { throw new Gone("this device could not encode the secret '" + name + "' to store it: " + e.getMessage()); }
+    }
+
+    /** Writes [dir]/[name] encoded, whole, and overwrites the bytes of the file it replaces. With FILES held. */
+    private static void store(String dir, String name, long step, byte[] secret, String suffix) throws Gone {
+        File path = new File(dir, name), tmp = new File(dir, name + suffix);
+        RandomAccessFile old = null;
+        try {
+            long size = 0;
+            if (path.isFile()) { old = new RandomAccessFile(path, "rw"); size = old.length(); }
+            FileOutputStream f = new FileOutputStream(tmp);
+            try { f.write(encoded(dir, name, step, secret)); f.getFD().sync(); } finally { f.close(); }
+            if (!tmp.renameTo(path)) throw new Gone("the secret '" + name + "' could not be written");
+            if (old != null) { old.seek(0); old.write(new byte[(int) size]); old.getFD().sync(); }
+        } catch (IOException e) {
+            throw new Gone("the secret '" + name + "' could not be written: " + e.getMessage());
+        } finally {
+            if (old != null) try { old.close(); } catch (IOException ignored) { }
+        }
+    }
+
     private static byte[] readFile(File f) throws IOException {
         RandomAccessFile r = new RandomAccessFile(f, "r");
         try { byte[] b = new byte[(int) r.length()]; r.readFully(b); return b; } finally { r.close(); }
@@ -258,6 +326,26 @@ public final class ChannelFrame {
                 throw new DoesNotOpen("this device holds no secret for '" + role + "' and no default secret (" + path + "): it does not carry that Role's sealed traffic");
             }
             Secret s = new Secret(); s.own = own;
+            String name = own ? role : DEFAULT_SECRET;
+            byte[] enc = latin(ENCODED);
+            if (raw.length >= enc.length && Arrays.equals(Arrays.copyOf(raw, enc.length), enc)) {   // [A_NODE_STORES_ITS_SECRETS_ENCODED_V1]
+                int nl = enc.length;
+                while (nl < raw.length && raw[nl] != '\n') nl++;
+                long at;
+                try { at = Long.parseLong(new String(raw, enc.length, nl - enc.length, StandardCharsets.ISO_8859_1)); }
+                catch (NumberFormatException e) { throw new DoesNotOpen("the stored secret for '" + name + "' in " + path + " does not say its step"); }
+                if (raw.length < nl + 1 + 12 + TAG) throw new DoesNotOpen("the stored secret for '" + name + "' in " + path + " is cut short");
+                try {
+                    s.value = cipher("aes-256-gcm", Cipher.DECRYPT_MODE, storeKey(dir, name, at), Arrays.copyOfRange(raw, nl + 1, nl + 13), new byte[8])
+                                  .doFinal(raw, nl + 13, raw.length - nl - 13);
+                } catch (GeneralSecurityException e) {
+                    throw new DoesNotOpen("the stored secret for '" + name + "' in " + path + " does not decode with this device's own value: it was encoded on another "
+                                          + "device, or this device's value has been replaced. It is not a secret this device holds: take it again from the FrogNet QR code");
+                }
+                if (s.value.length < 32) throw new DoesNotOpen("the secret for '" + role + "' in " + path + " is " + s.value.length + " bytes; a secret is at least 32");
+                s.step = own ? at : 0;
+                return s;
+            }
             byte[] head = latin(STEPPED);
             if (own && raw.length >= head.length && Arrays.equals(Arrays.copyOf(raw, head.length), head)) {
                 int nl = head.length;
@@ -269,6 +357,8 @@ public final class ChannelFrame {
             }
             if (raw.length < 32) throw new DoesNotOpen("the secret for '" + role + "' in " + path + " is " + raw.length + " bytes; a secret is at least 32");
             s.value = raw;
+            // it arrived plain: stored encoded from here on, and its plain bytes overwritten
+            try { store(dir, name, s.step, s.value, ".encoded"); } catch (Gone ignored) { }
             return s;
         }
     }
@@ -279,14 +369,12 @@ public final class ChannelFrame {
         if (name == null || !name.matches("[a-z0-9][a-z0-9_.-]{0,63}")) throw new Gone("'" + name + "' is not the name of a secret");
         if (value == null || value.length < 32 || value.length > 65536) throw new Gone("a secret is 32 bytes to 64 KiB; this one is " + (value == null ? 0 : value.length));
         if (step < 0 || (name.equals(DEFAULT_SECRET) && step != 0)) throw new Gone("the network's default secret has no step");
+        byte[] enc = latin(ENCODED);
+        if (value.length >= enc.length && Arrays.equals(Arrays.copyOf(value, enc.length), enc))
+            throw new Gone("that is a machine's stored copy of the secret '" + name + "', which only that machine can read. Take the secret from the FrogNet QR code that machine shows");
         synchronized (FILES) {
             new File(dir).mkdirs();
-            File path = new File(dir, name), tmp = new File(dir, name + ".new");
-            try {
-                FileOutputStream f = new FileOutputStream(tmp);
-                try { if (step > 0) f.write(latin(STEPPED + step + "\n")); f.write(value); f.getFD().sync(); } finally { f.close(); }
-                if (!tmp.renameTo(path)) throw new Gone("the secret '" + name + "' could not be written");
-            } catch (IOException e) { throw new Gone("the secret '" + name + "' could not be written: " + e.getMessage()); }
+            store(dir, name, step, value, ".new");                 // [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] encoded on receipt
         }
     }
 
@@ -324,21 +412,8 @@ public final class ChannelFrame {
     public static boolean keepSecret(String role, byte[] secret, long step, String dir) throws Gone {
         synchronized (FILES) {
             if (readSecret(role, dir).step >= step) return false;
-            File path = new File(dir, role), tmp = new File(dir, role + ".next");
-            RandomAccessFile old = null;
-            try {
-                old = new RandomAccessFile(path, "rw");
-                long size = old.length();
-                FileOutputStream f = new FileOutputStream(tmp);
-                try { f.write(latin(STEPPED + step + "\n")); f.write(secret); f.getFD().sync(); } finally { f.close(); }
-                if (!tmp.renameTo(path)) throw new Gone("the secret for '" + role + "' could not be written at step " + step);
-                old.seek(0); old.write(new byte[(int) size]); old.getFD().sync();   // erase the secret it replaced
-                return true;
-            } catch (IOException e) {
-                throw new Gone("the secret for '" + role + "' could not be moved to step " + step + ": " + e.getMessage());
-            } finally {
-                if (old != null) try { old.close(); } catch (IOException ignored) { }
-            }
+            store(dir, role, step, secret, ".next");               // encoded; the secret it replaced is overwritten
+            return true;
         }
     }
 
@@ -418,6 +493,9 @@ public final class ChannelFrame {
         String role = "", fnid = "", protection = DEFAULT_PROTECTION, word = "";
         long number, count, got, skip, base, since;
         boolean sealed, named, owed, lost, spoke;
+        long step = -1;                                // sending: the step of the Role's secret this side's key was computed at
+        boolean unsure;                                // receiving: the sender stated its number and nothing has opened under it yet
+        int ask;                                       // receiving: 1 a number was stated and nothing asked since; 2 say NOT OPENED now
         byte[] key;
         Map<String, byte[]> state = new HashMap<String, byte[]>();
         ArrayList<Kept> kept = new ArrayList<Kept>();
@@ -426,6 +504,7 @@ public final class ChannelFrame {
             s.role = role; s.fnid = fnid; s.protection = protection; s.word = word;
             s.number = number; s.count = count; s.got = got; s.skip = skip; s.base = base; s.since = since;
             s.sealed = sealed; s.named = named; s.owed = owed; s.lost = lost; s.spoke = spoke; s.key = key;
+            s.step = step; s.unsure = unsure; s.ask = ask;
             for (Map.Entry<String, byte[]> e : state.entrySet()) s.state.put(e.getKey(), e.getValue().clone());
             s.kept = new ArrayList<Kept>(kept);
             return s;
@@ -497,7 +576,7 @@ public final class ChannelFrame {
 
         /** The Role's setting as the program holds it now (null: none). Call it again whenever the held read on it fires. */
         public void setting(String role, Setting s) {
-            synchronized (guard) { settings.put(role, s); handed.add(new Item(CHANGED, 0, 0, false, role)); }
+            synchronized (guard) { if (s != null) learned.remove(role); settings.put(role, s); handed.add(new Item(CHANGED, 0, 0, false, role)); }
             Runnable w = wake; if (w != null) w.run();
         }
 
@@ -506,7 +585,23 @@ public final class ChannelFrame {
 
         public String far() { return far; }
 
-        private Setting settingOf(String role) { synchronized (guard) { return settings.get(role); } }
+        // [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] a Role the program gave no setting for runs what the far end stated
+        private final HashMap<String, Setting> learned = new HashMap<String, Setting>();
+        private final HashSet<Integer> triedAgain = new HashSet<Integer>();   // sequences this end asked for again
+        private Setting settingOf(String role) { synchronized (guard) { Setting s = settings.get(role); return s != null ? s : learned.get(role); } }
+        private Setting givenSetting(String role) { synchronized (guard) { return settings.get(role); } }
+
+        /** [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1] What a sender says of a Role's sequence in the clear: its number, its node's
+         *  FNID and the Role's name. When it names the sequence, and again at each switch of encryption. */
+        private static byte[] stated(Side side) {
+            byte[] f = utf8(side.fnid), r = utf8(side.role);
+            byte[] body = new byte[9 + f.length + r.length];
+            System.arraycopy(be64(side.number), 0, body, 0, 8);
+            body[8] = (byte) f.length;
+            System.arraycopy(f, 0, body, 9, f.length);
+            System.arraycopy(r, 0, body, 9 + f.length, r.length);
+            return body;
+        }
 
         private void hand(Item i) {
             boolean owes = i.kind != NAMED && i.kind != TAKEN_UP && i.kind != THEY_HAVE && i.kind != LOST;
@@ -610,13 +705,8 @@ public final class ChannelFrame {
                 try { side.fnid = mine(); } catch (DoesNotOpen e) { if (number != 0) throw e; side.fnid = ""; }
                 rekey(side, number, wantedProtection(s));
                 side.word = driverWord(s, role);
-                byte[] f = utf8(side.fnid), r = utf8(role);
-                byte[] body = new byte[9 + f.length + r.length];
-                System.arraycopy(be64(side.number), 0, body, 0, 8);
-                body[8] = (byte) f.length;
-                System.arraycopy(f, 0, body, 9, f.length);
-                System.arraycopy(r, 0, body, 9 + f.length, r.length);
-                put(unit, packetId(0, stream, false), body);
+                side.step = s != null ? s.step : -1;
+                put(unit, packetId(0, stream, false), stated(side));
                 side.named = true;
                 say("to " + far + ", sequence " + stream + " is '" + role + "': " + runningOf(side.word, side.number, side.protection, side.sealed));
             }
@@ -640,12 +730,15 @@ public final class ChannelFrame {
                 say("to " + far + " for '" + s.role + "': SWITCH PROTOCOL sent; " + was + " until here, " + NAME_OF.get(word) + " from here");
             }
             long number = wantedNumber(held); String protection = wantedProtection(held);
-            if (number != s.number || (number != 0 && !protection.equals(s.protection))) {
+            long step = held != null ? held.step : -1;
+            if (number != s.number || (number != 0 && (!protection.equals(s.protection) || step != s.step))) {
                 call(unit, stream, s, latin(SWITCH_ENCRYPTION));
                 o.counts.encryption[0]++;
                 if (number != 0 && s.fnid.isEmpty()) s.fnid = mine();
                 rekey(s, number, protection);
+                s.step = step;
                 s.state.clear();
+                put(unit, packetId(0, stream, false), stated(s));   // [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1]
                 call(unit, stream, s, withNumber(AGAIN, s.base + s.kept.size()));   // the first thing under the new key says where this end is
                 o.counts.again[0]++;
                 say("to " + far + " for '" + s.role + "': SWITCH ENCRYPTION sent; now " + runningOf(s.word, s.number, s.protection, s.sealed));
@@ -663,6 +756,7 @@ public final class ChannelFrame {
         private void askAgain(ByteArrayOutputStream unit, int stream) throws Gone {
             Long first = o.parked.get(stream); String there = o.inRole.get(stream);
             if (first == null || there == null) return;
+            synchronized (guard) { triedAgain.add(stream); }       // what comes again is tried against the secret held now
             int st = outStream(there, stream);
             Side s = outSide(unit, there, st);
             catchUp(unit, st, s);
@@ -730,6 +824,13 @@ public final class ChannelFrame {
                         if (e.n < s.base) e.n = s.base;        // asked twice for one loss: it has since said it has those
                         if (e.n > s.base + s.kept.size())
                             throw new Gone(far + " asks for '" + s.role + "'s messages again from number " + e.n + " and this end holds " + s.base + " to " + (s.base + s.kept.size()));
+                        // [A_KEY_FROM_A_SECRET_THAT_HAS_MOVED_IS_COMPUTED_AGAIN_V1]
+                        if (s.number != 0) {
+                            try {
+                                Setting held = settingOf(s.role);
+                                if (!Arrays.equals(keyFor(secretAt(lower(s.role), held != null ? held.step : -1, secrets).value, s.fnid, s.role, s.number), s.key)) s.step = -2;
+                            } catch (DoesNotOpen ignored) { }
+                        }
                         catchUp(unit, e.stream, s);
                         s.state.clear();
                         call(unit, e.stream, s, withNumber(AGAIN, e.n));
@@ -813,18 +914,88 @@ public final class ChannelFrame {
             }
         }
 
-        /** The data of a frame, under the one key and algorithm this side holds. There is no other key to try ([_open]). */
-        private byte[] open(Side s, long pid, byte[] body) {
+        /** [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1] The sender stated its number: this end's key is that number under the secret
+         *  and algorithm it holds; if a frame then does not open, search() finds the step and the algorithm. */
+        private void rekeyStated(Side s, long number) {
+            String protection = wantedProtection(settingOf(s.role));
+            if (!protectionKnown(protection)) protection = DEFAULT_PROTECTION;
+            s.unsure = number != 0; s.ask = 1;
+            rekeyIn(s, number, protection);
+        }
+
+        /** [THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1] The secret this device holds is moved forward a step at a time, in
+         *  memory, and at each step the key for the stated number is tried on this frame under each algorithm. Nothing is
+         *  written to the secret's file here. A Role on the network's secret has no steps: only the algorithms are tried. */
+        private byte[] search(Side s, long pid, byte[] body) {
+            s.unsure = false;
+            if (s.number == 0 || body.length < 12 + TAG) return null;
+            Secret at;
+            try {
+                Setting held = givenSetting(s.role);
+                at = secretAt(lower(s.role), held != null && held.number != 0 ? held.step : -1, secrets);
+            } catch (DoesNotOpen e) {
+                say("from " + far + " for '" + s.role + "': " + e.getMessage() + "; its frames do not open here");
+                return null;
+            }
+            byte[] secret = at.value, nonce = Arrays.copyOf(body, 12), aad = be64(pid);
+            String[] algorithms = {"aes-256-gcm", "chacha20-poly1305"};
+            for (int ahead = 0; ahead <= (at.own ? MAX_STEPS_AHEAD : 0); ahead++) {
+                byte[] key;
+                try {
+                    if (ahead > 0) secret = nextSecret(secret, lower(s.role), at.step + ahead);
+                    key = keyFor(secret, s.fnid, s.role, s.number);
+                } catch (DoesNotOpen e) { return null; }
+                for (String name : algorithms) {
+                    if (!protectionWorks(name)) continue;
+                    byte[] data;
+                    try { data = cipher(name, Cipher.DECRYPT_MODE, key, nonce, aad).doFinal(body, 12, body.length - 12); }
+                    catch (GeneralSecurityException e) { continue; }
+                    s.key = key; s.protection = name; s.sealed = true;
+                    say("from " + far + " for '" + s.role + "': the sender's number " + s.number + " opens here with this device's secret moved forward " + ahead + " step(s), " + name);
+                    boolean news = false;
+                    synchronized (guard) {
+                        if (settings.get(s.role) == null) {
+                            Setting was = learned.get(s.role);
+                            Setting l = new Setting(was != null ? was.driver : "tcp", s.number, name, at.own ? at.step + ahead : -1);
+                            news = was == null || was.number != l.number || !was.protection.equals(l.protection) || was.step != l.step;
+                            learned.put(s.role, l);
+                            if (news) handed.add(new Item(CHANGED, 0, 0, false, s.role));
+                        }
+                    }
+                    if (news) {
+                        say("for '" + s.role + "': this end was given no setting for it and runs what the far end stated, number " + s.number + " with " + name
+                                + ", until it is given the Role's own setting");
+                        Runnable w = wake; if (w != null) w.run();
+                    }
+                    return data;
+                }
+            }
+            if (s.ask == 1) s.ask = 2;                         // [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1] once for each number stated
+            say("from " + far + " for '" + s.role + "': NOTHING OPENS under the sender's number " + s.number + " with this device's secret or any of the " + MAX_STEPS_AHEAD
+                    + " steps after it. This device's secret for the Role must be set again: take it again from the FrogNet QR code");
+            return null;
+        }
+
+        /** The data of a frame, under the key and algorithm this side holds ([_open]); search() when the sender has stated a
+         *  number and nothing has opened under it yet. */
+        private byte[] open(Side s, long pid, byte[] body, int stream) {
             for (int attempt = 0; attempt < 2; attempt++) {
                 if (!s.sealed) {
                     String w = word(body);
                     if (w.length() == 4 && (isCall(w) || NAME_OF.containsKey(w))) return body;
                 } else if (body.length >= 12 + TAG) {
                     try {
-                        return cipher(s.protection, Cipher.DECRYPT_MODE, s.key, Arrays.copyOf(body, 12), be64(pid)).doFinal(body, 12, body.length - 12);
+                        byte[] data = cipher(s.protection, Cipher.DECRYPT_MODE, s.key, Arrays.copyOf(body, 12), be64(pid)).doFinal(body, 12, body.length - 12);
+                        s.unsure = false;
+                        return data;
                     } catch (GeneralSecurityException e) { /* it does not open */ }
                 }
+                if (attempt == 0 && s.number != 0) {
+                    if (!s.unsure && s.lost) { synchronized (guard) { if (triedAgain.remove(stream)) s.unsure = true; } }
+                    if (s.unsure) { byte[] data = search(s, pid, body); if (data != null) return data; }
+                }
                 if (attempt > 0 || !(s.owed || s.lost)) break;
+                if (givenSetting(s.role) == null && settingOf(s.role) == null) break;   // no setting here: the sender's stated number stands
                 Setting held = settingOf(s.role);
                 long number = wantedNumber(held); String protection = wantedProtection(held);
                 if (number == s.number && (number != 0 ? protection : "").equals(s.number != 0 ? s.protection : "")) break;
@@ -877,16 +1048,23 @@ public final class ChannelFrame {
                 side.fnid = new String(body, 9, fl, StandardCharsets.UTF_8);
                 side.role = new String(body, 9 + fl, body.length - 9 - fl, StandardCharsets.UTF_8);
                 side.named = true;
+                Side have = in.get(stream);
+                if (have != null && have.role.equals(side.role) && have.fnid.equals(side.fnid)) {
+                    // [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1] the sender switched and says its number again: the sequence goes on
+                    rekeyStated(have, number);
+                    say("from " + far + " for '" + side.role + "': the sender states its number again, " + number + (number != 0 ? "" : " (not sealed)"));
+                    return;
+                }
                 in.put(stream, side);
                 hand(new Item(NAMED, stream, 0, false, side.role));
-                rekeyIn(side, number, wantedProtection(settingOf(side.role)));
+                rekeyStated(side, number);
                 say("from " + far + ", sequence " + stream + " is '" + side.role + "', from node " + (side.fnid.isEmpty() ? "(not said)" : side.fnid)
                         + (side.sealed ? ", sealed with " + side.protection : ", not sealed"));
                 return;
             }
             Side side = in.get(stream);
             if (side == null) throw new Gone("a frame from " + far + " on sequence " + stream + ", which nothing has named");
-            byte[] data = open(side, pid, body);
+            byte[] data = open(side, pid, body, stream);
             if (data == null) {
                 // [TWO_SETTINGS_AHEAD_IS_NOT_A_STRANGER_V1] fatal only from a far end nothing of whose has ever opened
                 if (side.number == 0 && !side.owed && wantedNumber(settingOf(side.role)) == 0 && !side.spoke)
@@ -898,6 +1076,7 @@ public final class ChannelFrame {
                             + side.got + " until the sender starts again");
                 }
                 hand(new Item(LOST, stream, side.got, false, ""));
+                if (side.ask == 2) { side.ask = 0; hand(new Item(IN_STEP, stream, 0, true, "")); }   // [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1]
                 return;
             }
             side.spoke = true;
@@ -944,6 +1123,10 @@ public final class ChannelFrame {
                     side.lost = true; side.state.clear();
                     say("from " + far + " for '" + side.role + "': an UNSEALED message, and this end's setting for the Role is sealed. It is not taken: nothing of "
                             + "this sequence is, from message number " + side.got + ", until the sender starts again under the key");
+                    hand(new Item(LOST, stream, side.got, false, ""));
+                    // [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1] once for each number the sender states
+                    if (side.ask == 1) { side.ask = 0; hand(new Item(IN_STEP, stream, 0, true, "")); }
+                    return;
                 }
                 hand(new Item(LOST, stream, side.got, false, ""));
                 return;

@@ -10,7 +10,12 @@ import os, subprocess, sys, tempfile, threading, time
 B, ROOT, CP, DEPS = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), sys.argv[3], os.path.abspath(sys.argv[4])
 T = tempfile.mkdtemp(prefix="app-cycle-")
 SECRETS = os.path.join(T, "secrets"); os.mkdir(SECRETS)
-open(os.path.join(SECRETS, "default"), "wb").write(os.urandom(48))
+SECRET = os.urandom(48)
+open(os.path.join(SECRETS, "default"), "wb").write(SECRET)
+# [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] the desktop's programs encode that file at their first read, and a copy of it
+# does not decode on another device: the phone is given the secret itself, as the FrogNet QR code gives it
+PHONE_SECRET = os.path.join(T, "the_secret_as_the_qr_code_gives_it")
+open(PHONE_SECRET, "wb").write(SECRET)
 os.environ.update(FROGCOMMS_LIB=B, FROGNET_CHANNEL_SECRETS=SECRETS, FROGNET_GUID_FILE=os.path.join(T, "no-fnid"))
 sys.path.insert(0, os.path.join(ROOT, "python"))
 from frogcomms import channel  # noqa: E402
@@ -75,7 +80,7 @@ fail = 0
 try:
     p = subprocess.Popen(["java", "-Drobolectric.offline=true", "-Drobolectric.enabledSdks=33", "-Drobolectric.dependency.dir=" + DEPS,
                           "-Dram=127.0.0.1:%d" % RAM, "-Dramb=127.0.0.1:%d" % RAMB, "-Dmedia=127.0.0.1:%d" % MEDIA,
-                          "-Dsecret=" + os.path.join(SECRETS, "default"), "-cp", CP, "AppCycleTest"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                          "-Dsecret=" + PHONE_SECRET, "-cp", CP, "AppCycleTest"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     out = []
     for line in p.stdout:
         out.append(line)

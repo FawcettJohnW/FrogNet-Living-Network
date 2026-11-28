@@ -1039,10 +1039,8 @@ public class CommunicatorActivity extends Activity {
             byte[] buf = new byte[4096]; int n;
             try { while ((n = in.read(buf)) > 0 && b.size() <= 65536) b.write(buf, 0, n); } finally { in.close(); }
             if (b.size() < 32 || b.size() > 65536) { toastLog("a secret is a file of 32 bytes to 64 KiB; this one is " + b.size() + " bytes: not imported"); return; }
-            java.io.File f = new java.io.File(secretsDir, "default"), tmp = new java.io.File(secretsDir, "default.new");
-            java.io.FileOutputStream o = new java.io.FileOutputStream(tmp);
-            try { o.write(b.toByteArray()); o.getFD().sync(); } finally { o.close(); }
-            if (!tmp.renameTo(f)) { toastLog("the secret could not be written"); return; }
+            // [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] kept encoded with this phone's own value; a machine's stored copy is refused
+            net.frognet.communicator.core.ChannelFrame.placeSecret("default", b.toByteArray(), 0, secretsDir);
             toastLog("secret imported: " + Channel.secretLine(Channel.ROLE, secretsDir) + (core != null ? " (a call in progress keeps the one it started with)" : ""));
             if (core == null) rejoinChannel();
         } catch (Exception e) { toastLog("the secret was not imported: " + e.getMessage()); }

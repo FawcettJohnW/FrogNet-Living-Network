@@ -212,7 +212,9 @@ def run(java, name, make_a, make_b, T):
           % (said, len(p.at_b), len(sent_a), len(p.at_a), len(sent_b)))
     p.close()
 
-    # 2 the sender switches 40 messages before the receiver's setting arrives: none taken until it does, then all 40
+    # 2 [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1] the sender switches 40 messages before the receiver's setting arrives: the
+    # sender states its number at the switch, the receiver's key is that number under the secret it holds, and all 40 are
+    # taken as they come. (Before frame v14 none was taken until the receiver's own setting arrived.)
     p = Pair(java, make_a, make_b, S)
     first = sealed()
     p.set(first)
@@ -225,7 +227,7 @@ def run(java, name, make_a, make_b, T):
     before = len(p.at_b) - 1
     p.set(later, a=False)
     p.settle()
-    check(before == 0 and p.at_b[1:] == sent, "2 %s: the sender switches key and protocol 40 messages before the receiver's setting arrives: %d taken before it, %d of 40 after, in order"
+    check(before == 40 and p.at_b[1:] == sent, "2 %s: the sender switches key and protocol 40 messages before the receiver's setting arrives: %d of 40 taken before it, %d of 40 in all, in order"
           % (said, before, len(p.at_b) - 1))
     p.close()
 
@@ -369,6 +371,38 @@ def run(java, name, make_a, make_b, T):
     p.close()
 
 
+def knows_only_the_secret(java, name, make_a, make_b, T):
+    """[THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1][AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] The accepting end
+    was given no setting and holds the Role's own secret as it was placed; the opener's setting is `ahead` steps on. The
+    opener sends nothing but its frames. Up to 100 steps ahead everything is taken, both ways; at 101 nothing is."""
+    said = "%s opens, %s accepts" % (make_a.kind, make_b.kind)
+    for ahead in (0, 3, 100, 101):
+        base = os.path.join(T, "only_%s_%d" % (name, ahead))
+        da, db = os.path.join(base, "a", "secrets"), os.path.join(base, "b", "secrets")   # two machines: a value each
+        for d in (da, db):
+            os.makedirs(d)
+            shutil.copy(os.path.join(T, "role_secret"), os.path.join(d, "vault"))
+        p = Pair(java, make_a, make_b, da, db, role="vault")
+        p.a.setting("vault", {"driver": "chorus", "number": 700 + ahead, "protection": "chacha20-poly1305", "step": ahead})
+        sent, back = [body(i, b"k") for i in range(12)], [body(i, b"b") for i in range(12)]
+        try:
+            for m in sent:
+                p.send(m)
+            p.settle()
+            for m in back:
+                p.send(m, back=True)
+            p.settle()
+        except Gone:
+            pass
+        if ahead <= 100:
+            check(p.at_b == sent and p.at_a == back, "13 %s: the accepting end knows only the secret, the opener is %d step(s) on: %d of 12 taken, %d of 12 back, in order"
+                  % (said, ahead, len(p.at_b), len(p.at_a)))
+        else:
+            check(not p.at_b and not p.at_a, "13 %s: the opener is 101 steps on: nothing opens (%d and %d taken); the secret must be taken again from the QR code"
+                  % (said, len(p.at_b), len(p.at_a)))
+        p.close()
+
+
 def settings_and_secrets(java, T):
     S = os.path.join(T, "secrets")
     # the check a setting carries: the Java text and HMAC are the C++ library's
@@ -412,12 +446,32 @@ def settings_and_secrets(java, T):
         f["check"] = hmac.new(sec, ("vault" + "".join("\n%s=%s" % (k, f[k]) for k in sorted(f))).encode(), hashlib.sha384).hexdigest()
         tj = java.ask("take vault %s %s" % (own_j, " ".join("%s=%s" % kv for kv in f.items()))).split(" ", 8)
         tc = C.take_setting("vault", f, own_c)
-        same_file = open(os.path.join(own_j, "vault"), "rb").read() == open(os.path.join(own_c, "vault"), "rb").read()
-        ok = ok and tj[1] == "1" and tc["taken"] and same_file and (tj[2] == "1") == tc["moved"]
+        # [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] each keeps the file encoded with the device's own value, at the same step
+        fj, fc = open(os.path.join(own_j, "vault"), "rb").read(), open(os.path.join(own_c, "vault"), "rb").read()
+        head = b"FROGNET SECRET ENCODED 1 %d\n" % step
+        same_file = fj.startswith(head) and fc.startswith(head) and len(fj) == len(fc) and sec not in fj and sec not in fc
+        ok = ok and tj[1] == "1" and tc["taken"] and same_file and (tj[2] == "1") == tc["moved"] and tj[7] == tc["fingerprint"]
+    # the two directories are one device's (one value beside them): each reads the file the other wrote, and moves it on
+    fj, fc = open(os.path.join(own_j, "vault"), "rb").read(), open(os.path.join(own_c, "vault"), "rb").read()
+    open(os.path.join(own_j, "vault"), "wb").write(fc); open(os.path.join(own_c, "vault"), "wb").write(fj)
+    f = {"driver": "tcp", "number": "1006", "protection": "aes-256-gcm", "step": "6"}
+    sec = hmac.new(sec, b"next\nvault\n6", hashlib.sha384).digest()
+    f["check"] = hmac.new(sec, ("vault" + "".join("\n%s=%s" % (k, f[k]) for k in sorted(f))).encode(), hashlib.sha384).hexdigest()
+    tj = java.ask("take vault %s %s" % (own_j, " ".join("%s=%s" % kv for kv in f.items()))).split(" ", 8)
+    tc = C.take_setting("vault", f, own_c)
+    ok = ok and tj[1] == "1" and tj[2] == "1" and tc["taken"] and tc["moved"] and tj[7] == tc["fingerprint"]
+    # another device (its own value): the file does not decode there, so the setting's check cannot be verified with it
+    far = os.path.join(T, "another_device", "secrets"); os.makedirs(far)
+    shutil.copy(os.path.join(own_j, "vault"), os.path.join(far, "vault"))
+    f7 = {"driver": "tcp", "number": "1007", "protection": "aes-256-gcm", "step": "6"}
+    f7["check"] = hmac.new(sec, ("vault" + "".join("\n%s=%s" % (k, f7[k]) for k in sorted(f7))).encode(), hashlib.sha384).hexdigest()
+    elsewhere = java.ask("take vault %s %s" % (far, " ".join("%s=%s" % kv for kv in f7.items())))
+    print("    on another device: %s" % elsewhere[:200])
+    ok = ok and elsewhere.split(" ", 8)[7] == "-"
     f = {"driver": "tcp", "number": "5", "protection": "aes-256-gcm", "step": "1"}
     back = java.ask("take vault %s %s" % (own_j, " ".join("%s=%s" % kv for kv in dict(f, check="0" * 96).items()))).split(" ", 8)
     check(ok and back[1] == "0" and "does not take a Role's secret back" in back[8],
-          "10 a Role's own secret moves forward at steps 0, 1, 2 and 5: after each, the Java file and the C++ file are the same bytes; a setting at a lower step is refused")
+          "10 a Role's own secret moves forward at steps 0, 1, 2 and 5: after each, Java and C++ each hold it encoded at that step and say the same 8 characters; each reads the file the other wrote and moves it to step 6; on another device the file does not decode; a setting at a lower step is refused")
     works = java.ask("works chacha20-poly1305")
     check(works == "works 1", "11 this Java has ChaCha20-Poly1305 (on a phone: Android 9 and later)")
 
@@ -434,6 +488,9 @@ def main():
         run(java, "jc", JEnd, CEnd, T)
         run(java, "cj", CEnd, JEnd, T)
         run(java, "jj", JEnd, JEnd, T)
+        knows_only_the_secret(java, "jc", JEnd, CEnd, T)
+        knows_only_the_secret(java, "cj", CEnd, JEnd, T)
+        knows_only_the_secret(java, "jj", JEnd, JEnd, T)
         settings_and_secrets(java, T)
         java.p.stdin.close()
     finally:
