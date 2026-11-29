@@ -445,6 +445,17 @@ def var_name(var: str, scope: str) -> str:
     return f"{SD_PREFIX}{var}.{scope}"
 
 
+# [A_REFUSED_WRITE_SAYS_WHY_TO_ITS_CALLER_V1] 28 Nov 2026. put() answers True or False; what the store said when it
+# refused went to the journal only. A caller for which the refusal is itself an event (core/channel_setting.py: a
+# report refused with [SEALED_AT_NUMBER n]) reads it here: the text of this thread's last failed put, "" after a put
+# that was taken. Nothing else about put() is changed.
+_put_said = threading.local()
+
+
+def last_put_failure() -> str:
+    return getattr(_put_said, "why", "")
+
+
 def put(service: str, var: str, scope: str, value: Dict[str, Any],
         dbhost: str = DEFAULT_DBHOST, timeout=DEFAULT_TIMEOUT,
         own: bool = True) -> bool:
@@ -481,6 +492,7 @@ def put(service: str, var: str, scope: str, value: Dict[str, Any],
     # The key is what has to be watched, not just the status.
     _t0 = time.time()
     _name = var_name(var, scope)
+    _put_said.why = ""
     try:
         with _urlopen(req, timeout=timeout) as r:
             _status = getattr(r, "status", None)
@@ -523,6 +535,7 @@ def put(service: str, var: str, scope: str, value: Dict[str, Any],
             _ip = _hres(dbhost.split(":")[0])
         except Exception as _e:
             _ip = "UNRESOLVED(%s)" % type(_e).__name__
+        _put_said.why = "%s:%s%s" % (type(e).__name__, e, detail)
         _warn("PUT_FAILED dbhost=%s -> %s name=%s err=%s:%s%s"
               % (dbhost, _ip, var_name(var, scope), type(e).__name__, e, detail))
         # [UNREACHABLE_TRIGGERS_A_MERGE_V1] Same rule on the write path. put()

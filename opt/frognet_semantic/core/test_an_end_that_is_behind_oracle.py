@@ -29,7 +29,9 @@ def fresh(held, cell):
     S._rams.clear(); S._learned.clear(); S._secrets.clear(); S._mem.clear(); S._mem_holds.clear(); S._ignored.clear()
     S.report = lambda *a, **k: None              # nothing is written anywhere in this oracle
     S._where = lambda *a, **k: None
-    S._write_back = lambda *a, **k: WROTE.append(a)
+    S._put_cell = lambda *a, **k: WROTE.append(a)   # a memory host's own cell (_keep_local): none may be written here
+    S._hosted = lambda: {m: S.role_of(m) or 'units' for m in S._mem}   # this machine hosts every memory named here
+    S._stamps.clear(); S._own.clear()
     if held is not None:
         S._rams["units"] = dict(held)
     S._mem_holds["unitsHost.here"] = None if isinstance(S._mem_holds, dict) else None
@@ -52,20 +54,20 @@ def main():
           % (now.get("number"), now.get("step"), now.get("protection"), OLD["number"]))
     check(S._secrets.get("units") == (NOW_STEP, b"s" * 48), "1 the secret it seals with is the one at step 252")
     # 2 the old cell on its own node, read again, does not take it back
-    every = S._rams_from_memories()
+    every, _stamps = S._rams_from_memories()
     check(every.get("units", {}).get("step") == NOW_STEP and "units" in S._learned,
           "2 the memory on its own node still holds the step-249 setting: read again, the end stays at step %s" % every.get("units", {}).get("step"))
     # 3 and it does not write the older setting, or what it learned, into a memory
     del WROTE[:]
-    with S._lock:
-        back = S._kept_though_its_cell_is_gone(S._rams_from_memories())
     S._mem["unitsHost.new"] = None; S._mem_holds["unitsHost.new"] = None
-    with S._lock:
-        back = S._kept_though_its_cell_is_gone(S._rams_from_memories())
-    check(not back, "3 a new memory of the Role with no setting in it: this end writes nothing into it (%d write(s) asked for)" % len(back))
+    S._stamps["units"] = (1, 1)
+    S._keep_local()
+    check(not WROTE and S._rams["units"].get("learned"),
+          "3 a new memory of the Role on this machine, with no setting in it: this end writes neither the step-249 setting nor "
+          "what it learned into it (%d write(s) asked for)" % len(WROTE))
     # 4 a setting at that step or later, when it is read, is the Role's again
     S._mem["unitsHost.here"] = ((2, 2), {"driver": "tcp", "number": 77, "protection": "aes-256-gcm", "step": 253, "check": "d" * 96})
-    every = S._rams_from_memories()
+    every, _stamps = S._rams_from_memories()
     check(every.get("units", {}).get("number") == 77 and "units" not in S._learned,
           "4 a setting at step 253 is read from the memory: it is the Role's setting again and what was learned is dropped")
     # 5 an end that is NOT behind learns nothing over its own setting

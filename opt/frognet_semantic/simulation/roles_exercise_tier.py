@@ -155,18 +155,25 @@ def on(m, code, wait_s=120):
     line = [l for l in r.stdout.splitlines() if l.startswith("@@ ")]
     if not line:
         return {"error": (r.stdout[-300:] + " " + r.stderr[-1500:]).strip()}
-    return json.loads(line[-1][3:])
+    # (raw_decode: found 28 Nov 2026, chat-again failed with json "Extra data": something followed the json on the
+    # program's '@@ ' line. The json is the program's answer; what followed it is printed here so it is seen.)
+    got, end = json.JSONDecoder().raw_decode(line[-1][3:])
+    if line[-1][3 + end:].strip():
+        print("   (on %s, after the program's answer on the same line: %r)" % (m.name, line[-1][3 + end:][:300]))
+    return got
 
 
 def said(path, pattern, since=0.0):
     return [x for x in re.findall(pattern, open(path, errors="replace").read()) if float(x if isinstance(x, str) else x[0]) >= since]
 
 
-def sites_up(a, check):
-    """The three sites, their network software, the keys, the election, and the seven memories' role lines."""
+def sites_up(a, check, key="trial3", elect=True):
+    """The three sites, their network software, the keys, the election, and the seven memories' role lines.
+    (`key`, `elect`: simulation/admin_state_tier.py brings the same machines up on another topology and places the
+    memories it needs itself.)"""
     dbc = json.load(open(os.environ["FROGNET_DB_CONFIG"]))
     tmp = tempfile.mkdtemp(prefix="roles-exercise-")
-    net = W.net_of("trial3")
+    net = W.net_of(key)
     machines = [W.Machine(i, name, ip, roles, tmp, ifaces) for i, (name, ip, roles, ifaces) in enumerate(net["machines"])]
     by = {m.name: m for m in machines}
     W.tear_down(machines)
@@ -219,6 +226,8 @@ def sites_up(a, check):
         # [A_ROLE_WITH_A_SETTING_TRAVELS_IN_THE_FRAME_V1] machines told %r, as John's nodes are: a daemon starts its
         # frame end at the first framed arrival, and a proxy takes the frame when it first sends for a Role
         print("   machines told %r: no daemon listens on chorus until a framed connection arrives" % START, flush=True)
+    if not elect:
+        return net, machines, by, tmp
     elect_memories(machines, by, check)
     named = {m.name: all(m.exec(["getent", "hosts", memory(role)]).stdout.split()[:1] == [by[SITES[site]].ip] for role, site in ROLES)
              for m in machines}
@@ -337,14 +346,16 @@ def start_electors(machines):
     """On a node the tunnel daemon runs the application election on a held read on the fdf-app family
     (internet_tunnels_v3/poll.py). No tunnel daemon runs here, so each machine gets that one loop: the same held
     read, the same core/app_hosts.commit, its hosts file written in place."""
-    elector = ("sys.path.insert(0, %r)\nimport fdfram, threading\nfrom core import app_hosts\n"
+    elector = ("sys.path.insert(0, %r)\nimport os, fdfram, threading\nfrom core import app_hosts\n"
                "lock = threading.Lock()\n"
                "def elect():\n"
                "    with lock:\n"
                "        etc = [l.rstrip('\\n') for l in open(%r)]\n"
                "        new = app_hosts.commit(etc, hosts_path=%r)\n"
                "        if new != etc:\n"
-               "            open(%r, 'w').write('\\n'.join(new) + '\\n')\n"
+               "            data = ('\\n'.join(new) + '\\n').encode()\n"      # ([A_HOSTS_FILE_IS_NEVER_SEEN_EMPTY_V1]: written over, then cut)
+               "            fd = os.open(%r, os.O_WRONLY)\n"
+               "            os.write(fd, data); os.ftruncate(fd, len(data)); os.close(fd)\n"
                "def watch(ip):\n"
                "    ram, first = fdfram.RoleRam(ip), True\n"
                "    while True:\n"
@@ -583,7 +594,7 @@ def step_admin_restart(a, check):
     net, machines, by, tmp = sites_up(a, check)
     ctl = W.control_holder(machines)
     rc, out = admin(ctl, "set", "units", "--seal")
-    check(rc == 0 and "every end holds it (6)" in out, "before any restart, set units --seal from %s: %s" % (ctl.name, out.strip().splitlines()[-1][:150]))
+    check(rc == 0 and "every end holds it (6)" in out, "before any restart, set units --seal from %s: %s" % (ctl.name, out.strip().splitlines()[-1][:900]))
     marks = {m.name: (os.path.getsize(m.daemon_log), os.path.getsize(m.proxy_log)) for m in machines}
     for p in (ctl.daemon, ctl.proxy_main):
         p.send_signal(signal.SIGTERM)

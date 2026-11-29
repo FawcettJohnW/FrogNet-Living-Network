@@ -610,6 +610,15 @@ def main():
     results.append(_run_proc("a setting written after a node's daemon and proxy restart, machines told only auto (roles_exercise_tier --step admin-restart --told auto)",
                              ["simulation/roles_exercise_tier.py", "--step", "admin-restart", "--told", "auto"], retry=False))
     # [THE_CONVERSATION_IS_STARTED_AGAIN_V1] core/channel_chat.py run eight times on the same machines, in both orders
+    # [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] John's statement of work "Opportunistic Admin State Propagation", 28 Nov
+    # 2026: the Admin makes one write; each machine that hosts a memory of the Role keeps its own cell at the newest
+    # setting among the Role's memories. The rules on stand-in stores, then between machines: one write, a write
+    # between a read and the held read, a machine away for three writes, a memory that moves, a split with an Admin
+    # on each side, the merge.
+    results.append(_run_proc("each memory host keeps its own cell at the newest setting: the rules (test_memory_host_keeps_newest_setting_oracle)",
+                             ["core/test_memory_host_keeps_newest_setting_oracle.py"], retry=False))
+    results.append(_run_proc("one write by the Admin reaches every memory host; away and back; a memory moves; split and merge (admin_state_tier --run all)",
+                             ["simulation/admin_state_tier.py", "--run", "all"], retry=False))
     results.append(_run_proc("the chat between machines, started again and again as John runs it (roles_exercise_tier --step chat-again)",
                              ["simulation/roles_exercise_tier.py", "--step", "chat-again"], retry=False))
     results.append(_run_proc("the four runs of the Roles exercise, machines told only auto (roles_exercise_tier --run all --told auto)",

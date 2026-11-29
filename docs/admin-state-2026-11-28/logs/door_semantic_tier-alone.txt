@@ -1,0 +1,40 @@
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=451B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=18
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+   10 GET  op=roles                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=e9fac258886131b7523483f855dc7972 (58B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=e9fac258 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[DIAG-REF] t=1795923103.688 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923103.688 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923103.688 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923103.688 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=b8a253a84b3ad2faa9382fece90d31c3 blob=78B
+[DIAG-REF] t=1795923103.688 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 108B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   11 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=bea939c4 peer=127.0.0.1
+[SEM-TRANSPORT] REQ_MISS from 127.0.0.1, retrying as REQ_FULL (attempt 1)
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=bea939c4 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=451 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=3206390435 the answer is not the template's shape: RESP_RAW (fields ['door', 'login', 'ok', 'rams', 'roles.alpha.default', 'roles.alpha.ram', 'roles.bravo.default', 'roles.bravo.ram'], answer '{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=3206390435 mode=json fields=[] resp_text_len=451 - raw body fallback
+[DIAG-REF] t=1795923103.690 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 451B for same_id=a42399534e8eaf7c0962208b32ec822f[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=451B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=18
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+   12 GET  op=roles                   BOOTSTRAP ok
+RESULT PASS

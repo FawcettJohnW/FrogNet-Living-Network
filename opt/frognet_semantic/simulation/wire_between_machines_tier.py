@@ -197,7 +197,15 @@ def the_merge(net, machines, alive, why, roles=True, pause=0.4):
     # (found on topo_dual_wg_transit_bridge and topo_multilan_shared_wg_transit, 17 Nov). Here: after the last
     # machine's files are in place, each other machine's hosts file is rewritten once more, as by its own merge
     # (same routes; the file may say the same thing). Nothing passes from one machine to another.
+    # [THE_MERGE_THAT_FOLLOWS_FLUSHES_TOO_V1] That merge begins as every merge does, by forgetting which addresses the
+    # node had found not to be FrogNet. Without it (found 28 Nov 2026 on topo_chain_3, simulation/admin_state_tier.py):
+    # C's files were written before B's routes were in place, C's held read on a memory at A was retried at once, got
+    # "no route", and C marked A not FrogNet; this second rewrite woke the read again, the mark was still there, and C
+    # never dialled A again. A node's own merge would have flushed the mark first.
     for m in order[:-1]:
+        r = m.exec([PY, "-m", "core.not_frognet", "flush"], env=dict(m.env, PYTHONPATH=SEM))
+        if r.returncode != 0:
+            raise RuntimeError("the following merge's flush of not_frognet on %s: %s" % (m.name, (r.stderr or r.stdout).strip()[-300:]))
         write_hosts(m, hosts_text(m, roles))
         time.sleep(pause / 4)
     print("   the merge (%s): %s" % (why, "; ".join("%s knows %d, SystemRam %s, ControlRam %s" % (
@@ -425,8 +433,17 @@ def hosts_text(m, roles=True):
 def write_hosts(m, text):
     """In place, as one write: the file a namespace sees at /etc/hosts is this file itself, and the watcher takes the
     close of a write as its event."""
-    with open(m.hosts, "w") as f:
-        f.write(text)
+    # [A_HOSTS_FILE_IS_NEVER_SEEN_EMPTY_V1] 28 Nov 2026: open(..., "w") empties the file before it writes, and a reader
+    # between the two saw no host entries (the ControlRam's php answered HTTP 503 "contains no host entries" to a
+    # hold, and the full test waited for good on a change that was never made). The new text is written over the
+    # old in one write and the file is cut to its length after: a reader sees the old file or the new one.
+    data = text.encode()
+    fd = os.open(m.hosts, os.O_WRONLY | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, data)
+        os.ftruncate(fd, len(data))
+    finally:
+        os.close(fd)
 
 
 def missing():

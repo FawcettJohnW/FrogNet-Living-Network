@@ -1479,6 +1479,24 @@ class _DaemonWorker:
         from core import channel_carrier as _cc
         with self._state_lock:
             p = getattr(self, "_frame_pipe", None)
+            ended_on_a_live_session = p is not None and p.closed and (self._send_sock is not None or self._reader_alive)
+        if ended_on_a_live_session:
+            # [A_FRAME_CONNECTION_THAT_ENDED_ENDS_ITS_SESSION_V1] The frame layer's connection on this session ended at
+            # this end (its requests went unanswered while the far machine could not be reached), and the session's
+            # sockets are still open: TCP outlasts a path that is gone for a few seconds. The daemon at the far end
+            # still has ITS end of that frame connection, with the sequences it had named. A new frame connection on
+            # the same sockets starts its sequences again, the two ends read each other's frames wrongly ("a frame
+            # on sequence 255, which nothing has named"), and every request for the Role ends that way until one of
+            # the two processes is restarted. Found between machines, 28 Nov 2026 (simulation/admin_state_tier.py,
+            # topo_chain_3: B away for ten seconds, then C could not read a Role's memory at A). Gone is gone: the
+            # session ends with the frame connection it carried, the far end's ends with it, and the next thing sent
+            # opens a session on which both ends start new.
+            print("[SEM-TRANSPORT] [A_FRAME_CONNECTION_THAT_ENDED_ENDS_ITS_SESSION_V1] the frame layer's connection on the "
+                  "session to %s:%d had ended and the session's sockets were still open: the session is ended; the next "
+                  "send opens a new one" % (self.host, self.port), flush=True)
+            self._close(err=ConnectionError("the frame layer's connection on this session ended; the session ends with it"))
+        with self._state_lock:
+            p = getattr(self, "_frame_pipe", None)
             if p is None or p.closed:
                 p = self._frame_pipe = _cc.WirePipe(lambda u: self.q.put(_FrameUnit(u)), "%s:%d" % (self.host, self.port))
         return p
