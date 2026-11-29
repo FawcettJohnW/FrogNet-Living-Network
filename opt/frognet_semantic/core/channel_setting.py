@@ -72,7 +72,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-BUILD = "channel-setting-is-in-the-roles-ram-v11-20261128c"
+BUILD = "channel-setting-is-in-the-roles-ram-v12-20261129a"
 SERVICE, VAR, SCOPE = "channel", "setting", "semantic"
 CONTROL_RAM = "databasehost_control.frognet"
 HOLD_S = 300.0
@@ -191,9 +191,27 @@ def _rams_from_memories() -> dict:
             best[role] = cell
     out = {role: cell[1] for role, cell in best.items()}
     for role in [r for r in _learned if r in out]:
+        if _is_ahead_of(_learned[role], out[role]):
+            continue                                     # [AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1] the cell is the older one
         _learned.pop(role)                               # the Role's own setting is here: what was learned is done with
     out.update(_learned)
     return out
+
+
+def _is_ahead_of(learned_now: Optional[dict], held: Optional[dict]) -> bool:
+    """[AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1] John, 28 Nov 2026: "all we have to do is advance the existing
+    secret until it has a key that matches the current one, and we're done." New-York-1, 29 Nov 2026: its ends held a
+    setting of units at step 249 after the network had moved on. It opened every other node's frames by advancing its
+    secret, and went on SENDING under step 249, which nobody could open any more (a secret moves forward only): every
+    hold it asked for timed out and every request to a memory on it went unanswered. Its own processes had written
+    that step-249 setting into each new memory on it, and it read it back as the Role's. A frame that opened only
+    with this machine's secret moved forward is the proof that the Role is at that later step: what was learned
+    there is what this end runs, over a setting at a lower step, until a setting at that step or later is read."""
+    try:
+        return bool(learned_now) and bool(held) and learned_now.get("step") is not None and held.get("step") is not None \
+            and int(learned_now["step"]) > int(held["step"])
+    except (TypeError, ValueError):
+        return False
 
 
 def _kept_though_its_cell_is_gone(every: dict) -> list:
@@ -270,8 +288,9 @@ def learned(role: str, number: int, protection: Optional[str] = None, step: Opti
         return False
     with _lock:
         held = _rams.get(role)
-        if held is not None and not held.get("learned"):
-            return False                                 # this end holds the Role's own setting: nothing is learned over it
+        if held is not None and not held.get("learned") and not _is_ahead_of({"step": step}, held):
+            return False                                 # this end holds the Role's own setting, and it is not behind
+        behind = held if held is not None and not held.get("learned") else None
         new = {"number": int(number), "protection": protection or (held or {}).get("protection") or "aes-256-gcm",
                # the protocol: any the frame carries is read by the far end (each message says its protocol's word);
                # the carrier's default is used until the Role's own setting names one
@@ -284,10 +303,16 @@ def learned(role: str, number: int, protection: Optional[str] = None, step: Opti
         _learned[role] = new
         if secret is not None and step is not None:
             _secrets[role] = (int(step), secret)
-    print("[CHANNEL-SETTING] %.6f %s [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] %s: this end holds no setting for it and was "
-          "told its number, %d: it seals with %s%s until the Role's own setting is read"
-          % (time.time(), BUILD, role, int(number), new["protection"],
-             " and this machine's secret advanced in memory to step %d" % step if secret is not None and step is not None else ""), flush=True)
+    if behind is not None:
+        print("[CHANNEL-SETTING] %.6f %s [AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1] %s: this end held the setting of step %s "
+              "(number %s) and a frame from the far end opened only with this machine's secret moved forward to step %d: the Role "
+              "is at number %d, step %d, %s. This end runs that from here, until it reads a setting at that step or later"
+              % (time.time(), BUILD, role, behind.get("step"), behind.get("number"), int(step), int(number), int(step), new["protection"]), flush=True)
+    else:
+        print("[CHANNEL-SETTING] %.6f %s [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] %s: this end holds no setting for it and was "
+              "told its number, %d: it seals with %s%s until the Role's own setting is read"
+              % (time.time(), BUILD, role, int(number), new["protection"],
+                 " and this machine's secret advanced in memory to step %d" % step if secret is not None and step is not None else ""), flush=True)
     with _lock:
         every = _rams_from_memories()
         _kept_though_its_cell_is_gone(every)
