@@ -716,7 +716,8 @@ reconciled. The procedure is in `opt/fdf/docs/APP-SETUP-AND-OPERATION.md`.
    `api.php`. There is no separate RAM manager for them, no RAM port (`ram_port`, 8841, `--ram-port`,
    `FDF_LAN_RAM_PORT`, `ensure_lan_ram`, `lan-rams.json` are gone) and no LAN fallback list.
    Two kinds (John, 2026-11-10): **independent**, where every node holds its own and nothing is selected (the
-   FrogNetHost role, installed by `setup_lillypad` and kept by `frognet-host serve`), and **floating**, where one host
+   FrogNetHost role, kept by `frognet-host serve`: the program is in `/opt/fdf`, which the FD&F node installer lays on
+   every node, invited or not, `[FROGNETHOST_ON_EVERY_NODE_V1]`), and **floating**, where one host
    among the machines that can see each other holds it and selection moves it on a split or merge (the SystemRam,
    the ControlRam, and the app roles `<app>Host.frognet` / `<team>Host.<app>`). Magnum Croakus §17a.
 2. **Port 80 only**, except services (an AppRam, the region's RAM manager on 8840: each keeps its own port). A role
@@ -758,6 +759,44 @@ reconciled. The procedure is in `opt/fdf/docs/APP-SETUP-AND-OPERATION.md`.
 
 Passwords are never stored or logged, only their verifiers. A machine with no FrogNet 10/8 address cannot hold (it
 has nowhere to be fired at); it says so.
+
+## 10a.2 Admission to a region is inherited (`[INHERITED_ADMISSION_V1]`, John 2026-11-28)
+
+John: "the invitation can be inherited ... only one machine on a LAN is required to have an original invitation ...
+if you connect to another machine that has a network RAM, then you inherit that invitation"; "This is probably a per
+ram setting"; and "If a machine joins the net and gets a route, then splits, it has no wg tunnel of its own. This is
+probably wrong."
+
+1. **Every node holds its own admission.** A node is never in a region by a route through a neighbour. It has its
+   own WireGuard key (made on the node, the private half never leaves), its own edge address and its own tunnel to
+   the hub. What is inherited is the *asking*: a member the node is connected to asks the region for it.
+2. **Connected means on one link**: the node holds a lease on the /24 the member serves, or the member holds an
+   address on the /24 the node serves. Both directions. A member vouches only for a node on a link with it
+   (`fdf-inherit` `Member.place`).
+3. **`/opt/fdf/bin/fdf-inherit serve`, `fdf-inherit.service`, on every node.** In a region (its `join.env`) it
+   *offers*; in none it *asks*. The tuples are in the member's own `api.php`, each written only by its owner:
+   `(inherit, offer, <member>)`, `(inherit, want, <asker's guid>)` {name, guid, subnet, link, pubkey, asked},
+   `(inherit, admitted, <asker's guid>)` {ok, edge, inv, site_key_sealed, why}. The member gets the row from the
+   region with `fdf-identity NAME --pubkey KEY --vouched-by MEMBER --row` (the existing `fdf-identity` exchange in
+   the region's RAM); the site key in it is sealed to the asker's key (`fdf_seal`). The asker then runs
+   `fdf-region-join`, exactly as an invited node does, and offers in its turn: it recurses.
+4. **The setting is the RAM's.** `(inherit, setting, <area>)` {allow, by}, permanent, in the region's RAM; no row
+   means allow. `fdf-identity --serve` on the region host enforces it, so no member can admit past it.
+   `fdf-inherit setting [allow|deny]` on any member. The same name with the same key asked again gets the same edge
+   (after a reboot, a split, a power loss); the same name with another key is refused.
+5. **Nothing polls.** The asker acts on its node's events (a merge ending, its proxy starting, its `join.env`
+   written) and on a held read on a neighbour's offer. The member holds one read on its own `(inherit, want)`, one on
+   the setting while it says deny, and waits on its member session's word (`fdf_watch`) when its RAM manager is not
+   reached. A failed step is logged with what it waits for; nothing is tried in its place.
+6. **One route, for the bootstrap only.** A region member does not walk, so it has no route to a neighbour that is
+   in no region, and a held read's fire rides a connection made from the asker's `.1`. The member installs the
+   asker's /24 via its link address at metric 23 (the region's plan is metric 22) and removes it when the asker has
+   joined; the region's graph carries that /24 from then on.
+7. **Every install lays `/opt/fdf`.** `frognet_install.sh` runs `opt/fdf/dist/fdf-install-<arch>.run` in phase R on
+   every install: with `--invite` it joins; without, it lays the programs and joins nothing (`header.sh` with no
+   argument). A node without `/opt/fdf` cannot inherit.
+
+Oracle: `discovery/test_inherited_admission_oracle.py`. On real installs: `docs/inherited-admission-2026-11-28/`.
 
 ## 10b. FrogTorch: one RAM; PyTorch's tensors are cells in it; every session is a transport driver's connection
 
@@ -1012,6 +1051,43 @@ switched, the design as built, and in its section 11.3 what is built and what is
 
 ---
 
+### 10c.1 The frame since 28 Nov 2026 (Python v15, C++ v8, Java v2: one frame, three implementations)
+
+John, 28 Nov 2026: "all we have to do is advance the existing secret until it has a key that matches the current one,
+and we're done. If we go too many generations (100?), it fails and must be reset by hand." "Reset means using the qr
+code again." "the item reads the value from sealed memory, but it is its own sealed memory, not somebody else."
+
+- `[A_SWITCH_STATES_THE_SENDERS_NUMBER_V1]` A sender states its number, its node's FNID and the Role in the clear when it
+  names a sequence and again at each switch of encryption. The step of the secret is never on the wire.
+- `[THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1]` A receiver whose frame does not open moves the secret it holds
+  forward in memory, a step at a time, up to 100 steps, trying each algorithm. Nothing is sent to catch up. Past 100
+  nothing opens and the secret is taken again from the FrogNet QR code. A secret moves forward only.
+- `[AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1]` An end given no setting runs what the far end stated until it
+  is given the Role's own setting.
+- `[NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1]` once for each number a sender states, never each time.
+- `[A_NODE_STORES_ITS_SECRETS_ENCODED_V1]` A machine keeps each secret encoded with its own random value
+  (`<secrets>/../channel_node_value`; on a phone the app's private `files/channel_node_value`). A plain secret is
+  encoded where it lies at its first read. A copy of a machine's secret file does not decode on another machine:
+  a secret reaches another machine by QR code, never by copying the file.
+- `[A_ROLES_SETTING_IS_IN_THE_ROLES_OWN_RAM_V1]` A Role's setting and each end's report are in the Role's own memory;
+  the ControlRam holds the semantic default and nothing that names a Role
+  (`opt/frognet_semantic/docs/ROLE-SETTING-IS-IN-THE-ROLES-RAM.md`).
+- The Communicator's A/V planes are under the frame. Its RAM connection is not yet
+  (`ribbit/examples/communicator/docs/THE-RAM-CONNECTION-UNDER-THE-FRAME.md`: steps 1, 2 and 4's frame are built;
+  3, 5 and 6 are not).
+- Tests: `core/test_channel_frame_oracle.py`, `core/test_secret_moves_forward_oracle.py`,
+  `ribbit/cpp/tests/test_channel_frame_oracle.py`, `ribbit/cpp/tests/test_sealed_stream.cpp`, and for the phone
+  `opt/fdf/src/frognet-android/communicator-test/run_tests.sh` (seven steps).
+
+### 10c.2 One working branch, one node file per machine type (28 Nov 2026)
+
+John: "hand me a set of changes for both this and the invitation inheritence threads. You should have both been
+checking into the same branch." `communicator-keys-20261124` holds the protocol layer, the Communicator and the
+inherited-admission work together. The node's file is the installer `fdf-install-<arch>.run`
+(`opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh`); since r56 it also carries the Communicator's servers
+(`/opt/fdf/comms`, built by `tools/build_comms_static.sh arm64|x86_64`). `simulation/run_all.py` keeps what every step
+said in `/tmp/run_all.<step>.last.txt` and a FAIL line names the file.
+
 # WHAT AN APPLICATION CANNOT DO
 
 Stated because a prospective user designed an unbuildable system from this site
@@ -1207,3 +1283,23 @@ or as belonging to any one application domain.
 If something in this tree contradicts this file, this file is newer. If the
 **source code** contradicts this file, the source is the better evidence of what
 the implementation does — say so rather than guessing.
+
+## The frame is also a library, and the Communicator's calls are under it (2026-11-24)
+
+`opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp` is `core/channel_frame.py`'s frame with no socket in it, in
+C++ with a C interface and a Python binding, proven byte for byte against the nodes' `Link`
+(`ribbit/cpp/tests/test_channel_frame_oracle.py`). Use it to put any permanently open connection under a Role's
+protocol and key. The Communicator's audio and video planes are its first user: read
+`opt/frognet_semantic/ribbit/examples/communicator/docs/CHANNEL.md` before touching either. Two findings about
+`core/channel_frame.py` v13 came out of that work and are not fixed there: it takes unsealed messages for a sealed
+Role from a sender that names its sequence unsealed, and it ends the connection when a receiver reads two settings
+(sealed, then not sealed) before the sender's switch to sealed arrives.
+
+**2026-11-25.** The frame is also in Java, for the phone
+(`opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java`), proven against the
+C++ library. All three Communicators (C++, Python, Android) are under the frame, have a Security tab (cipher, key,
+protocol, Change RAM host), and follow the Communicator's memory when its owner moves it to another comms-ram: the
+memory's address is two fields of the Role's setting ([THE_MEMORY_MOVES_V1]; `src/comms/ram_at.hpp`). Read
+`opt/frognet_semantic/ribbit/examples/communicator/docs/CHANNEL-DESIGN-AND-IMPLEMENTATION.md` first; the phone's part
+is `opt/fdf/src/frognet-android/docs/COMMUNICATOR-ANDROID-r6.md`. The Android APK was not built or run for this.
+

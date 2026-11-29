@@ -93,7 +93,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from core import channel_protection as CP
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-frame-v14-20261128b"
+BUILD = "channel-frame-v15-20261128a"
 SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 SWITCH_PROTOCOL = b"SWP\x01"
 SWITCH_ENCRYPTION = b"SWE\x01"
@@ -144,7 +144,81 @@ class NotOpened(Exception):
 
 
 DEFAULT_SECRET = "default"                    # the network's secret: the file every machine of the network holds
-STEPPED = b"FROGNET ROLE SECRET AT STEP "   # the first line of a Role's own secret once it has moved forward
+STEPPED = b"FROGNET ROLE SECRET AT STEP "   # the first line of a Role's own secret once it has moved forward (until v15)
+# [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] (v15) John, 28 Nov 2026: "the item reads the value from sealed memory, but it is its
+# own sealed memory, not somebody else. That will only decode with the key it has and no other. It can then use that
+# to advance." "nobody but the node needs to know the encoded secret." "It is some random string or a guid or whatever."
+#
+# A secret is stored on a machine encoded with a random value that machine made for itself, once. No other machine has
+# that value or needs it, and nothing about it crosses a wire or goes in a tuple or a log. A secret that arrives plain
+# (placed by the admin, taken from the QR code, or left by a build before v15) is encoded where it lies the first time
+# it is read, and the plain bytes are overwritten. To advance, the machine decodes its own copy, advances (the same
+# computation on every machine, so every machine arrives at the same next secret), and stores the result encoded.
+# A stored secret that does not decode here was encoded on another machine: it is not a secret this machine holds.
+#
+#     <secrets>/<Role>             "FROGNET SECRET ENCODED 1 <step>\n" <12 bytes> <the secret, sealed: aes-256-gcm>
+#     <secrets>/../channel_node_value   this machine's random value, 64 hex characters, mode 600
+#                                  (FROGNET_NODE_VALUE names another file; it is beside the secrets directory, not in it)
+ENCODED = b"FROGNET SECRET ENCODED 1 "
+NODE_VALUE = "channel_node_value"
+
+
+def _node_value(d: str) -> bytes:
+    """This machine's own random value, made the first time it is needed."""
+    path = os.environ.get("FROGNET_NODE_VALUE") or os.path.join(os.path.dirname(os.path.abspath(d)), NODE_VALUE)
+    for _ in range(2):
+        try:
+            with open(path, "rb") as f:
+                v = f.read().strip()
+            if len(v) >= 32:
+                return v
+            raise DoesNotOpen("this machine's own value for its stored secrets, %s, is %d bytes: it is damaged. The secrets "
+                              "stored with it cannot be read; place them again" % (path, len(v)))
+        except FileNotFoundError:
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)   # another process of this machine may make it first
+            except FileExistsError:
+                continue
+            except OSError as e:
+                raise DoesNotOpen("this machine's own value for its stored secrets cannot be made at %s: %s" % (path, e))
+            try:
+                os.write(fd, os.urandom(32).hex().encode("ascii") + b"\n")
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError as e:
+            raise DoesNotOpen("this machine's own value for its stored secrets cannot be read at %s: %s" % (path, e))
+    raise DoesNotOpen("this machine's own value for its stored secrets could not be made or read at %s" % path)
+
+
+def _store_key(d: str, name: str, step: int) -> bytes:
+    """The key a machine stores one secret under: from its own value, the secret's name and its step. (The name and the
+    step are in the key, so a stored secret moved to another name or relabelled with another step does not decode.)"""
+    return hmac.new(_node_value(d), b"frognet secret store\n" + name.encode("utf-8") + b"\n" + str(int(step)).encode("ascii"),
+                    hashlib.sha384).digest()[:32]
+
+
+_STORE_AAD = b"\0" * 8
+
+
+def _encoded(d: str, name: str, step: int, secret: bytes) -> bytes:
+    nonce = os.urandom(12)
+    return (ENCODED + str(int(step)).encode("ascii") + b"\n" + nonce
+            + CP.PROTECTIONS["aes-256-gcm"][0](_store_key(d, name, step), nonce, _STORE_AAD, secret))
+
+
+def _decoded(d: str, name: str, raw: bytes, path: str) -> Tuple[bytes, int]:
+    head, _nl, rest = raw.partition(b"\n")
+    try:
+        step = int(head[len(ENCODED):])
+    except ValueError:
+        raise DoesNotOpen("the stored secret for %r in %s does not say its step (%r)" % (name, path, head[:60]))
+    try:
+        return CP.PROTECTIONS["aes-256-gcm"][1](_store_key(d, name, step), rest[:12], _STORE_AAD, rest[12:]), step
+    except ValueError:
+        raise DoesNotOpen("the stored secret for %r in %s does not decode with this machine's own value: it was encoded on "
+                          "another machine, or this machine's value has been replaced. It is not a secret this machine "
+                          "holds: place the secret here again, or take it again from the FrogNet QR code" % (name, path))
 
 
 class SecretStepBehind(DoesNotOpen):
@@ -175,12 +249,65 @@ def read_secret(role: str, secrets_dir: Optional[str] = None) -> Tuple[bytes, in
                           "Role's sealed traffic" % (role, e))
     try:
         fcntl.flock(dfd, fcntl.LOCK_SH)
-        return _read_secret(role, d)
+        got = _read_secret(role, d)
+        if not got[3]:
+            return got[:3]
     finally:
+        os.close(dfd)
+    _encode_where_it_lies(role, d)                  # [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] it arrived plain
+    return got[:3]
+
+
+def _encode_where_it_lies(role: str, d: str) -> None:
+    """A secret that arrived plain is stored encoded from here on, and its plain bytes are overwritten. Every process
+    of the machine that reads it plain does this; the first one writes and the rest find it done."""
+    import fcntl
+    try:
+        dfd = os.open(d, os.O_RDONLY)
+    except OSError:
+        return
+    old = None
+    try:
+        fcntl.flock(dfd, fcntl.LOCK_EX)
+        secret, step, own, plain = _read_secret(role, d)
+        if not plain:
+            return
+        name = role if own else DEFAULT_SECRET
+        path = os.path.join(d, name)
+        tmp = "%s.encoded.%d" % (path, os.getpid())
+        try:
+            old = os.open(path, os.O_RDWR)
+            size = os.fstat(old).st_size
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                os.write(fd, _encoded(d, name, step, secret))
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            os.rename(tmp, path)
+            os.lseek(old, 0, os.SEEK_SET)
+            os.write(old, b"\0" * size)
+            os.fsync(old)
+            os.fsync(dfd)
+        except OSError as e:
+            # a directory this process may read and not write (a test's, a read-only image): said, and read plain again next time
+            print("[CHANNEL-FRAME] %s [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] the secret for %r in %s arrived plain and could not be "
+                  "stored encoded: %s" % (BUILD, name, d, e), flush=True)
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            return
+        print("[CHANNEL-FRAME] %s [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] the secret for %r in %s arrived plain: it is stored encoded "
+              "with this machine's own value from here on, and its plain bytes are overwritten" % (BUILD, name, d), flush=True)
+    finally:
+        if old is not None:
+            os.close(old)
         os.close(dfd)
 
 
-def _read_secret(role: str, d: str) -> Tuple[bytes, int, bool]:
+def _read_secret(role: str, d: str) -> Tuple[bytes, int, bool, bool]:
+    """(the secret, its step, whether it is the Role's own, whether the file holds it PLAIN). With the directory held."""
     own = bool(role) and role != DEFAULT_SECRET and os.path.isfile(os.path.join(d, role))
     path = os.path.join(d, role if own else DEFAULT_SECRET)
     try:
@@ -190,6 +317,11 @@ def _read_secret(role: str, d: str) -> Tuple[bytes, int, bool]:
         raise DoesNotOpen("this machine holds no secret for %r and no default secret (%s): it does not carry that "
                           "Role's sealed traffic" % (role, e))
     step = 0
+    if raw.startswith(ENCODED):                     # [A_NODE_STORES_ITS_SECRETS_ENCODED_V1]
+        raw, step = _decoded(d, role if own else DEFAULT_SECRET, raw, path)
+        if len(raw) < 32:
+            raise DoesNotOpen("the secret for %r in %s is %d bytes; a secret is at least 32" % (role, path, len(raw)))
+        return raw, (step if own else 0), own, False
     if own and raw.startswith(STEPPED):
         line, _, rest = raw.partition(b"\n")
         try:
@@ -199,7 +331,7 @@ def _read_secret(role: str, d: str) -> Tuple[bytes, int, bool]:
         raw = rest
     if len(raw) < 32:
         raise DoesNotOpen("the secret for %r in %s is %d bytes; a secret is at least 32" % (role, path, len(raw)))
-    return raw, step, own
+    return raw, step, own, True
 
 
 def secret_of(role: str, secrets_dir: Optional[str] = None) -> bytes:
@@ -252,7 +384,7 @@ def keep_secret(role: str, secret: bytes, step: int, secrets_dir: Optional[str] 
         size = os.fstat(old).st_size
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:
-            os.write(fd, STEPPED + str(int(step)).encode("ascii") + b"\n" + secret)
+            os.write(fd, _encoded(d, role, int(step), secret))      # [A_NODE_STORES_ITS_SECRETS_ENCODED_V1]
             os.fsync(fd)
         finally:
             os.close(fd)

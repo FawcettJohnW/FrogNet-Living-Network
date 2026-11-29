@@ -1,0 +1,28 @@
+FrogNetHost.H1 python3[9528]: [fdf-inherit] 15:34:15 connected to 10.71.71.217, 10.71.71.8, 10.73.73.1; none has a network RAM to offer yet
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:34:17 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H1 (10.71.71.1) is in no region: it asks the machines it is connected to
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:34:18 connected to 10.71.71.217, 10.71.71.8, 10.73.73.1; none has a network RAM to offer yet
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:34:32 connected to 10.71.71.217, 10.71.71.8, 10.73.73.1; none has a network RAM to offer yet
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:01 10.71.71.109: no api.php answered there (GET 10.71.71.109 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:01 connected to 10.71.71.217, 10.71.71.8, 10.73.73.1; none has a network RAM to offer yet
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:31 connected to 10.71.71.217, 10.71.71.8, 10.73.73.1; none has a network RAM to offer yet
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:36 connected to 10.71.71.217, 10.71.71.8, 10.73.73.1; none has a network RAM to offer yet
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:39 connected to 10.71.71.217, 10.71.71.8, 10.73.73.1; none has a network RAM to offer yet
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:56 10.73.73.1 offers now
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:59 10.71.71.106: no api.php answered there (GET 10.71.71.106 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:59 10.71.71.109: no api.php answered there (GET 10.71.71.109 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:59 10.71.71.156: no api.php answered there (GET 10.71.71.156 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:59 10.71.71.194: no api.php answered there (GET 10.71.71.194 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:59 10.71.71.21: no api.php answered there (GET 10.71.71.21 values: HTTP Error 503: Service Unavailable)
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:59 H3 (10.73.73.1) has a network RAM, region rig: asking it for this node's admission; this node is 10.73.73.245 on the link
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:35:59 admitted on H3's word: region rig, edge 10.253.1.4; joining as an invited node does
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:36:31 this node is in region rig
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:36:31 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H1 (10.71.71.1) is in region rig: it offers
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:36:31 removed want.dbeacb70adf54b3fb4e19fd1fd46aa39, left from before this node offered
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:36:32 route 10.76.76.0/24 via 10.71.71.217 dev eth1 metric 23: 10.76.76.0/24 is connected to this node
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:36:32 H6 (8d9249bd57ed4adcb032c9e54254d35f, 10.76.76.0/24, key Y8TsabTZQuQU) is connected to this node (down) and wants admission: asking rig's RAM
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:36:32 H6: admitted, edge 10.253.1.5
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:36:33 route 10.72.72.0/24 via 10.71.71.8 dev eth1 metric 23: 10.72.72.0/24 is connected to this node
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:36:33 H2 (dbeacb70adf54b3fb4e19fd1fd46aa39, 10.72.72.0/24, key 51EB3N5PgpYJ) is connected to this node (down) and wants admission: asking rig's RAM
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:36:33 H2: admitted, edge 10.253.1.6
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:37:33 route 10.76.76.0/24 via 10.71.71.217 removed: its node took its want back (joined: the region's graph carries it now)
+FrogNetHost.H1 python3[26249]: [fdf-inherit] 15:37:33 route 10.72.72.0/24 via 10.71.71.8 removed: its node took its want back (joined: the region's graph carries it now)

@@ -228,7 +228,7 @@ carries the GPL too.
 
 ## Status
 
-The current build is fdf-2026-11-15-r54. Every result is listed with its report in
+The current build is fdf-2026-11-28-r55. Every result is listed with its report in
 [`CLAIMS.md`](CLAIMS.md), and the simulator's last run is in
 [`SIM_STATUS.md`](opt/frognet_semantic/simulation/SIM_STATUS.md).
 

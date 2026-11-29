@@ -130,37 +130,32 @@ def _run_proc(label, argv, optional_tool=None, retry=True):
         print(f"  [SKIP] {label}  ({optional_tool} not present)")
         return (label, 0)
 
-    # [THE_GATE_KEEPS_WHAT_A_TIER_SAID_V1] 28 Nov 2026: a tier failed once in the gate and passed alone, and what it
-    # had said was gone (its output went to /dev/null). Each tier's output is kept in a file, and a FAIL names it.
+    # [A_FAILED_STEP_KEEPS_WHAT_IT_SAID_V1] 28 Nov 2026: a step that failed once in the gate and passed seven times alone
+    # had left nothing to read, because its output went to /dev/null. Every step's output is kept, one file a step and
+    # a second for its second try; a FAIL line names the file.
     import re
-    said_dir = os.environ.get("RUN_ALL_SAID_DIR") or "/tmp/frognet-run_all-said"
-    os.makedirs(said_dir, exist_ok=True)
-    said = os.path.join(said_dir, re.sub(r"[^A-Za-z0-9_.-]+", "_", " ".join(os.path.basename(x) for x in argv))[:150] + ".out")
+    kept = "/tmp/run_all.%s" % re.sub(r"[^A-Za-z0-9]+", "_", " ".join(argv))[:150].strip("_")
 
-    def _once():
+    def _once(path):
         try:
-            with open(said, "w") as f:
-                return subprocess.run([sys.executable] + argv, cwd=_PARENT, stdout=f, stderr=subprocess.STDOUT).returncode
+            with open(path, "w") as out:
+                return subprocess.run([sys.executable] + argv, cwd=_PARENT, stdout=out, stderr=subprocess.STDOUT).returncode
         except Exception as e:  # noqa: BLE001
             print(f"  [ERROR] {label}: {type(e).__name__}: {e}")
             return 1
 
-    rc = _once()
+    rc = _once(kept + ".last.txt")
     if rc == 0:
         print(f"  [PASS] {label}  (rc=0)")
         return (label, 0)
     if not retry:
-        print(f"  [FAIL] {label}  (rc={rc})  what it said: {said}")
+        print(f"  [FAIL] {label}  (rc={rc}; what it said: {kept}.last.txt)")
         return (label, rc)
-    try:
-        os.replace(said, said + ".first-try")
-    except OSError:
-        pass
-    rc2 = _once()
+    rc2 = _once(kept + ".second.last.txt")
     if rc2 == 0:
-        print(f"  [PASS] {label}  (rc=0 on 2nd try - 1st flaked under load, not a break)")
+        print(f"  [PASS] {label}  (rc=0 on 2nd try - 1st flaked under load, not a break; what the 1st said: {kept}.last.txt)")
         return (label, 0)
-    print(f"  [FAIL] {label}  (rc={rc2}, failed twice - genuine)")
+    print(f"  [FAIL] {label}  (rc={rc2}, failed twice - genuine; what it said: {kept}.last.txt and {kept}.second.last.txt)")
     return (label, rc2)
 
 

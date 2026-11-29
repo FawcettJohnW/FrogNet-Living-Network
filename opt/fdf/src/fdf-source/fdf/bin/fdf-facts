@@ -28,7 +28,7 @@ import subprocess
 import sys
 import time
 
-BUILD_TAG = "fdf-2026-11-15-r54"
+BUILD_TAG = "fdf-2026-11-28-r56"
 FACTS = os.environ.get("FDF_FACTS", "/opt/fdf/var/facts.json")
 LEASES = os.environ.get("FDF_LEASES", "/var/lib/misc/dnsmasq.leases")
 # [UPLINK_JUDGED_LOCALLY_V1] No hard-coded public address (it was 8.8.8.8: somebody else's server, and a network that
@@ -286,7 +286,11 @@ def rows():
 
 def _damp_uplink(new_rows, old_rows):
     """[UPLINK_RATE_DAMPED_V1] wifi tx bitrate jitters every few seconds; a row that changes only because the rate moved
-    by less than a quarter keeps the old value, so the region is not re-announced (and every member re-planned) for noise."""
+    keeps the old value, so the region is not re-announced (and every member re-planned) for noise.
+    [A_RATE_IS_NEWS_AT_A_FACTOR_OF_TWO_V1] 28 Nov 2026, BAMacBook on a wifi uplink: its rate stepped between 39, 52, 58.5
+    and 65 Mbit/s. The band was a quarter; 39 to 52 is a third, so 10 of 11 readings were written, each one re-announced
+    to the region, and every member re-planned and re-elected several times a minute while memories were being asked
+    for. A rate is news when it has halved or doubled against the one published."""
     old = {(r["kind"], r["iface"]): r for r in old_rows or [] if r.get("kind") == "uplink"}
     for r in new_rows:
         if r["kind"] != "uplink":
@@ -298,7 +302,7 @@ def _damp_uplink(new_rows, old_rows):
             nv, ov = r["value"].split(), o["value"].split()
             if nv[1] == ov[1] and nv[3:] == ov[3:]:
                 nr, orr = float(nv[2]), float(ov[2])
-                if orr > 0 and abs(nr - orr) / orr < 0.25:
+                if orr > 0 and orr / 2 < nr < orr * 2:
                     r["value"] = o["value"]
         except (IndexError, ValueError):
             pass
