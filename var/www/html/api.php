@@ -18,7 +18,7 @@
  **************************************************************/
 require_once __DIR__ . '/config.php';
 // [HELD_READ_IN_API_V1] api.php reports its own build on every response.
-const API_BUILD = 'api.php 20261122-held3 [HELD_READ_IN_API_V1][WRITER_GONE_V1][THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1]';
+const API_BUILD = 'api.php 20261129-held4 [A_ROW_IS_RESOLVED_BY_ITS_WHOLE_ADDRESS_V1][HELD_READ_IN_API_V1][WRITER_GONE_V1][THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1]';
 header('X-FrogNet-Api-Build: ' . API_BUILD);
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -723,8 +723,15 @@ if ($entity === 'sensor_data' && ($action === 'upsert' || $action === 'upsert_by
             //     no-op, and reading it as failure is a bug: recover the id.
             if (!$SensorID && $mysqlErr === '' && $SensorName !== null
                 && $SensorName !== '') {
-                $q = exec_stmt("SELECT SensorID FROM Sensor WHERE SensorName=? LIMIT 1",
-                               "s", [$SensorName]);
+                // [A_ROW_IS_RESOLVED_BY_ITS_WHOLE_ADDRESS_V1] 29 Nov 2026. This looked the row up by its NAME alone.
+                // A tuple is one cell for each machine that writes it, so that returned whichever machine's cell came
+                // first, and the address update below then tried to move THAT machine's cell onto this writer's
+                // address: "Duplicate entry 'SD:setting.units-channel-10.251.251.1' for key 'idx_tuple_address'", 500,
+                // and the write was lost. On John's network a Role's setting was refused this way from the day each
+                // memory's host began keeping its own cell of it. The row is the one at Name + Type + Address.
+                $q = exec_stmt("SELECT SensorID FROM Sensor WHERE SensorName=? AND SensorType=? AND SensorAddress=? LIMIT 1",
+                               "sss", [$SensorName, ($SensorType === null ? '' : $SensorType),
+                                       ($SensorAddress === null ? '' : $SensorAddress)]);
                 $rr = $q->get_result()->fetch_assoc();
                 $q->close();
                 if ($rr && !empty($rr['SensorID'])) $SensorID = (int)$rr['SensorID'];
@@ -831,8 +838,15 @@ if ($entity === 'sensor_data' && ($action === 'upsert' || $action === 'upsert_by
             //     no-op, and reading it as failure is a bug: recover the id.
             if (!$SensorID && $mysqlErr === '' && $SensorName !== null
                 && $SensorName !== '') {
-                $q = exec_stmt("SELECT SensorID FROM Sensor WHERE SensorName=? LIMIT 1",
-                               "s", [$SensorName]);
+                // [A_ROW_IS_RESOLVED_BY_ITS_WHOLE_ADDRESS_V1] 29 Nov 2026. This looked the row up by its NAME alone.
+                // A tuple is one cell for each machine that writes it, so that returned whichever machine's cell came
+                // first, and the address update below then tried to move THAT machine's cell onto this writer's
+                // address: "Duplicate entry 'SD:setting.units-channel-10.251.251.1' for key 'idx_tuple_address'", 500,
+                // and the write was lost. On John's network a Role's setting was refused this way from the day each
+                // memory's host began keeping its own cell of it. The row is the one at Name + Type + Address.
+                $q = exec_stmt("SELECT SensorID FROM Sensor WHERE SensorName=? AND SensorType=? AND SensorAddress=? LIMIT 1",
+                               "sss", [$SensorName, ($SensorType === null ? '' : $SensorType),
+                                       ($SensorAddress === null ? '' : $SensorAddress)]);
                 $rr = $q->get_result()->fetch_assoc();
                 $q->close();
                 if ($rr && !empty($rr['SensorID'])) $SensorID = (int)$rr['SensorID'];
