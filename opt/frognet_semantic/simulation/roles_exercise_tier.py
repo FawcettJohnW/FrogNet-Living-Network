@@ -346,7 +346,7 @@ def start_electors(machines):
     """On a node the tunnel daemon runs the application election on a held read on the fdf-app family
     (internet_tunnels_v3/poll.py). No tunnel daemon runs here, so each machine gets that one loop: the same held
     read, the same core/app_hosts.commit, its hosts file written in place."""
-    elector = ("sys.path.insert(0, %r)\nimport os, fdfram, threading\nfrom core import app_hosts\n"
+    elector = ("sys.path.insert(0, %r)\nimport os, fdfram, fdf_watch, threading\nfrom core import app_hosts\n"
                "lock = threading.Lock()\n"
                "def elect():\n"
                "    with lock:\n"
@@ -359,14 +359,20 @@ def start_electors(machines):
                "def watch(ip):\n"
                "    ram, first = fdfram.RoleRam(ip), True\n"
                "    while True:\n"
-               "        ram.read('fdf-app', '', '', after=-1 if first else 0, wait_s=0 if first else fdfram.HOLD_S)\n"
+               "        try:\n"
+               "            ram.read('fdf-app', '', '', after=-1 if first else 0, wait_s=0 if first else fdfram.HOLD_S)\n"
+               "        except fdfram.RamError as e:\n"      # as the tunnel daemon does (internet_tunnels_v3/poll.py): held again when hosts is next written
+               "            print('the read on %%s ended: %%s; held again when the hosts file is next written' %% (ip, e), file=sys.stderr, flush=True)\n"
+               "            w = fdf_watch.Inotify(os.path.dirname(%r)); w.read(); w.close()\n"
+               "            ram, first = fdfram.RoleRam(ip), True\n"
+               "            continue\n"
                "        first = False\n"
                "        elect()\n"
                "threading.Thread(target=watch, args=(%r,), daemon=True).start()\n"
                "watch(%r)\n")
     for m in machines:
         m.run([PY, "-c", "import sys, json, time; sys.path.insert(0, %r); sys.path.insert(0, %r)\n" % (SEM, os.path.join(SEM, "core"))
-               + elector % (FDF_PY, m.hosts, m.hosts, m.hosts, m.control.ip, m.system.ip)], env=m.env,
+               + elector % (FDF_PY, m.hosts, m.hosts, m.hosts, m.hosts, m.control.ip, m.system.ip)], env=m.env,
               stdout=subprocess.DEVNULL, stderr=open(os.path.join(m.dir, "elector.log"), "w"))
 
 

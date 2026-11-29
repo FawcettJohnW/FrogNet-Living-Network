@@ -498,7 +498,11 @@ class Bearer:
         if now - self.sec_t0 >= 1.0:
             sec_closed, sec_full_rate = self.sec_drops, True
             if self.sec_fps_min is not None and fps_target:
-                sec_full_rate = self.sec_fps_min >= fps_target * self.FULL_RATE_FRAC
+                # [A_SECOND_AT_THE_CAMERAS_RATE_IS_A_FULL_SECOND_V1] 29 Nov 2026: the count of frames in the last second moves by
+                # one from frame to frame, so a camera at 24 a second reads 23 at times. Under 0.98 x 24 = 23.52 that was never a
+                # full second: John's phone sent 2 minutes at 24-25 a second with no drop and stayed at 480x360, 'holding: not at
+                # full frame rate'. The whole number below the fraction is the line.
+                sec_full_rate = self.sec_fps_min >= math.floor(fps_target * self.FULL_RATE_FRAC)
             self.clean_secs = self.clean_secs + 1 if (sec_closed == 0 and sec_full_rate) else 0
             self.sec_drops, self.sec_fps_min, self.sec_t0 = 0, None, now
         reason = ""

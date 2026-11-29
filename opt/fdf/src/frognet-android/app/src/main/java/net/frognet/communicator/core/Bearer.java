@@ -36,7 +36,7 @@ public final class Bearer {
         Integer secClosed = null; Boolean secFullRate = null;
         if (now - secT0 >= 1.0) {
             secClosed = secDrops; secFullRate = true;
-            if (secFpsMin != null && fpsTarget > 0) secFullRate = secFpsMin >= fpsTarget * FULL_RATE_FRAC;
+            if (secFpsMin != null && fpsTarget > 0) secFullRate = secFpsMin >= Math.floor(fpsTarget * FULL_RATE_FRAC);   // [A_SECOND_AT_THE_CAMERAS_RATE_IS_A_FULL_SECOND_V1] (python/frogcomms/fnav.py says why)
             cleanSecs = (secClosed == 0 && secFullRate) ? cleanSecs + 1 : 0;
             secDrops = 0; secFpsMin = null; secT0 = now;
         }
