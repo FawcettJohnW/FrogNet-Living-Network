@@ -258,9 +258,9 @@ def cmd_secret(a) -> int:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(secrets.token_bytes(32))
-    if role == F.DEFAULT_SECRET:
-        print("made %s: the network's secret, 32 bytes, hash %s. It is the secret of every Role that has no file of "
-              "its own, and it never moves." % (path, F.secret_fingerprint(open(path, "rb").read())))
+    if role == F.NO_ROLE:
+        print("made %s: the secret of traffic that belongs to no Role, 32 bytes, hash %s. No Role uses it: every Role "
+              "has its own." % (path, F.secret_fingerprint(open(path, "rb").read())))
         print("Place the same file at the same path on every node of the network.")
     else:
         print("made %s: the secret of the Role %r, 32 bytes, hash %s." % (path, role, F.secret_fingerprint(open(path, "rb").read())))
@@ -298,7 +298,7 @@ def cmd_show(a) -> int:
             secret, at, own = F.read_secret(role)
             print("    this node, %s: %s" % (node_of(me, hosts) if me else "(no FrogNet address)",
                   "its secret for %s is at step %d, hash %s" % (role, at, F.secret_fingerprint(secret)) if own
-                  else "it has no secret of %s's own: it uses the network's default secret, which has no steps" % role))
+                  else "it has no secret for %s" % role))
         except F.DoesNotOpen:
             at, own = None, False
             print("    this node, %s: it holds no secret for %s" % (node_of(me, hosts) if me else "(no FrogNet address)", role))

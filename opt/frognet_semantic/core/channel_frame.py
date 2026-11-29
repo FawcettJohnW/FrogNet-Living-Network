@@ -142,6 +142,7 @@ class NotOpened(Exception):
     """A frame did not open under the one key this end holds for it. It goes back for a retry (Link._lost)."""
 
 
+NO_ROLE = "default"                           # the file of the secret of traffic that belongs to no Role (the machine default's); no Role falls back to it
 STEPPED = b"FROGNET ROLE SECRET AT STEP "   # the first line of a Role's own secret once it has moved forward (until v15)
 # [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] (v15) John, 28 Nov 2026: "the item reads the value from sealed memory, but it is its
 # own sealed memory, not somebody else. That will only decode with the key it has and no other. It can then use that
@@ -309,7 +310,8 @@ def _read_secret(role: str, d: str) -> Tuple[bytes, int, bool, bool]:
     # There are secrets that are the same because the admin typed them in the same." Until v16 a Role with no file
     # of its own used the file `default`. A Role with no file holds no secret, and cannot be sealed on this machine.
     own = True
-    if not role or "/" in role or role.startswith("."):
+    role = role or NO_ROLE                          # traffic that belongs to no Role has its own file too
+    if "/" in role or role.startswith("."):
         raise DoesNotOpen("%r is not a Role's name: this machine holds no secret for it" % (role,))
     path = os.path.join(d, role)
     try:
@@ -433,7 +435,7 @@ def key_for(secret: bytes, role: str) -> bytes:
 def roles_held(secrets_dir: Optional[str] = None) -> List[str]:
     """The Roles this machine holds a secret for: the names of the files in its secrets directory."""
     try:
-        return sorted(n for n in os.listdir(secrets_dir or SECRETS) if not n.startswith(".") and ".encoded." not in n and not n.endswith(".tmp"))
+        return sorted(("" if n == NO_ROLE else n) for n in os.listdir(secrets_dir or SECRETS) if not n.startswith(".") and ".encoded." not in n and not n.endswith(".tmp"))
     except OSError:
         return []
 

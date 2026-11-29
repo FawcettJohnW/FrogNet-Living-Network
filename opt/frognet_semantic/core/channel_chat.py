@@ -125,7 +125,7 @@ def main(argv=None) -> int:
         s = C.setting_of(role) or {}
         if s.get("number"):
             try:
-                key = F.key_for(C.secret_in_use(role), F.fnid_here(), role, int(s["number"]))
+                key = F.key_for(C.secret_in_use(role), role)
                 fp = hashlib.sha256(key).hexdigest()[:8]
             except Exception as e:
                 fp = "not made here (%s)" % type(e).__name__

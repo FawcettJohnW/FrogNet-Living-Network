@@ -89,8 +89,15 @@ def main():
 
     # ---- the default secret, and a Role's own
     check("a Role with its own file uses it, at step 0 as placed", F.read_secret("units", A_DIR) == (placed, 0, True))
-    check("a Role with no file of its own uses the network's default secret", F.read_secret("warning", A_DIR) == (default, 0, False))
-    check("the default secret has no steps: asked for step 5 it is still the default", F.secret_at("warning", 5, A_DIR)[0] == default)
+    def none_for(role):
+        try:
+            F.read_secret(role, A_DIR)
+        except F.DoesNotOpen as e:
+            return "holds no secret for" in str(e)
+        return False
+    # [A_ROLE_READS_ITS_OWN_SECRET_AND_NO_OTHER_V1] (v16, John, 29 Nov 2026: "There is no such thing as a shared secret.")
+    check("a Role with no file of its own has no secret here: it does not read another's", none_for("warning"))
+    check("traffic that belongs to no Role has its own file, and it is read as placed", F.read_secret("", A_DIR) == (default, 0, True))
 
     # ---- the owner's page: a key switch raises step by one, in the one write
     on(A_DIR)
@@ -124,9 +131,10 @@ def main():
           on_disk.startswith(F.ENCODED + b"1\n") and s1 not in on_disk and placed not in on_disk and len(on_disk) == len(F.ENCODED) + 2 + 12 + 48 + 16)
     check("2. nothing is left beside it", sorted(os.listdir(B_DIR)) == ["default", "units"], os.listdir(B_DIR))
     check("the default secret did not move", open(os.path.join(B_DIR, "default"), "rb").read() == default)
-    k = F.key_for(C.secret_in_use("units"), "fnid-a", "units", 111)
-    check("key = first 32 bytes of HMAC-SHA384(secret(s), the sender's FNID, the Role's name, the number)",
-          k == h(s1, b"frognet channel key", b"fnid-a", b"units", 111)[:32] and len(k) == 32)
+    import hmac as _hmac
+    k = F.key_for(C.secret_in_use("units"), "units")
+    check("key = first 32 bytes of HMAC-SHA384(secret(s), the Role's name): nothing that is on the wire goes into it (v16)",
+          k == _hmac.new(s1, b"frognet channel key\nunits", hashlib.sha384).digest()[:32] and len(k) == 32)
     check("this end's step, for its report", C.step_in_use("units") == 1)
 
     # ---- 2. erase secret(s-1): the bytes of the file that was replaced are overwritten
@@ -203,9 +211,8 @@ def main():
           and F.NODE_VALUE not in os.listdir(m1))
     check("the machine reads its own encoded secret back", F.read_secret("water", m1) == (plain, 0, True))
     F.read_secret("default", m1)
-    check("the network's secret is stored encoded too, and read back (it has no steps)",
-          open(os.path.join(m1, "default"), "rb").read().startswith(F.ENCODED) and F.read_secret("default", m1)[1:] == (0, False)
-          and F.secret_of("nosuchrole", m1) == b"the network's secret, the same on every machine of it")
+    check("the secret of traffic of no Role is stored encoded too, and read back",
+          open(os.path.join(m1, "default"), "rb").read().startswith(F.ENCODED) and F.read_secret("default", m1)[1:] == (0, True))
     F.read_secret("water", m2)
     check("two machines given the same secret store it differently, each with its own value",
           open(os.path.join(m2, "water"), "rb").read() != stored

@@ -518,9 +518,9 @@ def main(argv=None) -> int:
             """Where things stand now: the moving memory's host, the Role's protocol, and this node's sending key."""
             import hashlib
             if now.get("number"):
-                key = F.key_for(F.secret_at(role, now.get("step"))[0], F.fnid_here(), role, int(now["number"]))
+                key = F.key_for(F.secret_at(role, now.get("step"))[0], role)
                 shown = key.hex() if a.show_key else "fingerprint " + hashlib.sha256(key).hexdigest()[:8]
-                enc = "SEALED %s | number %s | step %s | this node's sending key: %s" % (now.get("protection") or "aes-256-gcm", now["number"], now.get("step"), shown)
+                enc = "SEALED %s | number %s | step %s | the Role's key: %s" % (now.get("protection") or "aes-256-gcm", now["number"], now.get("step"), shown)
             else:
                 enc = "not sealed | step %s | no key" % now.get("step")
             print("   NOW  RAM host of %s: %s | protocol %s | %s" % (moving, node_name(moving_at["ip"]), now.get("driver") or "tcp", enc), flush=True)
