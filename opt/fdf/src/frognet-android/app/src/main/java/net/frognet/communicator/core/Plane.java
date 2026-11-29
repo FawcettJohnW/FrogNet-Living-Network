@@ -59,12 +59,60 @@ public final class Plane {
     public volatile long framesSent, bytesSent, dropped, abortedOut, framesRecv, bytesRecv, abortedIn, framesShed;
     private byte[] lastBody = new byte[0];
 
+    // ---- [DIAG-PLANE] 29 Nov 2026: every path through this plane is counted, so one run says which one was taken. ----
+    // Cumulative, except the *Max fields, which diag() gives and then starts again. The send fields are the writer
+    // thread's (and send()'s callers'), the receive fields the reader's: each has one thread adding to it.
+    /** Where the diagnostic lines go (the app: its log). Null: nowhere. */
+    public static volatile Channel.Logger diagLog = null;
+    public volatile String label = "(unnamed)";
+    public final long[] dHanded = new long[4], dWhole = new long[4];
+    public volatile long dWholeBytes, dShedWouldBlock, dShedFrameBusy, dAbortedPadded, dDesynced, dPartWrites, dFinishMsTotal, dFinishMsMax,
+            dRetryWaits, dOwedSent, dOwedRefused, dPadBytes, dJobWaitUsTotal, dJobWaitUsMax, dQueueMax, dSendErrors,
+            dNotWritableMsTotal, dNotWritableMsMax, dZeroWrites, dWriteCalls,
+            dUnits, dUnitBytes, dTimeouts, dAbortedInPad, dAbortedInUnit, dAwayUsTotal, dAwayUsMax, dWaitUsTotal, dWaitUsMax,
+            dMidUsTotal, dMidUsMax, dUnitMax, dZeroReads;
+    private long gaveAtNs = 0;
+    private final long bornNs = System.nanoTime();
+    private String sockNote = "";
+
+    public String whyBroken() { return broken; }
+
+    /** One line: this plane's counters (the *Max fields start again). */
+    public String diag() {
+        int waiting; synchronized (hand) { waiting = jobs.size(); }
+        long fMax = dFinishMsMax, jMax = dJobWaitUsMax, qMax = dQueueMax, nwMax = dNotWritableMsMax, awMax = dAwayUsMax, wMax = dWaitUsMax, mMax = dMidUsMax, uMax = dUnitMax;
+        dFinishMsMax = 0; dJobWaitUsMax = 0; dQueueMax = 0; dNotWritableMsMax = 0; dAwayUsMax = 0; dWaitUsMax = 0; dMidUsMax = 0; dUnitMax = 0;
+        String b = broken;
+        return label + " age_ms=" + (System.nanoTime() - bornNs) / 1000000L + " " + sockNote
+            + " | send: handed a/k/v/c=" + dHanded[0] + "/" + dHanded[1] + "/" + dHanded[2] + "/" + dHanded[3]
+            + " whole a/k/v/c=" + dWhole[0] + "/" + dWhole[1] + "/" + dWhole[2] + "/" + dWhole[3] + " whole_bytes=" + dWholeBytes
+            + " shed block=" + dShedWouldBlock + " frame=" + dShedFrameBusy + " aborted padded=" + dAbortedPadded + " desynced=" + dDesynced
+            + " part_writes=" + dPartWrites + " finish_ms total=" + dFinishMsTotal + " max=" + fMax + " retry_waits=" + dRetryWaits
+            + " owed sent=" + dOwedSent + " refused=" + dOwedRefused + " pad_bytes=" + dPadBytes
+            + " job_wait_us total=" + dJobWaitUsTotal + " max=" + jMax + " queue now=" + waiting + " max=" + qMax + " errors=" + dSendErrors
+            + " write_calls=" + dWriteCalls + " zero_writes=" + dZeroWrites + " not_writable_ms total=" + dNotWritableMsTotal + " max=" + nwMax
+            + " accepted_Bps=" + (long) rate.rate + " framed=" + (codec != null ? 1 : 0) + (b == null ? "" : " BROKEN: " + b)
+            + " | recv: units=" + dUnits + " bytes=" + dUnitBytes + " timeouts=" + dTimeouts + " aborted pad=" + dAbortedInPad + " unit=" + dAbortedInUnit
+            + " away_us total=" + dAwayUsTotal + " max=" + awMax + " wait_us total=" + dWaitUsTotal + " max=" + wMax
+            + " mid_us total=" + dMidUsTotal + " max=" + mMax + " unit_max=" + uMax + " zero_reads=" + dZeroReads;
+    }
+
+    /** One [DIAG-PLANE] line, now. */
+    private void event(String what) {
+        Channel.Logger l = diagLog;
+        if (l != null) l.log("[DIAG-PLANE] " + label + ": " + what);
+    }
+
     private Plane(SocketChannel ch) throws IOException {
         this.ch = ch;
         ch.setOption(StandardSocketOptions.SO_SNDBUF, SNDBUF);
         ch.setOption(StandardSocketOptions.TCP_NODELAY, true);
         ch.setOption(StandardSocketOptions.SO_KEEPALIVE, true);
         ch.configureBlocking(false);
+        try {
+            sockNote = "local=" + ch.getLocalAddress() + " far=" + ch.getRemoteAddress() + " sndbuf asked=" + SNDBUF + " got=" + ch.getOption(StandardSocketOptions.SO_SNDBUF)
+                    + " rcvbuf=" + ch.getOption(StandardSocketOptions.SO_RCVBUF);
+        } catch (IOException e) { sockNote = "socket options not read: " + e.getMessage(); }
         wsel = Selector.open(); rsel = Selector.open();
         ch.register(wsel, SelectionKey.OP_WRITE);
         ch.register(rsel, SelectionKey.OP_READ);
@@ -110,15 +158,21 @@ public final class Plane {
     }
 
     private boolean writable(long ms) throws IOException {
+        long t0 = System.nanoTime();
+        boolean w;
         synchronized (wsel) {
             wsel.selectedKeys().clear();
-            return (ms <= 0 ? wsel.selectNow() : wsel.select(ms)) > 0;
+            w = (ms <= 0 ? wsel.selectNow() : wsel.select(ms)) > 0;
         }
+        if (!w) { long waited = (System.nanoTime() - t0) / 1000000L; dNotWritableMsTotal += waited; notWritableRun += waited; if (notWritableRun > dNotWritableMsMax) dNotWritableMsMax = notWritableRun; }
+        else notWritableRun = 0;
+        return w;
     }
+    private long notWritableRun = 0;                           // ms the socket has said "not writable" in a row
 
     private int trySend(ByteBuffer b) throws Closed {
-        try { return ch.write(b); }
-        catch (IOException e) { throw new Closed("send: " + e.getMessage()); }
+        try { int n = ch.write(b); dWriteCalls++; if (n == 0) dZeroWrites++; return n; }
+        catch (IOException e) { dSendErrors++; event("THE WRITE FAILED: " + e + " || " + diag()); throw new Closed("send: " + e.getMessage()); }
     }
 
     private static byte[] withLength(byte[] body) {
@@ -131,14 +185,19 @@ public final class Plane {
     /** One whole frame (its typed body), or nothing. Returns WHOLE, DROPPED or ABORTED. The writer thread does the writing. */
     public int send(byte[] body, int kind) throws Closed {
         Job j = new Job(body, kind);
+        long t0 = System.nanoTime();
         synchronized (hand) {
-            if (broken != null) throw new Closed(broken);
+            dHanded[kind & 3]++;
+            if (broken != null) { dSendErrors++; throw new Closed(broken); }
             jobs.addLast(j);
+            if (jobs.size() > dQueueMax) dQueueMax = jobs.size();
             hand.notifyAll();
         }
         synchronized (j) {
-            while (!j.done) { try { j.wait(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new Closed("interrupted"); } }
+            while (!j.done) { try { j.wait(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); event("a sender's thread was interrupted while its body waited for the writer"); throw new Closed("interrupted"); } }
         }
+        long us = (System.nanoTime() - t0) / 1000L;
+        synchronized (hand) { dJobWaitUsTotal += us; if (us > dJobWaitUsMax) dJobWaitUsMax = us; }
         if (j.error != null) throw new Closed(j.error);
         return j.result;
     }
@@ -164,7 +223,11 @@ public final class Plane {
             } catch (Closed e) { error = e.getMessage(); }
             catch (ChannelFrame.Gone e) { error = "the frame: " + e.getMessage(); }
             catch (java.nio.channels.ClosedSelectorException e) { error = "closed"; }
-            if (error != null) { breakPlane(error); if (j != null) j.error = error; }
+            if (error != null) {
+                event("THE WRITER STOPS and THIS END closes the connection (the far end did not): " + error
+                      + (j != null ? " (writing a kind-" + j.kind + " body of " + j.body.length + " bytes)" : " (paying what the frame owed)") + " || " + diag());
+                breakPlane(error); if (j != null) j.error = error;
+            }
             if (j != null) synchronized (j) { j.done = true; j.notifyAll(); }
             if (error != null) break;
         }
@@ -196,7 +259,8 @@ public final class Plane {
         for (;;) {
             byte[] unit = cd.next();
             if (unit == null) return true;
-            if (sendUnit(withTrailer(unit), AUDIO) != WHOLE) { cd.undo(); return false; }
+            if (sendUnit(withTrailer(unit), AUDIO) != WHOLE) { cd.undo(); dOwedRefused++; return false; }
+            dOwedSent++;
         }
     }
 
@@ -204,7 +268,7 @@ public final class Plane {
         ChannelFrame.Codec cd = codec;
         if (cd == null) return sendUnit(body, kind);
         byte[] unit = cd.pack(role, body);
-        if (unit == null) { dropped++; return DROPPED; }          // messages are being sent again: they go first
+        if (unit == null) { dropped++; dShedFrameBusy++; return DROPPED; }   // messages are being sent again: they go first
         int r = sendUnit(withTrailer(unit), kind);
         if (r != WHOLE) cd.undo();                                // the far end never sees it, so this end's frame forgets it
         return r;
@@ -217,14 +281,22 @@ public final class Plane {
         ByteBuffer b = ByteBuffer.wrap(blob);
         try {
             for (int t = 0; t < tries && b.position() == 0; t++) {
-                if (t > 0 && !writable(RETRY_WAIT_MS)) continue;
+                if (t > 0) { dRetryWaits++; if (!writable(RETRY_WAIT_MS)) continue; }
                 trySend(b);
             }
-            if (b.position() == 0) { dropped++; return DROPPED; }
+            if (b.position() == 0) { dropped++; dShedWouldBlock++; return DROPPED; }
             long t0 = System.nanoTime();                       // [WHOLE_FRAME_SEND_V1] committed: finish, bounded
+            if (b.hasRemaining()) {
+                dPartWrites++;
+                event("part write: " + b.position() + "/" + blob.length + " of a kind-" + kind + " unit went; waiting up to " + FINISH_MS
+                      + " ms for the socket to take the rest (accepted_Bps=" + (long) rate.rate + ")");
+            }
             while (b.hasRemaining() && (System.nanoTime() - t0) / 1e6 < FINISH_MS)
                 if (writable(10)) trySend(b);
+            long fm = (System.nanoTime() - t0) / 1000000L;
+            if (fm > 0) { dFinishMsTotal += fm; if (fm > dFinishMsMax) dFinishMsMax = fm; }
             if (!b.hasRemaining()) {
+                dWhole[kind & 3]++; dWholeBytes += blob.length;
                 framesSent++; bytesSent += blob.length;
                 rate.onAccepted(blob.length, System.nanoTime() / 1e9);
                 return WHOLE;
@@ -241,14 +313,21 @@ public final class Plane {
                 System.arraycopy(bodyPad, 0, rest, 4 - sent, bodyPad.length);
             }
             ByteBuffer pad = ByteBuffer.wrap(rest);
+            event("the socket took nothing more for " + FINISH_MS + " ms: " + sent + "/" + blob.length + " written; " + rest.length
+                  + " bytes of padding now go in its place, " + FINISH_MS + " ms allowed");
             long t1 = System.nanoTime();
             while (pad.hasRemaining()) {
+                if ((System.nanoTime() - t1) / 1e6 >= FINISH_MS) {
+                    dDesynced++;
+                    event("DESYNCED: the padding did not go either (" + pad.position() + "/" + rest.length + " in " + FINISH_MS
+                          + " ms). The socket has taken nothing for " + (System.nanoTime() - t0) / 1000000L + " ms");
+                }
                 if ((System.nanoTime() - t1) / 1e6 >= FINISH_MS)
                     throw new Closed("a " + body.length + " byte frame: " + sent + "/" + blob.length
                             + " written and the abort padding would not go either; the stream is desynced");
                 if (writable(10)) trySend(pad);
             }
-            abortedOut++;
+            abortedOut++; dAbortedPadded++; dPadBytes += rest.length;
             return ABORTED;
         } catch (IOException e) {
             throw new Closed("send: " + e.getMessage());
@@ -287,19 +366,36 @@ public final class Plane {
         try {
             while (b.hasRemaining()) {
                 int n = ch.read(b);
+                if (n == 0) dZeroReads++;
                 if (n < 0) {                                         // [RX_SAYS_WHERE_V1]
+                    String mine = broken;
+                    event((mine != null ? "the read ends because THIS END's writer closed the connection (" + mine + ")"
+                                        : "the read ends: end of stream from the far end") + ", " + b.position() + "/" + b.capacity()
+                          + " bytes into " + (midFrame ? "a unit's body" : "a unit's length") + " || " + diag());
                     if (!midFrame && b.position() == 0) throw new Closed("closed");
                     throw new Closed("peer closed mid-frame: " + b.position() + "/" + b.capacity() + " bytes (truncation, not a hang-up)");
                 }
                 if (n == 0) synchronized (rsel) { rsel.selectedKeys().clear(); rsel.select(100); }
             }
         } catch (IOException e) {
+            event("THE READ FAILED: " + e + " || " + diag());
             throw new Closed("recv: " + e.getMessage());
         }
     }
 
     /** The next frame's typed body: FRAME (body() has it), TIMEOUT, ABORTED_IN or CLOSED. Under the frame, the next message that opened. */
     public int recv(long timeoutMs) throws Closed {
+        if (gaveAtNs != 0) {                                      // [DIAG-PLANE] how long the caller was away with the last body
+            long us = (System.nanoTime() - gaveAtNs) / 1000L; gaveAtNs = 0;
+            dAwayUsTotal += us; if (us > dAwayUsMax) dAwayUsMax = us;
+            if (us >= 100000) event("the reader's caller was away " + us / 1000 + " ms between two reads (nothing was read from this socket meanwhile)");
+        }
+        int st = recvCounted(timeoutMs);
+        if (st == FRAME) gaveAtNs = System.nanoTime();
+        return st;
+    }
+
+    private int recvCounted(long timeoutMs) throws Closed {
         ChannelFrame.Codec cd = codec;
         if (cd == null) return recvUnit(timeoutMs);
         long until = System.nanoTime() + timeoutMs * 1000000L;
@@ -311,33 +407,43 @@ public final class Plane {
             if (st != FRAME) return st;
             byte[] unit = lastBody;
             // [A_WHOLE_UNIT_SAYS_SO_V1] a unit that does not end in the byte that says "whole" was abandoned part-way
-            if (unit.length == 0 || unit[unit.length - 1] != WHOLE_UNIT) { abortedIn++; return ABORTED_IN; }
+            if (unit.length == 0 || unit[unit.length - 1] != WHOLE_UNIT) { abortedIn++; dAbortedInUnit++; return ABORTED_IN; }
             List<ChannelFrame.Message> got = new ArrayList<ChannelFrame.Message>();
             try { cd.feed(unit, 0, unit.length - 1, got); }
-            catch (ChannelFrame.Gone e) { throw new Closed("the frame: " + e.getMessage()); }
+            catch (ChannelFrame.Gone e) { event("THE FRAME ENDS THE READ: " + e.getMessage() + " || " + diag()); throw new Closed("the frame: " + e.getMessage()); }
             for (ChannelFrame.Message x : got) ready.addLast(x.data);
             if (ready.isEmpty() && left <= 0) return TIMEOUT;     // a unit of calls only
         }
     }
 
     private int recvUnit(long timeoutMs) throws Closed {
+        long w0 = System.nanoTime();
         try {
             synchronized (rsel) {
                 rsel.selectedKeys().clear();
-                if ((timeoutMs <= 0 ? rsel.selectNow() : rsel.select(timeoutMs)) == 0) return TIMEOUT;
+                if ((timeoutMs <= 0 ? rsel.selectNow() : rsel.select(timeoutMs)) == 0) { dTimeouts++; return TIMEOUT; }
             }
         } catch (IOException e) {
+            event("THE WAIT TO READ FAILED: " + e + " || " + diag());
             throw new Closed("recv: " + e.getMessage());
         }
+        long w1 = System.nanoTime();
+        { long us = (w1 - w0) / 1000L; dWaitUsTotal += us; if (us > dWaitUsMax) dWaitUsMax = us; }
         ByteBuffer h = ByteBuffer.allocate(4);
         try { readExact(h, false); }
         catch (Closed c) { if ("closed".equals(c.getMessage())) return CLOSED; throw c; }
         long n = RamSession.u32(h.array(), 0);
-        if (n > (64 << 20)) throw new Closed("a frame of " + n + " bytes: the stream is desynced");
+        if (n > (64 << 20)) { event("a unit says it is " + n + " bytes long: the stream is desynced || " + diag()); throw new Closed("a frame of " + n + " bytes: the stream is desynced"); }
         ByteBuffer body = ByteBuffer.allocate((int) n);
         readExact(body, true);                                       // the declared length is ALWAYS consumed
         byte[] bb = body.array();
-        if (Fnav.isAbort(bb)) { abortedIn++; return ABORTED_IN; }
+        {
+            long us = (System.nanoTime() - w1) / 1000L;
+            dMidUsTotal += us; if (us > dMidUsMax) dMidUsMax = us; if (n > dUnitMax) dUnitMax = n;
+            if (us >= 100000) event("a unit of " + n + " bytes took " + us / 1000 + " ms from its first byte to its last");
+        }
+        if (Fnav.isAbort(bb)) { abortedIn++; dAbortedInPad++; return ABORTED_IN; }
+        dUnits++; dUnitBytes += 4 + n;
         framesRecv++; bytesRecv += 4 + n;
         lastBody = bb;
         return FRAME;

@@ -136,6 +136,14 @@ public class CommunicatorActivity extends Activity {
         super.onCreate(b);
         Diag.log("FrogNet Communicator for Android build=" + Diag.BUILD + " device=" + Build.MANUFACTURER + " " + Build.MODEL
                 + " android=" + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+        // [DIAG-APP] 29 Nov 2026: every path says what it did. The planes and the call write through the app's log; what
+        // is under them (the network, the radio, the phone) is said once a second; an exception nobody caught is said
+        // under this app's own tag before the process ends.
+        Plane.diagLog = new Channel.Logger() { public void log(String l) { Diag.log(l); } };
+        if (netDiag == null) { netDiag = new NetDiag(this); netDiag.start(); }
+        final Thread.UncaughtExceptionHandler was = Thread.getDefaultUncaughtExceptionHandler();
+        if (!(was instanceof SaysWhy)) Thread.setDefaultUncaughtExceptionHandler(new SaysWhy(was));
+        Diag.log("[DIAG-APP] onCreate (saved state: " + (b != null) + ")");
         prefs = getSharedPreferences("comms", MODE_PRIVATE);
         audio = new AudioEngine(this);
         root = new FrameLayout(this);
@@ -169,8 +177,25 @@ public class CommunicatorActivity extends Activity {
         ui.post(tick); ui.post(clockTick);
     }
 
+    private static NetDiag netDiag;
+    /** [DIAG-APP] an exception no thread caught: said in this app's log, with where it was thrown, before the process ends. */
+    private static final class SaysWhy implements Thread.UncaughtExceptionHandler {
+        private final Thread.UncaughtExceptionHandler next;
+        SaysWhy(Thread.UncaughtExceptionHandler n) { next = n; }
+        public void uncaughtException(Thread t, Throwable e) {
+            try { Diag.log("[DIAG-APP] UNCAUGHT in thread " + t.getName() + ", the process ends: " + android.util.Log.getStackTraceString(e)); } catch (Throwable ignored) { }
+            if (next != null) next.uncaughtException(t, e);
+        }
+    }
+    @Override protected void onStart() { super.onStart(); Diag.log("[DIAG-APP] onStart"); }
+    @Override protected void onPause() { super.onPause(); Diag.log("[DIAG-APP] onPause (in a call: " + (core != null) + ")"); }
+    @Override protected void onStop() { super.onStop(); Diag.log("[DIAG-APP] onStop (in a call: " + (core != null) + ")"); }
+    @Override public void onTrimMemory(int level) { super.onTrimMemory(level); Diag.log("[DIAG-APP] onTrimMemory level " + level); }
+    @Override public void onLowMemory() { super.onLowMemory(); Diag.log("[DIAG-APP] onLowMemory"); }
+
     @Override
     protected void onDestroy() {
+        Diag.log("[DIAG-APP] onDestroy (finishing: " + isFinishing() + ", in a call: " + (core != null) + ")");
         leaving = true;
         ui.removeCallbacksAndMessages(null);
         hangUp("the app closed");
@@ -465,7 +490,8 @@ public class CommunicatorActivity extends Activity {
                     public void onAudio(String src, byte[] opus) { lastMediaMs = System.currentTimeMillis(); audio.onOpus(src, opus); }
                     public void onKeyRequest() { }
                     public void onPlaneEnded(final String plane, final String why) {
-                        ui.post(new Runnable() { public void run() { hangUp("the media server ended the " + plane + " plane: " + why); } });
+                        Diag.log("[DIAG-APP] the " + plane + " connection of call " + s + " ended, and the app hangs up for it: " + why);
+                        ui.post(new Runnable() { public void run() { hangUp("the " + plane + " connection ended: " + why); } });
                     }
                 });
                 c.start();
@@ -511,6 +537,13 @@ public class CommunicatorActivity extends Activity {
     /** Ends the call. The teardown (threads joined, devices closed) runs on the worker thread, never on the UI's. */
     private void hangUp(String why) {
         final CallCore c = core;
+        {   // [DIAG-APP] who asked for the call to end, and the call's last counters
+            StackTraceElement[] st = Thread.currentThread().getStackTrace();
+            StringBuilder from = new StringBuilder();
+            for (int k = 3; k < Math.min(st.length, 7); k++) from.append(k > 3 ? " < " : "").append(st[k].getMethodName()).append(':').append(st[k].getLineNumber());
+            Diag.log("[DIAG-APP] hangUp(" + (why == null ? "no reason given: the user, or the app closing" : why) + ") called from " + from
+                     + (c == null ? " (no call's connections are up)" : " || " + c.diag()));
+        }
         core = null;
         if (why != null && c != null) toastLog(why);
         final CameraGl cam = camera; camera = null;

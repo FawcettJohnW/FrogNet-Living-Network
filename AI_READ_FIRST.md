@@ -1321,6 +1321,19 @@ by a simulator step that puts a real end behind.
 Not in v13: r56 was built without the WorldShepherd thread (branch `worldshepherd-ribbit-20261124`), so r56 nodes run
 an older fdf-app and fdf-ram and a duplicate fdf-app.service; the next node build must be made from all three threads.
 
+### 10c.4 The call's diagnostic build (29 Nov 2026)
+
+The phone left every call a few seconds after its camera started: its own video sender found the socket taking no
+bytes for 500 ms and closed the connection. Why the socket took nothing was not known. comms-media r9-diag and the
+Android app r15-diag count every path and say it: `opt/frognet_semantic/ribbit/examples/communicator/docs/
+CALL-DIAGNOSTICS-2026-11-29.md` lists the lines and how to read them. No behaviour is changed except the phone's
+message when its own sender gives up.
+
+Also found that day and NOT yet fixed: `mediahost` is not a Role in the network's sense. No election places it and no
+hosts file names it. `fdf-comms` starts the Communicator's servers on the SystemRam's node and the clients find them
+from the pond's where cell or from `databasehost.frognet:8994` in a call's offer. John, 29 Nov 2026: "I do not have
+MediaServer in any of the hosts files. It is a role."
+
 ## The frame is also a library, and the Communicator's calls are under it (2026-11-24)
 
 `opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp` is `core/channel_frame.py`'s frame with no socket in it, in
