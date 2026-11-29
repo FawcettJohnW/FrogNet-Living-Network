@@ -884,6 +884,8 @@ switched, the design as built, and in its section 11.3 what is built and what is
   the same cell everywhere. A machine that comes to host a memory writes its own first, then takes what is newer.
   No machine removes another machine's cell. A hold on a memory whose machine does not answer waits for the merge or
   for a connection with that machine to open; it is not retried by the channel's own traffic.
+  An end's report refused because the Role has just been sealed (403 `[SEALED_AT_NUMBER n]`) is written again at once,
+  three times at most, as the hold is. The record: `docs/admin-state-2026-11-28/ADMIN-STATE-PROPAGATION-2026-11-28.md`.
   None of this is site-wide, and nothing in a Role's service names a protocol or a key.
 - **Protocol and encryption are different things and are switched separately** (John, 2026-11-21). The encryption is
   the outside of a frame; the protocol is the data inside it, beginning with the protocol's 4-byte word. One layer,
@@ -1087,6 +1089,10 @@ inherited-admission work together. The node's file is the installer `fdf-install
 (`opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh`); since r56 it also carries the Communicator's servers
 (`/opt/fdf/comms`, built by `tools/build_comms_static.sh arm64|x86_64`). `simulation/run_all.py` keeps what every step
 said in `/tmp/run_all.<step>.last.txt` and a FAIL line names the file.
+
+A change of text files only, on top of the installed r-build, is one plain script for every machine type (John, 26
+and 27 Nov 2026: no full install when no binary changed). `frognet-update-admin-state-on-r56-20261128e.sh` is that
+for the admin-state work: four files, all or none, each checked against r56's own file before it is replaced.
 
 # WHAT AN APPLICATION CANNOT DO
 

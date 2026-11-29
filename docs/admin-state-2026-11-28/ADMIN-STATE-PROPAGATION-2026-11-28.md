@@ -1,6 +1,7 @@
 # One write by a Role's Admin, kept by each machine that hosts the Role's memory
 
-28 November 2026. Branch `admin-state-propagation-20261128` (from `setting-not-written-from-behind-20261126`, ca71796).
+28 November 2026. Branch `communicator-keys-20261124`, the one branch for every thread (AI_READ_FIRST 10c.2), on top of
+r56 (35f3f82). The work was built on ca71796 and merged into the branch; the merge changed no node file of either.
 Build `channel-setting-kept-by-each-memory-host-v12-20261128e`.
 
 ## What was asked
@@ -93,14 +94,18 @@ machine's read and before its next hold is answered at once by that hold (run fl
    `open(..., "w")`, which empties the file before writing. The ControlRam's php read it in between, answered a
    hold HTTP 503 "contains no host entries", and the full test waited for good on a change that was never made.
    The file is now written over and then cut to length (`[A_HOSTS_FILE_IS_NEVER_SEEN_EMPTY_V1]`).
-8. **The gate threw away what a failing tier said.** `simulation/run_all.py` sent each tier's output to /dev/null.
-   It keeps it in `/tmp/frognet-run_all-said/` and a FAIL line names the file. Items 6 and 7 were found from it.
+8. **The gate threw away what a failing tier said.** Found here and, the same day, in the thread that made r56;
+   the branch has that thread's change (`[A_FAILED_STEP_KEEPS_WHAT_IT_SAID_V1]`: `/tmp/run_all.<step>.last.txt`, and
+   a FAIL line names the file). Items 6 and 7 were found from kept output.
 
 ## The run report: each machine's own cell and its stamp
 
 `simulation/admin_state_tier.py --run all`, 28 checks, all pass. Machines are network namespaces, each with a node's
 own daemon, proxy, api.php and store; the Admin's command is `channel_admin.py set`, as typed on a node. Every
 machine is told `auto`, as the nodes are. The whole output: `logs/admin-state-run-report.txt`.
+
+The tables below are from the run made before the merge into the branch. `logs/admin-state-run-report.txt` is the
+run on the merged code: the same 28 checks, the same settings in the same cells, later database times.
 
 **Run flat.** One segment: Seattle5, Seattle3B, New-York-1. The Role units has unitsHost.alpha on Seattle5 and
 unitsHost.bravo on Seattle3B.
@@ -188,6 +193,30 @@ old stamp, and the others not going back; an older and a duplicate cell; equal t
 (every machine picks the memory whose name sorts last, whichever is read first); a store whose clock is behind; a
 split with an Admin on each side; no cell removed by anyone. A report refused for the seal: written again at once,
 three times at most; refused for another reason: once, and owed.
+
+## What was run
+
+| What | Result |
+|---|---|
+| the rules, `core/test_memory_host_keeps_newest_setting_oracle.py` | 25 of 25 |
+| between machines, `simulation/admin_state_tier.py --run all` (`logs/admin_state_tier-run-all.txt`; the tables are `logs/admin-state-run-report.txt`) | 28 of 28 |
+| the Roles exercise, machines told `auto`, twelve times after item 6 (`logs/roles-exercise-told-auto-twelve-runs-after.txt`) | twelve passes; before it, one run in about ten failed |
+| the full test for a real network, three times after item 7 | three passes |
+| the whole gate on the merged tree, `simulation/run_all.py` (`logs/run_all-merged-admin-state-20261128.txt`) | 37 steps pass, 2 do not: Ribbit-LISP (it needs lispers.net, which is not in the tree) and the door tier, which could not read its starting commit in a shallow clone |
+| the door tier alone, with the commit fetched (`logs/door_semantic_tier-alone.txt`) | pass |
+
+Before the merge the gate was run three times on this work alone. The step with every hardware topology (now out of
+the gate with Homa) failed in two of them, in one topology, on "Lost connection to MySQL server during query" in the
+door's calls, and passed 20 of 20 alone; nothing of the Role's setting is in that failure.
+
+## What is handed over
+
+Four text files of a node changed against r56 and no binary, so the node's file is one plain script, the same for
+every machine type: `frognet-update-admin-state-on-r56-20261128e.sh`, run as `sudo bash /tmp/<that file>` on every
+node of the network. It changes the four or none (a file that is not r56's stops it, and it says which), saves the
+old ones under `/var/backups/frognet/`, and restarts `frognet-daemon` and `frognet-proxy`. Until every node has it,
+an end still on r56 ignores the copy of a setting that a changed node keeps (the copy carries the stamp, which
+r56 counts into the check). The next r-build of the installer from this branch carries the same files.
 
 ## Not in this build
 

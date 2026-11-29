@@ -1,0 +1,1647 @@
+[SIM_ENV] FROGNET_BIN_ROOT=/home/claude/wt-admin/usr/local/bin FROGNET_BLOB_ROOT=/tmp/frogsim_blob_8hidkscs FROGNET_DB_CONFIG=/root/.frogsim/DB_CONFIG.json
+== the nodes' tree on 2026-11-02 (before eebacd6 and 68bb965): must FAIL
+ -- the phone's and the admin app's calls
+[json_handler] BUILD=2026-06-03-nonfinite-guard
+[xml_handler] BUILD=2026-06-08-lxml-fullfidelity
+[html_handler] BUILD=2026-06-08-lxml-fullfidelity
+[TRANSPORT_RETRIES] switch=off max_attempts=1 (env FROGNET_TRANSPORT_RETRIES='')
+[DAEMON-SESSION] TCP_NODELAY refused on recv sock for 127.0.0.1: OSError errno=95 (Operation not supported) - small frames on this session will be delayed by Nagle
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?__dyn=app,op, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=bc1336f1 peer=127.0.0.1
+[Proxy TRAIN] learning GET /dc/ram.php?__dyn=app,op resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['op', 'app'] for GET /dc/ram.php?__dyn=app,op
+[Proxy TRAIN] stored template for GET /dc/ram.php?__dyn=app,op
+[frognet_secret] CRITICAL: no secret at /etc/frognet/sem_cache_secret - SAME identifiers are derived from a published default and are FORGEABLE. Write a secret and restart.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 353B for same_id=ea7fac58ade92c732086667a779a3cf4
+[Proxy TRAIN] learning GET /dc/ram.php?__dyn=app,op resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['op', 'app'] for GET /dc/ram.php?__dyn=app,op
+[Proxy TRAIN] stored template for GET /dc/ram.php?__dyn=app,op
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?__dyn=app,op
+    1 GET  op=roles                   BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (43B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 234B reconstructed and cached
+    2 GET  op=rams                    DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (196B)
+[DAEMON-DISPATCH] REQ_RAW hash=a340a718 peer=127.0.0.1
+[Proxy TRAIN] learning POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['op', 'app'] for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 124B for same_id=5bf8ed8ca70472230d23e0cb935be2b8
+[Proxy TRAIN] learning POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['op', 'app'] for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+    3 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=a5778d01a4ffbbf3757173e065bfa361 (70B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=a5778d01 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 83B reconstructed and cached
+    4 POST op=enroll                  DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","invite":null,"lead":null,"ok":false,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=80049dd448d90cd8e325e15a389ff097 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=80049dd4 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[SAME-WHY] 80049dd4: NO semcache entry for this req_hash
+[SAME-WHY] 80049dd4: WROTE semcache entry raw_hash=01a6a11bde82ecbb fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-bravoadmin'), ('lead', True), ('ok', True), ('role', 'bravo'), ('user', 'BravoAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+    5 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+    6 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=ce199b10c297ac2cd6bae205241e4687 (49B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=ce199b10 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SAME-WHY] ce199b10: NO semcache entry for this req_hash
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 83B reconstructed and cached
+    7 POST op=login                   DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","invite":null,"lead":null,"ok":false,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=b1a3858c85fcff69a1ed196557ae5992 (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=b1a3858c peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[SAME-WHY] b1a3858c: NO semcache entry for this req_hash
+[SAME-WHY] b1a3858c: WROTE semcache entry raw_hash=0ec344fe0fe25972 fields=[('door', None), ('invite', None), ('lead', None), ('ok', True), ('role', 'eoc'), ('user', 'EOCAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 80B reconstructed and cached
+    8 POST op=login                   DIFF      WRONG: HTTP 200 {"door":null,"invite":null,"lead":null,"ok":true,"role":"eoc","user":"EOCAdmin"} (the door said 200 {"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=913c25a1addbc5d09d96f98998fccba7 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=913c25a1 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=884 resp_text='{"ok": true, "door": "dc-door-sim", "configs": [{"app": "openeoc", "rams": ["general", "alpha", "bravo"], "partition": "'
+[SAME-WHY] 913c25a1: NO semcache entry for this req_hash
+[SAME-WHY] 913c25a1: WROTE semcache entry raw_hash=8b1e2bed0c8066be fields=[('door', 'dc-door-sim'), ('login', None), ('ok', True), ('rams', None), ('roles.alpha.default', None), ('roles.alpha.ram', None), ('roles.bravo.default', None), ('roles.bravo.ram', None), ('roles.eoc.default', None), ('roles.eoc.ram', None)]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 272B reconstructed and cached
+    9 GET  op=admin                   DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":"10.170.17 (the door said 200 {"ok": true, "door": "dc-door-sim", "configs": [{"app": "openeoc", "rams": ["general", "alpha", "bravo"], "partition": "relocate", "login": false, "roles": {"eoc": {"default": false}, "alpha": {"defau)
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SAME-WHY] 4257de5d: NO semcache entry for this req_hash
+[SAME-WHY] 4257de5d: WROTE semcache entry raw_hash=8987f5a482ee84d7 fields=[('door', 'dc-door-sim'), ('login', False), ('ok', True), ('rams', ['general', 'alpha', 'bravo']), ('roles.alpha.default', True), ('roles.alpha.ram', True), ('roles.bravo.default', True), ('roles.bravo.ram', True), ('roles.eoc.default', False), ('roles.eoc.ram', False)]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 319B reconstructed and cached
+   10 GET  op=roles                   DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e2c377a55339c1c65bd82e7671cd841a (33B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e2c377a5 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[SAME-WHY] e2c377a5: NO semcache entry for this req_hash
+[SAME-WHY] e2c377a5: WROTE semcache entry raw_hash=480d04972cb9557a fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-eocadmin'), ('lead', False), ('ok', True), ('role', 'eoc'), ('user', 'EOCAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 108B reconstructed and cached
+   11 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 319B same_id=18debcff48048290f0c646d32643ff25
+   12 GET  op=roles                   SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (31B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SAME-WHY] 55ce0a8b: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+   13 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e38a3634c9fed570c712110f53e81475 (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e38a3634 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "AlphaAdmin", "role": "alpha", "lead": true, "invite": "fdfinv1.sim-alphaadmin", "door": "dc-door-s'
+[SAME-WHY] e38a3634: NO semcache entry for this req_hash
+[SAME-WHY] e38a3634: WROTE semcache entry raw_hash=6af09f017f531542 fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-alphaadmin'), ('lead', True), ('ok', True), ('role', 'alpha'), ('user', 'AlphaAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+   14 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=a5778d01a4ffbbf3757173e065bfa361 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=a5778d01 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SAME-WHY] a5778d01: NO semcache entry for this req_hash
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 83B reconstructed and cached
+   15 POST op=enroll                  DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","invite":null,"lead":null,"ok":false,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=80049dd448d90cd8e325e15a389ff097 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=80049dd4 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[SAME-WHY] 80049dd4: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 113B same_id=00cde782b4e2ec155e327e97c5290ae5
+   16 POST op=enroll                  SAME      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+   17 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=ce199b10c297ac2cd6bae205241e4687 (49B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=ce199b10 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 83B reconstructed and cached
+   18 POST op=login                   DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","invite":null,"lead":null,"ok":false,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=b1a3858c85fcff69a1ed196557ae5992 (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=b1a3858c peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[SAME-WHY] b1a3858c: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 80B same_id=9df7669a0cabc11aae4330566aefbbae
+   19 POST op=login                   SAME      WRONG: HTTP 200 {"door":null,"invite":null,"lead":null,"ok":true,"role":"eoc","user":"EOCAdmin"} (the door said 200 {"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=913c25a1addbc5d09d96f98998fccba7 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=913c25a1 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=884 resp_text='{"ok": true, "door": "dc-door-sim", "configs": [{"app": "openeoc", "rams": ["general", "alpha", "bravo"], "partition": "'
+[SAME-WHY] 913c25a1: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 272B same_id=ccdcb52fdc66a294aefb217eb382a874
+   20 GET  op=admin                   SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":"10.170.17 (the door said 200 {"ok": true, "door": "dc-door-sim", "configs": [{"app": "openeoc", "rams": ["general", "alpha", "bravo"], "partition": "relocate", "login": false, "roles": {"eoc": {"default": false}, "alpha": {"defau)
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SAME-WHY] 4257de5d: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 319B same_id=18debcff48048290f0c646d32643ff25
+   21 GET  op=roles                   SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e2c377a55339c1c65bd82e7671cd841a (33B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e2c377a5 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[SAME-WHY] e2c377a5: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 108B same_id=e25a40dbb0c7477f639a72d0a0e82f66
+   22 POST op=enroll                  SAME      ok
+ -- a refusal first, then every user
+[json_handler] BUILD=2026-06-03-nonfinite-guard
+[xml_handler] BUILD=2026-06-08-lxml-fullfidelity
+[html_handler] BUILD=2026-06-08-lxml-fullfidelity
+[TRANSPORT_RETRIES] switch=off max_attempts=1 (env FROGNET_TRANSPORT_RETRIES='')
+[DAEMON-SESSION] TCP_NODELAY refused on recv sock for 127.0.0.1: OSError errno=95 (Operation not supported) - small frames on this session will be delayed by Nagle
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (195B)
+[DAEMON-DISPATCH] REQ_RAW hash=8c570cb5 peer=127.0.0.1
+[frognet_secret] CRITICAL: no secret at /etc/frognet/sem_cache_secret - SAME identifiers are derived from a published default and are FORGEABLE. Write a secret and restart.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+    1 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (194B)
+[DAEMON-DISPATCH] REQ_RAW hash=b263c3a3 peer=127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+    2 POST op=login                   BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?__dyn=app,op, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=bc1336f1 peer=127.0.0.1
+[Proxy TRAIN] learning GET /dc/ram.php?__dyn=app,op resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['op', 'app'] for GET /dc/ram.php?__dyn=app,op
+[Proxy TRAIN] stored template for GET /dc/ram.php?__dyn=app,op
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 353B for same_id=ea7fac58ade92c732086667a779a3cf4
+[Proxy TRAIN] learning GET /dc/ram.php?__dyn=app,op resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['op', 'app'] for GET /dc/ram.php?__dyn=app,op
+[Proxy TRAIN] stored template for GET /dc/ram.php?__dyn=app,op
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?__dyn=app,op
+    3 GET  op=roles                   BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (196B)
+[DAEMON-DISPATCH] REQ_RAW hash=a340a718 peer=127.0.0.1
+[Proxy TRAIN] learning POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['op', 'app'] for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 124B for same_id=5bf8ed8ca70472230d23e0cb935be2b8
+[Proxy TRAIN] learning POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['op', 'app'] for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+    4 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (43B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 234B reconstructed and cached
+    5 GET  op=rams                    DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=41f33333de17f892cf706d9c2dcda7f2 (69B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=41f33333 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=66 resp_text='{"ok": true, "user": "AlphaAdmin", "role": "alpha", "station": ""}'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 84B reconstructed and cached
+    6 POST op=login                   DIFF      WRONG: HTTP 200 {"door":null,"invite":null,"lead":null,"ok":true,"role":"alpha","user":"AlphaAdmin"} (the door said 200 {"ok": true, "user": "AlphaAdmin", "role": "alpha", "station": ""})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=80049dd448d90cd8e325e15a389ff097 (62B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=80049dd4 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[SAME-WHY] 80049dd4: NO semcache entry for this req_hash
+[SAME-WHY] 80049dd4: WROTE semcache entry raw_hash=01a6a11bde82ecbb fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-bravoadmin'), ('lead', True), ('ok', True), ('role', 'bravo'), ('user', 'BravoAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+    7 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+    8 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=7dbb1e74052cf0525e79e3c6ebf64b7e (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=7dbb1e74 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=66 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "station": ""}'
+[SAME-WHY] 7dbb1e74: NO semcache entry for this req_hash
+[SAME-WHY] 7dbb1e74: WROTE semcache entry raw_hash=35694ce2ec7ced6c fields=[('door', None), ('invite', None), ('lead', None), ('ok', True), ('role', 'bravo'), ('user', 'BravoAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 84B reconstructed and cached
+    9 POST op=login                   DIFF      WRONG: HTTP 200 {"door":null,"invite":null,"lead":null,"ok":true,"role":"bravo","user":"BravoAdmin"} (the door said 200 {"ok": true, "user": "BravoAdmin", "role": "bravo", "station": ""})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e2c377a55339c1c65bd82e7671cd841a (56B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e2c377a5 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[SAME-WHY] e2c377a5: NO semcache entry for this req_hash
+[SAME-WHY] e2c377a5: WROTE semcache entry raw_hash=480d04972cb9557a fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-eocadmin'), ('lead', False), ('ok', True), ('role', 'eoc'), ('user', 'EOCAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 108B reconstructed and cached
+   10 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+   11 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=b1a3858c85fcff69a1ed196557ae5992 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=b1a3858c peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[SAME-WHY] b1a3858c: NO semcache entry for this req_hash
+[SAME-WHY] b1a3858c: WROTE semcache entry raw_hash=0ec344fe0fe25972 fields=[('door', None), ('invite', None), ('lead', None), ('ok', True), ('role', 'eoc'), ('user', 'EOCAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 80B reconstructed and cached
+   12 POST op=login                   DIFF      WRONG: HTTP 200 {"door":null,"invite":null,"lead":null,"ok":true,"role":"eoc","user":"EOCAdmin"} (the door said 200 {"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=b7157140f1662e45e43e50411f4fdb70 (57B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=b7157140 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SAME-WHY] b7157140: NO semcache entry for this req_hash
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 83B reconstructed and cached
+   13 POST op=enroll                  DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","invite":null,"lead":null,"ok":false,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=125d57825984a8a26c39030c3663ad36 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=125d5782 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SAME-WHY] 125d5782: NO semcache entry for this req_hash
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 83B reconstructed and cached
+   14 POST op=login                   DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","invite":null,"lead":null,"ok":false,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SAME-WHY] 4257de5d: NO semcache entry for this req_hash
+[SAME-WHY] 4257de5d: WROTE semcache entry raw_hash=8987f5a482ee84d7 fields=[('door', 'dc-door-sim'), ('login', False), ('ok', True), ('rams', ['general', 'alpha', 'bravo']), ('roles.alpha.default', True), ('roles.alpha.ram', True), ('roles.bravo.default', True), ('roles.bravo.ram', True), ('roles.eoc.default', False), ('roles.eoc.ram', False)]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 319B reconstructed and cached
+   15 GET  op=roles                   DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e38a3634c9fed570c712110f53e81475 (58B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e38a3634 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "AlphaAdmin", "role": "alpha", "lead": true, "invite": "fdfinv1.sim-alphaadmin", "door": "dc-door-s'
+[SAME-WHY] e38a3634: NO semcache entry for this req_hash
+[SAME-WHY] e38a3634: WROTE semcache entry raw_hash=6af09f017f531542 fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-alphaadmin'), ('lead', True), ('ok', True), ('role', 'alpha'), ('user', 'AlphaAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+   16 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (31B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SAME-WHY] 55ce0a8b: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+   17 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=41f33333de17f892cf706d9c2dcda7f2 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=41f33333 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=66 resp_text='{"ok": true, "user": "AlphaAdmin", "role": "alpha", "station": ""}'
+[SAME-WHY] 41f33333: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 84B same_id=efa534a978dd421e2631cdc5a0c8e461
+   18 POST op=login                   SAME      WRONG: HTTP 200 {"door":null,"invite":null,"lead":null,"ok":true,"role":"alpha","user":"AlphaAdmin"} (the door said 200 {"ok": true, "user": "AlphaAdmin", "role": "alpha", "station": ""})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=80049dd448d90cd8e325e15a389ff097 (62B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=80049dd4 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[SAME-WHY] 80049dd4: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 113B same_id=00cde782b4e2ec155e327e97c5290ae5
+   19 POST op=enroll                  SAME      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+   20 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=7dbb1e74052cf0525e79e3c6ebf64b7e (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=7dbb1e74 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=66 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "station": ""}'
+[SAME-WHY] 7dbb1e74: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 84B same_id=5333d79d741a26712b35f4ca59f18144
+   21 POST op=login                   SAME      WRONG: HTTP 200 {"door":null,"invite":null,"lead":null,"ok":true,"role":"bravo","user":"BravoAdmin"} (the door said 200 {"ok": true, "user": "BravoAdmin", "role": "bravo", "station": ""})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e2c377a55339c1c65bd82e7671cd841a (56B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e2c377a5 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[SAME-WHY] e2c377a5: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 108B same_id=e25a40dbb0c7477f639a72d0a0e82f66
+   22 POST op=enroll                  SAME      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+   23 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=b1a3858c85fcff69a1ed196557ae5992 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=b1a3858c peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[SAME-WHY] b1a3858c: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 80B same_id=9df7669a0cabc11aae4330566aefbbae
+   24 POST op=login                   SAME      WRONG: HTTP 200 {"door":null,"invite":null,"lead":null,"ok":true,"role":"eoc","user":"EOCAdmin"} (the door said 200 {"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""})
+ -- Seattle7's own calls first, then the phone's
+[json_handler] BUILD=2026-06-03-nonfinite-guard
+[xml_handler] BUILD=2026-06-08-lxml-fullfidelity
+[html_handler] BUILD=2026-06-08-lxml-fullfidelity
+[TRANSPORT_RETRIES] switch=off max_attempts=1 (env FROGNET_TRANSPORT_RETRIES='')
+[DAEMON-SESSION] TCP_NODELAY refused on recv sock for 127.0.0.1: OSError errno=95 (Operation not supported) - small frames on this session will be delayed by Nagle
+[Proxy TRAIN] learning GET /dc/ram.php?__dyn=app,op resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['op', 'app'] for GET /dc/ram.php?__dyn=app,op
+[Proxy TRAIN] stored template for GET /dc/ram.php?__dyn=app,op
+    1 GET  op=roles                   on Seattle7 itself: 200
+[Proxy TRAIN] learning POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d resp_body=62B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=4
+[Proxy TRAIN] url_query_keys=['op', 'app'] for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+    2 POST op=login                   on Seattle7 itself: 200
+    3 GET  op=admin                   on Seattle7 itself: 200
+    4 GET  op=rams                    on Seattle7 itself: 200
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?__dyn=app,op, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=bc1336f1 peer=127.0.0.1
+[frognet_secret] CRITICAL: no secret at /etc/frognet/sem_cache_secret - SAME identifiers are derived from a published default and are FORGEABLE. Write a secret and restart.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 353B for same_id=ea7fac58ade92c732086667a779a3cf4
+[Proxy TRAIN] learning GET /dc/ram.php?__dyn=app,op resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['op', 'app'] for GET /dc/ram.php?__dyn=app,op
+[Proxy TRAIN] stored template for GET /dc/ram.php?__dyn=app,op
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?__dyn=app,op
+    5 GET  op=roles                   BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (43B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 234B reconstructed and cached
+    6 GET  op=rams                    DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (196B)
+[DAEMON-DISPATCH] REQ_RAW hash=a340a718 peer=127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 124B for same_id=5bf8ed8ca70472230d23e0cb935be2b8
+[Proxy TRAIN] learning POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['op', 'app'] for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+    7 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=a5778d01a4ffbbf3757173e065bfa361 (70B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=a5778d01 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 74B reconstructed and cached
+    8 POST op=enroll                  DIFF      WRONG: HTTP 200 {"door":false,"invite":null,"lead":null,"ok":null,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=80049dd448d90cd8e325e15a389ff097 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=80049dd4 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[SAME-WHY] 80049dd4: NO semcache entry for this req_hash
+[SAME-WHY] 80049dd4: WROTE semcache entry raw_hash=faedc5ba7ff00467 fields=[('ok', True), ('role', 'bravo'), ('station', None), ('user', 'BravoAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 84B reconstructed and cached
+    9 POST op=enroll                  DIFF      WRONG: HTTP 200 {"door":true,"invite":"bravo","lead":null,"ok":"BravoAdmin","role":null,"user":null} (the door said 200 {"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+   10 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=ce199b10c297ac2cd6bae205241e4687 (49B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=ce199b10 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SAME-WHY] ce199b10: NO semcache entry for this req_hash
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 74B reconstructed and cached
+   11 POST op=login                   DIFF      WRONG: HTTP 200 {"door":false,"invite":null,"lead":null,"ok":null,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=b1a3858c85fcff69a1ed196557ae5992 (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=b1a3858c peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[SAME-WHY] b1a3858c: NO semcache entry for this req_hash
+[SAME-WHY] b1a3858c: WROTE semcache entry raw_hash=61abc984848a65b1 fields=[('ok', True), ('role', 'eoc'), ('station', ''), ('user', 'EOCAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 78B reconstructed and cached
+   12 POST op=login                   DIFF      WRONG: HTTP 200 {"door":true,"invite":"eoc","lead":"","ok":"EOCAdmin","role":null,"user":null} (the door said 200 {"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=913c25a1addbc5d09d96f98998fccba7 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=913c25a1 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=884 resp_text='{"ok": true, "door": "dc-door-sim", "configs": [{"app": "openeoc", "rams": ["general", "alpha", "bravo"], "partition": "'
+[SAME-WHY] 913c25a1: NO semcache entry for this req_hash
+[SAME-WHY] 913c25a1: WROTE semcache entry raw_hash=8b1e2bed0c8066be fields=[('door', 'dc-door-sim'), ('login', None), ('ok', True), ('rams', None), ('roles.alpha.default', None), ('roles.alpha.ram', None), ('roles.bravo.default', None), ('roles.bravo.ram', None), ('roles.eoc.default', None), ('roles.eoc.ram', None)]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 272B reconstructed and cached
+   13 GET  op=admin                   DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":"10.170.17 (the door said 200 {"ok": true, "door": "dc-door-sim", "configs": [{"app": "openeoc", "rams": ["general", "alpha", "bravo"], "partition": "relocate", "login": false, "roles": {"eoc": {"default": false}, "alpha": {"defau)
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SAME-WHY] 4257de5d: NO semcache entry for this req_hash
+[SAME-WHY] 4257de5d: WROTE semcache entry raw_hash=8987f5a482ee84d7 fields=[('door', 'dc-door-sim'), ('login', False), ('ok', True), ('rams', ['general', 'alpha', 'bravo']), ('roles.alpha.default', True), ('roles.alpha.ram', True), ('roles.bravo.default', True), ('roles.bravo.ram', True), ('roles.eoc.default', False), ('roles.eoc.ram', False)]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 319B reconstructed and cached
+   14 GET  op=roles                   DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e2c377a55339c1c65bd82e7671cd841a (33B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e2c377a5 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[SAME-WHY] e2c377a5: NO semcache entry for this req_hash
+[SAME-WHY] e2c377a5: WROTE semcache entry raw_hash=37d44ed301fc4973 fields=[('ok', True), ('role', 'eoc'), ('station', None), ('user', 'EOCAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 80B reconstructed and cached
+   15 POST op=enroll                  DIFF      WRONG: HTTP 200 {"door":true,"invite":"eoc","lead":null,"ok":"EOCAdmin","role":null,"user":null} (the door said 200 {"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 319B same_id=18debcff48048290f0c646d32643ff25
+   16 GET  op=roles                   SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (31B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SAME-WHY] 55ce0a8b: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+   17 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e38a3634c9fed570c712110f53e81475 (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e38a3634 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "AlphaAdmin", "role": "alpha", "lead": true, "invite": "fdfinv1.sim-alphaadmin", "door": "dc-door-s'
+[SAME-WHY] e38a3634: NO semcache entry for this req_hash
+[SAME-WHY] e38a3634: WROTE semcache entry raw_hash=3d4a8d1b8759456a fields=[('ok', True), ('role', 'alpha'), ('station', None), ('user', 'AlphaAdmin')]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 84B reconstructed and cached
+   18 POST op=enroll                  DIFF      WRONG: HTTP 200 {"door":true,"invite":"alpha","lead":null,"ok":"AlphaAdmin","role":null,"user":null} (the door said 200 {"ok": true, "user": "AlphaAdmin", "role": "alpha", "lead": true, "invite": "fdfinv1.sim-alphaadmin", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=a5778d01a4ffbbf3757173e065bfa361 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=a5778d01 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SAME-WHY] a5778d01: NO semcache entry for this req_hash
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 74B reconstructed and cached
+   19 POST op=enroll                  DIFF      WRONG: HTTP 200 {"door":false,"invite":null,"lead":null,"ok":null,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=80049dd448d90cd8e325e15a389ff097 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=80049dd4 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[SAME-WHY] 80049dd4: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 84B same_id=469eeeca3c0713294b46c2b44627990e
+   20 POST op=enroll                  SAME      WRONG: HTTP 200 {"door":true,"invite":"bravo","lead":null,"ok":"BravoAdmin","role":null,"user":null} (the door said 200 {"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 234B same_id=c0821d731ea394203cf859db2a340064
+   21 GET  op=rams                    SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":null,"brav (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=ce199b10c297ac2cd6bae205241e4687 (49B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=ce199b10 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 74B reconstructed and cached
+   22 POST op=login                   DIFF      WRONG: HTTP 200 {"door":false,"invite":null,"lead":null,"ok":null,"role":null,"user":null} (the door said 403 {"ok": false, "why": "that user and password are not this app's", "output": "", "door": "dc-door-sim"})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=b1a3858c85fcff69a1ed196557ae5992 (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=b1a3858c peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[SAME-WHY] b1a3858c: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 78B same_id=8a070951f048122083db3aebe1588627
+   23 POST op=login                   SAME      WRONG: HTTP 200 {"door":true,"invite":"eoc","lead":"","ok":"EOCAdmin","role":null,"user":null} (the door said 200 {"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""})
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=913c25a1addbc5d09d96f98998fccba7 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=913c25a1 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=884 resp_text='{"ok": true, "door": "dc-door-sim", "configs": [{"app": "openeoc", "rams": ["general", "alpha", "bravo"], "partition": "'
+[SAME-WHY] 913c25a1: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 272B same_id=ccdcb52fdc66a294aefb217eb382a874
+   24 GET  op=admin                   SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"seq":null,"served":{"alpha":"10.170.17 (the door said 200 {"ok": true, "door": "dc-door-sim", "configs": [{"app": "openeoc", "rams": ["general", "alpha", "bravo"], "partition": "relocate", "login": false, "roles": {"eoc": {"default": false}, "alpha": {"defau)
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SAME-WHY] 4257de5d: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 319B same_id=18debcff48048290f0c646d32643ff25
+   25 GET  op=roles                   SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e2c377a55339c1c65bd82e7671cd841a (33B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e2c377a5 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[SAME-WHY] e2c377a5: hash MATCHES -> RESP_SAME
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 80B same_id=ac732d0e09988e223557e62617caaa74
+   26 POST op=enroll                  SAME      WRONG: HTTP 200 {"door":true,"invite":"eoc","lead":null,"ok":"EOCAdmin","role":null,"user":null} (the door said 200 {"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"})
+ -- the configuration changed between the two nodes' learning
+[json_handler] BUILD=2026-06-03-nonfinite-guard
+[xml_handler] BUILD=2026-06-08-lxml-fullfidelity
+[html_handler] BUILD=2026-06-08-lxml-fullfidelity
+[TRANSPORT_RETRIES] switch=off max_attempts=1 (env FROGNET_TRANSPORT_RETRIES='')
+[DAEMON-SESSION] TCP_NODELAY refused on recv sock for 127.0.0.1: OSError errno=95 (Operation not supported) - small frames on this session will be delayed by Nagle
+[Proxy TRAIN] learning GET /dc/ram.php?__dyn=app,op resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['op', 'app'] for GET /dc/ram.php?__dyn=app,op
+[Proxy TRAIN] stored template for GET /dc/ram.php?__dyn=app,op
+    1 GET  op=roles                   on Seattle7 itself: 200
+[Proxy TRAIN] learning POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['op', 'app'] for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+    2 POST op=enroll                  on Seattle7 itself: 200
+    3 role delta added
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?__dyn=app,op, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=bc1336f1 peer=127.0.0.1
+[frognet_secret] CRITICAL: no secret at /etc/frognet/sem_cache_secret - SAME identifiers are derived from a published default and are FORGEABLE. Write a secret and restart.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 403B for same_id=514ecc99c51912891313b0f9d0666a28
+[Proxy TRAIN] learning GET /dc/ram.php?__dyn=app,op resp_body=403B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=16
+[Proxy TRAIN] url_query_keys=['op', 'app'] for GET /dc/ram.php?__dyn=app,op
+[Proxy TRAIN] stored template for GET /dc/ram.php?__dyn=app,op
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?__dyn=app,op
+    4 GET  op=roles                   BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=55ce0a8bdeec6c409116ba96be3789d1 (43B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=55ce0a8b peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 270B reconstructed and cached
+    5 GET  op=rams                    DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","login":null,"ok":true,"roles":{"alpha":{"default":null,"ram":null},"bravo":{"default":null,"ram":null},"delta":{"default":null,"ram":null},"eoc":{"default":null,"ram":null}},"se (the door said 200 {"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}, "app": "openeoc"})
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (201B)
+[DAEMON-DISPATCH] REQ_RAW hash=fc16e353 peer=127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 124B for same_id=506a76fac009b32ce33f8ca2999d0440
+[Proxy TRAIN] learning POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['op', 'app'] for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?__dyn=app,op&__body=a1b44b1d
+    6 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=403 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SAME-WHY] 4257de5d: NO semcache entry for this req_hash
+[SAME-WHY] 4257de5d: WROTE semcache entry raw_hash=0e1412a9aa236e4c fields=[('door', 'dc-door-sim'), ('login', False), ('ok', True), ('rams', ['general', 'alpha', 'bravo', 'delta']), ('roles.alpha.default', True), ('roles.alpha.ram', True), ('roles.bravo.default', True), ('roles.bravo.ram', True), ('roles.eoc.default', False), ('roles.eoc.ram', False)]
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 363B reconstructed and cached
+    7 GET  op=roles                   DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","login":false,"ok":true,"roles":{"alpha":{"default":true,"ram":true},"bravo":{"default":true,"ram":true},"delta":{"default":false,"ram":false},"eoc":{"default":1793593812176,"ram (the door said 200 {"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram": true}, "bravo": {"default": true, "ram": true}, "delta": {"default": true, "ram)
+    8 role echo added
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=451 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 370B reconstructed and cached
+    9 GET  op=roles                   DIFF      WRONG: HTTP 200 {"door":"dc-door-sim","login":false,"ok":true,"roles":{"alpha":{"default":true,"ram":true},"bravo":{"default":true,"ram":true},"delta":{"default":false,"ram":false},"eoc":{"default":1793593812176,"ram (the door said 200 {"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram": true}, "bravo": {"default": true, "ram": true}, "delta": {"default": true, "ram)
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=451 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 370B same_id=a6d22c62ae94b9a614a3663cbffacf6e
+   10 GET  op=roles                   SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":false,"ok":true,"roles":{"alpha":{"default":true,"ram":true},"bravo":{"default":true,"ram":true},"delta":{"default":false,"ram":false},"eoc":{"default":1793593812176,"ram (the door said 200 {"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram": true}, "bravo": {"default": true, "ram": true}, "delta": {"default": true, "ram)
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=e2c377a55339c1c65bd82e7671cd841a (69B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=e2c377a5 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2775918307 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+[SEM-TRANSPORT] DIFF: 108B reconstructed and cached
+   11 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=4257de5d1bff74a4b8e01b6a0f517435 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=4257de5d peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2947428049 status=200 resp_text_len=451 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+[SEM-TRANSPORT] SAME LRU hit, 370B same_id=a6d22c62ae94b9a614a3663cbffacf6e
+   12 GET  op=roles                   SAME      WRONG: HTTP 200 {"door":"dc-door-sim","login":false,"ok":true,"roles":{"alpha":{"default":true,"ram":true},"bravo":{"default":true,"ram":true},"delta":{"default":false,"ram":false},"eoc":{"default":1793593812176,"ram (the door said 200 {"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram": true}, "bravo": {"default": true, "ram": true}, "delta": {"default": true, "ram)
+== this tree: must PASS
+ -- the phone's and the admin app's calls
+[json_handler] BUILD=2026-06-03-nonfinite-guard
+[xml_handler] BUILD=2026-06-08-lxml-fullfidelity
+[html_handler] BUILD=2026-06-08-lxml-fullfidelity
+[TRANSPORT_RETRIES] switch=off max_attempts=1 (env FROGNET_TRANSPORT_RETRIES='')
+[SEM-TRANSPORT] build semantic-wire-one-writer-v4-20261123g: a session's writer builds each frame and commits its request reference, its reader applies each reply; no reference lock, no reply gate
+[DAEMON-SESSION] TCP_NODELAY refused on recv sock for 127.0.0.1: OSError errno=95 (Operation not supported) - small frames on this session will be delayed by Nagle
+[HELD] frognet_held 20261126-held3 [HELD_READ_IN_API_V1][A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1][A_REFUSED_HOLD_SAYS_WHO_REFUSED_IT_V1] holder=door_semantic_tier.py.29350 socket=/run/frognet/held/door_semantic_tier.py.29350.sock
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=roles&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=bc1336f1 peer=127.0.0.1
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=353B[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[frognet_secret] CRITICAL: no secret at /etc/frognet/sem_cache_secret - SAME identifiers are derived from a published default and are FORGEABLE. Write a secret and restart.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 353B for same_id=ea7fac58ade92c732086667a779a3cf4
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+    1 GET  op=roles                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=rams&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (109B)
+[DAEMON-DISPATCH] REQ_RAW hash=616f2a1a peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] learning GET /dc/ram.php?op=rams&__dyn=app resp_body=158B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=rams&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=rams&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 158B for same_id=eda13a9e6edee6ac393ee13a033a6ca1
+[Proxy TRAIN] learning GET /dc/ram.php?op=rams&__dyn=app resp_body=158B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=rams&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=rams&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=rams&__dyn=app
+    2 GET  op=rams                    BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (196B)
+[DAEMON-DISPATCH] REQ_RAW hash=a340a718 peer=127.0.0.1
+[Proxy TRAIN] learning POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 124B for same_id=5bf8ed8ca70472230d23e0cb935be2b8
+[Proxy TRAIN] learning POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+    3 POST op=enroll                  BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=82c6492fca3789ff3ff86ede206cac2e (59B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=82c6492f peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[2026-11-28 19:31:42] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=2419796767 the answer is not the template's shape: RESP_RAW (fields ['door', 'invite', 'lead', 'ok', 'role', 'user'], answer '{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}')
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=2419796767 mode=json fields=[] resp_text_len=102 - raw body fallback
+[DIAG-REF] t=1795923102.835 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+    4 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=a0ffe3070e21964a6734b3df43e37211 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=a0ffe307 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] a0ffe307: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923102.839 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=none keys=[-] by=_finish:1505<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923102.839 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] a0ffe307: WROTE semcache entry raw_hash=01a6a11bde82ecbb fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-bravoadmin'), ('lead', True), ('ok', True), ('role', 'bravo'), ('user', 'BravoAdmin')]
+[DIAG-REF] t=1795923102.839 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=673da56547440c2797028cb0ca84f4db blob=84B
+[DIAG-REF] t=1795923102.839 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+    5 POST op=enroll                  DIFF      ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=2e0d5c74 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923102.841 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923102.841 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=app,door,ok,rams.alpha,rams.bravo,rams.general
+[DIAG-REF] t=1795923102.841 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923102.841 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=117e064d3baebf2449aeb09690ab7be7 blob=101B
+[DIAG-REF] t=1795923102.841 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 146B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+    6 GET  op=rams                    DIFF      ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (187B)
+[DAEMON-DISPATCH] REQ_RAW hash=5fbe1b4b peer=127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+    7 POST op=login                   BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (194B)
+[DAEMON-DISPATCH] REQ_RAW hash=be823265 peer=127.0.0.1
+[Proxy TRAIN] learning POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d resp_body=62B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=4
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 62B for same_id=0d7da1b7c1adbfbd80939fda9fa6cd4d
+[Proxy TRAIN] learning POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d resp_body=62B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=4
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+    8 POST op=login                   BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=admin&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=82452f80 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] learning GET /dc/ram.php?op=admin&__dyn=app resp_body=884B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=8
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=admin&__dyn=app
+[Proxy TRAIN] REFUSING to store template for GET /dc/ram.php?op=admin&__dyn=app: reply arrays are empty at ['applied'] -- an empty array is not a sample of the shape. Will bootstrap RAW again.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: empty collection at ['applied'] - NOT cached
+[Proxy TRAIN] learning GET /dc/ram.php?op=admin&__dyn=app resp_body=884B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=8
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=admin&__dyn=app
+[Proxy TRAIN] REFUSING to store template for GET /dc/ram.php?op=admin&__dyn=app: reply arrays are empty at ['applied'] -- an empty array is not a sample of the shape. Will bootstrap RAW again.
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=admin&__dyn=app
+    9 GET  op=admin                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=bea939c4 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[DIAG-REF] t=1795923102.851 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923102.851 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general
+[DIAG-REF] t=1795923102.851 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923102.851 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=a470b542e4309b80decaf1364a44f26f blob=162B
+[DIAG-REF] t=1795923102.851 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 319B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   10 GET  op=roles                   DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e9fac258886131b7523483f855dc7972 (45B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e9fac258 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] e9fac258: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923102.852 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_finish:1505<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923102.852 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] e9fac258: WROTE semcache entry raw_hash=480d04972cb9557a fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-eocadmin'), ('lead', False), ('ok', True), ('role', 'eoc'), ('user', 'EOCAdmin')]
+[DIAG-REF] t=1795923102.852 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=on_reply:3035<_apply:475 thr=MainThread same_id=b8a253a84b3ad2faa9382fece90d31c3 blob=44B
+[DIAG-REF] t=1795923102.852 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 108B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   11 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=bea939c4 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[DIAG-REF] t=1795923102.853 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923102.853 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   12 GET  op=roles                   SAME      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=2e0d5c74 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923102.854 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923102.854 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   13 GET  op=rams                    SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=f5544a20606f07d3407406399d9d0cab (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=f5544a20 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "AlphaAdmin", "role": "alpha", "lead": true, "invite": "fdfinv1.sim-alphaadmin", "door": "dc-door-s'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] f5544a20: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923102.855 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_finish:1505<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923102.856 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=1530448690 keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] f5544a20: WROTE semcache entry raw_hash=6af09f017f531542 fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-alphaadmin'), ('lead', True), ('ok', True), ('role', 'alpha'), ('user', 'AlphaAdmin')]
+[DIAG-REF] t=1795923102.856 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=on_reply:3035<_apply:475 thr=MainThread same_id=1a769da20a3ccd0a15c80b1a6fd341c8 blob=50B
+[DIAG-REF] t=1795923102.856 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=1530448690 keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   14 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=82c6492fca3789ff3ff86ede206cac2e (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=82c6492f peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[2026-11-28 19:31:42] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=2419796767 the answer is not the template's shape: RESP_RAW (fields ['door', 'invite', 'lead', 'ok', 'role', 'user'], answer '{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}')
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=2419796767 mode=json fields=[] resp_text_len=102 - raw body fallback
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+   15 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=a0ffe3070e21964a6734b3df43e37211 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=a0ffe307 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[SAME-WHY] a0ffe307: hash MATCHES -> RESP_SAME
+[DIAG-REF] t=1795923102.857 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_finish:1482<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923102.857 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   16 POST op=enroll                  SAME      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=2e0d5c74 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923102.858 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923102.858 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   17 GET  op=rams                    SAME      ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=f1079093488cb27289aeed4fbf298a1c (51B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=f1079093 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[2026-11-28 19:31:42] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=1249661076 the answer is not the template's shape: RESP_RAW (fields ['ok', 'role', 'station', 'user'], answer '{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}')
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=1249661076 mode=json fields=[] resp_text_len=102 - raw body fallback
+[DIAG-REF] t=1795923102.861 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+   18 POST op=login                   BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=9571e8922812508619e320d9af86df84 (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=9571e892 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] 9571e892: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923102.862 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=encode-against hash=none keys=[-] by=_finish:1505<defer:586 thr=MainThread fields=ok,role,station,user
+[DIAG-REF] t=1795923102.862 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=89cec2fae0 keys=[ok,role,station,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] 9571e892: WROTE semcache entry raw_hash=61abc984848a65b1 fields=[('ok', True), ('role', 'eoc'), ('station', ''), ('user', 'EOCAdmin')]
+[DIAG-REF] t=1795923102.862 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=2cee78ba4c7bbf422e7ff1be93908dca blob=38B
+[DIAG-REF] t=1795923102.862 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=89cec2fae0 keys=[ok,role,station,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 55B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   19 POST op=login                   DIFF      ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=admin&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=82452f80 peer=127.0.0.1
+[Proxy TRAIN] learning GET /dc/ram.php?op=admin&__dyn=app resp_body=884B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=8
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=admin&__dyn=app
+[Proxy TRAIN] REFUSING to store template for GET /dc/ram.php?op=admin&__dyn=app: reply arrays are empty at ['applied'] -- an empty array is not a sample of the shape. Will bootstrap RAW again.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: empty collection at ['applied'] - NOT cached
+[Proxy TRAIN] learning GET /dc/ram.php?op=admin&__dyn=app resp_body=884B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=8
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=admin&__dyn=app
+[Proxy TRAIN] REFUSING to store template for GET /dc/ram.php?op=admin&__dyn=app: reply arrays are empty at ['applied'] -- an empty array is not a sample of the shape. Will bootstrap RAW again.
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=admin&__dyn=app
+   20 GET  op=admin                   BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=bea939c4 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[DIAG-REF] t=1795923102.864 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923102.864 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   21 GET  op=roles                   SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e9fac258886131b7523483f855dc7972 (45B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e9fac258 peer=127.0.0.1
+[2026-11-28 19:31:42] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[SAME-WHY] e9fac258: hash MATCHES -> RESP_SAME
+[DIAG-REF] t=1795923102.865 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_finish:1482<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923102.865 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   22 POST op=enroll                  SAME      ok
+ -- a refusal first, then every user
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[json_handler] BUILD=2026-06-03-nonfinite-guard
+[xml_handler] BUILD=2026-06-08-lxml-fullfidelity
+[html_handler] BUILD=2026-06-08-lxml-fullfidelity
+[TRANSPORT_RETRIES] switch=off max_attempts=1 (env FROGNET_TRANSPORT_RETRIES='')
+[SEM-TRANSPORT] build semantic-wire-one-writer-v4-20261123g: a session's writer builds each frame and commits its request reference, its reader applies each reply; no reference lock, no reply gate
+[DAEMON-SESSION] TCP_NODELAY refused on recv sock for 127.0.0.1: OSError errno=95 (Operation not supported) - small frames on this session will be delayed by Nagle[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (195B)
+[DAEMON-DISPATCH] REQ_RAW hash=8c570cb5 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[frognet_secret] CRITICAL: no secret at /etc/frognet/sem_cache_secret - SAME identifiers are derived from a published default and are FORGEABLE. Write a secret and restart.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+    1 POST op=enroll                  BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (194B)
+[DAEMON-DISPATCH] REQ_RAW hash=b263c3a3 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+    2 POST op=login                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=roles&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=bc1336f1 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 353B for same_id=ea7fac58ade92c732086667a779a3cf4
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+    3 GET  op=roles                   BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (196B)
+[DAEMON-DISPATCH] REQ_RAW hash=a340a718 peer=127.0.0.1
+[Proxy TRAIN] learning POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 124B for same_id=5bf8ed8ca70472230d23e0cb935be2b8
+[Proxy TRAIN] learning POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+    4 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=rams&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (109B)
+[DAEMON-DISPATCH] REQ_RAW hash=616f2a1a peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] learning GET /dc/ram.php?op=rams&__dyn=app resp_body=158B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=rams&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=rams&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 158B for same_id=eda13a9e6edee6ac393ee13a033a6ca1
+[Proxy TRAIN] learning GET /dc/ram.php?op=rams&__dyn=app resp_body=158B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=rams&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=rams&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=rams&__dyn=app
+    5 GET  op=rams                    BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (195B)
+[DAEMON-DISPATCH] REQ_RAW hash=870e8b9b peer=127.0.0.1
+[Proxy TRAIN] learning POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d resp_body=66B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=4
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 66B for same_id=b40a3ec45129660c9aa99cfac6f9bfaa
+[Proxy TRAIN] learning POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d resp_body=66B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=4
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+    6 POST op=login                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=a0ffe3070e21964a6734b3df43e37211 (64B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=a0ffe307 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[DIAG-REF] t=1795923103.130 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923103.130 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923103.130 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923103.130 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=673da56547440c2797028cb0ca84f4db blob=84B
+[DIAG-REF] t=1795923103.130 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+    7 POST op=enroll                  DIFF      ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=2e0d5c74 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923103.132 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923103.132 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=app,door,ok,rams.alpha,rams.bravo,rams.general
+[DIAG-REF] t=1795923103.132 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923103.132 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=117e064d3baebf2449aeb09690ab7be7 blob=101B
+[DIAG-REF] t=1795923103.132 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 146B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+    8 GET  op=rams                    DIFF      ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=5923336feec0f598df1b3a34710a8b04 (64B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=5923336f peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=200 resp_text_len=66 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "station": ""}'
+[DIAG-REF] t=1795923103.135 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923103.135 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=ok,role,station,user
+[DIAG-REF] t=1795923103.135 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=e0e5c1c68f keys=[ok,role,station,user] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923103.135 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=ad711785b3ddb2b2bd1ff9662f750a97 blob=42B
+[DIAG-REF] t=1795923103.135 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=e0e5c1c68f keys=[ok,role,station,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 59B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+    9 POST op=login                   DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e9fac258886131b7523483f855dc7972 (45B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e9fac258 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] e9fac258: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923103.138 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_finish:1505<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923103.138 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] e9fac258: WROTE semcache entry raw_hash=480d04972cb9557a fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-eocadmin'), ('lead', False), ('ok', True), ('role', 'eoc'), ('user', 'EOCAdmin')]
+[DIAG-REF] t=1795923103.138 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=on_reply:3035<_apply:475 thr=MainThread same_id=b8a253a84b3ad2faa9382fece90d31c3 blob=44B
+[DIAG-REF] t=1795923103.138 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 108B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   10 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=2e0d5c74 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923103.139 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.139 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   11 GET  op=rams                    SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=9571e8922812508619e320d9af86df84 (45B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=9571e892 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] 9571e892: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923103.140 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=encode-against hash=e0e5c1c68f keys=[ok,role,station,user] by=_finish:1505<defer:586 thr=MainThread fields=ok,role,station,user
+[DIAG-REF] t=1795923103.141 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=89cec2fae0 keys=[ok,role,station,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] 9571e892: WROTE semcache entry raw_hash=61abc984848a65b1 fields=[('ok', True), ('role', 'eoc'), ('station', ''), ('user', 'EOCAdmin')]
+[DIAG-REF] t=1795923103.141 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=decode-against hash=e0e5c1c68f keys=[ok,role,station,user] by=on_reply:3035<_apply:475 thr=MainThread same_id=2cee78ba4c7bbf422e7ff1be93908dca blob=28B
+[DIAG-REF] t=1795923103.141 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=89cec2fae0 keys=[ok,role,station,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 55B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   12 POST op=login                   DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=33ae4342bb5b231baa0b1f24085f6afb (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=33ae4342 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=2419796767 the answer is not the template's shape: RESP_RAW (fields ['door', 'invite', 'lead', 'ok', 'role', 'user'], answer '{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=2419796767 mode=json fields=[] resp_text_len=102 - raw body fallback
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+   13 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=937e4e292fdf342917cec4e15b70f8a7 (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=937e4e29 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=1249661076 the answer is not the template's shape: RESP_RAW (fields ['ok', 'role', 'station', 'user'], answer '{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=1249661076 mode=json fields=[] resp_text_len=102 - raw body fallback
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+   14 POST op=login                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=bea939c4 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[DIAG-REF] t=1795923103.145 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923103.145 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general
+[DIAG-REF] t=1795923103.145 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923103.145 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=a470b542e4309b80decaf1364a44f26f blob=162B
+[DIAG-REF] t=1795923103.145 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 319B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   15 GET  op=roles                   DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=f5544a20606f07d3407406399d9d0cab (47B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=f5544a20 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "AlphaAdmin", "role": "alpha", "lead": true, "invite": "fdfinv1.sim-alphaadmin", "door": "dc-door-s'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] f5544a20: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923103.146 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_finish:1505<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923103.146 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=1530448690 keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] f5544a20: WROTE semcache entry raw_hash=6af09f017f531542 fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-alphaadmin'), ('lead', True), ('ok', True), ('role', 'alpha'), ('user', 'AlphaAdmin')]
+[DIAG-REF] t=1795923103.146 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=on_reply:3035<_apply:475 thr=MainThread same_id=1a769da20a3ccd0a15c80b1a6fd341c8 blob=50B
+[DIAG-REF] t=1795923103.146 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=1530448690 keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   16 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=2e0d5c74 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923103.147 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.147 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   17 GET  op=rams                    SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=51959e2a58f84685c0bae24818163678 (47B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=51959e2a peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=200 resp_text_len=66 resp_text='{"ok": true, "user": "AlphaAdmin", "role": "alpha", "station": ""}'
+[SAME-WHY] 51959e2a: NO semcache entry for this req_hash
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[DIAG-REF] t=1795923103.149 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=encode-against hash=89cec2fae0 keys=[ok,role,station,user] by=_finish:1505<defer:586 thr=MainThread fields=ok,role,station,user
+[DIAG-REF] t=1795923103.149 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=a9e7683663 keys=[ok,role,station,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] 51959e2a: WROTE semcache entry raw_hash=7407a8fa516e7995 fields=[('ok', True), ('role', 'alpha'), ('station', ''), ('user', 'AlphaAdmin')]
+[DIAG-REF] t=1795923103.149 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=decode-against hash=89cec2fae0 keys=[ok,role,station,user] by=on_reply:3035<_apply:475 thr=MainThread same_id=096b5be55846772328fb0948e94ed549 blob=32B
+[DIAG-REF] t=1795923103.149 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=a9e7683663 keys=[ok,role,station,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 59B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   18 POST op=login                   DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=a0ffe3070e21964a6734b3df43e37211 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=a0ffe307 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[SAME-WHY] a0ffe307: hash MATCHES -> RESP_SAME
+[DIAG-REF] t=1795923103.150 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_finish:1482<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.150 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   19 POST op=enroll                  SAME      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=2e0d5c74 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923103.150 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.150 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   20 GET  op=rams                    SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=5923336feec0f598df1b3a34710a8b04 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=5923336f peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=200 resp_text_len=66 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "station": ""}'
+[SAME-WHY] 5923336f: hash MATCHES -> RESP_SAME
+[DIAG-REF] t=1795923103.151 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=e0e5c1c68f keys=[ok,role,station,user] by=_finish:1482<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.151 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=e0e5c1c68f keys=[ok,role,station,user] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   21 POST op=login                   SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e9fac258886131b7523483f855dc7972 (45B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e9fac258 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] e9fac258: hash MATCHES -> RESP_SAME
+[DIAG-REF] t=1795923103.152 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_finish:1482<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.152 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   22 POST op=enroll                  SAME      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=2e0d5c74 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923103.152 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.153 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   23 GET  op=rams                    SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=9571e8922812508619e320d9af86df84 (45B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=9571e892 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[SAME-WHY] 9571e892: hash MATCHES -> RESP_SAME
+[DIAG-REF] t=1795923103.153 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=89cec2fae0 keys=[ok,role,station,user] by=_finish:1482<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.153 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=89cec2fae0 keys=[ok,role,station,user] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   24 POST op=login                   SAME      ok
+ -- Seattle7's own calls first, then the phone's
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[json_handler] BUILD=2026-06-03-nonfinite-guard
+[xml_handler] BUILD=2026-06-08-lxml-fullfidelity
+[html_handler] BUILD=2026-06-08-lxml-fullfidelity
+[TRANSPORT_RETRIES] switch=off max_attempts=1 (env FROGNET_TRANSPORT_RETRIES='')
+[SEM-TRANSPORT] build semantic-wire-one-writer-v4-20261123g: a session's writer builds each frame and commits its request reference, its reader applies each reply; no reference lock, no reply gate
+[DAEMON-SESSION] TCP_NODELAY refused on recv sock for 127.0.0.1: OSError errno=95 (Operation not supported) - small frames on this session will be delayed by Nagle
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+    1 GET  op=roles                   on Seattle7 itself: 200
+[Proxy TRAIN] learning POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d resp_body=62B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=4
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+    2 POST op=login                   on Seattle7 itself: 200
+[Proxy TRAIN] learning GET /dc/ram.php?op=admin&__dyn=app resp_body=884B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=8
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=admin&__dyn=app
+[Proxy TRAIN] REFUSING to store template for GET /dc/ram.php?op=admin&__dyn=app: reply arrays are empty at ['applied'] -- an empty array is not a sample of the shape. Will bootstrap RAW again.
+    3 GET  op=admin                   on Seattle7 itself: 200
+[Proxy TRAIN] learning GET /dc/ram.php?op=rams&__dyn=app resp_body=158B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=rams&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=rams&__dyn=app
+    4 GET  op=rams                    on Seattle7 itself: 200
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=roles&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=bc1336f1 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[frognet_secret] CRITICAL: no secret at /etc/frognet/sem_cache_secret - SAME identifiers are derived from a published default and are FORGEABLE. Write a secret and restart.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 353B for same_id=ea7fac58ade92c732086667a779a3cf4
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+    5 GET  op=roles                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=rams&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (109B)
+[DAEMON-DISPATCH] REQ_RAW hash=616f2a1a peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 158B for same_id=eda13a9e6edee6ac393ee13a033a6ca1
+[Proxy TRAIN] learning GET /dc/ram.php?op=rams&__dyn=app resp_body=158B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=rams&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=rams&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=rams&__dyn=app
+    6 GET  op=rams                    BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (196B)
+[DAEMON-DISPATCH] REQ_RAW hash=a340a718 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] learning POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 124B for same_id=5bf8ed8ca70472230d23e0cb935be2b8
+[Proxy TRAIN] learning POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+    7 POST op=enroll                  BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=82c6492fca3789ff3ff86ede206cac2e (59B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=82c6492f peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=2419796767 the answer is not the template's shape: RESP_RAW (fields ['door', 'invite', 'lead', 'ok', 'role', 'user'], answer '{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=2419796767 mode=json fields=[] resp_text_len=102 - raw body fallback
+[DIAG-REF] t=1795923103.423 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+    8 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=a0ffe3070e21964a6734b3df43e37211 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=a0ffe307 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] a0ffe307: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923103.426 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=none keys=[-] by=_finish:1505<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923103.427 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] a0ffe307: WROTE semcache entry raw_hash=01a6a11bde82ecbb fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-bravoadmin'), ('lead', True), ('ok', True), ('role', 'bravo'), ('user', 'BravoAdmin')]
+[DIAG-REF] t=1795923103.427 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=673da56547440c2797028cb0ca84f4db blob=84B
+[DIAG-REF] t=1795923103.427 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+    9 POST op=enroll                  DIFF      ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=2e0d5c74 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923103.429 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923103.429 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=app,door,ok,rams.alpha,rams.bravo,rams.general
+[DIAG-REF] t=1795923103.429 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923103.429 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=117e064d3baebf2449aeb09690ab7be7 blob=101B
+[DIAG-REF] t=1795923103.429 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 146B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   10 GET  op=rams                    DIFF      ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (187B)
+[DAEMON-DISPATCH] REQ_RAW hash=5fbe1b4b peer=127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+   11 POST op=login                   BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (194B)
+[DAEMON-DISPATCH] REQ_RAW hash=be823265 peer=127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 62B for same_id=0d7da1b7c1adbfbd80939fda9fa6cd4d
+[Proxy TRAIN] learning POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d resp_body=62B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=4
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?op=login&__dyn=app&__body=a1b44b1d
+   12 POST op=login                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=admin&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=82452f80 peer=127.0.0.1
+[Proxy TRAIN] learning GET /dc/ram.php?op=admin&__dyn=app resp_body=884B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=8
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=admin&__dyn=app
+[Proxy TRAIN] REFUSING to store template for GET /dc/ram.php?op=admin&__dyn=app: reply arrays are empty at ['applied'] -- an empty array is not a sample of the shape. Will bootstrap RAW again.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: empty collection at ['applied'] - NOT cached
+[Proxy TRAIN] learning GET /dc/ram.php?op=admin&__dyn=app resp_body=884B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=8
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=admin&__dyn=app
+[Proxy TRAIN] REFUSING to store template for GET /dc/ram.php?op=admin&__dyn=app: reply arrays are empty at ['applied'] -- an empty array is not a sample of the shape. Will bootstrap RAW again.
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=admin&__dyn=app
+   13 GET  op=admin                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=bea939c4 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[DIAG-REF] t=1795923103.439 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923103.439 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general
+[DIAG-REF] t=1795923103.439 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923103.439 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=a470b542e4309b80decaf1364a44f26f blob=162B
+[DIAG-REF] t=1795923103.439 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 319B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   14 GET  op=roles                   DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e9fac258886131b7523483f855dc7972 (45B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e9fac258 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] e9fac258: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923103.440 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_finish:1505<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923103.440 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] e9fac258: WROTE semcache entry raw_hash=480d04972cb9557a fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-eocadmin'), ('lead', False), ('ok', True), ('role', 'eoc'), ('user', 'EOCAdmin')]
+[DIAG-REF] t=1795923103.440 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=on_reply:3035<_apply:475 thr=MainThread same_id=b8a253a84b3ad2faa9382fece90d31c3 blob=44B
+[DIAG-REF] t=1795923103.440 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 108B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   15 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=bea939c4 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[DIAG-REF] t=1795923103.441 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.441 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   16 GET  op=roles                   SAME      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=2e0d5c74 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923103.441 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.442 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   17 GET  op=rams                    SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=f5544a20606f07d3407406399d9d0cab (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=f5544a20 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "AlphaAdmin", "role": "alpha", "lead": true, "invite": "fdfinv1.sim-alphaadmin", "door": "dc-door-s'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] f5544a20: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923103.443 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_finish:1505<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923103.443 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=1530448690 keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] f5544a20: WROTE semcache entry raw_hash=6af09f017f531542 fields=[('door', 'dc-door-sim'), ('invite', 'fdfinv1.sim-alphaadmin'), ('lead', True), ('ok', True), ('role', 'alpha'), ('user', 'AlphaAdmin')]
+[DIAG-REF] t=1795923103.443 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=on_reply:3035<_apply:475 thr=MainThread same_id=1a769da20a3ccd0a15c80b1a6fd341c8 blob=50B
+[DIAG-REF] t=1795923103.443 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=1530448690 keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 113B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   18 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=82c6492fca3789ff3ff86ede206cac2e (32B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=82c6492f peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=2419796767 the answer is not the template's shape: RESP_RAW (fields ['door', 'invite', 'lead', 'ok', 'role', 'user'], answer '{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=2419796767 mode=json fields=[] resp_text_len=102 - raw body fallback
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+   19 POST op=enroll                  BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=a0ffe3070e21964a6734b3df43e37211 (51B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=a0ffe307 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=124 resp_text='{"ok": true, "user": "BravoAdmin", "role": "bravo", "lead": true, "invite": "fdfinv1.sim-bravoadmin", "door": "dc-door-s'
+[SAME-WHY] a0ffe307: hash MATCHES -> RESP_SAME
+[DIAG-REF] t=1795923103.444 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=_finish:1482<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.444 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=3dca3d83e2 keys=[door,invite,lead,ok,role,user] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   20 POST op=enroll                  SAME      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=2e0d5c746b6ec328deffae6534733330 (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=2e0d5c74 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3468643399 status=200 resp_text_len=158 resp_text='{"ok": true, "door": "dc-door-sim", "rams": {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "1'
+[DIAG-REF] t=1795923103.444 side=daemon peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.444 side=proxy peer=127.0.0.1 opcode=3468643399 inst='' action=set hash=5b20733f20 keys=[app,door,ok,rams.alpha,rams.bravo,rams.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   21 GET  op=rams                    SAME      ok
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=f1079093488cb27289aeed4fbf298a1c (51B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=f1079093 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=403 resp_text_len=102 resp_text='{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=1249661076 the answer is not the template's shape: RESP_RAW (fields ['ok', 'role', 'station', 'user'], answer '{"ok": false, "why": "that user and password are not this app\'s", "output": "", "door": "dc-door-sim"}')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=1249661076 mode=json fields=[] resp_text_len=102 - raw body fallback
+[DIAG-REF] t=1795923103.447 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: status=403 len=102 - NOT cached
+   22 POST op=login                   BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=9571e8922812508619e320d9af86df84 (46B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=9571e892 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=1249661076 status=200 resp_text_len=62 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "station": ""}'
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SAME-WHY] 9571e892: NO semcache entry for this req_hash
+[DIAG-REF] t=1795923103.448 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=encode-against hash=none keys=[-] by=_finish:1505<defer:586 thr=MainThread fields=ok,role,station,user
+[DIAG-REF] t=1795923103.448 side=daemon peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=89cec2fae0 keys=[ok,role,station,user] by=_diff_encode_response:491<_finish:1505 thr=MainThread 
+[SAME-WHY] 9571e892: WROTE semcache entry raw_hash=61abc984848a65b1 fields=[('ok', True), ('role', 'eoc'), ('station', ''), ('user', 'EOCAdmin')]
+[DIAG-REF] t=1795923103.448 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=2cee78ba4c7bbf422e7ff1be93908dca blob=38B
+[DIAG-REF] t=1795923103.448 side=proxy peer=127.0.0.1 opcode=1249661076 inst='' action=set hash=89cec2fae0 keys=[ok,role,station,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 55B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   23 POST op=login                   DIFF      ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=admin&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=82452f80 peer=127.0.0.1
+[Proxy TRAIN] learning GET /dc/ram.php?op=admin&__dyn=app resp_body=884B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=8
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=admin&__dyn=app
+[Proxy TRAIN] REFUSING to store template for GET /dc/ram.php?op=admin&__dyn=app: reply arrays are empty at ['applied'] -- an empty array is not a sample of the shape. Will bootstrap RAW again.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: empty collection at ['applied'] - NOT cached
+[Proxy TRAIN] learning GET /dc/ram.php?op=admin&__dyn=app resp_body=884B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=8
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=admin&__dyn=app
+[Proxy TRAIN] REFUSING to store template for GET /dc/ram.php?op=admin&__dyn=app: reply arrays are empty at ['applied'] -- an empty array is not a sample of the shape. Will bootstrap RAW again.
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=admin&__dyn=app
+   24 GET  op=admin                   BOOTSTRAP ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=bea939c4 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=353 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[DIAG-REF] t=1795923103.449 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=_finish:1036<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.449 side=proxy peer=127.0.0.1 opcode=3206390435 inst='' action=set hash=f3eb0632b8 keys=[door,login,ok,rams,roles.alpha.default,roles.alpha.ram,roles.bravo.default,roles.bravo.ram,roles.eoc.default,roles.eoc.ram,seq,served.alpha,served.bravo,served.general] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   25 GET  op=roles                   SAME      ok
+[SEM-TRANSPORT] REQ_DIFF to 127.0.0.1 hash=e9fac258886131b7523483f855dc7972 (45B diff)
+[DAEMON-DISPATCH] REQ_DIFF hash=e9fac258 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[SAME-WHY] e9fac258: hash MATCHES -> RESP_SAME
+[DIAG-REF] t=1795923103.450 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_finish:1482<defer:586 thr=MainThread 
+[DIAG-REF] t=1795923103.450 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=on_reply:3032<_apply:475 thr=MainThread 
+[SEM-TRANSPORT] received RESP_SAME from 127.0.0.1
+   26 POST op=enroll                  SAME      ok
+ -- the configuration changed between the two nodes' learning
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[json_handler] BUILD=2026-06-03-nonfinite-guard
+[xml_handler] BUILD=2026-06-08-lxml-fullfidelity
+[html_handler] BUILD=2026-06-08-lxml-fullfidelity
+[TRANSPORT_RETRIES] switch=off max_attempts=1 (env FROGNET_TRANSPORT_RETRIES='')
+[SEM-TRANSPORT] build semantic-wire-one-writer-v4-20261123g: a session's writer builds each frame and commits its request reference, its reader applies each reply; no reference lock, no reply gate
+[DAEMON-SESSION] TCP_NODELAY refused on recv sock for 127.0.0.1: OSError errno=95 (Operation not supported) - small frames on this session will be delayed by Nagle
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=353B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=14
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+    1 GET  op=roles                   on Seattle7 itself: 200
+[Proxy TRAIN] learning POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+    2 POST op=enroll                  on Seattle7 itself: 200
+    3 role delta added
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=roles&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (110B)
+[DAEMON-DISPATCH] REQ_RAW hash=bc1336f1 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[frognet_secret] CRITICAL: no secret at /etc/frognet/sem_cache_secret - SAME identifiers are derived from a published default and are FORGEABLE. Write a secret and restart.
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 403B for same_id=514ecc99c51912891313b0f9d0666a28
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=403B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=16
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+    4 GET  op=roles                   BOOTSTRAP ok
+[SEM-TRANSPORT] BOOTSTRAP: no template for GET /dc/ram.php?op=rams&__dyn=app, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (109B)
+[DAEMON-DISPATCH] REQ_RAW hash=616f2a1a peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] learning GET /dc/ram.php?op=rams&__dyn=app resp_body=158B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=rams&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=rams&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 158B for same_id=eda13a9e6edee6ac393ee13a033a6ca1
+[Proxy TRAIN] learning GET /dc/ram.php?op=rams&__dyn=app resp_body=158B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=rams&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=rams&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=rams&__dyn=app
+    5 GET  op=rams                    BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] BOOTSTRAP: no template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d, sending REQ_RAW to 127.0.0.1 (is_fast_path=True)
+[SEM-TRANSPORT] BOOTSTRAP REQ_RAW to 127.0.0.1 (201B)
+[DAEMON-DISPATCH] REQ_RAW hash=fc16e353 peer=127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 124B for same_id=506a76fac009b32ce33f8ca2999d0440
+[Proxy TRAIN] learning POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d resp_body=124B
+[Proxy TRAIN] req_handler=JsonFormatHandler req_template_mode=json
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=6
+[Proxy TRAIN] url_query_keys=['app'] for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] stored template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for POST /dc/ram.php?op=enroll&__dyn=app&__body=a1b44b1d
+    6 POST op=enroll                  BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=bea939c4 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=403 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=3206390435 the answer is not the template's shape: RESP_RAW (fields ['door', 'login', 'ok', 'rams', 'roles.alpha.default', 'roles.alpha.ram', 'roles.bravo.default', 'roles.bravo.ram'], answer '{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=3206390435 mode=json fields=[] resp_text_len=403 - raw body fallback
+[DIAG-REF] t=1795923103.680 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 403B for same_id=7850610ce6c8d194606b21ec9d27a048
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=403B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=16
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+    7 GET  op=roles                   BOOTSTRAP ok
+    8 role echo added
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=bea939c4 peer=127.0.0.1
+[SEM-TRANSPORT] REQ_MISS from 127.0.0.1, retrying as REQ_FULL (attempt 1)
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=bea939c4 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=451 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=3206390435 the answer is not the template's shape: RESP_RAW (fields ['door', 'login', 'ok', 'rams', 'roles.alpha.default', 'roles.alpha.ram', 'roles.bravo.default', 'roles.bravo.ram'], answer '{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=3206390435 mode=json fields=[] resp_text_len=451 - raw body fallback
+[DIAG-REF] t=1795923103.682 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 451B for same_id=a42399534e8eaf7c0962208b32ec822f
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=451B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=18
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+    9 GET  op=roles                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=bea939c4 peer=127.0.0.1
+[SEM-TRANSPORT] REQ_MISS from 127.0.0.1, retrying as REQ_FULL (attempt 1)
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=bea939c4 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=451 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=3206390435 the answer is not the template's shape: RESP_RAW (fields ['door', 'login', 'ok', 'rams', 'roles.alpha.default', 'roles.alpha.ram', 'roles.bravo.default', 'roles.bravo.ram'], answer '{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=3206390435 mode=json fields=[] resp_text_len=451 - raw body fallback
+[DIAG-REF] t=1795923103.685 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 451B for same_id=a42399534e8eaf7c0962208b32ec822f
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=451B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=18
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+   10 GET  op=roles                   BOOTSTRAP ok
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=e9fac258886131b7523483f855dc7972 (58B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=e9fac258 peer=127.0.0.1
+[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=2419796767 status=200 resp_text_len=119 resp_text='{"ok": true, "user": "EOCAdmin", "role": "eoc", "lead": false, "invite": "fdfinv1.sim-eocadmin", "door": "dc-door-sim"}'
+[DIAG-REF] t=1795923103.688 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[DIAG-REF] t=1795923103.688 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=encode-against hash=none keys=[-] by=_finish:1282<defer:586 thr=MainThread fields=door,invite,lead,ok,role,user
+[DIAG-REF] t=1795923103.688 side=daemon peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_diff_encode_response:491<_finish:1282 thr=MainThread 
+[DIAG-REF] t=1795923103.688 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=decode-against hash=none keys=[-] by=on_reply:3035<_apply:475 thr=MainThread same_id=b8a253a84b3ad2faa9382fece90d31c3 blob=78B
+[DIAG-REF] t=1795923103.688 side=proxy peer=127.0.0.1 opcode=2419796767 inst='' action=set hash=78e7c2e40f keys=[door,invite,lead,ok,role,user] by=_handle_resp_diff:3694<on_reply:3035 thr=MainThread 
+[SEM-TRANSPORT] DIFF: 108B reconstructed and cached
+[SEM-TRANSPORT] received RESP_DIFF from 127.0.0.1
+   11 POST op=enroll                  DIFF      ok
+[SEM-TRANSPORT] REQ_REPEAT to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (identical)
+[DAEMON-DISPATCH] REQ_REPEAT hash=bea939c4 peer=127.0.0.1
+[SEM-TRANSPORT] REQ_MISS from 127.0.0.1, retrying as REQ_FULL (attempt 1)
+[SEM-TRANSPORT] REQ_FULL to 127.0.0.1 hash=bea939c46bfbc9bc8e27830e7b6512fd (34B sem)
+[DAEMON-DISPATCH] REQ_FULL hash=bea939c4 peer=127.0.0.1
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT] opcode=3206390435 status=200 resp_text_len=451 resp_text='{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":'
+[2026-11-28 19:31:43] [PID 29350] [REPLY_EXTRACTION_PROVEN_V1] opcode=3206390435 the answer is not the template's shape: RESP_RAW (fields ['door', 'login', 'ok', 'rams', 'roles.alpha.default', 'roles.alpha.ram', 'roles.bravo.default', 'roles.bravo.ram'], answer '{"ok": true, "door": "dc-door-sim", "roles": {"eoc": {"default": false, "ram": false}, "alpha": {"default": true, "ram":')
+[2026-11-28 19:31:43] [PID 29350] [DAEMON EXTRACT EMPTY] opcode=3206390435 mode=json fields=[] resp_text_len=451 - raw body fallback
+[DIAG-REF] t=1795923103.690 side=daemon peer=127.0.0.1 opcode=3206390435 inst='' action=clear hash=none keys=[-] by=_handle_req_full:1220<_dispatch_fnw1:790 thr=MainThread 
+[SEM-TRANSPORT] received RESP_RAW from 127.0.0.1
+[SEM-TRANSPORT] BOOTSTRAP: cached 451B for same_id=a42399534e8eaf7c0962208b32ec822f[CHANNEL-SETTING] the hold on (channel, setting) was not taken: HoldError('hold channel at databasehost_control.frognet: this machine has no FrogNet 10/8 address (frognet_tuples.my_ip): nowhere to fire'); holding again at the next event
+
+[Proxy TRAIN] learning GET /dc/ram.php?op=roles&__dyn=app resp_body=451B
+[Proxy TRAIN] req_handler=RawFormatHandler req_template_mode=raw
+[Proxy TRAIN] reply_handler=JsonFormatHandler resp_template_mode=json fields=18
+[Proxy TRAIN] url_query_keys=['app'] for GET /dc/ram.php?op=roles&__dyn=app
+[Proxy TRAIN] stored template for GET /dc/ram.php?op=roles&__dyn=app
+[SEM-TRANSPORT] BOOTSTRAP: LEARNED template for GET /dc/ram.php?op=roles&__dyn=app
+   12 GET  op=roles                   BOOTSTRAP ok
+RESULT PASS

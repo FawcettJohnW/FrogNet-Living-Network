@@ -1,4 +1,14 @@
-# Simulator status (last full run 2026-11-15)
+# Simulator status (last full run 2026-11-28)
+
+## The run of 2026-11-28 (evening), r56 with the admin-state work: 37 steps pass, 2 do not
+
+`run_all.py` on branch `communicator-keys-20261124` after the merge of the admin-state work (one write by a Role's
+Admin, kept by each machine that hosts the Role's memory: `core/channel_setting.py` v12e). The two: Ribbit-LISP, which
+names what is missing (lispers.net is not in the tree), and `door_semantic_tier`, which could not read its starting
+commit in a shallow clone and passes alone once the commit is fetched. New steps:
+`test_memory_host_keeps_newest_setting_oracle` (25 checks) and `admin_state_tier --run all` (28 checks). The harness
+writes a machine's hosts file over and then cuts it, so no reader sees it empty (`[A_HOSTS_FILE_IS_NEVER_SEEN_EMPTY_V1]`).
+Outputs and the record: `docs/admin-state-2026-11-28/`.
 
 ## The run of 2026-11-28, r55, on a two-core workspace: 34 tiers pass, 4 do not
 

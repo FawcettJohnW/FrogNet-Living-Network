@@ -5,84 +5,84 @@
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
   Seattle5     unitsHost.alpha      (no cell)                                                        
   Seattle3B    unitsHost.bravo      (no cell)                                                        
-  [PASS] 1. the Admin on New-York-1 (which hosts no memory of the Role) ran `set units --protocol chorus`: every end holds it (6) and every end that carries units is sending that way (0), 492 ms after the write
-  [PASS] 1. it made ONE write, into one memory: units: one write, into unitsHost.alpha, stamped [1795895244, 7, 'unitshost.alpha']; each machine that hosts a memory of the Role takes it into its own
+  [PASS] 1. the Admin on New-York-1 (which hosts no memory of the Role) ran `set units --protocol chorus`: every end holds it (6) and every end that carries units is sending that way (1), 628 ms after the write
+  [PASS] 1. it made ONE write, into one memory: units: one write, into unitsHost.alpha, stamped [1795923117, 7, 'unitshost.alpha']; each machine that hosts a memory of the Role takes it into its own
 
   1. after one write by the Admin on New-York-1 (set units --protocol chorus)
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  Seattle5     unitsHost.alpha      {"driver": "chorus"}                                             [1795895244, 7, 'unitshost.alpha']
-  Seattle3B    unitsHost.bravo      {"driver": "chorus"}                                             [1795895244, 7, 'unitshost.alpha']
-  [PASS] 1. each machine that hosts a memory of the Role has the setting in its own cell, with the same stamp (1.0 s after the command began)
-  [PASS] 1. Seattle3B, which the Admin did not write to, wrote its own cell itself; New-York-1 hosts no memory and wrote none (lines: {'Seattle5': 2, 'Seattle3B': 2, 'New-York-1': 0})
+  Seattle5     unitsHost.alpha      {"driver": "chorus"}                                             [1795923117, 7, 'unitshost.alpha']
+  Seattle3B    unitsHost.bravo      {"driver": "chorus"}                                             [1795923117, 7, 'unitshost.alpha']
+  [PASS] 1. each machine that hosts a memory of the Role has the setting in its own cell, with the same stamp (1.1 s after the command began)
+  [PASS] 1. Seattle3B, which the Admin did not write to, wrote its own cell itself; New-York-1 hosts no memory and wrote none (lines: {'Seattle5': 3, 'Seattle3B': 2, 'New-York-1': 0})
   [PASS] 2. a program on Seattle3B read the setting (chorus); the Admin then wrote tcp; the program's held read, taken AFTER that write with what it had read, returned in 0.01 s with tcp: a write between the read and the held read is not missed (ok)
 
   2. after the Admin on Seattle5 wrote tcp
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  Seattle5     unitsHost.alpha      {"driver": "tcp"}                                                [1795895245, 8, 'unitshost.alpha']
-  Seattle3B    unitsHost.bravo      {"driver": "tcp"}                                                [1795895245, 8, 'unitshost.alpha']
+  Seattle5     unitsHost.alpha      {"driver": "tcp"}                                                [1795923118, 8, 'unitshost.alpha']
+  Seattle3B    unitsHost.bravo      {"driver": "tcp"}                                                [1795923118, 8, 'unitshost.alpha']
   [PASS] 2. both hosting machines hold tcp, same stamp
   [PASS] 3. Seattle3B is killed where it stands and the merge runs without it
-  [PASS] 3. while Seattle3B is away, the Admin on Seattle5: set units --protocol chorus: every end holds it (4) and every end that carries units is sending that way (2), 151 ms after the write
-  [PASS] 3. while Seattle3B is away, the Admin on Seattle5: set units --protocol openqasm: every end holds it (4) and every end that carries units is sending that way (2), 173 ms after the write
-  [PASS] 3. while Seattle3B is away, the Admin on Seattle5: set units --seal: every end holds it (4) and every end that carries units is sending that way (2), 220 ms after the write
+  [PASS] 3. while Seattle3B is away, the Admin on Seattle5: set units --protocol chorus: every end holds it (4) and every end that carries units is sending that way (2), 114 ms after the write
+  [PASS] 3. while Seattle3B is away, the Admin on Seattle5: set units --protocol openqasm: every end holds it (4) and every end that carries units is sending that way (2), 150 ms after the write
+  [PASS] 3. while Seattle3B is away, the Admin on Seattle5: set units --seal: every end holds it (4) and every end that carries units is sending that way (2), 141 ms after the write
 
   3a. Seattle3B away, after three writes (its store still holds what it had)
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
-  Seattle3B    unitsHost.bravo      {"driver": "tcp"}                                                [1795895245, 8, 'unitshost.alpha']
+  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 692975378340223358, "protection": "aes-256-gcm", "step": 1} [1795923123, 8, 'unitshost.alpha']
+  Seattle3B    unitsHost.bravo      {"driver": "tcp"}                                                [1795923118, 8, 'unitshost.alpha']
   [PASS] 3. Seattle5's own cell holds the third write (sealed); Seattle3B's store holds tcp, stamped earlier
   [PASS] 3. Seattle3B is back and the merge ran
 
   3b. after Seattle3B reconnected
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
-  Seattle3B    unitsHost.bravo      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
-  [PASS] 3. back, Seattle3B took the LAST of the three writes, with that write's stamp, 0.3 s after the merge; the two before it were not replayed
+  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 692975378340223358, "protection": "aes-256-gcm", "step": 1} [1795923123, 8, 'unitshost.alpha']
+  Seattle3B    unitsHost.bravo      {"driver": "openqasm", "number": 692975378340223358, "protection": "aes-256-gcm", "step": 1} [1795923123, 8, 'unitshost.alpha']
+  [PASS] 3. back, Seattle3B took the LAST of the three writes, with that write's stamp, 0.2 s after the merge; the two before it were not replayed
   [PASS] 3. Seattle5 did not go back to the setting Seattle3B returned with
 
   4. after an OLD setting (tcp, stamped [1, 1, unitshost.alpha]) was written late into unitsHost.bravo, as from New-York-1
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
-  Seattle3B    unitsHost.bravo      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
-  [PASS] 4. an older cell written late into a memory replaced nothing: both machines' own cells are as they were, and neither wrote ({'Seattle5': 2, 'Seattle3B': 2})
+  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 692975378340223358, "protection": "aes-256-gcm", "step": 1} [1795923123, 8, 'unitshost.alpha']
+  Seattle3B    unitsHost.bravo      {"driver": "openqasm", "number": 692975378340223358, "protection": "aes-256-gcm", "step": 1} [1795923123, 8, 'unitshost.alpha']
+  [PASS] 4. an older cell written late into a memory replaced nothing: both machines' own cells are as they were, and neither wrote ({'Seattle5': 3, 'Seattle3B': 2})
 
   5a. after unitsHost.bravo moved to New-York-1 (no Admin wrote)
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
-  New-York-1   unitsHost.bravo      {"driver": "openqasm", "number": 3523065878649482877, "protection": "aes-256-gcm", "step": 1} [1795895250, 8, 'unitshost.alpha']
-  [PASS] 5. New-York-1, which now hosts unitsHost.bravo, wrote its own cell there from what it held, with the setting's own stamp, 0.2 s after the merge
-  [PASS] 5. after the move, the Admin on Seattle3B: set units --new-key: every end holds it (6) and every end that carries units is sending that way (6), 327 ms after the write
+  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 692975378340223358, "protection": "aes-256-gcm", "step": 1} [1795923123, 8, 'unitshost.alpha']
+  New-York-1   unitsHost.bravo      {"driver": "openqasm", "number": 692975378340223358, "protection": "aes-256-gcm", "step": 1} [1795923123, 8, 'unitshost.alpha']
+  [PASS] 5. New-York-1, which now hosts unitsHost.bravo, wrote its own cell there from what it held, with the setting's own stamp, 0.3 s after the merge
+  [PASS] 5. after the move, the Admin on Seattle3B: set units --new-key: every end holds it (6) and every end that carries units is sending that way (6), 355 ms after the write
 
   5b. after one more write by the Admin, on Seattle3B (set units --new-key)
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 220674600505267041, "protection": "aes-256-gcm", "step": 2} [1795895257, 101, 'unitshost.alpha']
-  New-York-1   unitsHost.bravo      {"driver": "openqasm", "number": 220674600505267041, "protection": "aes-256-gcm", "step": 2} [1795895257, 101, 'unitshost.alpha']
+  Seattle5     unitsHost.alpha      {"driver": "openqasm", "number": 1385059749628204544, "protection": "aes-256-gcm", "step": 2} [1795923130, 129, 'unitshost.alpha']
+  New-York-1   unitsHost.bravo      {"driver": "openqasm", "number": 1385059749628204544, "protection": "aes-256-gcm", "step": 2} [1795923130, 129, 'unitshost.alpha']
   [PASS] 5. both machines that host a memory now hold the new key's setting, same stamp, newer than the one before
   [PASS] every site's daemon and proxy are up, told 'auto'
 
 == admin-state-tier-v1-20261128a, run split: the chain A (10.1.1.1) - B (10.2.2.1) - C (10.3.3.1). The Role units: unitsHost.alpha on A, unitsHost.charlie on C.
-  [PASS] the Admin on B: set units --protocol chorus: every end holds it (6) and every end that carries units is sending that way (0), 637 ms after the write
+  [PASS] the Admin on B: set units --protocol chorus: every end holds it (6) and every end that carries units is sending that way (1), 588 ms after the write
 
   0. whole: after the Admin on B wrote (set units --protocol chorus)
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  A            unitsHost.alpha      {"driver": "chorus"}                                             [1795895268, 5, 'unitshost.alpha']
-  C            unitsHost.charlie    {"driver": "chorus"}                                             [1795895268, 5, 'unitshost.alpha']
+  A            unitsHost.alpha      {"driver": "chorus"}                                             [1795923139, 5, 'unitshost.alpha']
+  C            unitsHost.charlie    {"driver": "chorus"}                                             [1795923139, 5, 'unitshost.alpha']
   [PASS] whole, A and C each hold it in their own cell, same stamp
   [PASS] B is killed where it stands; the merge ran: A and C are apart, each alone (['A', 'C'])
-  [PASS] apart, the Admin on A's side: set units --protocol tcp: every end holds it (2) and every end that carries units is sending that way (1), 70 ms after the write
+  [PASS] apart, the Admin on A's side: set units --protocol tcp: every end holds it (2) and every end that carries units is sending that way (1), 74 ms after the write
   [PASS] apart, the Admin on C's side, later: set units --protocol openqasm: every end holds it (2) and every end that carries units is sending that way (1), 75 ms after the write
 
   1. apart: each side after its own Admin's write
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  A            unitsHost.alpha      {"driver": "tcp"}                                                [1795895271, 6, 'unitshost.alpha']
-  C            unitsHost.charlie    {"driver": "openqasm"}                                           [1795895273, 18, 'unitshost.charlie']
+  A            unitsHost.alpha      {"driver": "tcp"}                                                [1795923142, 6, 'unitshost.alpha']
+  C            unitsHost.charlie    {"driver": "openqasm"}                                           [1795923144, 20, 'unitshost.charlie']
   [PASS] apart, A holds its side's setting and C holds its side's; C's is stamped later
   [PASS] B is back and the merge ran: every machine knows all three
 
   2. merged
   machine      its memory           its own cell: the setting                                        stamp (database time, cell id, memory)
-  A            unitsHost.alpha      {"driver": "openqasm"}                                           [1795895273, 18, 'unitshost.charlie']
-  C            unitsHost.charlie    {"driver": "openqasm"}                                           [1795895273, 18, 'unitshost.charlie']
-  [PASS] merged, A took the setting stamped later (C's side's), with its stamp, 0.3 s after the merge; C kept it
+  A            unitsHost.alpha      {"driver": "openqasm"}                                           [1795923144, 20, 'unitshost.charlie']
+  C            unitsHost.charlie    {"driver": "openqasm"}                                           [1795923144, 20, 'unitshost.charlie']
+  [PASS] merged, A took the setting stamped later (C's side's), with its stamp, 0.2 s after the merge; C kept it
 
 RESULT PASS
