@@ -1099,9 +1099,83 @@ def step_runs(a, check):
     return machines
 
 
+def step_test_while_sealed(a, check):
+    """John's network, 28 Nov 2026 18:24 to 18:33 PT: the Role units already sealed and its key moved several times, a
+    conversation (core/channel_chat.py) running through the Role's standing memory, and then core/channel_test.py asked
+    the election for NEW memories of the Role on every other node. On his network the new memories on three of five
+    nodes did not answer (upsert_by_name: timed out) while the same nodes carried the sealed conversation. Then the
+    same again after one node's daemon and proxy are restarted, as he had restarted BABox's."""
+    import signal, subprocess
+    net, machines, by, tmp = sites_up(a, check)
+    start_electors(machines)
+    c = by[SITES["C"]]
+    rest = [m for m in machines if m is not c]
+    other, third = rest[0], rest[1]
+    rc0, out0 = admin(c, "set", "units", "--protocol", "tcp")
+    check(rc0 == 0, "units has a setting, unsealed, before anything starts")
+
+    def client(m, name, *words):
+        said_in = os.path.join(m.dir, "channel_chat.%s.out" % name)
+        on(m, "import contextlib\nfrom core import channel_chat as X\n"
+              "with open(%r, 'w', buffering=1) as f, contextlib.redirect_stdout(f):\n    rc = X.main(%r)\n"
+              "print('@@ ' + json.dumps({'rc': rc}))" % (said_in, list(words)), wait_s=1500)
+    threading.Thread(target=lambda: client(c, "starts", "--start", "--memory-on", third.ip, "--every", "0.5", "--count", "2400", "--no-keys"), daemon=True).start()
+    time.sleep(1.0)
+    threading.Thread(target=lambda: client(other, "answers", "--no-keys", "--count", "2400"), daemon=True).start()
+    for wait, words in ((6, ("--seal",)), (2.5, ("--new-key",)), (2.5, ("--new-key",)), (2.5, ("--protocol", "openqasm")), (2.5, ("--new-key",))):
+        time.sleep(wait)
+        rc, out = admin(c, "set", "units", *words)
+        print("   set units %s: rc=%s %s" % (" ".join(words), rc, out.strip().splitlines()[-1][:150] if out.strip() else ""), flush=True)
+
+    def run(m, tag, *words):
+        said_in = os.path.join(m.dir, "channel_test.%s.out" % tag)
+        r = on(m, "import contextlib\nfrom core import channel_test as X\n"
+                  "with open(%r, 'w', buffering=1) as f, contextlib.redirect_stdout(f):\n    rc = X.main(%r)\n"
+                  "print('@@ ' + json.dumps({'rc': rc}))" % (said_in, list(words)), wait_s=600)
+        return r.get("rc"), (open(said_in).read() if os.path.exists(said_in) else "") or r.get("error") or ""
+
+    def show(tag, rc, out):
+        keep = [l for l in out.splitlines() if "[FAIL]" in l or "... " in l or "every memory is up" in l or l.startswith("RESULT") or "not placed" in l or "not within" in l]
+        print("\n".join("   %s | %s" % (tag, l[:400]) for l in keep[:60]), flush=True)
+    rc, out = run(c, "sealed", "--role", "units", "--no-keys")
+    show("the Role sealed, the conversation running", rc, out)
+    check("[PASS] every memory is up at the node that serves it" in out,
+          "with units sealed and a conversation running, the test's new memories on every other node come up")
+    time.sleep(2)
+    rc_s, out_s = admin(c, "set", "units", "--seal")
+    print("   set units --seal again: rc=%s %s" % (rc_s, out_s.strip().splitlines()[-1][:150] if out_s.strip() else ""), flush=True)
+    marks = os.path.getsize(other.daemon_log)
+    for p in (other.daemon, other.proxy_main):
+        p.send_signal(signal.SIGTERM)
+    for p in (other.daemon, other.proxy_main):
+        try:
+            p.wait(timeout=20)
+        except Exception:
+            p.kill()
+    env = dict(other.env, FROGNET_SEM_TRANSPORT=START)
+    other.daemon = other.run([W.PY, os.path.join(W.SEM, "daemon", "daemon_main.py"), "--listen", "0.0.0.0:9009"], env=env, cwd=W.SEM,
+                             stdout=open(other.daemon_log, "a"), stderr=subprocess.STDOUT)
+    other.proxy_main = other.run([W.PY, "-m", "proxy.proxy_main", "--listen", "0.0.0.0:80"], env=env, cwd=W.SEM,
+                                 stdout=open(other.proxy_log, "a"), stderr=subprocess.STDOUT)
+    t_end, up = time.time() + 60, False
+    while not up and time.time() < t_end:
+        up = W.TCP_LISTENING in open(other.daemon_log, errors="replace").read()[marks:]
+        time.sleep(0.2)
+    print("   %s's daemon and proxy restarted while units is sealed; its daemon is listening: %s" % (other.name, up), flush=True)
+    rc, out = run(c, "restarted", "--role", "units", "--no-keys")
+    show("after %s's restart" % other.name, rc, out)
+    check("[PASS] every memory is up at the node that serves it" in out,
+          "after %s's daemon and proxy restarted with units sealed, the test's new memories come up" % other.name)
+    for m in machines:
+        new = open(m.daemon_log, errors="replace").read()
+        said = [l[:300] for l in new.splitlines() if "[CHANNEL-" in l and ("not taken" in l or "NOTHING OPENS" in l or "does not" in l or "refus" in l.lower())]
+        print("   %s daemon: %d line(s) about a hold not taken, a refusal or nothing opening%s" % (m.name, len(said), "".join("\n      " + l for l in said[-6:])), flush=True)
+    return machines
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="memories", choices=["memories", "pages", "admin", "admin-restart", "holds", "fires", "test", "chat", "chat-again"])
+    ap.add_argument("--step", default="memories", choices=["memories", "pages", "admin", "admin-restart", "holds", "fires", "test", "test-while-sealed", "chat", "chat-again"])
     ap.add_argument("--run", default="", choices=["", "1", "2", "3", "4", "all"], help="the design's four runs: 1 TCP, 2 Chorus, 3 OpenQASM, 4 mixed with changes")
     ap.add_argument("--steps", type=int, default=0, help="run this many of the scenario's 60 steps (the changes of run 4 fall at the same fractions)")
     ap.add_argument("--out", default="", help="write <out>.run<N>.record.json and <out>.report.json")
@@ -1126,7 +1200,7 @@ def main():
         print("RESULT FAIL: this tier needs " + "; ".join(need)); return 1
     machines = []
     try:
-        machines = step_runs(a, check) if a.run else {"memories": step_memories, "pages": step_pages, "admin": step_admin, "admin-restart": step_admin_restart, "holds": step_holds, "fires": step_fires, "test": step_test, "chat": step_chat, "chat-again": step_chat_again}[a.step](a, check)
+        machines = step_runs(a, check) if a.run else {"memories": step_memories, "pages": step_pages, "admin": step_admin, "admin-restart": step_admin_restart, "holds": step_holds, "fires": step_fires, "test": step_test, "test-while-sealed": step_test_while_sealed, "chat": step_chat, "chat-again": step_chat_again}[a.step](a, check)
     finally:
         if machines and not a.keep:
             W.tear_down(machines)
