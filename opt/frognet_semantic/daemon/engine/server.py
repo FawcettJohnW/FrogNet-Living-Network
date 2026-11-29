@@ -125,6 +125,19 @@ class DaemonServer:
         # not where load should be bounded.
         srv.listen(4096)
         trace(f"[Daemon] [RETURN_ONLY_V1] listening on {self.host}:{self.port}")
+        # [A_DAEMON_THAT_STARTS_IS_A_NETWORK_EVENT_V1] 29 Nov 2026. A read held on this node from another ended when
+        # the daemon that was here stopped, and nothing told its holder that one is here again: a restart rewrites
+        # nobody's hosts file. John: "It is a network event". This node's generation moves, announced as every
+        # generation is (internet_tunnels_v3/gen.py); every node sees the world generation move and holds again.
+        # This process moves the number in its file; the node's tunnel daemon, which watches that file, announces it
+        # (internet_tunnels_v3/poll.py). The announcing code is the tunnel daemon's and is not loaded here.
+        try:
+            from internet_tunnels_v3 import gen as _gen
+            print("[Daemon] [A_DAEMON_THAT_STARTS_IS_A_NETWORK_EVENT_V1] this daemon listens: the node's generation is now %d"
+                  % _gen.bump("daemon_started", "frognet-daemon", announce=False), flush=True)
+        except Exception as e:
+            print("[Daemon] [A_DAEMON_THAT_STARTS_IS_A_NETWORK_EVENT_V1] the node's generation was NOT moved (%r): reads "
+                  "held on this node from others are held again at the next network event, not at this start" % (e,), flush=True)
         # [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1] this node's api.php hands its held reads' fires to this daemon,
         # which puts each on a connection the holder's node opened here (core/held_fire.py)
         from core import held_fire

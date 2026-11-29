@@ -24,7 +24,7 @@ int Bearer::sample(double now, int backlog, int dropped, std::optional<double> f
     if (now - sec_t0_ >= 1.0) {
         sec_closed = sec_drops_;
         sec_full_rate = true;
-        if (sec_fps_min_ && fps_target && *fps_target) sec_full_rate = *sec_fps_min_ >= std::floor(*fps_target * FULL_RATE_FRAC);   // [A_SECOND_AT_THE_CAMERAS_RATE_IS_A_FULL_SECOND_V1] (python/frogcomms/fnav.py says why)
+        if (sec_fps_min_ && fps_target && *fps_target) sec_full_rate = *sec_fps_min_ > FULL_RATE_FPS || *sec_fps_min_ >= std::floor(*fps_target * FULL_RATE_FRAC);   // [A_SECOND_AT_THE_CAMERAS_RATE_IS_A_FULL_SECOND_V1] (python/frogcomms/fnav.py says why)
         if (*sec_closed == 0 && *sec_full_rate) clean_secs_++; else clean_secs_ = 0;
         sec_drops_ = 0; sec_fps_min_.reset(); sec_t0_ = now;
     }

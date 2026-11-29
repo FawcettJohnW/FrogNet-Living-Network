@@ -474,6 +474,7 @@ class Plane:
 class Bearer:
     BAD_READS, FPS_DOWN_READS, SEC_DROPS, CLEAN_SECS, BACKLOG_DIRTY = 3, 3, 5, 3, 8
     FPS_DOWN, FPS_DOWN_FRAC, FULL_RATE_FRAC = 10.0, 0.75, 0.98
+    FULL_RATE_FPS = 20.0
     HOLD_BASE_S, HOLD_MAX_S, HOLD_CLEAR_S = 15.0, 300.0, 60.0
 
     def __init__(self, ceiling, floor, now):
@@ -502,7 +503,8 @@ class Bearer:
                 # one from frame to frame, so a camera at 24 a second reads 23 at times. Under 0.98 x 24 = 23.52 that was never a
                 # full second: John's phone sent 2 minutes at 24-25 a second with no drop and stayed at 480x360, 'holding: not at
                 # full frame rate'. The whole number below the fraction is the line.
-                sec_full_rate = self.sec_fps_min >= math.floor(fps_target * self.FULL_RATE_FRAC)
+                # John, 29 Nov 2026: "On the frame switch, anything over 20 is good".
+                sec_full_rate = self.sec_fps_min > self.FULL_RATE_FPS or self.sec_fps_min >= math.floor(fps_target * self.FULL_RATE_FRAC)
             self.clean_secs = self.clean_secs + 1 if (sec_closed == 0 and sec_full_rate) else 0
             self.sec_drops, self.sec_fps_min, self.sec_t0 = 0, None, now
         reason = ""

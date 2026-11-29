@@ -817,7 +817,7 @@ public:
 
     void start_call(const std::string& session, const std::string& host, int port, const std::string& with) {
         hang_up();
-        session_ = session; with_ = with; ++calls_made_; other_on_ = false;
+        session_ = session; with_ = with; ++calls_made_; other_on_ = false; attached_seen_ = room_ ? room_->attached() : 0;
         last_picture_ = std::chrono::steady_clock::now(); got_picture_ = false; mark();
         std::unique_ptr<AudioSource> mic; std::unique_ptr<AudioSink> spk;
         if (opt_.audio) {
@@ -1012,6 +1012,11 @@ public:
         // as a telephone's does: the lobby is back, and either of them can call again. (A feed is watched until this
         // end stops watching.) Before this the window stayed in the call, waiting for a picture that would not come.
         if (call_ && !with_.empty() && with_[0] != '*') {
+            // [AFTER_THE_MEMORY_MOVES_THE_OTHER_MUST_BE_SEEN_THERE_V1] 29 Nov 2026. John moved the memory during a call: this
+            // window attached to the new memory before the phone had asserted its call there, read "not in the call", and
+            // hung up ("John-Phone left the call", 1.5 s after the move). An end that is not yet in the new memory has not
+            // left. Its absence means it left only after it has been seen in the memory this window is attached to.
+            if (room_->attached() != attached_seen_) { attached_seen_ = room_->attached(); other_on_ = false; }
             bool on = false;
             for (auto& x : room_->calls_of(with_)) if (x == session_) on = true;
             if (on) other_on_ = true;
@@ -1276,6 +1281,7 @@ private:
     QLabel* c_result_ = nullptr;
     uint64_t shown_changes_ = ~0ull;
     bool changing_ = false, other_on_ = false;
+    uint64_t attached_seen_ = 0;
     int calls_made_ = 0;
     // the script, and what it measures between two of its steps
     std::vector<std::string> steps_;

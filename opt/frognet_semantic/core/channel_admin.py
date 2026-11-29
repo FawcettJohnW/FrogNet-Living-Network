@@ -43,7 +43,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BUILD = "channel-admin-v7-20261128a"
+BUILD = "channel-admin-v8-20261129a"
 PROTOCOLS = ("tcp", "chorus", "openqasm")
 
 
@@ -167,8 +167,13 @@ def write_and_wait(role: str, value: dict, ends: int = 1, wait_s: float = 60.0) 
     known = set(C.reports())
 
     def done(rows):
+        # [AN_END_THAT_IS_NOT_IN_THE_CONTROLRAM_IS_NOT_THERE_V1] 29 Nov 2026. The ends of the network are
+        # the ones that say so in the ControlRam ([EVERY_END_OF_THE_NETWORK_IS_WAITED_FOR_V1]). A report in a Role's memory
+        # from an end the ControlRam does not list was left by a process that has ended: its node restarted it, or a
+        # chat ended after its memory was given back. On John's network the test counted 62 ends holding units's secret
+        # where 22 processes were running, and failed every step on daemons and chats that were not there.
         at = [(str(r.get("SensorName") or "")[len(pre):], r.get("data") or {}) for r in rows
-              if str(r.get("SensorName") or "").startswith(pre)]
+              if str(r.get("SensorName") or "").startswith(pre) and str(r.get("SensorName") or "")[len(pre):] in known]
         last["ends"] = len(at)
         last["missing"] = sorted(known - {n for n, _d in at})
 
@@ -227,7 +232,9 @@ def reports() -> dict:
     out = {n: dict(d) for n, d in C.reports().items()}
     for role in sorted(set(C.memories().values())):
         for n, d in C.reports(role).items():
-            e = out.setdefault(n, {})
+            if n not in out:
+                continue                             # [AN_END_THAT_IS_NOT_IN_THE_CONTROLRAM_IS_NOT_THERE_V1] (set, below)
+            e = out[n]
             for part in ("rams", "running"):
                 if isinstance(d.get(part), dict):
                     e.setdefault(part, {}).update(d[part])

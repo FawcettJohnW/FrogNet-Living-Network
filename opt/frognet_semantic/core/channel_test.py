@@ -69,7 +69,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BUILD = "channel-test-v11-20261128a"
+BUILD = "channel-test-v12-20261129a"
 passed = failed = 0
 rows = []          # the summary table: one row for each test, [part, what was tested, measured, passed]
 
@@ -268,8 +268,14 @@ def main(argv=None) -> int:
         return 1
 
     def ends_of(got):
+        # [AN_END_THAT_IS_NOT_IN_THE_CONTROLRAM_IS_NOT_THERE_V1] 29 Nov 2026. The ends of the network are
+        # the ones that say so in the ControlRam ([EVERY_END_OF_THE_NETWORK_IS_WAITED_FOR_V1]). A report in a Role's memory
+        # from an end the ControlRam does not list was left by a process that has ended: its node restarted it, or a
+        # chat ended after its memory was given back. On John's network the test counted 62 ends holding units's secret
+        # where 22 processes were running, and failed every step on daemons and chats that were not there.
+        there = set(C.reports())
         return {str(r.get("SensorName") or "")[len(pre):]: (r.get("data") or {}) for r in got
-                if str(r.get("SensorName") or "").startswith(pre)}
+                if str(r.get("SensorName") or "").startswith(pre) and str(r.get("SensorName") or "")[len(pre):] in there}
 
     def about(d):
         return (d.get("rams") or {}).get(role) or {}
@@ -715,6 +721,20 @@ def main(argv=None) -> int:
         except ValueError:
             pass                                     # (not the main thread: the simulator's own call)
         watching.clear()
+        if step_left is None:
+            # [THE_TEST_LEAVES_THE_ROLE_UNSEALED_HOWEVER_IT_ENDS_V1] 29 Nov 2026. Stopped from the keyboard, or ended by an
+            # error, the test left the Role sealed and at whatever protocol it had reached, and everything else that
+            # used the Role had to be told. It is one write, as part G's is.
+            try:
+                cur = C.read_setting(role) or {}
+                if cur.get("number") or cur.get("driver") not in (None, "tcp"):
+                    ok_ = C.write({"driver": "tcp", **({"step": cur["step"]} if cur.get("step") is not None else {})}, ram=role)
+                    print("\nThe test did not reach its end: %s's setting %s unsealed, on tcp (it was %s)."
+                          % (role, "is written back" if ok_ else "could NOT be written back",
+                             json.dumps({k: v for k, v in cur.items() if k != "check"}, sort_keys=True)), flush=True)
+            except Exception as e:
+                print("\nThe test did not reach its end and %s's setting could not be written back unsealed: %s: %s. "
+                      "This does it: channel_admin.py set %s --unseal" % (role, type(e).__name__, e, role), flush=True)
         if traffic is not None:
             print("\nStopping traffic and giving the test's memories back (this can take half a minute) ...", flush=True)
             traffic.end()

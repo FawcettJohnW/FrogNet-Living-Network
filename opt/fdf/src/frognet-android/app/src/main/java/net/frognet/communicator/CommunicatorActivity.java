@@ -120,6 +120,7 @@ public class CommunicatorActivity extends Activity {
     private TextView chanNowT, chanResultT;
     private EditText chanRamE;
     private int callsMade = 0;                       // calls this screen has been in since it opened
+    private long attachedSeen = 0;
     private boolean otherOn = false;                 // the other person has been seen in this call
     private static final int PICK_SECRET = 7, SCAN_SECRET = 8;
     private EditText nameE, ramE, mediaE, sayE;
@@ -376,6 +377,8 @@ public class CommunicatorActivity extends Activity {
             if (changed) drawChat(r);
             // [THE_CALL_ENDS_WHEN_THE_OTHER_LEAVES_V1] a call with one other person ends here when that person leaves it
             if (!with.isEmpty() && !with.startsWith("*")) {
+                // [AFTER_THE_MEMORY_MOVES_THE_OTHER_MUST_BE_SEEN_THERE_V1] (the desktop's src/app/main.cpp says why)
+                if (r.attached() != attachedSeen) { attachedSeen = r.attached(); otherOn = false; }
                 if (r.callsOf(with).contains(session)) otherOn = true;
                 else if (otherOn) { String who = with; Diag.log("[app] " + who + " left the call (session " + session + "): this end hangs up"); hangUp(who + " hung up"); }
             }
