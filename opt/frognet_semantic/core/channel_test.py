@@ -69,7 +69,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BUILD = "channel-test-v12-20261129a"
+BUILD = "channel-test-v13-20261129b"
 passed = failed = 0
 rows = []          # the summary table: one row for each test, [part, what was tested, measured, passed]
 
@@ -275,7 +275,7 @@ def main(argv=None) -> int:
         # where 22 processes were running, and failed every step on daemons and chats that were not there.
         there = set(C.reports())
         return {str(r.get("SensorName") or "")[len(pre):]: (r.get("data") or {}) for r in got
-                if str(r.get("SensorName") or "").startswith(pre) and str(r.get("SensorName") or "")[len(pre):] in there}
+                if str(r.get("SensorName") or "").startswith(pre) and (not there or str(r.get("SensorName") or "")[len(pre):] in there)}
 
     def about(d):
         return (d.get("rams") or {}).get(role) or {}

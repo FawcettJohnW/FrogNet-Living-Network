@@ -74,7 +74,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-BUILD = "channel-setting-kept-by-each-memory-host-v13-20261129a"
+BUILD = "channel-setting-kept-by-each-memory-host-v14-20261129c"
 SERVICE, VAR, SCOPE = "channel", "setting", "semantic"
 CONTROL_RAM = "databasehost_control.frognet"
 HOLD_S = 300.0
@@ -301,6 +301,9 @@ def _hosted() -> dict:
     return {mem: role for mem, role in memories().items() if at.get(mem.lower()) == {me}}
 
 
+_TAKEN_NOT_READ = ()                                 # _put_cell: the store took the write; its stamp was not read back
+
+
 def _put_cell(mem: str, role: str, value: dict, stamp: Optional[tuple]) -> Optional[tuple]:
     """This machine's cell of a Role's setting in one memory of the Role (a tuple is one cell for each machine that
     writes it, so this replaces what this machine wrote there before, and touches no other machine's cell). `stamp`:
@@ -319,9 +322,21 @@ def _put_cell(mem: str, role: str, value: dict, stamp: Optional[tuple]) -> Optio
         v[STAMP] = [stamp[0], stamp[1], stamp[2]]
     if not T.put(SERVICE, VAR, role, v, dbhost=mem, own=False):
         return None
-    mine = [c for c in _cells(T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role)), role, mem)
-            if str(c[2].get("SensorAddress") or "") == T.my_ip()]
-    return max(c[0] for c in mine) if mine else None     # (None: the write was answered and the cell is not there)
+    rows = T._values_raw(SERVICE, mem, name_like=T.var_name(VAR, role))
+    mine = [c for c in _cells(rows, role, mem) if str(c[2].get("SensorAddress") or "") == T.my_ip()]
+    if mine:
+        return max(c[0] for c in mine)
+    # [A_WRITE_THE_STORE_TOOK_IS_TAKEN_V1] 29 Nov 2026. The store answered the write and the read made straight after it
+    # does not show this machine's cell. Until now that was reported as "NOT taken": on John's network six of the
+    # test's writes said so while all 23 ends held each one and every key moved. The write is taken (the store said
+    # so); what the read returned is said here in full, since it is the thing that is not understood.
+    print("[CHANNEL-SETTING] %s [A_WRITE_THE_STORE_TOOK_IS_TAKEN_V1] %s: the store of %s answered the write of this machine's "
+          "cell (address %s) and the read made after it returned %d row(s) with no such cell: %s"
+          % (BUILD, role, mem, T.my_ip(), len(rows or []),
+             [(r.get("SensorID"), r.get("SensorName"), r.get("SensorType"), r.get("SensorAddress"), r.get("UpdatedAtEpoch"),
+               sorted((r.get("data") or {}).keys()) if isinstance(r.get("data"), dict) else type(r.get("data")).__name__)
+              for r in (rows or [])][:12]), flush=True)
+    return _TAKEN_NOT_READ
 
 
 def _keep_local() -> None:
@@ -350,9 +365,10 @@ def _keep_local() -> None:
             print("[CHANNEL-SETTING] %s [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] %s: this machine's own cell in %s, which it "
                   "hosts, was not written: %r; it is written when a read on a memory of the Role next returns" % (BUILD, role, mem, e), flush=True)
             continue
-        if at is None:
+        if at is None or at is _TAKEN_NOT_READ:
             print("[CHANNEL-SETTING] %s [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] %s: the write of this machine's own cell in %s "
-                  "was not taken; it is written when a read on a memory of the Role next returns" % (BUILD, role, mem), flush=True)
+                  "was not %s; it is written when a read on a memory of the Role next returns"
+                  % (BUILD, role, mem, "taken" if at is None else "read back"), flush=True)
             continue
         with _lock:
             _own[mem] = (stamp, held)
@@ -525,12 +541,24 @@ def write(value: dict, dbhost: str = CONTROL_RAM, ram: Optional[str] = None) -> 
         return False
     mem = ([m for m in mems if m in _hosted()] or mems)[0]
     # the newest stamp this machine can read among the Role's memories now; a memory that does not answer is said
-    seen = None
-    for m in mems:
+    # [THE_MEMORIES_ARE_READ_AT_ONCE_V1] 29 Nov 2026: one after another, across John's network (8 memories on 7 nodes),
+    # these reads were most of the 5 to 8 s a change took from the command to the last end.
+    seen, got = None, {}
+
+    def _read(m):
         try:
-            cell = _newest(T._values_raw(SERVICE, m, name_like=T.var_name(VAR, role)), role, m)
+            got[m] = _newest(T._values_raw(SERVICE, m, name_like=T.var_name(VAR, role)), role, m)
         except Exception as e:
-            print("[CHANNEL-SETTING] %s %s's memory %s did not answer the read made before the write (%s: %s)" % (BUILD, role, m, type(e).__name__, e), flush=True)
+            got[m] = e
+    readers = [threading.Thread(target=_read, args=(m,), daemon=True) for m in mems]
+    for t in readers:
+        t.start()
+    for t in readers:
+        t.join()
+    for m in mems:
+        cell = got.get(m)
+        if isinstance(cell, Exception):
+            print("[CHANNEL-SETTING] %s %s's memory %s did not answer the read made before the write (%s: %s)" % (BUILD, role, m, type(cell).__name__, cell), flush=True)
             continue
         if cell is not None and (seen is None or cell[0] > seen):
             seen = cell[0]
@@ -538,6 +566,12 @@ def write(value: dict, dbhost: str = CONTROL_RAM, ram: Optional[str] = None) -> 
     if at is None:
         print("[CHANNEL-SETTING] %s the setting of %s was NOT taken by its memory %s" % (BUILD, role, mem), flush=True)
         return False
+    if at is _TAKEN_NOT_READ:
+        print("[CHANNEL-SETTING] %.6f %s [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] %s: one write, into %s, taken; the stamp its "
+              "store gave it was not read back, so it is not compared with the stamps of the Role's other memories"
+              % (time.time(), BUILD, role, mem), flush=True)
+        _nothing_of_a_role_is_left_in_the_controlram(role)
+        return True
     if seen is not None and at <= seen:
         # [AN_ADMINS_WRITE_IS_THE_NEWEST_V1] The store this write went into stamped it no later than a setting already
         # in the Role's memories: that one was stamped by another store, whose clock is ahead of this one's (a node
@@ -553,6 +587,8 @@ def write(value: dict, dbhost: str = CONTROL_RAM, ram: Optional[str] = None) -> 
         if at is None:
             print("[CHANNEL-SETTING] %s the setting of %s was NOT taken by its memory %s" % (BUILD, role, mem), flush=True)
             return False
+        if at is _TAKEN_NOT_READ:
+            at = later
     print("[CHANNEL-SETTING] %.6f %s [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] %s: one write, into %s, stamped %s; each machine "
           "that hosts a memory of the Role takes it into its own" % (time.time(), BUILD, role, mem, list(at)), flush=True)
     _nothing_of_a_role_is_left_in_the_controlram(role)

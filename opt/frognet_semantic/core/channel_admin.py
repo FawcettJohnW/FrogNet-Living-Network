@@ -43,7 +43,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BUILD = "channel-admin-v8-20261129a"
+BUILD = "channel-admin-v9-20261129b"
 PROTOCOLS = ("tcp", "chorus", "openqasm")
 
 
@@ -173,7 +173,9 @@ def write_and_wait(role: str, value: dict, ends: int = 1, wait_s: float = 60.0) 
         # chat ended after its memory was given back. On John's network the test counted 62 ends holding units's secret
         # where 22 processes were running, and failed every step on daemons and chats that were not there.
         at = [(str(r.get("SensorName") or "")[len(pre):], r.get("data") or {}) for r in rows
-              if str(r.get("SensorName") or "").startswith(pre) and str(r.get("SensorName") or "")[len(pre):] in known]
+              if str(r.get("SensorName") or "").startswith(pre) and (not known or str(r.get("SensorName") or "")[len(pre):] in known)]
+        # (not known: the ControlRam did not answer, as on one side of a network that is apart; the ends are then the
+        # ones that report in the Role's memory, as before)
         last["ends"] = len(at)
         last["missing"] = sorted(known - {n for n, _d in at})
 
@@ -230,11 +232,12 @@ def reports() -> dict:
     Role's own memories, of that Role. One report for each end, its "rams" and "running" holding every Role it told."""
     from core import channel_setting as C
     out = {n: dict(d) for n, d in C.reports().items()}
+    known = set(out)                                 # (none: the ControlRam did not answer; see set, below)
     for role in sorted(set(C.memories().values())):
         for n, d in C.reports(role).items():
-            if n not in out:
+            if known and n not in known:
                 continue                             # [AN_END_THAT_IS_NOT_IN_THE_CONTROLRAM_IS_NOT_THERE_V1] (set, below)
-            e = out[n]
+            e = out.setdefault(n, {})
             for part in ("rams", "running"):
                 if isinstance(d.get(part), dict):
                     e.setdefault(part, {}).update(d[part])
