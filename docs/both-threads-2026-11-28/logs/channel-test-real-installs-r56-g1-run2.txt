@@ -1,0 +1,29 @@
+[CHANNEL-TEST] channel-test-v11-20261128a on 10.61.61.1; this node's build: channel-setting-is-in-the-roles-ram-v11-20261128c channel-frame-v15-20261128a held-fire-v2-20261123g
+
+A. Who is there
+  [PASS] 3 end(s) report, on 2 node(s): 10.61.61.1 (proxy_main.py), 10.62.62.1 (daemon_main.py+proxy_main.py)
+  [FAIL] every node has both its daemon and its proxy reporting
+         not both on: 10.61.61.1
+  [PASS] every node's daemon and proxy run this node's build
+
+M. A memory for units on every other node, placed by the network's own application election
+  [FAIL] this node's hosts file names 2 memories for units, one on each other node and one that part L moves, 120.0 s after they were asked for
+         not placed within 120 s: unitsHost.protocoltest-10-62-62-1 (wanted on 10.62.62.1, is nowhere), unitsHost.protocoltest-moving (wanted on 10.62.62.1, is nowhere). The tunnel daemon's journal says why, on lines with APP_HOST_ELECT.
+  [FAIL] the test ran to its end
+         RuntimeError: no memory for units was placed: there is no traffic to test with
+
+M. The test's memories
+  [PASS] the test's 3 tuples are removed and the election has taken its 1 names out of this node's hosts file, 0.0 s after
+
+SUMMARY  channel-test-v11-20261128a, the Role 'units'
++------+---------------------------------------------------------------+---------------------+--------+
+| Part | Test                                                          | Measured            | Result |
++------+---------------------------------------------------------------+---------------------+--------+
+| A    | Every node reports: daemon, proxy, one build                  | 3 ends, 2 nodes     | FAIL   |
+| M    | The election places a memory for the Role on every other node | 2 memories, 120.0 s | FAIL   |
+| -    | The test itself                                               |                     | FAIL   |
+| M    | The test's memories are given back                            | 3 tuples, 0.0 s     | PASS   |
++------+---------------------------------------------------------------+---------------------+--------+
+4 test(s): 1 passed, 3 failed.  (6 checks: 3 passed, 3 failed.)
+
+RESULT FAIL  3 passed, 3 failed.  The test did not reach its end.  Each FAIL line above names the ends it is about.
