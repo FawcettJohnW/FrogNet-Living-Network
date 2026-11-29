@@ -311,6 +311,45 @@ def main():
     check("through all of the above no cell was removed by anyone: a machine rewrites its own cell and touches no other "
           "(removing 'the older cell' by its id lost a write between machines, 28 Nov 2026)", not REMOVED, REMOVED)
 
+    print("11. a report refused because the Role is sealed is written again at once ([A_REPORT_REFUSED_FOR_THE_SEAL_IS_WRITTEN_AGAIN_V1])")
+    # (between machines, 28 Nov 2026: the report went out 57 ms before this node's proxy sealed for the Role, the
+    # memory's daemon refused it, and it was owed to a held read that did not return: the Admin waited 60 s.)
+    def reports(refusals, why):
+        """The report writer run once on Seattle5, with the memory's store refusing the first `refusals` reports for
+        the reason `why`. Returns (the reports sent to the Role's memories, whether a report is still owed)."""
+        machine("Seattle5")
+        sent, said = [], {"why": ""}
+
+        class R(T):
+            @staticmethod
+            def put(service, var, scope, value, dbhost=None, own=True, **k):
+                if dbhost == C.CONTROL_RAM:
+                    return True
+                sent.append((dbhost, scope))
+                said["why"] = why if len(sent) <= refusals else ""
+                return len(sent) > refusals
+
+            @staticmethod
+            def last_put_failure():
+                return said["why"]
+        was = C._tuples, C.memories, C.builds
+        C._tuples, C.memories, C.builds = (lambda: (R, H)), (lambda role=None: {MEMS[0]: ROLE}), (lambda: "the oracle")
+        try:
+            C._say_where_i_am(None)
+        finally:
+            C._tuples, C.memories, C.builds = was
+        return sent, C._report_owed
+    seal = "HTTPError:HTTP Error 403: Forbidden body=Daemon: the Role 'units' is sealed: its traffic is taken only inside the frame [SEALED_AT_NUMBER 77]"
+    sent, owed = reports(0, "")
+    check("a report that is taken is written once", len(sent) == 1 and not owed, (sent, owed))
+    sent, owed = reports(2, seal)
+    check("refused twice for the seal, it is written a third time at once and nothing is owed", len(sent) == 3 and not owed, (sent, owed))
+    sent, owed = reports(9, seal)
+    check("refused every time for the seal, it is written four times in all (three again) and is then owed to the next held read",
+          len(sent) == 4 and owed, (sent, owed))
+    sent, owed = reports(9, "URLError:<urlopen error [Errno 111] Connection refused>")
+    check("refused for any other reason it is written once and owed to the next held read, as before", len(sent) == 1 and owed, (sent, owed))
+
     print("\n%d passed, %d failed" % (passed, failed))
     print("ORACLE: %s" % ("PASS" if not failed else "FAIL"))
     return 0 if not failed else 1

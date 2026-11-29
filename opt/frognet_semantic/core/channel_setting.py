@@ -74,7 +74,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-BUILD = "channel-setting-kept-by-each-memory-host-v12-20261128d"
+BUILD = "channel-setting-kept-by-each-memory-host-v12-20261128e"
 SERVICE, VAR, SCOPE = "channel", "setting", "semantic"
 CONTROL_RAM = "databasehost_control.frognet"
 HOLD_S = 300.0
@@ -889,7 +889,25 @@ def _say_where_i_am(v: Optional[dict]) -> None:
                 # [A_REPORT_NAMES_ITS_ROLE_V1] several memories of one node are one store (seen in the simulator, 28 Nov
                 # 2026: Seattle3B hosts assessment, compute and instructor; an end's three reports were one cell and
                 # the last written was the only one read). So a Role's report is named for the Role and the end.
-                if not T.put(SERVICE, "at", "%s~%s" % (role, me), mine, dbhost=mem, own=True):
+                taken = False
+                for again in range(4):
+                    taken = bool(T.put(SERVICE, "at", "%s~%s" % (role, me), mine, dbhost=mem, own=True))
+                    # [A_REPORT_REFUSED_FOR_THE_SEAL_IS_WRITTEN_AGAIN_V1] between machines, 28 Nov 2026 (the Roles
+                    # exercise, about one run in ten): a Role had just been sealed; this end held the setting, and
+                    # its node's proxy held it too but was 57 ms from sealing with it. The report went out
+                    # unsealed and the memory's daemon refused it, 403 [SEALED_AT_NUMBER n]. It was owed to "a held
+                    # read of this end next returning", and none did: the Admin's command waited 60 s for the end's
+                    # report and counted it behind. As for the hold (_run_memory): that refusal is the event. It
+                    # came back through this node's proxy, which seals for the Role from there on: the report is
+                    # written again at once, three times at most, and after that it is owed as before.
+                    told = None if taken else re.search(r"\[SEALED_AT_NUMBER (\d+)\]", getattr(T, "last_put_failure", lambda: "")())
+                    if taken or not told or again == 3:
+                        break
+                    learned(role, int(told.group(1)))
+                    print("[CHANNEL-SETTING] %s [A_REPORT_REFUSED_FOR_THE_SEAL_IS_WRITTEN_AGAIN_V1] this end's report for the "
+                          "Role %s was refused by its memory %s because the Role is sealed (number %s); written again now "
+                          "(%d of 3)" % (BUILD, role, mem, told.group(1), again + 1), flush=True)
+                if not taken:
                     ok = False
                     print("[CHANNEL-SETTING] %s this end's report for the Role %s was not taken by its memory %s; it is "
                           "written again when a held read of this end next returns" % (BUILD, role, mem), flush=True)
