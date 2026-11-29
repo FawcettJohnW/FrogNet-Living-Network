@@ -44,7 +44,7 @@ class Stream {
 public:
     using Say = std::function<void(const std::string&)>;
     // fd: a connected socket (not closed here). opener: this end opened it. role: the Role whose channel carries it.
-    Stream(int fd, bool opener, std::string role, std::string far, std::string fnid = "",
+    Stream(int fd, bool opener, std::string role, std::string far_end, std::string fnid = "",
            std::string secrets = channel_frame::DEFAULT_SECRETS, Say say = nullptr);
 
     // The setting this process holds for the Role (nullopt: none). Anyone, any time; the switch goes into the stream.

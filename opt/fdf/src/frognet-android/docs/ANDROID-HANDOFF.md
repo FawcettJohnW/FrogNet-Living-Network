@@ -6,7 +6,15 @@
 > and RAM manager) on the app's screen; its built-in first pond is John's own region. How to install a region and
 > the app: `docs/OPERATING.md` in the FrogNet repository. The dated sections below are the record of each build.
 >
-> **2026-11-27: the Communicator is r13** (`comms-android-2026-11-27-r13`): [A_CALL_IS_ANSWERED_AT_THIS_ENDS_ADDRESS_V1] a call is joined at this phone's own address for the Communicator's media server (the pond's cell), whatever address the offer carries; the log says the offer's when it differs. `run_tests.sh` passes all seven steps.
+> **2026-11-28: the Communicator is r14** (`comms-android-2026-11-28-r14`): [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] the phone's
+> frame (`core/ChannelFrame.java`, `channel-frame-java-v2-20261128a`) is the frame of the Python v15 and C++ v8 frames. The
+> phone keeps its secrets encoded with its own random value (`files/channel_node_value`); a secret it already holds is
+> encoded at its first read; Import secret goes through the same store and refuses a file that is another machine's stored
+> copy (those only decode on that machine: use the FrogNet QR code). A sender states its number at each switch of
+> encryption; a receiver moves the secret it holds forward, in memory, up to 100 steps to open it, and past that says the
+> secret must be taken again from the QR code. `communicator-test/run_tests.sh`: seven steps pass.
+>
+> **2026-11-27: r13** (`comms-android-2026-11-27-r13`): [A_CALL_IS_ANSWERED_AT_THIS_ENDS_ADDRESS_V1] a call is joined at this phone's own address for the Communicator's media server (the pond's cell), whatever address the offer carries; the log says the offer's when it differs. `run_tests.sh` passes all seven steps.
 >
 > **Before that, r12** (`comms-android-2026-11-27-r12`): [THE_PHONE_SPEAKS_THE_FRAME_V1] the phone always speaks the frame. The switch that turned it off is gone (a phone on which it was off speaks it again from this build); the Security page says "This phone speaks the frame". So r11's refusal of a call (sealed, phone not speaking the frame) can no longer come up. `run_tests.sh` steps 5 and 7 and the typecheck pass on it.
 >

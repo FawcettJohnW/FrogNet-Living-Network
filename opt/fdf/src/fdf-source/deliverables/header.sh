@@ -102,6 +102,12 @@ systemctl enable fdf-app.service frognet-host.service fdf-inherit.service >/dev/
 systemctl restart fdf-inherit.service && echo "== fdf-inherit.service started ($(sed -n 's/^BUILD_TAG = "\(.*\)"/\1/p' /opt/fdf/bin/fdf-inherit))" || echo "fdf-install: fdf-inherit.service did not start: journalctl -u fdf-inherit"
 if [ -z "$INV" ]; then
   systemctl restart frognet-tunnel-daemon-v3
+  # [AN_UPDATE_RUNS_WHAT_IT_LAID_V1] 28 Nov 2026: this bundle carries the semantic daemon's and proxy's files
+  # (opt/frognet_semantic core, daemon, proxy: the frame, a Role's setting). Laid and not restarted, the node would go
+  # on running the old ones while its files say the new build. Each is restarted if it is running here.
+  for u in frognet-daemon.service frognet-proxy.service; do
+    systemctl is-active --quiet $u && { systemctl restart $u && echo "== $u restarted" || echo "fdf-install: $u did not restart: journalctl -u $u"; }
+  done
   for u in fdf-facts.service fdf-client.service fdf-app.service frognet-host.service fdf-addin-dc.service; do
     [ -e /etc/systemd/system/$u ] && { systemctl restart $u && echo "== $u restarted" || echo "fdf-install: $u did not restart: journalctl -u $u"; }
   done

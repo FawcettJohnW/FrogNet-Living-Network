@@ -48,8 +48,8 @@ bool readable(int fd, int wait_ms) {
 }
 }   // namespace
 
-Stream::Stream(int fd, bool opener, std::string role, std::string far, std::string fnid, std::string secrets, Say say)
-    : fd_(fd), opener_(opener), role_(std::move(role)), codec_(opener, std::move(far), std::move(fnid), std::move(secrets), std::move(say)) {}
+Stream::Stream(int fd, bool opener, std::string role, std::string far_end, std::string fnid, std::string secrets, Say say)
+    : fd_(fd), opener_(opener), role_(std::move(role)), codec_(opener, std::move(far_end), std::move(fnid), std::move(secrets), std::move(say)) {}
 
 void Stream::setting(std::optional<channel_frame::Setting> s) {
     codec_.setting(role_, std::move(s));

@@ -83,7 +83,7 @@ How it goes under the frame:
 - 28 Nov 12:50 PT. Stopped here at a checkpoint: steps 1 and 2 pushed, step 3 designed above. Nothing of step 3 is in
   the tree.
 
-## The secret is stored encoded by its own node (ruled 28 Nov 2026 13:22 to 13:27 PT; BUILT in Python and C++, NOT in Java)
+## The secret is stored encoded by its own node (ruled 28 Nov 2026 13:22 to 13:27 PT; BUILT in Python, C++ and Java)
 
 John: "the item reads the value from sealed memory, but it is its own sealed memory, not somebody else. That will only
 decode with the key it has and no other. It can then use that to advance." "nobody but the node needs to know the
@@ -113,3 +113,13 @@ and read the same encoded files; the Communicator's test_channel, a call across 
 the memory moving: pass. NOT done: Android's `ChannelFrame.java` (the phone still stores its secrets plain in the
 app's private directory); the Windows path compiles only under MSVC with OpenSSL and was not compiled here; the
 simulator's full gate has not been run on this.
+
+## 28 Nov 2026, later: the phone's frame
+
+`core/ChannelFrame.java` is `channel-frame-java-v2-20261128a`: the v14 rules (a switch states the sender's number, the
+secret is advanced up to 100 steps, an end with no setting learns it, NOT OPENED once for each stated number) and the
+encoded store (`files/channel_node_value`). Import secret goes through the same store. The phone's frame test has the
+start-with-only-the-secret check at 0, 3, 100 and 101 steps in all three pairings (Java/C++, C++/Java, Java/Java).
+Found on the way and fixed in the C++ frame (v8b): an unsealed message into a sealed end was asked for again every time
+it came, so two ends whose settings differed went round until the late one arrived. Step 4's `RamSession` wiring is
+not built; it waits on step 3.

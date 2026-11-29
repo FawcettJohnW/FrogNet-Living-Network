@@ -1042,6 +1042,43 @@ switched, the design as built, and in its section 11.3 what is built and what is
 
 ---
 
+### 10c.1 The frame since 28 Nov 2026 (Python v15, C++ v8, Java v2: one frame, three implementations)
+
+John, 28 Nov 2026: "all we have to do is advance the existing secret until it has a key that matches the current one,
+and we're done. If we go too many generations (100?), it fails and must be reset by hand." "Reset means using the qr
+code again." "the item reads the value from sealed memory, but it is its own sealed memory, not somebody else."
+
+- `[A_SWITCH_STATES_THE_SENDERS_NUMBER_V1]` A sender states its number, its node's FNID and the Role in the clear when it
+  names a sequence and again at each switch of encryption. The step of the secret is never on the wire.
+- `[THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1]` A receiver whose frame does not open moves the secret it holds
+  forward in memory, a step at a time, up to 100 steps, trying each algorithm. Nothing is sent to catch up. Past 100
+  nothing opens and the secret is taken again from the FrogNet QR code. A secret moves forward only.
+- `[AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1]` An end given no setting runs what the far end stated until it
+  is given the Role's own setting.
+- `[NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1]` once for each number a sender states, never each time.
+- `[A_NODE_STORES_ITS_SECRETS_ENCODED_V1]` A machine keeps each secret encoded with its own random value
+  (`<secrets>/../channel_node_value`; on a phone the app's private `files/channel_node_value`). A plain secret is
+  encoded where it lies at its first read. A copy of a machine's secret file does not decode on another machine:
+  a secret reaches another machine by QR code, never by copying the file.
+- `[A_ROLES_SETTING_IS_IN_THE_ROLES_OWN_RAM_V1]` A Role's setting and each end's report are in the Role's own memory;
+  the ControlRam holds the semantic default and nothing that names a Role
+  (`opt/frognet_semantic/docs/ROLE-SETTING-IS-IN-THE-ROLES-RAM.md`).
+- The Communicator's A/V planes are under the frame. Its RAM connection is not yet
+  (`ribbit/examples/communicator/docs/THE-RAM-CONNECTION-UNDER-THE-FRAME.md`: steps 1, 2 and 4's frame are built;
+  3, 5 and 6 are not).
+- Tests: `core/test_channel_frame_oracle.py`, `core/test_secret_moves_forward_oracle.py`,
+  `ribbit/cpp/tests/test_channel_frame_oracle.py`, `ribbit/cpp/tests/test_sealed_stream.cpp`, and for the phone
+  `opt/fdf/src/frognet-android/communicator-test/run_tests.sh` (seven steps).
+
+### 10c.2 One working branch, one node file per machine type (28 Nov 2026)
+
+John: "hand me a set of changes for both this and the invitation inheritence threads. You should have both been
+checking into the same branch." `communicator-keys-20261124` holds the protocol layer, the Communicator and the
+inherited-admission work together. The node's file is the installer `fdf-install-<arch>.run`
+(`opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh`); since r56 it also carries the Communicator's servers
+(`/opt/fdf/comms`, built by `tools/build_comms_static.sh arm64|x86_64`). `simulation/run_all.py` keeps what every step
+said in `/tmp/run_all.<step>.last.txt` and a FAIL line names the file.
+
 # WHAT AN APPLICATION CANNOT DO
 
 Stated because a prospective user designed an unbuildable system from this site

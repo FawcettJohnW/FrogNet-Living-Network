@@ -130,27 +130,32 @@ def _run_proc(label, argv, optional_tool=None, retry=True):
         print(f"  [SKIP] {label}  ({optional_tool} not present)")
         return (label, 0)
 
-    def _once():
+    # [A_FAILED_STEP_KEEPS_WHAT_IT_SAID_V1] 28 Nov 2026: a step that failed once in the gate and passed seven times alone
+    # had left nothing to read, because its output went to /dev/null. Every step's output is kept, one file a step and
+    # a second for its second try; a FAIL line names the file.
+    import re
+    kept = "/tmp/run_all.%s" % re.sub(r"[^A-Za-z0-9]+", "_", " ".join(argv))[:150].strip("_")
+
+    def _once(path):
         try:
-            return subprocess.run([sys.executable] + argv, cwd=_PARENT,
-                                  stdout=subprocess.DEVNULL,
-                                  stderr=subprocess.DEVNULL).returncode
+            with open(path, "w") as out:
+                return subprocess.run([sys.executable] + argv, cwd=_PARENT, stdout=out, stderr=subprocess.STDOUT).returncode
         except Exception as e:  # noqa: BLE001
             print(f"  [ERROR] {label}: {type(e).__name__}: {e}")
             return 1
 
-    rc = _once()
+    rc = _once(kept + ".last.txt")
     if rc == 0:
         print(f"  [PASS] {label}  (rc=0)")
         return (label, 0)
     if not retry:
-        print(f"  [FAIL] {label}  (rc={rc})")
+        print(f"  [FAIL] {label}  (rc={rc}; what it said: {kept}.last.txt)")
         return (label, rc)
-    rc2 = _once()
+    rc2 = _once(kept + ".second.last.txt")
     if rc2 == 0:
-        print(f"  [PASS] {label}  (rc=0 on 2nd try - 1st flaked under load, not a break)")
+        print(f"  [PASS] {label}  (rc=0 on 2nd try - 1st flaked under load, not a break; what the 1st said: {kept}.last.txt)")
         return (label, 0)
-    print(f"  [FAIL] {label}  (rc={rc2}, failed twice - genuine)")
+    print(f"  [FAIL] {label}  (rc={rc2}, failed twice - genuine; what it said: {kept}.last.txt and {kept}.second.last.txt)")
     return (label, rc2)
 
 

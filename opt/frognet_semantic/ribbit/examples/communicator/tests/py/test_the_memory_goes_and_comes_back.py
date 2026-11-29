@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
 """test_the_memory_goes_and_comes_back.py BUILD_DIR -- [A_FAILED_STEP_DOES_NOT_END_THE_WINDOW_V1] John's Windows window,
 27 Nov 2026: comms-ram on the node went away during a call and the window ended ("Qt has caught an exception thrown
 from an event handler"). Two comms-app windows in a call; comms-ram and comms-media are killed and, 8 s later, started
