@@ -64,3 +64,32 @@ tab keeps 6000 lines).
 
 Tests on this build: the desktop's test_call, test_channel, test_media_link, test_media_rates, test_edges pass; the
 phone's `communicator-test/run_tests.sh`, all seven steps, passes.
+
+## What it found, and the fix (Android r16, desktop app r14), 29 Nov 2026
+
+One run answered it. The media server had read every byte the phone sent the moment it arrived (`rxq=0` on every
+line, its reader never away more than 0.15 ms). The path from the phone to the media server's node carried about
+110 kB/s, at a round trip of 105 to 175 ms with segments out of order; the phone opened at 1280x720 and wrote 180 kB
+in its first 0.85 s. Its 64 kB send buffer filled, the socket took nothing for 515 ms, and the sender's rule (250 ms
+to finish a unit, 250 ms for its padding, then the stream is "desynced" and this end closes the connection) ended the
+call before the ladder, which reads once a second, had moved. Both ends' radios and interfaces were clean. Which hop
+between the phone's tunnel and the node's `wg0` limits the path was not measured: nothing between them is instrumented.
+
+John: "The Android device should auto step down to the level the channel can run", and of shedding instead of ending
+the call: "That should have been the case already. And the dropped frames are not interfering with audio."
+
+The fix, tag `[A_SLOW_PATH_SHEDS_IT_DOES_NOT_END_THE_CALL_V1]`: a sender NEVER WAITS ON ITS SOCKET. A unit the socket
+takes only part of is aborted at once; the rest of its declared length is owed as padding ending in the abort
+sentinel, so the stream stays framed; while padding is owed every new unit is shed and reported dropped, which is
+what the ladder counts; the writer pays the padding as the socket takes it. This was already the media server's rule
+toward a viewer (`plane.cpp`, debt mode). Now it is the phone's sender's (`core/Plane.java`, `sendUnit`, `payDebt`;
+the wait-then-close code is removed) and the desktop app's (`src/comms/call.cpp` sets debt mode on both its planes).
+A slow socket no longer ends a connection; only an error from the socket does. Audio is its own connection.
+
+Test: step 8 of the phone's `communicator-test/run_tests.sh` (`Probe slowpath`, `slow_path_relay.py`). The phone's
+sender, as on a real call, over a path of 40 kB/s and over one of 110 kB/s that carries nothing for 700 ms in every
+3 s. Before the fix the call ended 0.9 s and 2.4 s after the camera started, with the same DESYNCED lines as on the
+phone. After it: still up after 30 s on both, the size down to 640x360 within two seconds, 1500 of 1500 audio packets
+sent and none shed, and the media server parsed everything, the aborted units included. The desktop's sender
+(comms-feed) over 40 kB/s with the stalls: still sending after 25 s, down to 320x240, 1250 of 1250 audio packets at
+the server.

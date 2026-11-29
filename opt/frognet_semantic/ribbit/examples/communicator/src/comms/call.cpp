@@ -65,6 +65,14 @@ Call::Call(const std::string& host, int port, const std::string& name, const std
     for (int i = 0; i < 8; ++i) tag.push_back(uint8_t('a' + rng() % 26));       // one teardown tag, both planes
     auto open = [&](uint8_t kind) {
         auto p = std::make_unique<Plane>(Plane::connect_to(host_, port_, 8000));   // [A_HANG_IS_THE_WORST_REPORT_V1]
+        // [A_SLOW_PATH_SHEDS_IT_DOES_NOT_END_THE_CALL_V1] 29 Nov 2026. A sender never waits on its socket either: a unit
+        // the socket takes only part of is aborted, its padding owed, and units are shed until it is paid, as the
+        // media server has always done toward a viewer. Until now a sender waited FINISH_MS for the rest, FINISH_MS
+        // for the padding, and then closed its own connection: on a path slower than the size it opened at, the call
+        // ended inside a second, before the ladder (which counts what is shed) had read once. Now what is shed walks
+        // the ladder down to what the path carries and the call stays up. (The phone's sender: core/Plane.java.)
+        p->set_debt_mode(true);
+        p->set_label(std::string(kind == PLANE_VIDEO ? "video->" : "audio->") + host_ + ":" + std::to_string(port_));
         if (auto ch = Channel::of_process())               // [THE_CALL_IS_UNDER_THE_FRAME_V1] this end opened the connection
             p->set_channel(ch->codec(true, host_ + ":" + std::to_string(port_) + (kind == PLANE_VIDEO ? " video" : " audio")), ch->role());
         Bytes decl{kind};

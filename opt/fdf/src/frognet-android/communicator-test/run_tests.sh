@@ -87,3 +87,32 @@ for n in 1 4; do
   else echo "FAIL lowered and raised $n time(s): $(grep '^RESULT' $OUT/test_slider_$n.log | cut -c8-)"; fi
 done
 kill $SL_RAM $SL_MEDIA 2>/dev/null || true
+
+echo "== 8 a slow path walks the ladder down and the call stays up"
+# [A_SLOW_PATH_SHEDS_IT_DOES_NOT_END_THE_CALL_V1] the phone's sender as on a real call (1280x720 from the first frame,
+# the link slider untouched, audio every 20 ms) with a slow path between it and the real media server
+# (slow_path_relay.py): 40 kB/s; then 110 kB/s that carries nothing at all for 700 ms in every 3 s (John's network,
+# 29 Nov 2026: about 110 kB/s, and the phone's socket took nothing for 515 ms). The call must still be up after 30 s,
+# the size sent must have come down from 1280x720, no audio may have been shed, and the media server must have read
+# the phone's video without one unit it could not parse. Then the desktop's sender (comms-feed) over the worse of
+# the two: still running after 25 s, every audio packet at the server.
+"$B/comms-ram" --listen 127.0.0.1:24750 > /dev/null 2>&1 & SP_RAM=$!; sleep 1
+"$B/comms-media" --listen 127.0.0.1:24770 --ram 127.0.0.1:24750 > $OUT/slow_media.log 2>&1 & SP_MEDIA=$!; sleep 1
+for path in "40000" "110000 700 3000"; do
+  python3 $TD/slow_path_relay.py 24771 24770 $path > /dev/null 2>&1 & SP_RELAY=$!; sleep 0.5
+  L=$OUT/test_slow_path_$(echo $path | tr ' ' '_').log
+  timeout 80 java -cp build/jvm Probe slowpath 24750 24771 Phone 30 $OUT/slow.dump > $L 2>&1 || true
+  kill $SP_RELAY 2>/dev/null || true; sleep 0.5
+  if grep -q "^RESULT UP" $L && ! grep -q "^RESULT SIZE 1280x720, held for the last 30" $L && grep -q "^RESULT AUDIO sent=[0-9]* shed=0$" $L && grep -Eq "^T .* (854x480|640x360|480x360|320x240|160x120|audio only)" $L
+  then echo "PASS the phone over a path of ($path): $(grep '^RESULT' $L | cut -c8- | tr '\n' ';')"
+  else echo "FAIL the phone over a path of ($path): $(grep '^RESULT' $L | cut -c8- | tr '\n' ';')"; fi
+done
+if grep "ENDED Phone video" $OUT/slow_media.log | grep -vq " bad=0 "; then echo "FAIL the media server could not parse something the phone sent after an aborted unit"
+else echo "PASS the media server parsed everything the phone sent, the aborted units included ($(grep -c 'ENDED Phone video' $OUT/slow_media.log) connections)"; fi
+python3 $TD/slow_path_relay.py 24771 24770 40000 700 3000 > /dev/null 2>&1 & SP_RELAY=$!; sleep 0.5
+timeout 25 "$B/comms-feed" --ram 127.0.0.1:24750 --media 127.0.0.1:24771 --name "Chapel camera" --video "$C/media/stock-720p.mp4" --tone 440 > $OUT/test_slow_path_desktop.log 2>&1; FEED_RC=$?
+sleep 1
+AUD=$(grep 'Chapel camera audio' $OUT/slow_media.log | tail -1 | grep -o 'reading it): audio=[0-9]*' | cut -d= -f2)
+if [ "$FEED_RC" = 124 ] && [ "${AUD:-0}" -ge 1100 ]; then echo "PASS the desktop's sender over a path of (40000 700 3000): still sending after 25 s; $AUD audio packets at the server; $(grep '^\[feed\] L' $OUT/test_slow_path_desktop.log | tail -1)"
+else echo "FAIL the desktop's sender over a path of (40000 700 3000): ended with $FEED_RC; ${AUD:-0} audio packets at the server; $(tail -1 $OUT/test_slow_path_desktop.log)"; fi
+kill $SP_RELAY $SP_RAM $SP_MEDIA 2>/dev/null || true

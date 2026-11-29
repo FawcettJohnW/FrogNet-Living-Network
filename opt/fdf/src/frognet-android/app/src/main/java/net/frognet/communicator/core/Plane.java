@@ -86,7 +86,8 @@ public final class Plane {
         return label + " age_ms=" + (System.nanoTime() - bornNs) / 1000000L + " " + sockNote
             + " | send: handed a/k/v/c=" + dHanded[0] + "/" + dHanded[1] + "/" + dHanded[2] + "/" + dHanded[3]
             + " whole a/k/v/c=" + dWhole[0] + "/" + dWhole[1] + "/" + dWhole[2] + "/" + dWhole[3] + " whole_bytes=" + dWholeBytes
-            + " shed block=" + dShedWouldBlock + " frame=" + dShedFrameBusy + " aborted padded=" + dAbortedPadded + " desynced=" + dDesynced
+            + " shed block=" + dShedWouldBlock + " debt=" + dShedInDebt + " frame=" + dShedFrameBusy + " aborted debt=" + dAbortedDebt + " padded=" + dAbortedPadded
+            + " debt_now=" + (debt == null ? 0 : debt.length - debtOff) + " debt_paid=" + dDebtPaid + " desynced=" + dDesynced
             + " part_writes=" + dPartWrites + " finish_ms total=" + dFinishMsTotal + " max=" + fMax + " retry_waits=" + dRetryWaits
             + " owed sent=" + dOwedSent + " refused=" + dOwedRefused + " pad_bytes=" + dPadBytes
             + " job_wait_us total=" + dJobWaitUsTotal + " max=" + jMax + " queue now=" + waiting + " max=" + qMax + " errors=" + dSendErrors
@@ -209,8 +210,9 @@ public final class Plane {
             Job j;
             synchronized (hand) {
                 while (jobs.isEmpty() && !owedPending && !stopWriter) {
-                    // something owed that the socket would not take: wait a moment for room, then try again
-                    try { if (refused) { hand.wait(RETRY_WAIT_MS); break; } hand.wait(); } catch (InterruptedException e) { return; }
+                    // something owed that the socket would not take (a call of the frame's, padding): wait a moment
+                    // for room, then try again
+                    try { if (refused || debt != null) { hand.wait(RETRY_WAIT_MS); break; } hand.wait(); } catch (InterruptedException e) { return; }
                 }
                 if (stopWriter) break;
                 j = jobs.pollFirst();
@@ -218,7 +220,8 @@ public final class Plane {
             }
             String error = null;
             try {
-                refused = !writeOwed();
+                boolean square = payDebt();
+                refused = !square || !writeOwed();
                 if (j != null) j.result = writeBody(j.body, j.kind);
             } catch (Closed e) { error = e.getMessage(); }
             catch (ChannelFrame.Gone e) { error = "the frame: " + e.getMessage(); }
@@ -275,7 +278,52 @@ public final class Plane {
     }
 
     /** What goes on the wire: one length, one unit. Whole, or nothing, or abort padding to the declared length. */
+    // [A_SLOW_PATH_SHEDS_IT_DOES_NOT_END_THE_CALL_V1] 29 Nov 2026. Until now a unit the socket took only part of was
+    // waited on for FINISH_MS, then its padding for FINISH_MS more, and if neither went the stream was called
+    // desynced and THIS END closed the connection. On John's network that day the path from his phone to the media
+    // server carried about 110 kB/s; the phone opened at 1280x720 and wrote 180 kB in its first second; the socket
+    // filled and took nothing for 515 ms; the phone closed its own video connection and the call ended, every call,
+    // before the ladder (which reads once a second) had moved. John: "The Android device should auto step down to
+    // the level the channel can run", and of shedding instead of ending: "That should have been the case already."
+    //
+    // The rule now is the media server's (plane.cpp, debt mode), on this sender too: NEVER WAIT ON THE SOCKET. A
+    // unit the socket takes only part of is aborted at once: the rest of its declared length is OWED as padding
+    // ending in the abort sentinel, so the stream stays framed. While padding is owed, every new unit is shed (it
+    // is reported DROPPED, which is what the ladder counts, so the size sent walks down to what the path carries),
+    // and the writer pays the padding as the socket takes it, a body waiting or not. A slow socket no longer ends a
+    // connection; only an error from the socket does. Audio is its own connection and is not touched by any of it.
+    private byte[] debt = null;                                // abort padding still owed
+    private int debtOff = 0;
+    public volatile long dShedInDebt, dAbortedDebt, dDebtPaid;
+
+    /** What still has to go so that a unit of which SENT bytes went ends as an aborted one, the stream still framed.
+     *  [ABORT_SENTINEL_V1] [THE_LENGTH_IS_NEVER_PADDED_V1] with fewer than the 4 length bytes gone, the rest of the
+     *  length goes as it is and only the body is padding. */
+    private static byte[] restOfAborted(byte[] blob, int sent) {
+        if (sent >= 4) return Fnav.abortPad(blob.length - sent);
+        byte[] bodyPad = Fnav.abortPad(blob.length - 4);
+        byte[] rest = new byte[(4 - sent) + bodyPad.length];
+        System.arraycopy(blob, sent, rest, 0, 4 - sent);
+        System.arraycopy(bodyPad, 0, rest, 4 - sent, bodyPad.length);
+        return rest;
+    }
+
+    /** Pays what padding the socket will take now; true when nothing is owed. Never waits. */
+    private boolean payDebt() throws Closed {
+        while (debt != null) {
+            int n = trySend(ByteBuffer.wrap(debt, debtOff, debt.length - debtOff));
+            if (n <= 0) return false;
+            debtOff += n;
+            if (debtOff >= debt.length) {
+                event("the padding owed is paid (" + debt.length + " bytes): units go again");
+                dDebtPaid++; debt = null; debtOff = 0;
+            }
+        }
+        return true;
+    }
+
     private int sendUnit(byte[] body, int kind) throws Closed {
+        if (debt != null && !payDebt()) { dropped++; dShedInDebt++; return DROPPED; }   // in debt: shed
         byte[] blob = withLength(body);
         int tries = kind == AUDIO ? 1 + AUDIO_RETRIES : kind == KEYFRAME ? KEY_RETRIES : 1;
         ByteBuffer b = ByteBuffer.wrap(blob);
@@ -285,50 +333,19 @@ public final class Plane {
                 trySend(b);
             }
             if (b.position() == 0) { dropped++; dShedWouldBlock++; return DROPPED; }
-            long t0 = System.nanoTime();                       // [WHOLE_FRAME_SEND_V1] committed: finish, bounded
-            if (b.hasRemaining()) {
-                dPartWrites++;
-                event("part write: " + b.position() + "/" + blob.length + " of a kind-" + kind + " unit went; waiting up to " + FINISH_MS
-                      + " ms for the socket to take the rest (accepted_Bps=" + (long) rate.rate + ")");
+            if (b.hasRemaining()) {                            // [A_SLOW_PATH_SHEDS_IT_DOES_NOT_END_THE_CALL_V1] never wait
+                int went = b.position();
+                debt = restOfAborted(blob, went); debtOff = 0;
+                dPartWrites++; dAbortedDebt++; abortedOut++; dPadBytes += debt.length;
+                event("part write: " + went + "/" + blob.length + " of a kind-" + kind + " unit went; the rest is owed as padding ("
+                      + debt.length + " bytes) and new units are shed until it is paid (accepted_Bps=" + (long) rate.rate + ")");
+                payDebt();
+                return ABORTED;
             }
-            while (b.hasRemaining() && (System.nanoTime() - t0) / 1e6 < FINISH_MS)
-                if (writable(10)) trySend(b);
-            long fm = (System.nanoTime() - t0) / 1000000L;
-            if (fm > 0) { dFinishMsTotal += fm; if (fm > dFinishMsMax) dFinishMsMax = fm; }
-            if (!b.hasRemaining()) {
-                dWhole[kind & 3]++; dWholeBytes += blob.length;
-                framesSent++; bytesSent += blob.length;
-                rate.onAccepted(blob.length, System.nanoTime() / 1e9);
-                return WHOLE;
-            }
-            // [ABORT_SENTINEL_V1] [THE_LENGTH_IS_NEVER_PADDED_V1] with fewer than the 4 length bytes gone, the rest of
-            // the length goes as it is and only the body is padding
-            int sent = b.position();
-            byte[] rest;
-            if (sent >= 4) rest = Fnav.abortPad(b.remaining());
-            else {
-                byte[] bodyPad = Fnav.abortPad(blob.length - 4);
-                rest = new byte[(4 - sent) + bodyPad.length];
-                System.arraycopy(blob, sent, rest, 0, 4 - sent);
-                System.arraycopy(bodyPad, 0, rest, 4 - sent, bodyPad.length);
-            }
-            ByteBuffer pad = ByteBuffer.wrap(rest);
-            event("the socket took nothing more for " + FINISH_MS + " ms: " + sent + "/" + blob.length + " written; " + rest.length
-                  + " bytes of padding now go in its place, " + FINISH_MS + " ms allowed");
-            long t1 = System.nanoTime();
-            while (pad.hasRemaining()) {
-                if ((System.nanoTime() - t1) / 1e6 >= FINISH_MS) {
-                    dDesynced++;
-                    event("DESYNCED: the padding did not go either (" + pad.position() + "/" + rest.length + " in " + FINISH_MS
-                          + " ms). The socket has taken nothing for " + (System.nanoTime() - t0) / 1000000L + " ms");
-                }
-                if ((System.nanoTime() - t1) / 1e6 >= FINISH_MS)
-                    throw new Closed("a " + body.length + " byte frame: " + sent + "/" + blob.length
-                            + " written and the abort padding would not go either; the stream is desynced");
-                if (writable(10)) trySend(pad);
-            }
-            abortedOut++; dAbortedPadded++; dPadBytes += rest.length;
-            return ABORTED;
+            dWhole[kind & 3]++; dWholeBytes += blob.length;
+            framesSent++; bytesSent += blob.length;
+            rate.onAccepted(blob.length, System.nanoTime() / 1e9);
+            return WHOLE;
         } catch (IOException e) {
             throw new Closed("send: " + e.getMessage());
         }

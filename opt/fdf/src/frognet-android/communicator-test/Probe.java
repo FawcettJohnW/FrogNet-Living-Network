@@ -30,7 +30,7 @@ public class Probe {
         String role = System.getenv("PROBE_CHANNEL");
         boolean framed = role != null && !role.isEmpty();
         if (!a[0].equals("owner")) {
-            String me = a[0].equals("call") || a[0].equals("feed") || a[0].equals("slider") ? a[3] : a[0].equals("answer") ? a[2] : "Phone";
+            String me = a[0].equals("call") || a[0].equals("feed") || a[0].equals("slider") || a[0].equals("slowpath") ? a[3] : a[0].equals("answer") ? a[2] : "Phone";
             RamAt.start(H, Integer.parseInt(a[1]));
             Channel.forProgram(framed ? role : Channel.ROLE, framed, me, SECRETS, new Channel.Logger() { public void log(String l) { System.out.println(l); } });
         }
@@ -43,6 +43,7 @@ public class Probe {
             case "answer": answer(Integer.parseInt(a[1]), a[2], a[3], a[4], a[5], Integer.parseInt(a[6]), a[7]); break;
             case "slider": slider(Integer.parseInt(a[1]), Integer.parseInt(a[2]), a[3], Long.parseLong(a[4]), Integer.parseInt(a[5]), Long.parseLong(a[6]), Integer.parseInt(a[7]), a[8]); break;
             case "viewslider": viewslider(Integer.parseInt(a[1]), a[2], Long.parseLong(a[3]), Integer.parseInt(a[4]), Long.parseLong(a[5]), Integer.parseInt(a[6]), a[7]); break;
+            case "slowpath": slowpath(Integer.parseInt(a[1]), Integer.parseInt(a[2]), a[3], Integer.parseInt(a[4]), a[5]); break;
             case "feed": feed(Integer.parseInt(a[1]), Integer.parseInt(a[2]), a[3], a[4], a[5], Integer.parseInt(a[6])); break;
             default: throw new IllegalArgumentException(a[0]);
         }
@@ -241,6 +242,72 @@ public class Probe {
      *  camera, a frame encoded when a 24 frames/s period has passed, at the size tick() chose, each frame the size that
      *  rung's bitrate makes, a keyframe after every size change and on request). One line a second says the rung, the
      *  size and why; the last line says how long after the link came back the picture left the gray sizes. */
+    // [A_SLOW_PATH_WALKS_THE_LADDER_DOWN_V1] 29 Nov 2026. The phone as it is on a real call (camera at 1280x720, the link
+    // slider untouched, audio every 20 ms), with the media server reached at MEDIA: the test puts a slow path there. A
+    // line a second, then RESULT lines: whether the call stayed up, what size it settled at, and what became of audio.
+    static void slowpath(int ram, int media, String me, int seconds, String dump) throws Exception {
+        Plane.diagLog = new Channel.Logger() { public void log(String l) { if (l.contains("DIAG-PLANE") || l.contains("the ladder moved") || l.contains("read loop ends")) System.out.println(l); } };
+        Room r = new Room(H, ram, me, "video,audio", LOG);
+        String s = Room.newSession();
+        r.offerCall(s, H, media); r.joinCall(s, H, media);
+        Rx rx = new Rx(dump);
+        final CallCore c = new CallCore(H, media, me, s, 24, rx);
+        c.start(); c.startVideo(1280, 720);
+        final boolean[] over = {false}; final String[] audioEnded = {null};
+        Thread mic = new Thread(new Runnable() { public void run() {      // the microphone: 20 ms of Opus, 50 a second
+            byte[] opus = new byte[60];
+            long next = System.nanoTime();
+            while (!over[0]) {
+                try { c.sendAudio(opus); } catch (Plane.Closed e) { audioEnded[0] = e.getMessage(); return; }
+                next += 20_000_000L;
+                long sl = next - System.nanoTime();
+                if (sl > 0) try { Thread.sleep(sl / 1_000_000L, (int) (sl % 1_000_000L)); } catch (InterruptedException e) { return; }
+            }
+        } }, "probe-mic");
+        mic.setDaemon(true); mic.start();
+        final long t0 = System.nanoTime(), period = 1_000_000_000L / 24, cam = 1_000_000_000L / 30;
+        long lastEncode = 0, nextCam = t0, lastLine = t0; int encSize = -2; boolean key = true; int sentThisSec = 0;
+        String videoEnded = null; double endedAt = -1; long aShedWas = 0, aSentWas = 0;
+        int lastSize = -2; double settledAt = 0;
+        while (true) {
+            long now = System.nanoTime(); double t = (now - t0) / 1e9;
+            if (t >= seconds) break;
+            if (rx.ended != null) { videoEnded = rx.ended; endedAt = t; break; }
+            if (now - lastEncode >= period - 4_000_000L) {
+                lastEncode = (now - lastEncode > 2 * period) ? now : lastEncode + period;
+                int size = c.tick();
+                if (size != encSize) { encSize = size; key = true; }
+                if (c.takeWantKey()) key = true;
+                if (size >= 0) {
+                    Ladder.Size z = Ladder.SIZES[size];
+                    byte[] f = new byte[Math.max(40, z.bitrate / 8 / 24 * (key ? 4 : 1))];
+                    f[0] = (byte) (key ? 0 : 1);
+                    try { if (c.sendEncoded(f, key, z)) { sentThisSec++; key = false; } }
+                    catch (Plane.Closed e) { videoEnded = "the video sender: " + e.getMessage(); endedAt = t; break; }
+                }
+                if (size != lastSize) { lastSize = size; settledAt = t; }
+            }
+            if (now - lastLine >= 1_000_000_000L) {
+                lastLine += 1_000_000_000L;
+                String z = encSize < 0 ? "audio only" : Ladder.SIZES[encSize].toString();
+                System.out.println(String.format(java.util.Locale.ROOT, "T %3.0f L%d %s video sent=%d/s dropped=%d | audio sent=%d/s shed=%d/s  %s", t,
+                        c.stats.rung, z, sentThisSec, c.stats.vDropped, c.stats.aSent - aSentWas, c.stats.aShed - aShedWas, c.stats.reason));
+                sentThisSec = 0; aSentWas = c.stats.aSent; aShedWas = c.stats.aShed;
+            }
+            nextCam += cam;
+            long sl = nextCam - System.nanoTime(); if (sl > 0) Thread.sleep(sl / 1_000_000L, (int) (sl % 1_000_000L));
+        }
+        over[0] = true;
+        System.out.println(videoEnded == null && audioEnded[0] == null
+                ? "RESULT UP the call was still up after " + seconds + " s"
+                : String.format(java.util.Locale.ROOT, "RESULT ENDED the call ended %.1f s after the camera started: %s", endedAt,
+                                videoEnded != null ? videoEnded : "audio: " + audioEnded[0]));
+        System.out.println(String.format(java.util.Locale.ROOT, "RESULT SIZE %s, held for the last %.0f s; video sent=%d dropped=%d", lastSize < 0 ? "audio only" : Ladder.SIZES[lastSize].toString(),
+                seconds - settledAt, c.stats.vSent, c.stats.vDropped));
+        System.out.println("RESULT AUDIO sent=" + c.stats.aSent + " shed=" + c.stats.aShed);
+        c.stop(); r.leaveCall(s); r.close();
+    }
+
     static void slider(int ram, int media, String me, long lowBps, int lowS, long highBps, int highS, String dump) throws Exception {
         Room r = new Room(H, ram, me, "video,audio", LOG);
         String s = Room.newSession();
