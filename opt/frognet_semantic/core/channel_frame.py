@@ -93,15 +93,14 @@ from typing import Callable, Dict, List, Optional, Tuple
 from core import channel_protection as CP
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-frame-v15-20261128a"
+BUILD = "channel-frame-v16-20261129a"
 SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 SWITCH_PROTOCOL = b"SWP\x01"
 SWITCH_ENCRYPTION = b"SWE\x01"
-NOT_OPENED = b"NOT\x01"          # + a number: "your messages from this one on did not open here"
-AGAIN = b"AGN\x01"               # + a number: "what follows starts again at this message, from an empty state"
-RECEIVED = b"RCV\x01"            # + a number: "this many of your messages are in; keep no copy of them"
-SAY_RECEIVED_EVERY = 64          # messages taken on a sequence between two RECEIVED calls
-CALLS = (SWITCH_PROTOCOL, SWITCH_ENCRYPTION, NOT_OPENED, AGAIN, RECEIVED)
+HERE = b"HRE\x01"                # + the Role's name: "this Role's key is the one that opened this" (said before ending a connection whose frames did not open)
+CALLS = (SWITCH_PROTOCOL, SWITCH_ENCRYPTION, HERE)
+PLAIN, SEALED = b"\x00", b"\x01"  # the first byte of a frame: what follows is plain, or the cipher's nonce and sealed bytes
+NO_AAD = bytes(8)                # nothing outside the seal is bound to it: there is nothing outside it
 DEFAULT_PROTECTION = "aes-256-gcm"
 MAX_FRAME = 64 << 20
 STREAMS = 256
@@ -143,7 +142,6 @@ class NotOpened(Exception):
     """A frame did not open under the one key this end holds for it. It goes back for a retry (Link._lost)."""
 
 
-DEFAULT_SECRET = "default"                    # the network's secret: the file every machine of the network holds
 STEPPED = b"FROGNET ROLE SECRET AT STEP "   # the first line of a Role's own secret once it has moved forward (until v15)
 # [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] (v15) John, 28 Nov 2026: "the item reads the value from sealed memory, but it is its
 # own sealed memory, not somebody else. That will only decode with the key it has and no other. It can then use that
@@ -228,13 +226,13 @@ class SecretStepBehind(DoesNotOpen):
 def read_secret(role: str, secrets_dir: Optional[str] = None) -> Tuple[bytes, int, bool]:
     """(the secret, the step it is at, whether it is the Role's own) for a Role on this machine.
 
-    [A_DEFAULT_SECRET_AND_A_ROLES_OWN_V1] John, 22 Nov 2026: "one protocol and key for the machine default, with
-    role-specific overrides possible." A Role with a file of its own in the secrets directory uses it; every other
-    Role, and traffic of no Role, uses the file `default`, the network's.
+    [A_ROLE_READS_ITS_OWN_SECRET_AND_NO_OTHER_V1] (v16, 29 Nov 2026) Every Role has a file of its own in the secrets
+    directory and reads no other. (From 22 Nov until v16 a Role with none used a file `default`, the network's.)
+    The third value returned is always True; it is kept for those who read it.
 
     [A_ROLES_OWN_SECRET_MOVES_FORWARD_V1] John, 22 Nov 2026 23:48. A Role's own file as it was placed by hand is the
     secret at step 0: any bytes, at least 32. Once it has moved it is one line, STEPPED and the step in decimal, then
-    the 48 bytes of the secret at that step. The default secret never moves: it is always at step 0."""
+    the 48 bytes of the secret at that step. """
     # [A_SECRET_IS_NOT_READ_WHILE_IT_IS_BEING_REPLACED_V1] keep_secret renames the new file onto the Role's name and
     # then overwrites the bytes of the one it replaced. A process that had opened the old file just before would read
     # those zeros as a secret at step 0, fail a valid setting's check with it, and ignore the setting (seen between a
@@ -245,8 +243,7 @@ def read_secret(role: str, secrets_dir: Optional[str] = None) -> Tuple[bytes, in
     try:
         dfd = os.open(d, os.O_RDONLY)
     except OSError as e:
-        raise DoesNotOpen("this machine holds no secret for %r and no default secret (%s): it does not carry that "
-                          "Role's sealed traffic" % (role, e))
+        raise DoesNotOpen("this machine holds no secret for %r (%s): it does not carry that Role's sealed traffic" % (role, e))
     try:
         fcntl.flock(dfd, fcntl.LOCK_SH)
         got = _read_secret(role, d)
@@ -272,7 +269,7 @@ def _encode_where_it_lies(role: str, d: str) -> None:
         secret, step, own, plain = _read_secret(role, d)
         if not plain:
             return
-        name = role if own else DEFAULT_SECRET
+        name = role
         path = os.path.join(d, name)
         tmp = "%s.encoded.%d" % (path, os.getpid())
         try:
@@ -308,20 +305,24 @@ def _encode_where_it_lies(role: str, d: str) -> None:
 
 def _read_secret(role: str, d: str) -> Tuple[bytes, int, bool, bool]:
     """(the secret, its step, whether it is the Role's own, whether the file holds it PLAIN). With the directory held."""
-    own = bool(role) and role != DEFAULT_SECRET and os.path.isfile(os.path.join(d, role))
-    path = os.path.join(d, role if own else DEFAULT_SECRET)
+    # [A_ROLE_READS_ITS_OWN_SECRET_AND_NO_OTHER_V1] (v16) John, 29 Nov 2026: "There is no such thing as a shared secret.
+    # There are secrets that are the same because the admin typed them in the same." Until v16 a Role with no file
+    # of its own used the file `default`. A Role with no file holds no secret, and cannot be sealed on this machine.
+    own = True
+    if not role or "/" in role or role.startswith("."):
+        raise DoesNotOpen("%r is not a Role's name: this machine holds no secret for it" % (role,))
+    path = os.path.join(d, role)
     try:
         with open(path, "rb") as f:
             raw = f.read()
     except OSError as e:
-        raise DoesNotOpen("this machine holds no secret for %r and no default secret (%s): it does not carry that "
-                          "Role's sealed traffic" % (role, e))
+        raise DoesNotOpen("this machine holds no secret for %r (%s): it does not carry that Role's sealed traffic" % (role, e))
     step = 0
     if raw.startswith(ENCODED):                     # [A_NODE_STORES_ITS_SECRETS_ENCODED_V1]
-        raw, step = _decoded(d, role if own else DEFAULT_SECRET, raw, path)
+        raw, step = _decoded(d, role, raw, path)
         if len(raw) < 32:
             raise DoesNotOpen("the secret for %r in %s is %d bytes; a secret is at least 32" % (role, path, len(raw)))
-        return raw, (step if own else 0), own, False
+        return raw, step, own, False
     if own and raw.startswith(STEPPED):
         line, _, rest = raw.partition(b"\n")
         try:
@@ -350,7 +351,7 @@ def secret_at(role: str, step: Optional[int], secrets_dir: Optional[str] = None)
     """(the Role's secret at `step`, the step this machine's file is at, whether the secret is the Role's own),
     worked out IN MEMORY: the file is read and not written. A machine that missed switches repeats next_secret once
     for each step it missed. A step lower than the file's cannot be made (SecretStepBehind): the earlier secret was
-    erased, and that is the point. The default secret has no steps: `step` is not looked at for it."""
+    erased, and that is the point."""
     secret, at, own = read_secret(role, secrets_dir)
     if not own or step is None:
         return secret, at, own
@@ -419,12 +420,22 @@ def fnid_here() -> str:
     return _FNID[0]
 
 
-def key_for(secret: bytes, fnid: str, role: str, number: int) -> bytes:
-    """The one key a node sends a Role's traffic under while the Role's setting holds this number.
-    [KEY_AND_CHECK_USE_SHA_384_V1] John, 22 Nov 2026 13:58: the first 32 bytes of HMAC-SHA384 (48 bytes) over the
-    sender's FNID, the Role's name and the number, keyed with the secret. Until then it was HMAC-SHA256."""
-    return hmac.new(secret, b"frognet channel key\n" + fnid.encode("utf-8") + b"\n" + role.encode("utf-8") + b"\n"
-                    + str(int(number)).encode("ascii"), hashlib.sha384).digest()[:32]
+def key_for(secret: bytes, role: str) -> bytes:
+    """[THE_KEY_IS_THE_ROLES_SECRET_V1] (v16) The one key a Role's traffic is sealed under while its secret is at this
+    step. John, 29 Nov 2026: "Computing the new key is deterministic. Changing the key is a point in time on the wire.
+    Before = one key, after = newly calculated key." "All you need is the secret key that the user itself holds."
+    The first 32 bytes of HMAC-SHA384 over the Role's name, keyed with the Role's secret. Nothing that goes into it is
+    on the wire: until v16 the sender's FNID and a number the Admin set went in, and both were stated in the clear.
+    A new key is the secret moved forward a step (next_secret)."""
+    return hmac.new(secret, b"frognet channel key\n" + role.encode("utf-8"), hashlib.sha384).digest()[:32]
+
+
+def roles_held(secrets_dir: Optional[str] = None) -> List[str]:
+    """The Roles this machine holds a secret for: the names of the files in its secrets directory."""
+    try:
+        return sorted(n for n in os.listdir(secrets_dir or SECRETS) if not n.startswith(".") and ".encoded." not in n and not n.endswith(".tmp"))
+    except OSError:
+        return []
 
 
 def secret_fingerprint(secret: bytes) -> str:
@@ -463,33 +474,15 @@ def _varint(z: int) -> bytes:
 
 
 class _Side:
-    """One Role, one direction of one connection: the protocol in use, the number its key was computed from, the key."""
-    __slots__ = ("role", "word", "number", "key", "protection", "state", "named", "count", "fnid", "owed", "unsure", "step", "ask", "lost",
-                 "got", "skip", "kept", "base", "since")
+    """One Role, one direction of one connection: the protocol in use, the key, and what the key was computed at."""
+    __slots__ = ("role", "word", "number", "key", "protection", "state", "named", "count", "step", "unsure")
 
-    def __init__(self, role: str, fnid: str = ""):
+    def __init__(self, role: str):
         self.role, self.word, self.number, self.key = role, None, 0, None
         self.protection, self.state, self.named = DEFAULT_PROTECTION, {}, False
-        self.fnid = fnid                # the SENDING node's FNID: this node's on a sending side, the far node's on a receiving one
         self.count = 0                  # sending: the last counter of this Role's sequence of requests
-        self.owed = False               # receiving: a switch call was read and this end's setting had not changed yet
-        self.unsure = False             # receiving: the sender stated its number and nothing has opened under it yet: a frame that does not open is searched for
-        self.step = None                # sending: the step of the Role's secret this side's key was computed at
-        self.ask = 0                    # receiving: 1 the sender stated a number and nothing has been asked since; 2 say NOT OPENED now
-        self.lost = False               # receiving: a frame did not open; nothing is taken until the sender starts again
-        self.got = 0                    # receiving: messages taken, in order
-        self.skip = 0                   # receiving: messages the sender is sending again that this end already took
-        self.kept: List[tuple] = []     # sending: (packet ID, reply, message) not yet said to be received
-        self.base = 0                   # sending: how many messages came before kept[0]
-        self.since = 0                  # receiving: messages taken since this end last said how many it has
-
-    def rekey(self, number: int, protection: str, secret: Callable) -> None:
-        """The key for this number, under this algorithm. Nothing of the key before is kept."""
-        if protection not in CP.PROTECTIONS:
-            raise DoesNotOpen("the channel of %r names the algorithm %r, which this machine has not registered"
-                              % (self.role, protection))
-        self.protection, self.number = protection, int(number)
-        self.key = key_for(secret(self.role), self.fnid, self.role, self.number) if self.number else None
+        self.step = None                # the step of the Role's secret this side's key was computed at
+        self.unsure = False             # receiving: a switch of encryption was read; the next frame says what to
 
     def running(self) -> dict:
         return {"driver": WORDS.get(self.word, ""), "number": self.number, "protection": self.protection if self.key else "",
@@ -501,21 +494,24 @@ class Link:
 
     sock      a connected stream socket
     opener    True at the end that opened the connection: it gives each Role its sequence of packet IDs
-    setting   setting(role) -> that Role's channel setting as this process holds it: {driver, number, protection,
-              switches}, or None. role "" is traffic of no Role.
+    setting   setting(role) -> that Role's one setting as this process has read it: {driver, number, protection, step},
+              or None. A number that is not 0 means the Role is sealed.
     deliver   deliver(role, sequence, counter, reply, message), called for each message in the order it is opened,
-              by pump() and by setting_changed(). Without it, receive() returns them one at a time.
-    secret    secret(role) -> the Role's secret on this machine
-    fnid      this node's FNID (read from the node's file when not given)
+              by pump(). Without it, receive() returns them one at a time.
+    secret    secret(role) -> the Role's own secret on this machine, at the step this process is on
+    step      step(role) -> that step
+    learned   learned(role, number, protection, step, secret): a frame opened only with the secret moved forward
+    roles     roles() -> the Roles this machine holds a secret for
     """
 
     def __init__(self, sock, far: Tuple[str, int], opener: bool, setting: Callable, deliver: Optional[Callable] = None,
                  secret: Callable = secret_of, say: Callable = None, fnid: Optional[str] = None, step: Optional[Callable] = None,
-                 learned: Optional[Callable] = None):
+                 learned: Optional[Callable] = None, roles: Optional[Callable] = None):
         self.sock, self.far, self.opener = sock, far, opener
-        self._setting, self._deliver, self._secret, self._fnid = setting, deliver, secret, fnid
-        self._learned = learned                      # told (role, number, algorithm, step, secret) when a search opens a frame
-        self._step = step or (lambda role: None)     # the step the secret `secret(role)` gives is at; None for a Role on the network's secret
+        self._setting, self._deliver, self._secret = setting, deliver, secret
+        self._learned = learned
+        self._step = step or (lambda role: 0)
+        self._roles = roles or roles_held
         self._ready: List[tuple] = []                # messages opened and not yet returned by receive()
         self._say = say or (lambda text: print("[CHANNEL-FRAME] %.6f %s" % (time.time(), text), flush=True))
         self._todo: "queue.SimpleQueue" = queue.SimpleQueue()      # what the writer is handed, in order
@@ -531,23 +527,21 @@ class Link:
         self._last_out = self._last_in = -1          # the sequence the last frame each way was on
         self._count_out: Dict[int, int] = {}         # a sequence's last counter, each way
         self._count_in: Dict[int, int] = {}
+        self._opened_last: Optional[_Side] = None    # the receiving side whose key opened the last sealed frame: tried first
         self._rf = sock.makefile("rb", buffering=1 << 16)
         self.sent = self.received = 0                # bytes this end has put on, and taken off, the connection
-        self.calls = {"protocol": [0, 0], "encryption": [0, 0], "not opened": [0, 0], "again": [0, 0], "received": [0, 0]}   # [sent, received]
-        self.not_opened = 0                          # frames that did not open here and went back for a retry
-        self.sent_again = 0                          # messages this end sent a second time because the far end said so
-        self._parked: Dict[int, int] = {}            # the writer's: a receiving sequence that is lost -> its first message not taken
-        self._asked: set = set()                     # the writer's: lost sequences it has said NOT OPENED for since they were lost
+        self.calls = {"protocol": [0, 0], "encryption": [0, 0], "here": [0, 0]}   # [sent, received]
+        self.rejected = 0                            # frames this end did not take
         self._nonce_head, self._nonce_n = os.urandom(8), 0
+        self._nonce_in: Tuple[bytes, int] = (b"", 0)
         self._writer = threading.Thread(target=self._write, daemon=True, name="frame-write-%s" % (far[0],))
         self._writer.start()
 
-    # ---- the wire
-    def _put(self, pid: int, body: bytes) -> None:
-        """One frame: its length, its packet ID, its body. The ID crosses as what is not already known at the far end:
-        whether it is on the sequence the last frame was on (else the sequence, one byte), and its counter as the
-        change from one more than that sequence's last counter this way. The next request of the same Role is one
-        byte of ID."""
+    # ---- the wire: a length, then one byte that says plain or sealed, then the frame
+    def _id_out(self, pid: int) -> bytes:
+        """A packet ID as what is not already known at the far end: whether it is on the sequence the last frame was
+        on (else the sequence, one byte), and its counter as the change from one more than that sequence's last
+        counter this way. The next request of the same Role is one byte of ID. For a sealed Role it is inside the seal."""
         counter, stream, reply = id_parts(pid)
         same = stream == self._last_out
         if counter:
@@ -556,8 +550,50 @@ class Link:
             self._count_out[stream] = counter
         else:
             x = 0
-        unit = _varint(len(body)) + _varint((x << 2) | (2 if reply else 0) | (1 if same else 0)) + (b"" if same else bytes([stream])) + body
         self._last_out = stream
+        return _varint((x << 2) | (2 if reply else 0) | (1 if same else 0)) + (b"" if same else bytes([stream]))
+
+    def _id_in(self, inner: bytes) -> Tuple[int, bytes]:
+        """(the packet ID, the data after it) of a frame that has been opened. It moves this end's count of the far
+        end's sequences, so it is called once for each frame, in order, and only for a frame that is taken."""
+        z, shift, i = 0, 0, 0
+        while True:
+            if i >= len(inner) or shift > 70:
+                raise ConnectionGone("a frame from %s:%d does not say which message it is" % self.far)
+            b = inner[i]; i += 1
+            z |= (b & 0x7f) << shift
+            shift += 7
+            if not b & 0x80:
+                break
+        stream = self._last_in
+        if not z & 1:
+            if i >= len(inner):
+                raise ConnectionGone("a frame from %s:%d does not say which sequence it is on" % self.far)
+            stream = inner[i]; i += 1
+        self._last_in = stream
+        x, counter = z >> 2, 0
+        if x:
+            x -= 1
+            counter = self._count_in.get(stream, 0) + 1 + ((x >> 1) if not x & 1 else -((x + 1) >> 1))
+            self._count_in[stream] = counter
+        return packet_id(counter, stream, bool(z & 2)), inner[i:]
+
+    def _put(self, side: _Side, pid: int, data: bytes) -> None:
+        """One frame of a Role onto the connection. A sealed Role's frame is the cipher's nonce and the sealed bytes:
+        which message it is, the protocol's word and the message are all inside the seal
+        ([EVERYTHING_IN_THE_DATA_SEGMENT_IS_SEALED_V1]). A Role that is not sealed sends the same bytes plain."""
+        inner = self._id_out(pid) + data
+        if side.key is None:
+            body = PLAIN + inner
+        else:
+            # 12 bytes never used twice under any key: 8 drawn for this connection when it opens (and again when the
+            # count runs out), never stored, and a count. The writer is the only thread here, so nothing guards it.
+            self._nonce_n += 1
+            if self._nonce_n >= 1 << 32:
+                self._nonce_head, self._nonce_n = os.urandom(8), 1
+            nonce = self._nonce_head + struct.pack("!I", self._nonce_n)
+            body = SEALED + nonce + CP.PROTECTIONS[side.protection][0](side.key, nonce, NO_AAD, inner)
+        unit = _varint(len(body)) + body
         try:
             self.sock.sendall(unit)
         except (OSError, AttributeError) as e:
@@ -579,97 +615,34 @@ class Link:
             if shift > 70:
                 raise ConnectionGone("a number from %s:%d does not end: the far end does not speak this frame" % self.far)
 
-    def _take(self) -> Tuple[int, bytes]:
+    def _take(self) -> bytes:
         try:
             n = self._take_varint()
-            z = self._take_varint()
-            if n > MAX_FRAME:
+            if n < 1 or n > MAX_FRAME:
                 raise ConnectionGone("a frame from %s:%d gives its length as %d: the far end does not speak this frame"
                                      % (self.far[0], self.far[1], n))
-            stream = self._last_in
-            if not z & 1:
-                b = self._rf.read(1)
-                if not b:
-                    raise ConnectionGone("the far end at %s:%d closed the connection" % self.far)
-                stream = b[0]
-                self.received += 1
-            body = self._rf.read(n) if n else b""
+            body = self._rf.read(n)
             if body is None or len(body) < n:
                 raise ConnectionGone("the far end at %s:%d closed the connection" % self.far)
         except (OSError, ValueError) as e:
             raise ConnectionGone("receive from %s:%d: %s" % (self.far[0], self.far[1], e)) from e
         self.received += n
-        self._last_in = stream
-        x, counter = z >> 2, 0
-        if x:
-            x -= 1
-            counter = self._count_in.get(stream, 0) + 1 + ((x >> 1) if not x & 1 else -((x + 1) >> 1))
-            self._count_in[stream] = counter
-        return packet_id(counter, stream, bool(z & 2)), body
-
-    # ---- sealing: the outside of every frame
-    def _seal(self, side: _Side, pid: int, data: bytes) -> bytes:
-        if side.key is None:
-            return data
-        # 12 bytes never used twice under any key: 8 drawn for this connection when it opens (and again when the
-        # count runs out), never stored, and a count. The writer is the only thread here, so nothing guards it.
-        self._nonce_n += 1
-        if self._nonce_n >= 1 << 32:
-            self._nonce_head, self._nonce_n = os.urandom(8), 1
-        nonce = self._nonce_head + struct.pack("!I", self._nonce_n)
-        return nonce + CP.PROTECTIONS[side.protection][0](side.key, nonce, struct.pack("!Q", pid), data)
-
-    @staticmethod
-    def _plain(data: bytes) -> bool:
-        """Whether these bytes are what an unsealed frame holds: a call, or data that begins with a protocol's word."""
-        return bytes(data[:4]) in CALLS or bytes(data[:4]) in WORDS
-
-    def _open(self, side: _Side, pid: int, body: bytes) -> bytes:
-        """The data of a frame, under the one key and algorithm this side holds. There is no other key to try
-        ([THE_KEY_IS_COMPUTED_V1]). The one thing this end may do first is take up its own setting, when a switch
-        call has already told it the sender moved (owed) or it has already lost a frame: then it knows the key it
-        holds is not the current one."""
-        for attempt in (0, 1):
-            if side.key is None:
-                if self._plain(body):
-                    return body
-            elif len(body) >= 12 + CP.TAG:
-                try:
-                    data = CP.PROTECTIONS[side.protection][1](side.key, body[:12], struct.pack("!Q", pid), body[12:])
-                    side.unsure = False
-                    return data
-                except ValueError:
-                    pass
-                if side.unsure:
-                    data = self._search(side, pid, body)
-                    if data is not None:
-                        return data
-            if attempt or not (side.owed or side.lost):
-                break
-            number, protection = wanted(self._setting(side.role))
-            if (number, protection if number else "") == (side.number, side.protection if side.number else ""):
-                break
-            self._rekey_in(side, number, protection)           # this end's setting has arrived since
-        raise NotOpened("not under the key for the number this end holds for it (%s)"
-                        % ("sealed with " + side.protection if side.key else "not sealed"))
+        return body
 
     # ---- sending
-    def _mine(self) -> str:
-        if self._fnid is None:
-            self._fnid = fnid_here()
-        return self._fnid
-
-    @staticmethod
-    def _stated(side: _Side) -> bytes:
-        """What a sender says of a Role's sequence in the clear: the number its key is computed from, its node's FNID
-        and the Role's name. Said on the sequence's first frame and again each time the sender switches its encryption
-        ([A_SWITCH_STATES_THE_SENDERS_NUMBER_V1]). Nothing of the secret, and not its step."""
-        fnid = side.fnid.encode("utf-8")
-        return struct.pack("!QB", side.number, len(fnid)) + fnid + side.role.encode("utf-8")
+    def _key_now(self, side: _Side, s: dict) -> None:
+        """This side's key as the Role's setting stands: computed from the Role's own secret at the step this process
+        is on, and from nothing else ([THE_KEY_IS_THE_ROLES_SECRET_V1]). No key when the Role is not sealed."""
+        number, protection = wanted(s)
+        if number and protection not in CP.PROTECTIONS:
+            raise DoesNotOpen("the channel of %r names the algorithm %r, which this machine has not registered" % (side.role, protection))
+        side.number, side.protection = number, protection
+        side.step = self._step(side.role) if number else None
+        side.key = key_for(self._secret(side.role), side.role) if number else None
 
     def _out_side(self, role: str, stream: Optional[int]) -> Tuple[int, _Side]:
-        """This end's sending side for a Role, named on the connection before its first frame: the number its key is
-        computed from, this node's FNID, the Role's name."""
+        """This end's sending side for a Role, named on the connection before its first frame. The name is a frame of
+        the Role like any other: sealed when the Role is."""
         if stream is None:
             stream = self._stream.get(role)
             if stream is None:
@@ -684,22 +657,9 @@ class Link:
             side = self._out[stream] = _Side(role)
         if not side.named:
             s = self._setting(role) or {}
-            number, protection = wanted(s)
-            # [A_SEQUENCE_NAMED_UNSEALED_SAYS_WHO_SENDS_IT_V1] Found on John's network, 23 Nov 2026, then between
-            # machines: a sequence named while its Role was unsealed did not say the sender's FNID. The key is made
-            # from that FNID, and the calls that switch encryption do not carry it, so once the Role was sealed the
-            # two ends made different keys, nothing opened in either direction, and each said NOT OPENED to the other
-            # for ever. The name always says who sends. (A node with no FNID file says none, and cannot seal.)
-            try:
-                side.fnid = self._mine()
-            except DoesNotOpen:
-                if number:
-                    raise
-                side.fnid = ""
-            side.rekey(number, protection, self._secret)
-            side.step = s.get("step") if number else None
+            self._key_now(side, s)
             side.word = DRIVERS[self._driver_of(s, role)][0]
-            self._put(packet_id(0, stream, False), self._stated(side))
+            self._put(side, packet_id(0, stream, False), role.encode("utf-8"))
             side.named = True
             self._note()
             self._say("to %s:%d, sequence %d is %r: %s" % (self.far[0], self.far[1], stream, role, side.running()))
@@ -713,13 +673,13 @@ class Link:
         return name
 
     def _call(self, stream: int, side: _Side, data: bytes) -> None:
-        pid = packet_id(0, stream, True)
-        self._put(pid, self._seal(side, pid, data))
+        self._put(side, packet_id(0, stream, True), data)
 
     def _catch_up(self, stream: int, side: _Side) -> None:
-        """Bring this end's sending for a Role to its setting: one call for a change of protocol, one for a change of
-        encryption (the number changed, or the algorithm). Each call goes out the old way; what follows is new. It
-        does not matter how many times the owner changed the number since: it is "did it change"."""
+        """Bring this end's sending for a Role to its setting. A change is a point in the stream: the switch call goes
+        out the way things were, and everything after it is the new way ([A_CHANGE_IS_A_POINT_IN_THE_STREAM_V1]).
+        John, 29 Nov 2026: "Changing the key is a point in time on the wire. Before = one key, after = newly
+        calculated key." """
         s = self._setting(side.role) or {}
         word = DRIVERS[self._driver_of(s, side.role)][0]
         if word != side.word:
@@ -730,23 +690,17 @@ class Link:
             self._say("to %s:%d for %r: SWITCH PROTOCOL sent; %s until here, %s from here"
                       % (self.far[0], self.far[1], side.role, was, WORDS[word]))
         number, protection = wanted(s)
-        if number != side.number or (number and (protection != side.protection or s.get("step") != side.step)):
+        step = self._step(side.role) if number else None
+        if bool(number) != (side.key is not None) or (number and (protection != side.protection or step != side.step)):
             self._call(stream, side, SWITCH_ENCRYPTION)
             self.calls["encryption"][0] += 1
-            if number and not side.fnid:
-                side.fnid = self._mine()
-            side.rekey(number, protection, self._secret)
-            side.step = s.get("step") if number else None    # (the setting's own word for it: no file is read per message)
-            self._put(packet_id(0, stream, False), self._stated(side))    # [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1]
-            # The first thing under the new key says where this end is in its messages. A receiver that lost frames
-            # before the switch reads it, sees it opens, and asks for them (NOT OPENED); one that lost none goes on.
-            side.state = {}
-            self._call(stream, side, AGAIN + _varint(side.base + len(side.kept)))
-            self.calls["again"][0] += 1
+            self._key_now(side, s)
             self._note()
             self._say("to %s:%d for %r: SWITCH ENCRYPTION sent; now %s" % (self.far[0], self.far[1], side.role, side.running()))
+        elif number != side.number:
+            side.number = number                     # (the owner wrote the setting again and the key did not change)
+            self._note()
 
-    # ---- what any thread may call: it hands the writer something to do
     def submit(self, role: str, message: bytes, on_id: Optional[Callable] = None) -> None:
         """One request for a Role. The writer gives it the next counter of the Role's sequence and calls on_id(packet
         ID) before the frame is written, so whoever waits for the reply knows what it will come back under."""
@@ -767,8 +721,8 @@ class Link:
         self._hand(("reply", role, stream, counter, message))
 
     def setting_changed(self, role: Optional[str] = None) -> None:
-        """The held read on a Role's setting woke this process: each sending side for that Role (every Role when none
-        is given) puts its calls into the stream, and each receiving side for it that has lost frames asks for them."""
+        """This process read a Role's setting anew: each sending side for that Role (every Role when none is given)
+        puts its switch into the stream."""
         self._hand(("changed", role))
 
     def settle(self, wait_s: float = 30.0) -> None:
@@ -786,57 +740,27 @@ class Link:
         self._todo.put(item)
 
     # ---- the writer: the one owner of this connection's wire
-    def _message(self, stream: int, side: _Side, pid: int, reply: bool, message: bytes) -> None:
-        was = self.sent
-        self._put(pid, self._seal(side, pid, side.word + DRIVERS[WORDS[side.word]][1](side.state, pid, message)))
-        if self.on_sent is not None:
-            self.on_sent(side.role, reply, self.sent - was, WORDS[side.word])
-
-    def _ask_again(self, stream: int) -> None:
-        """Say NOT OPENED for a receiving sequence that is lost: on this end's own sending side of that sequence."""
-        first = self._parked.get(stream)
-        there = self._in.get(stream)
-        if first is None or there is None:
-            return
-        there.unsure = bool(there.number)    # what comes again is tried against the secret this machine holds NOW, and the steps after it
-        stream, side = self._out_side(there.role, stream)
-        self._catch_up(stream, side)
-        self._call(stream, side, NOT_OPENED + _varint(first))
-        self._asked.add(stream)
-        self.calls["not opened"][0] += 1
-        self._say("to %s:%d for %r: NOT OPENED sent: its messages from number %d on did not open here; send them again"
-                  % (self.far[0], self.far[1], there.role, first))
-
-    def _send_again(self, stream: int, first: int) -> None:
-        """The far end said NOT OPENED from `first`: start again there, from an empty state, under the current key."""
-        side = self._out.get(stream)
-        if side is None or not side.named:
-            return
-        if first < side.base or first > side.base + len(side.kept):
-            raise ConnectionGone("%s:%d asks for %r's messages again from number %d and this end holds %d to %d"
-                                 % (self.far[0], self.far[1], side.role, first, side.base, side.base + len(side.kept)))
-        # [A_KEY_FROM_A_SECRET_THAT_HAS_MOVED_IS_COMPUTED_AGAIN_V1] The far end could not open what this side sent. If the
-        # secret this process is handed for the Role is no longer the one this side's key was computed from, the key
-        # is computed again before anything is sent again. Seen in the simulator, 28 Nov 2026: a node's proxy read the
-        # Role's secret file at step 0 and sealed with it; 28 ms later the same node's daemon moved the file to step 1;
-        # the far end, at step 1, said NOT OPENED, and the proxy sent the same frames again under the step-0 key for
-        # as long as it was asked.
-        if side.number:
+    def _here(self) -> None:
+        """[AN_END_THAT_IS_BEHIND_IS_TOLD_WHERE_THE_ROLE_IS_V1] Something arrived that no key this machine holds opens.
+        Its sender may hold a Role's secret at an earlier step: a secret moves forward only, so this end cannot go
+        back to it. Before the connection is ended this end says, for each sealed Role it holds, one call under that
+        Role's key as it is now. A sender that is behind opens it by moving its own secret forward, and is in step
+        when it connects again. One that holds no such secret reads nothing in it."""
+        said = 0
+        for role in self._roles():
             try:
-                if key_for(self._secret(side.role), side.fnid, side.role, side.number) != side.key:
-                    side.step = ()                       # not any step a setting names: _catch_up switches and states the number
+                s = self._setting(role) or {}
+                if not wanted(s)[0]:
+                    continue
+                side = _Side(role)
+                self._key_now(side, s)
+                self._put(side, packet_id(0, STREAMS - 1, True), HERE + role.encode("utf-8"))
+                said += 1
             except DoesNotOpen:
-                pass
-        self._catch_up(stream, side)
-        side.state = {}
-        self._call(stream, side, AGAIN + _varint(first))
-        self.calls["again"][0] += 1
-        again = side.kept[first - side.base:]
-        for pid, reply, message in again:
-            self._message(stream, side, pid, reply, message)
-        self.sent_again += len(again)
-        self._say("to %s:%d for %r: %d message(s) sent again, from number %d, under %s"
-                  % (self.far[0], self.far[1], side.role, len(again), first, side.running()))
+                continue
+        self.calls["here"][0] += said
+        self._say("to %s:%d: what it sent opens under no key this machine holds; HERE said for %d sealed Role(s), and the "
+                  "connection is ended" % (self.far[0], self.far[1], said))
 
     def _write(self) -> None:
         try:
@@ -848,49 +772,16 @@ class Link:
                 if kind == "mark":
                     item[1].set()
                     continue
+                if kind == "here":
+                    try:
+                        self._here()
+                    finally:
+                        item[1].set()
+                    continue
                 if kind == "changed":
                     for stream, side in list(self._out.items()):
                         if side.named and (item[1] is None or side.role == item[1]):
                             self._catch_up(stream, side)
-                    for stream in list(self._parked):          # this end's setting arrived: what did not open may now
-                        there = self._in.get(stream)
-                        if there is not None and (item[1] is None or there.role == item[1]):
-                            self._ask_again(stream)
-                    continue
-                if kind == "not opened":                       # from the reader: a receiving sequence is lost from here
-                    self._parked.setdefault(item[1], item[2])
-                    there = self._in.get(item[1])
-                    if there is not None and there.ask == 2:   # [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1]
-                        there.ask = 0
-                        self._ask_again(item[1])
-                    continue
-                if kind == "in step":                          # from the reader: something of a lost sequence opened
-                    # A message that opens is asked on once (those already on their way open too). The sender's own
-                    # word that it is past what this end has (AGAIN, after its switch) is always asked on: it has
-                    # not started again from what this end lacks.
-                    if item[2] or item[1] not in self._asked:
-                        self._ask_again(item[1])
-                    continue
-                if kind == "taken up":                         # from the reader: the sender started again and it is in
-                    self._parked.pop(item[1], None)
-                    self._asked.discard(item[1])
-                    continue
-                if kind == "again":                            # from the reader: the far end said NOT OPENED
-                    self._send_again(item[1], item[2])
-                    continue
-                if kind == "they have":                        # from the reader: the far end said RECEIVED
-                    side = self._out.get(item[1])
-                    if side is not None and item[2] > side.base:
-                        del side.kept[:item[2] - side.base]
-                        side.base = item[2]
-                    continue
-                if kind == "we have":                          # from the reader: say RECEIVED
-                    there = self._in.get(item[1])
-                    if there is not None:
-                        stream, side = self._out_side(there.role, item[1])
-                        self._catch_up(stream, side)
-                        self._call(stream, side, RECEIVED + _varint(item[2]))
-                        self.calls["received"][0] += 1
                     continue
                 if kind == "request":
                     _k, role, message, on_id = item[:4]
@@ -905,8 +796,10 @@ class Link:
                 pid = packet_id(counter, stream, reply)
                 if on_id is not None:
                     on_id(pid)
-                side.kept.append((pid, reply, message))       # until the far end says it has it
-                self._message(stream, side, pid, reply, message)
+                was = self.sent
+                self._put(side, pid, side.word + DRIVERS[WORDS[side.word]][1](side.state, pid, message))
+                if self.on_sent is not None:
+                    self.on_sent(side.role, reply, self.sent - was, WORDS[side.word])
         except ConnectionGone as e:
             self.broken = str(e)
         except Exception as e:
@@ -916,7 +809,7 @@ class Link:
                 item = self._todo.get_nowait()
             except queue.Empty:
                 break
-            if item[0] == "mark":
+            if item[0] in ("mark", "here"):
                 item[1].set()
         if self.on_broken is not None:
             self.on_broken(self.broken)
@@ -930,128 +823,139 @@ class Link:
     # ---- receiving
     MAX_STEPS_AHEAD = 100                # John, 28 Nov 2026: "If we go too many generations (100?), it fails and must be reset by hand"
 
-    def _rekey_stated(self, side: _Side, number: int) -> None:
-        """[A_SWITCH_STATES_THE_SENDERS_NUMBER_V1] The sender stated the number its key is computed from. This end's key is
-        that number under the secret and algorithm it holds. When its setting is not on that number, the sender may
-        also be on a later step of the Role's secret or on the other algorithm: the next frame finds out (_search)."""
-        side.owed = False
-        held_number, protection = wanted(self._setting(side.role))
-        side.unsure = bool(number)       # (the search runs only if a frame does not open under the key computed here)
-        side.ask = 1 if number else 0
-        if protection not in CP.PROTECTIONS:
-            protection = DEFAULT_PROTECTION
-        side.protection, side.number = protection, int(number)
-        try:
-            side.key = key_for(self._secret(side.role), side.fnid, side.role, side.number) if side.number else None
-        except DoesNotOpen as e:
-            self._say("from %s:%d for %r: %s; its frames do not open here" % (self.far[0], self.far[1], side.role, e))
-            side.key = None
+    def _sealed_role(self, role: str) -> bool:
+        return bool(wanted(self._setting(role))[0])
 
-    def _search(self, side: _Side, pid: int, body: bytes) -> Optional[bytes]:
-        """[THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1] John, 28 Nov 2026: "all we have to do is advance the existing
-        secret until it has a key that matches the current one, and we're done. If we go too many generations (100?),
-        it fails and must be reset by hand." The secret this end holds is moved forward one step at a time, IN MEMORY,
-        and at each step the key for the stated number is tried on this frame under each registered algorithm. The one
-        that opens is the sender's. Nothing is written to the secret's file here: the setting, which arrives through
-        the channel this opens, does that (core/channel_setting.py). A Role on the network's secret has no steps:
-        only the algorithms are tried. None opened in MAX_STEPS_AHEAD steps: said once, and nothing opens until the
-        Role's secret is set again on this machine. John, 28 Nov 2026: "Reset means using the qr code again."""
+    def _try(self, key: bytes, protection: str, nonce: bytes, sealed: bytes) -> Optional[bytes]:
         try:
-            secret, at = self._secret(side.role), self._step(side.role)     # at None: a Role on the network's secret
-        except (DoesNotOpen, OSError) as e:
-            self._say("from %s:%d for %r: %s; its frames do not open here" % (self.far[0], self.far[1], side.role, e))
-            side.unsure = False
+            return CP.PROTECTIONS[protection][1](key, nonce, NO_AAD, sealed)
+        except ValueError:
             return None
-        aad = struct.pack("!Q", pid)
-        for ahead in range(0, (self.MAX_STEPS_AHEAD if at is not None else 0) + 1):
+
+    def _search(self, role: str, nonce: bytes, sealed: bytes):
+        """[THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1] The secret this machine holds for the Role is moved forward a
+        step at a time, in memory, and at each step its key is tried on this frame under each registered algorithm.
+        The one that opens is the sender's: (the data, the key, the algorithm, the step, the secret). Nothing is
+        written to the secret's file here."""
+        try:
+            secret, at = self._secret(role), int(self._step(role) or 0)
+        except DoesNotOpen:
+            return None
+        for ahead in range(self.MAX_STEPS_AHEAD + 1):
             if ahead:
-                secret = next_secret(secret, side.role, at + ahead)
-            key = key_for(secret, side.fnid, side.role, side.number)
-            for name in sorted(CP.PROTECTIONS):
-                try:
-                    data = CP.PROTECTIONS[name][1](key, body[:12], aad, body[12:])
-                except ValueError:
-                    continue
-                side.key, side.protection, side.unsure = key, name, False
-                if self._learned is not None:            # [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] (core/channel_setting.py)
-                    self._learned(side.role, side.number, name, (at + ahead) if at is not None else None, secret if at is not None else None)
-                self._say("from %s:%d for %r: the sender's number %d opens here with this end's secret moved forward %d step(s), %s"
-                          % (self.far[0], self.far[1], side.role, side.number, ahead, name))
-                return data
-        side.unsure = False
-        if side.ask == 1:
-            # [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1] Once for each number the sender states. The sender may be the
-            # one whose secret is behind: this end cannot go back to it, but what this end says is sealed under its own
-            # key with its own number stated, and the sender advances to that. Seen in the simulator, 28 Nov 2026: two
-            # ends that had just started sealed from step 0 to a daemon at step 1, which waited for its own setting to
-            # change before saying anything, and it never did.
-            side.ask = 2
-        self._say("from %s:%d for %r: NOTHING OPENS under the sender's number %d with this machine's secret or any of the %d steps after it. "
-                  "This machine's secret for the Role must be set again: take it again from the FrogNet QR code" % (self.far[0], self.far[1], side.role, side.number, self.MAX_STEPS_AHEAD))
+                secret = next_secret(secret, role, at + ahead)
+            key = key_for(secret, role)
+            for protection in CP.PROTECTIONS:
+                inner = self._try(key, protection, nonce, sealed)
+                if inner is not None:
+                    return inner, key, protection, at + ahead, secret, ahead
         return None
 
-    def _rekey_in(self, side: _Side, number: int, protection: str) -> None:
-        side.owed = False
+    def _open_sealed(self, body: bytes) -> Tuple[str, bytes, Optional[tuple]]:
+        """(the Role, the opened frame, what a search found or None) for a sealed frame. Nothing outside the seal says
+        which Role it is for: the key that opens it does. The sequences already here are tried first, the one that
+        opened the last frame before the others; then every Role this machine holds a secret for, with its secret
+        moved forward."""
+        if len(body) < 1 + 12 + CP.TAG:
+            raise ConnectionGone("a sealed frame from %s:%d is %d bytes" % (self.far[0], self.far[1], len(body)))
+        nonce, sealed = body[1:13], body[13:]
+        sides = [x for x in self._in.values() if x.key is not None]
+        if self._opened_last in sides:
+            sides.remove(self._opened_last)
+            sides.insert(0, self._opened_last)
+        for side in sides:
+            inner = self._try(side.key, side.protection, nonce, sealed)
+            if inner is not None:
+                self._opened_last = side
+                return side.role, inner, None
+        seen = set()
+        for role in [x.role for x in self._in.values()] + list(self._roles()):
+            if role in seen:
+                continue
+            seen.add(role)
+            found = self._search(role, nonce, sealed)
+            if found is not None:
+                return role, found[0], found
+        done = threading.Event()
         try:
-            side.rekey(number, protection, self._secret)
-        except DoesNotOpen as e:
-            self._say("from %s:%d for %r: %s; its frames do not open here" % (self.far[0], self.far[1], side.role, e))
-            side.number, side.key = number, None
+            self._hand(("here", done))
+            done.wait(5.0)
+        except ConnectionGone:
+            pass
+        raise ConnectionGone("a sealed frame from %s:%d opens under no key this machine holds, nor under any of the %d steps "
+                             "after the secrets it holds" % (self.far[0], self.far[1], self.MAX_STEPS_AHEAD))
 
-    def _lost(self, side: _Side, stream: int, why: str) -> None:
-        """A frame did not open. It is not taken, and nothing after it on this sequence is, until the sender starts
-        again from the first message this end does not have. The writer says NOT OPENED when there is a reason to
-        think a retry will open: this end's setting changes, or something of the sequence opens again."""
-        self.not_opened += 1
-        if not side.lost:
-            side.lost, side.state = True, {}
-            self._say("from %s:%d for %r: a frame did not open (%s). It goes back for a retry: nothing of this sequence "
-                      "is taken from message number %d until the sender starts again"
-                      % (self.far[0], self.far[1], side.role, why, side.got))
-        self._todo.put(("not opened", stream, side.got))
+    def _found(self, role: str, side: Optional[_Side], found: tuple) -> None:
+        """A search opened a frame: this is the key the sender is on for the Role."""
+        _inner, key, protection, step, secret, ahead = found
+        if side is not None:
+            side.key, side.protection, side.step, side.unsure = key, protection, step, False
+            self._opened_last = side
+        self._say("from %s:%d for %r: its frame opens with this machine's secret moved forward %d step(s), %s"
+                  % (self.far[0], self.far[1], role, ahead, protection))
+        if self._learned is not None:
+            self._learned(role, wanted(self._setting(role))[0] or 1, protection, step, secret)
 
-    @staticmethod
-    def _number(data: bytes) -> int:
-        z, shift = 0, 0
-        for c in data:
-            z |= (c & 0x7f) << shift
-            shift += 7
-            if not c & 0x80:
-                return z
-        raise ConnectionGone("a call's number does not end")
-
-    def _one(self, pid: int, body: bytes) -> None:
+    def _one(self, body: bytes) -> None:
         """One frame taken in, on the one thread that reads this connection: a name, a call, or a message, which is
         delivered."""
+        found = None
+        if body[:1] == SEALED:
+            nonce = body[1:13]
+            role, inner, found = self._open_sealed(body)
+            head, n = nonce[:8], struct.unpack("!I", nonce[8:])[0]
+            if head == self._nonce_in[0] and n <= self._nonce_in[1]:
+                raise ConnectionGone("a sealed frame from %s:%d was already taken on this connection: refused" % self.far)
+            self._nonce_in = (head, n)
+        elif body[:1] == PLAIN:
+            role, inner = None, body[1:]
+        else:
+            raise ConnectionGone("a frame from %s:%d begins %r: the far end does not speak this frame" % (self.far[0], self.far[1], bytes(body[:1])))
+        pid, data = self._id_in(inner)
         counter, stream, reply = id_parts(pid)
-        if counter == 0 and not reply:                       # the first frame of a sequence, this direction
-            if len(body) < 9 or len(body) < 9 + body[8]:
-                raise ConnectionGone("a sequence's first frame from %s:%d is %d bytes" % (self.far[0], self.far[1], len(body)))
-            number, k = struct.unpack("!QB", body[:9])
-            fnid, role = body[9:9 + k].decode("utf-8", "replace"), body[9 + k:].decode("utf-8", "replace")
-            side = self._in.get(stream)
-            if side is None or side.role != role or side.fnid != fnid:
-                side = self._in[stream] = _Side(role, fnid)      # the sequence's first frame
-            # (else [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1]: the sender switched and says the number it is on now; the
-            # sequence goes on, with what this end has taken of it)
+        if counter == 0 and reply and bytes(data[:4]) == HERE:     # [AN_END_THAT_IS_BEHIND_IS_TOLD_WHERE_THE_ROLE_IS_V1]
+            self.calls["here"][1] += 1
+            if role is None or data[4:].decode("utf-8", "replace") != role:
+                raise ConnectionGone("a HERE call from %s:%d that is not sealed under its Role's key: refused" % self.far)
+            if found is not None:
+                self._found(role, None, found)
+            return
+        if counter == 0 and not reply:                       # the first frame of a sequence, this direction: its Role
+            name = data.decode("utf-8", "replace")
+            if role is None:
+                if self._sealed_role(name):
+                    self._reject(name, "a sequence named in a plain frame")
+                role = name
+            elif name != role:
+                raise ConnectionGone("a sequence from %s:%d named %r in a frame that the key of %r opened: refused"
+                                     % (self.far[0], self.far[1], name, role))
+            side = self._in[stream] = _Side(role)
             side.named = True
             if not self.opener:
                 self._stream.setdefault(role, stream)
-            self._rekey_stated(side, number)
-            self._say("from %s:%d, sequence %d is %r, from node %s%s" % (self.far[0], self.far[1], stream, role, fnid or "(not said)",
+            if found is not None:
+                self._found(role, side, found)
+            elif body[:1] == SEALED:                         # (a sequence of a Role another sequence here is already on)
+                was = self._opened_last
+                side.key, side.protection, side.step = was.key, was.protection, was.step
+                self._opened_last = side
+            self._say("from %s:%d, sequence %d is %r%s" % (self.far[0], self.far[1], stream, role,
                       ", sealed with " + side.protection if side.key else ", not sealed"))
             return
         side = self._in.get(stream)
         if side is None:
             raise ConnectionGone("a frame from %s:%d on sequence %d, which nothing has named" % (self.far[0], self.far[1], stream))
-        try:
-            data = self._open(side, pid, body)
-        except NotOpened as e:
-            if not side.number and not side.owed and not wanted(self._setting(side.role))[0]:
-                raise ConnectionGone("data from %s:%d for %r, which is not sealed, begins %r: no registered protocol's word"
-                                     % (self.far[0], self.far[1], side.role, bytes(body[:4])))
-            self._lost(side, stream, str(e))
-            return
+        if role is None:
+            # [SEALED_IS_SEALED_V1] John, 29 Nov 2026: "Unsealed can exist. If an unsealed data segment is received on a
+            # sealed Role it is rejected. Sealed is sealed." "Either the role is sealed or not. One setting for all."
+            if self._sealed_role(side.role):
+                self._reject(side.role, "a plain frame")
+            side.key = None
+        elif role != side.role:
+            raise ConnectionGone("a frame from %s:%d on the sequence of %r that the key of %r opened: refused"
+                                 % (self.far[0], self.far[1], side.role, role))
+        elif found is not None:
+            self._found(role, side, found)
         if counter == 0:                                     # a call
             call = bytes(data[:4])
             if call == SWITCH_PROTOCOL and len(data) == 4:
@@ -1060,38 +964,10 @@ class Link:
                 self._say("from %s:%d for %r: SWITCH PROTOCOL read" % (self.far[0], self.far[1], side.role))
             elif call == SWITCH_ENCRYPTION and len(data) == 4:
                 self.calls["encryption"][1] += 1
-                number, protection = wanted(self._setting(side.role))
-                if number != side.number or (number and protection != side.protection):
-                    self._rekey_in(side, number, protection)
-                    self._say("from %s:%d for %r: SWITCH ENCRYPTION read; this end's setting says %s" % (self.far[0], self.far[1], side.role,
-                              "sealed with " + side.protection if side.key else "not sealed"))
-                else:
-                    side.owed = True                         # the sender's setting changed and this end's has not yet
-                    self._say("from %s:%d for %r: SWITCH ENCRYPTION read before this end's setting changed; what follows "
-                              "goes back for a retry until it has" % (self.far[0], self.far[1], side.role))
-            elif call == AGAIN:
-                self.calls["again"][1] += 1
-                first = self._number(data[4:])
-                side.state = {}
-                if first > side.got:                         # the sender is past what this end has: it is only saying where it is
-                    if side.lost:
-                        self._todo.put(("in step", stream, True))
-                elif side.lost or first < side.got:
-                    side.lost, side.skip = False, side.got - first
-                    self._todo.put(("taken up", stream))
-                    self._say("from %s:%d for %r: the sender starts again from message number %d; this end has %d"
-                              % (self.far[0], self.far[1], side.role, first, side.got))
-            elif call == NOT_OPENED:
-                self.calls["not opened"][1] += 1
-                self._todo.put(("again", stream, self._number(data[4:])))
-            elif call == RECEIVED:
-                self.calls["received"][1] += 1
-                self._todo.put(("they have", stream, self._number(data[4:])))
+                side.unsure = True
+                self._say("from %s:%d for %r: SWITCH ENCRYPTION read: what follows is the new way" % (self.far[0], self.far[1], side.role))
             else:
                 raise ConnectionGone("a call from %s:%d for %r that this end does not know: %r" % (self.far[0], self.far[1], side.role, data[:8]))
-            return
-        if side.lost:                                        # it opens, and it is from before the sender started again
-            self._todo.put(("in step", stream, False))
             return
         word = bytes(data[:4])
         name = WORDS.get(word)
@@ -1101,19 +977,16 @@ class Link:
         if word != side.word:
             side.word, side.state = word, {}
         message = DRIVERS[name][2](side.state, pid, data[4:])
-        if side.skip:                                        # sent again, and this end already had it
-            side.skip -= 1
-            return
-        side.got += 1
-        side.since += 1
-        if side.since >= SAY_RECEIVED_EVERY:
-            side.since = 0
-            self._todo.put(("we have", stream, side.got))
         got = (side.role, stream, counter, reply, message)
         if self._deliver is not None:
             self._deliver(*got)
         else:
             self._ready.append(got)
+
+    def _reject(self, role: str, what: str) -> None:
+        self.rejected += 1
+        raise ConnectionGone("[SEALED_IS_SEALED_V1] %s from %s:%d for %r, which is sealed: rejected, and the connection is ended"
+                             % (what, self.far[0], self.far[1], role))
 
     def receive(self) -> Tuple[str, int, int, bool, bytes]:
         """The next message: (the Role, its sequence, its counter, whether it is a reply, the message). Names and
@@ -1121,16 +994,16 @@ class Link:
         while True:
             if self._ready:
                 return self._ready.pop(0)
-            self._one(*self._take())
+            self._one(self._take())
 
     def pump(self) -> None:
         """Read the connection for as long as it lasts, delivering each message as it is opened. It ends by raising
         ConnectionGone with the reason."""
         while True:
-            self._one(*self._take())
+            self._one(self._take())
 
     def running(self) -> Dict[str, dict]:
-        """What this end is sending under, for each Role it carries here: the report's content (no key, no seed)."""
+        """What this end is sending under, for each Role it carries here: the report's content (no key, no secret)."""
         return dict(self._running)
 
     def close(self) -> None:
