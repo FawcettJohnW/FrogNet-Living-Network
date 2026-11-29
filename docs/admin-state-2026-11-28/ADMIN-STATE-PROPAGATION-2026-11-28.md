@@ -63,8 +63,12 @@ machine's read and before its next hold is answered at once by that hold (run fl
    With the reads and reports made beside it, C dialled A 1,513 times in the 15 s they were apart, and
    `core/not_frognet`, counting the failures, marked A not FrogNet just after the merge had flushed its marks. C
    never dialled A again. Now such a hold waits for the merge or for a connection with that machine to open, a
-   memory whose hold is waiting is left out of reads and reports, and a hold that was answered and refused keeps the
-   old event (`[A_HOLD_NOT_TAKEN_IS_HELD_WHEN_ITS_MACHINE_ANSWERS_V1]`).
+   memory whose hold is waiting is left out of reads and reports (`[A_HOLD_NOT_TAKEN_IS_HELD_WHEN_ITS_MACHINE_ANSWERS_V1]`).
+   Which failure waits for what: a hold the machine did not answer (connection refused, no route, timed out, a
+   `not_frognet` mark, no connection) is tried once more at this process's next use of the channel and after that
+   only at the merge or at a connection opening with that machine. A hold the machine answered and refused (an
+   HTTP 4xx or 5xx) is tried at every next use of the channel, as before: two HTTP 502 in a row at a node's start
+   must not leave the hold waiting for a merge that is not coming.
 3. **After ten seconds apart, two machines could not read each other's Role memory at all.** The frame connection
    had ended at one end; the TCP session under it had not. The new frame connection on the same session started
    its sequences again and the far end kept its old ones: "a frame on sequence 255, which nothing has named", on
@@ -73,6 +77,10 @@ machine's read and before its next hold is answered at once by that hold (run fl
 4. **The simulator's merge.** After a merge the harness rewrites each machine's hosts file once more, "as by its own
    merge", and that merge did not begin with the flush of `not_frognet` a real merge begins with. It does now
    (`simulation/wire_between_machines_tier.py`).
+5. **The Roles tier could not read a program's answer** when another thread of that program printed a line at the
+   same moment: the two arrived as one line and the tier's json reading stopped with "Extra data" (the chat step,
+   "the client that answers ended by itself", failed for it). The tier reads the answer and prints what followed
+   it (`simulation/roles_exercise_tier.py`).
 
 ## The run report: each machine's own cell and its stamp
 

@@ -346,14 +346,16 @@ def start_electors(machines):
     """On a node the tunnel daemon runs the application election on a held read on the fdf-app family
     (internet_tunnels_v3/poll.py). No tunnel daemon runs here, so each machine gets that one loop: the same held
     read, the same core/app_hosts.commit, its hosts file written in place."""
-    elector = ("sys.path.insert(0, %r)\nimport fdfram, threading\nfrom core import app_hosts\n"
+    elector = ("sys.path.insert(0, %r)\nimport os, fdfram, threading\nfrom core import app_hosts\n"
                "lock = threading.Lock()\n"
                "def elect():\n"
                "    with lock:\n"
                "        etc = [l.rstrip('\\n') for l in open(%r)]\n"
                "        new = app_hosts.commit(etc, hosts_path=%r)\n"
                "        if new != etc:\n"
-               "            open(%r, 'w').write('\\n'.join(new) + '\\n')\n"
+               "            data = ('\\n'.join(new) + '\\n').encode()\n"      # ([A_HOSTS_FILE_IS_NEVER_SEEN_EMPTY_V1]: written over, then cut)
+               "            fd = os.open(%r, os.O_WRONLY)\n"
+               "            os.write(fd, data); os.ftruncate(fd, len(data)); os.close(fd)\n"
                "def watch(ip):\n"
                "    ram, first = fdfram.RoleRam(ip), True\n"
                "    while True:\n"

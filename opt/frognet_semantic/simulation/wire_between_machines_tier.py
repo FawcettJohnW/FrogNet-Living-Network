@@ -433,8 +433,17 @@ def hosts_text(m, roles=True):
 def write_hosts(m, text):
     """In place, as one write: the file a namespace sees at /etc/hosts is this file itself, and the watcher takes the
     close of a write as its event."""
-    with open(m.hosts, "w") as f:
-        f.write(text)
+    # [A_HOSTS_FILE_IS_NEVER_SEEN_EMPTY_V1] 28 Nov 2026: open(..., "w") empties the file before it writes, and a reader
+    # between the two saw no host entries (the ControlRam's php answered HTTP 503 "contains no host entries" to a
+    # hold, and the full test waited for good on a change that was never made). The new text is written over the
+    # old in one write and the file is cut to its length after: a reader sees the old file or the new one.
+    data = text.encode()
+    fd = os.open(m.hosts, os.O_WRONLY | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, data)
+        os.ftruncate(fd, len(data))
+    finally:
+        os.close(fd)
 
 
 def missing():

@@ -130,11 +130,17 @@ def _run_proc(label, argv, optional_tool=None, retry=True):
         print(f"  [SKIP] {label}  ({optional_tool} not present)")
         return (label, 0)
 
+    # [THE_GATE_KEEPS_WHAT_A_TIER_SAID_V1] 28 Nov 2026: a tier failed once in the gate and passed alone, and what it
+    # had said was gone (its output went to /dev/null). Each tier's output is kept in a file, and a FAIL names it.
+    import re
+    said_dir = os.environ.get("RUN_ALL_SAID_DIR") or "/tmp/frognet-run_all-said"
+    os.makedirs(said_dir, exist_ok=True)
+    said = os.path.join(said_dir, re.sub(r"[^A-Za-z0-9_.-]+", "_", " ".join(os.path.basename(x) for x in argv))[:150] + ".out")
+
     def _once():
         try:
-            return subprocess.run([sys.executable] + argv, cwd=_PARENT,
-                                  stdout=subprocess.DEVNULL,
-                                  stderr=subprocess.DEVNULL).returncode
+            with open(said, "w") as f:
+                return subprocess.run([sys.executable] + argv, cwd=_PARENT, stdout=f, stderr=subprocess.STDOUT).returncode
         except Exception as e:  # noqa: BLE001
             print(f"  [ERROR] {label}: {type(e).__name__}: {e}")
             return 1
@@ -144,8 +150,12 @@ def _run_proc(label, argv, optional_tool=None, retry=True):
         print(f"  [PASS] {label}  (rc=0)")
         return (label, 0)
     if not retry:
-        print(f"  [FAIL] {label}  (rc={rc})")
+        print(f"  [FAIL] {label}  (rc={rc})  what it said: {said}")
         return (label, rc)
+    try:
+        os.replace(said, said + ".first-try")
+    except OSError:
+        pass
     rc2 = _once()
     if rc2 == 0:
         print(f"  [PASS] {label}  (rc=0 on 2nd try - 1st flaked under load, not a break)")
