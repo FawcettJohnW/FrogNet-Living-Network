@@ -27,7 +27,7 @@ are not in the archive: they stay, and the rebuild takes minutes.
 
 ```
 cd F:\Temp
-tar -xf $HOME\Downloads\communicator-r12-full-20261128.zip
+tar -xf $HOME\Downloads\communicator-r13-diag-full-20261129.zip
 cd comms
 powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 ```
