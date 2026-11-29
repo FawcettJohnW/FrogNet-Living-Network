@@ -1290,6 +1290,37 @@ If something in this tree contradicts this file, this file is newer. If the
 **source code** contradicts this file, the source is the better evidence of what
 the implementation does — say so rather than guessing.
 
+### 10c.3 An end that is behind on a Role's key (channel_setting v13, 29 Nov 2026)
+
+Found on the real network, 29 Nov 2026, in New-York-1's journal. Its daemon and proxy held the setting of `units` at
+step 249 after the other nodes had moved to later steps. A receiver opens a frame from a later step by moving its
+secret forward (up to 100 steps), so New-York-1 read everything sent to it. It went on SENDING under step 249, and a
+secret moves forward only, so no other node could open what it sent: every hold it asked for timed out and every
+request to a memory it hosts went unanswered. `learned()` refused to take anything over a setting the end held.
+
+The rule now (`core/channel_setting.py`, `_is_ahead_of`, tag `[AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1]`): a
+frame that opened only with this machine's secret moved forward proves the Role is at that later step. The end runs
+the number and step it learned from that frame, over a held setting at a lower step, until it reads a setting at that
+step or later. A cell at the lower step, read again from a memory, does not take it back, and a learned setting is
+never written into a memory (`_keep_local` skips it). The journal line carries the tag, the step held and the step
+taken. Oracle: `core/test_an_end_that_is_behind_oracle.py` (9 checks).
+
+v13 is the merge of that change with the admin-state thread's v12 (each memory host keeps its own cell at the newest
+setting; a hold not taken is held again when its machine answers). Both threads are on `communicator-keys-20261124`.
+
+What is on a node: build fdf-2026-11-28-r56 plus four text files (`core/channel_carrier.py`, `core/channel_setting.py`,
+`core/frognet_tuples.py`, `proxy/transport_semantic.py`), put there by the script `channel-v13-20261129a.sh`, which
+checks each file is r56's before writing and restarts frognet-daemon, frognet-proxy and frogtorch-ram.
+
+Simulator on v13: `roles_exercise_tier.py --step test|chat|chat-again|admin-restart --told auto` and
+`admin_state_tier.py --run all` pass. `--step test-while-sealed` (a node's daemon and proxy restarted while the Role is
+sealed, then the test started) fails one check, "the test's new memories come up", with and without the behind-end
+change; it is not in the gate and its cause is not found. The behind-end case itself is proved by the oracle, not yet
+by a simulator step that puts a real end behind.
+
+Not in v13: r56 was built without the WorldShepherd thread (branch `worldshepherd-ribbit-20261124`), so r56 nodes run
+an older fdf-app and fdf-ram and a duplicate fdf-app.service; the next node build must be made from all three threads.
+
 ## The frame is also a library, and the Communicator's calls are under it (2026-11-24)
 
 `opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp` is `core/channel_frame.py`'s frame with no socket in it, in
