@@ -6,6 +6,8 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <map>
+#include <unordered_map>
 #include <vector>
 #ifdef _WIN32
 #include <winsock2.h>
@@ -162,5 +164,98 @@ std::string Stream::running() {
     auto it = all.find(role_);
     return it == all.end() ? std::string() : it->second;
 }
+
+// ---- [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] ----------------------------------------------------------
+namespace {
+struct Registry {
+    std::mutex m;
+    std::map<std::string, Under> by_api;
+    std::optional<Under> hosted;
+    std::unordered_map<int, std::pair<std::shared_ptr<Stream>, std::string>> by_fd;      // socket -> its stream, its Role
+    std::map<std::string, std::optional<channel_frame::Setting>> held;                   // Role -> the setting held
+    std::vector<std::function<void(const std::string&)>> told;
+};
+Registry& reg() { static Registry* r = new Registry; return *r; }                         // (never destroyed: sockets close late)
+}   // namespace
+
+namespace {
+std::shared_ptr<socket_under::Io> hook_of(int fd) { return of(fd); }
+void hook_detach(int fd) { detach(fd); }
+std::string hook_dialled(int fd, const std::string& api, const std::string& far) {
+    auto u = under_for(api);
+    if (!u) return "";
+    auto ss = attach(fd, true, *u, far);
+    if (ss->greet(10000)) return "";
+    const std::string why = "Role '" + u->role + "': " + ss->why();
+    detach(fd);
+    return why;
+}
+bool hook_accepted(int fd, const std::string& role, const std::string& peer) {
+    Under u;
+    { auto& r = reg(); std::lock_guard<std::mutex> g(r.m); if (!r.hosted || r.hosted->role != role) return false; u = *r.hosted; }
+    attach(fd, false, u, peer);
+    return true;
+}
+void fill_hooks() {
+    auto& h = socket_under::hooks();
+    h.of = hook_of; h.detach = hook_detach; h.dialled = hook_dialled; h.accepted = hook_accepted;
+}
+}   // namespace
+
+void host(Under u) { fill_hooks(); auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.hosted = std::move(u); }
+
+void under(const std::string& api_path, Under u) { fill_hooks(); auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.by_api[api_path] = std::move(u); }
+
+std::optional<Under> under_for(const std::string& api_path) {
+    auto& r = reg(); std::lock_guard<std::mutex> g(r.m);
+    auto it = r.by_api.find(api_path);
+    if (it == r.by_api.end()) return std::nullopt;
+    return it->second;
+}
+
+std::shared_ptr<Stream> attach(int fd, bool opener, const Under& u, const std::string& far_end) {
+    auto s = std::make_shared<Stream>(fd, opener, u.role, far_end, u.fnid, u.secrets, u.say);
+    auto& r = reg(); std::lock_guard<std::mutex> g(r.m);
+    auto h = r.held.find(u.role);
+    if (h != r.held.end()) s->setting(h->second);
+    r.by_fd[fd] = {s, u.role};
+    socket_under::hooks().any.store(1);
+    return s;
+}
+
+std::shared_ptr<Stream> of(int fd) {
+    auto& r = reg();
+    std::lock_guard<std::mutex> g(r.m);
+    auto it = r.by_fd.find(fd);
+    return it == r.by_fd.end() ? nullptr : it->second.first;
+}
+
+void detach(int fd) {
+    auto& r = reg();
+    std::lock_guard<std::mutex> g(r.m);
+    r.by_fd.erase(fd);
+}
+
+void setting(const std::string& role, std::optional<channel_frame::Setting> s) {
+    auto& r = reg();
+    std::vector<std::shared_ptr<Stream>> streams; std::vector<std::function<void(const std::string&)>> tell;
+    {
+        std::lock_guard<std::mutex> g(r.m);
+        const bool was = r.held.count(role) && r.held[role] && r.held[role]->number != 0;
+        r.held[role] = s;
+        for (auto& kv : r.by_fd) if (kv.second.second == role) streams.push_back(kv.second.first);
+        if (!was && s && s->number != 0) tell = r.told;
+    }
+    for (auto& st : streams) st->setting(s);                   // (outside the registry's lock: a stream writes its switch)
+    for (auto& f : tell) f(role);
+}
+
+bool sealed(const std::string& role) {
+    auto& r = reg(); std::lock_guard<std::mutex> g(r.m);
+    auto it = r.held.find(role);
+    return it != r.held.end() && it->second && it->second->number != 0;
+}
+
+void when_sealed(std::function<void(const std::string&)> f) { auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.told.push_back(std::move(f)); }
 
 }   // namespace sealed_stream

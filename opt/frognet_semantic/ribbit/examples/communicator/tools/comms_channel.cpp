@@ -31,6 +31,7 @@
 // write. The setting carries a check made with the Role's secret on THIS machine, so run it where the secret is: an
 // end that holds the secret ignores a setting whose check does not verify. A Role with its own secret file has its
 // step raised with each new number, and every machine moves its file forward.
+#include "sealed_stream.hpp"
 #include "comms/channel.hpp"
 #include <cstdio>
 #include <iostream>
@@ -61,6 +62,9 @@ static int run(int argc, char** argv) {
         std::cerr << "usage: comms-channel --ram HOST:PORT show [ROLE] | set ROLE --protocol P | --seal | --new-key | --algorithm A | --unseal | move ROLE NEWHOST:NEWPORT;  comms-channel secret ROLE\n";
         return 2;
     }
+    // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] the Role's memory takes no connection that is not under the
+    // Role's frame, this tool's included. It starts knowing only the secret and goes from what the memory says.
+    sealed_stream::under("/comms-api", sealed_stream::Under{role, channel_sender_id("channel"), secrets, [](const std::string& m) { if (getenv("COMMS_CHANNEL_SAYS")) std::fprintf(stderr, "[channel] ram: %s\n", m.c_str()); }});
     const auto colon = ram.rfind(':');
     const std::string host = ram.substr(0, colon); const int port = std::stoi(ram.substr(colon + 1));
     if (verb == "show") {

@@ -32,15 +32,17 @@
 #include <atomic>
 #include <cstddef>
 #include <functional>
+#include <memory>
+#include "socket_under.hpp"
 #include <mutex>
 #include <optional>
 #include <string>
 
 namespace sealed_stream {
 
-constexpr const char* BUILD = "sealed-stream-v1-20261128a";
+constexpr const char* BUILD = "sealed-stream-v2-20261129a";
 
-class Stream {
+class Stream : public socket_under::Io {
 public:
     using Say = std::function<void(const std::string&)>;
     // fd: a connected socket (not closed here). opener: this end opened it. role: the Role whose channel carries it.
@@ -82,5 +84,28 @@ private:
     std::atomic<bool> greeted_{false};
     std::string why_;
 };
+
+// ---- [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] (29 Nov 2026) -----------------------------------------------
+// John, 28 Nov 2026: "Why the hell isnt the communicator ram secured?" "Fix it." 29 Nov: "Then seal it!"
+//
+// Ribbit's RAM host and client read and write their sockets through two functions each (send_all, recv_n). Those
+// look the socket up here: a socket with a Stream goes through it, a socket with none is read and written as before.
+// So a RAM connection goes under the frame without the protocol above it (FNW1) knowing.
+//
+//   * A program says once which Role its RAM connections for an API path are under (under()). Each socket the client
+//     then dials for that path is attached as the opener and greeted before its HELLO.
+//   * A host is told by its subclass (RamHost::channel_role()). A connection that begins with a frame is attached.
+//   * The Role's setting is held once a process (setting()) and given to every stream of the Role, the ones open and
+//     the ones opened later. A program's comms::Channel, which already holds it for the planes, gives it here too.
+struct Under { std::string role, fnid, secrets = channel_frame::DEFAULT_SECRETS; Stream::Say say = nullptr; };
+void under(const std::string& api_path, Under u);                    // the client's RAM connections for this API path
+std::optional<Under> under_for(const std::string& api_path);
+void host(Under u);                                                  // a host: what its accepted connections are under
+std::shared_ptr<Stream> attach(int fd, bool opener, const Under& u, const std::string& far_end);
+std::shared_ptr<Stream> of(int fd);                                  // null: this socket is read and written as it is
+void detach(int fd);                                                 // before the socket is closed
+void setting(const std::string& role, std::optional<channel_frame::Setting> s);
+bool sealed(const std::string& role);                                // the setting this process holds for the Role is sealed
+void when_sealed(std::function<void(const std::string& role)> f);    // told each time a Role's setting becomes sealed
 
 }   // namespace sealed_stream

@@ -106,6 +106,11 @@ public:
     // [HOST_ANNOUNCES_ITSELF_V1] The host is listening at `bound` (HOST:PORT, the port the system gave when 0 was asked),
     // before the first session is served: a region restores what it keeps and publishes what it owns here. Default: nothing.
     virtual void listening(const std::string& bound) { (void)bound; }
+    // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] The Role this host's connections are under ("": none, and
+    // they are read and written as they are). A host that names one takes no connection that is not under the frame
+    // and does not answer plain HTTP. Its program links the sealed stream and says where the secrets are
+    // (sealed_stream::host).
+    virtual std::string channel_role() const { return ""; }
 
     // ---- the platform -------------------------------------------------------------------------------------------
     // Parses --listen HOST:PORT, --version and --help; serves until SIGTERM or SIGINT. A vendor's main() calls this.

@@ -65,6 +65,7 @@ public:
     std::string ignored() const;                              // why the last setting read was ignored ("" when it was taken)
     const std::string& role() const { return role_; }
     const std::string& secrets() const { return secrets_; }
+    const std::string& sender() const { return sender_; }
     // A new connection's end of the frame, holding the setting this process holds now.
     std::shared_ptr<channel_frame::Codec> codec(bool opener, const std::string& far);
     // The setting's tuple as just read (nullopt: there is none). Proved, kept, and every connection told.

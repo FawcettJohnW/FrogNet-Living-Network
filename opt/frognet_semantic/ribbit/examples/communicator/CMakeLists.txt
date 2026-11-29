@@ -68,15 +68,16 @@ else()
   target_link_libraries(dep_lz4 INTERFACE PkgConfig::LZ4)
   target_link_libraries(dep_crypto INTERFACE PkgConfig::CRYPTO)
 endif()
-add_library(ribbit STATIC ${RIBBIT_ROOT}/cpp/src/frogram.cpp ${RIBBIT_ROOT}/cpp/src/ram_client.cpp ${RIBBIT_ROOT}/defaults/api/tuples.cpp)
+add_library(ribbit STATIC ${RIBBIT_ROOT}/cpp/src/frogram.cpp ${RIBBIT_ROOT}/cpp/src/ram_client.cpp ${RIBBIT_ROOT}/defaults/api/tuples.cpp
+            ${RIBBIT_ROOT}/cpp/src/sealed_stream.cpp)   # the RAM connection goes under the frame
 target_include_directories(ribbit PUBLIC ${RIBBIT_ROOT}/cpp/include ${RIBBIT_ROOT}/defaults/api)
 target_compile_options(ribbit PRIVATE ${QUIET_VENDORED})
-target_link_libraries(ribbit dep_lz4 dep_crypto Threads::Threads $<$<PLATFORM_ID:Windows>:ws2_32>)
+target_link_libraries(ribbit channel_frame dep_lz4 dep_crypto Threads::Threads $<$<PLATFORM_ID:Windows>:ws2_32>)
 if(NOT WIN32)                                           # server side / server tests: Linux
-  add_executable(comms-ram src/ram/comms_ram.cpp ${RIBBIT_ROOT}/cpp/src/ram_host.cpp ${RIBBIT_ROOT}/cpp/src/frogram.cpp)
+  add_executable(comms-ram src/ram/comms_ram.cpp ${RIBBIT_ROOT}/cpp/src/ram_host.cpp src/comms/channel.cpp src/comms/room.cpp)
   target_include_directories(comms-ram PRIVATE ${RIBBIT_ROOT}/cpp/include)
   target_compile_options(comms-ram PRIVATE ${QUIET_VENDORED})
-  target_link_libraries(comms-ram dep_lz4 dep_crypto Threads::Threads)
+  target_link_libraries(comms-ram ribbit dep_lz4 dep_crypto Threads::Threads)
 endif()
 # [THE_FRAME_IS_A_LIBRARY_V1] the protocol layer's frame (ribbit/cpp/src/channel_frame.cpp): under every plane, and,
 # as a shared library with a C interface, under the Python Communicator's planes (python/frogcomms/channel.py)

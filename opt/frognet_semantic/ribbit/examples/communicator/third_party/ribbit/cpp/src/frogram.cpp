@@ -1,6 +1,8 @@
 // Copyright (C) 2016-2026 Fawcett Innovations LLC
 // SPDX-License-Identifier: GPL-2.0-only
 #include "frogram.hpp"
+#include "socket_under.hpp"
+#define FR_CLOSE(fd) (socket_under::detach(fd), FR_CLOSE_RAW(fd))
 #include "fnwp_engine.hpp"
 #include "dataplane.hpp"
 
@@ -11,7 +13,7 @@
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
    typedef int ssize_t_fr;
-#  define FR_CLOSE(fd)      closesocket(fd)
+#  define FR_CLOSE_RAW(fd)  closesocket(fd)
 #  define FR_POLL           WSAPoll
 #  define FR_SHUT_RDWR      SD_BOTH
 #  define FR_NOSIGNAL       0
@@ -25,7 +27,7 @@
 #  include <sys/socket.h>
 #  include <unistd.h>
    typedef ssize_t ssize_t_fr;
-#  define FR_CLOSE(fd)      ::close(fd)
+#  define FR_CLOSE_RAW(fd)  ::close(fd)
 #  define FR_POLL           ::poll
 #  define FR_SHUT_RDWR      SHUT_RDWR
 #  ifdef MSG_NOSIGNAL
@@ -76,6 +78,8 @@ int dial(const std::string& host, int port) {
     return fd;
 }
 void send_all(int fd, const std::string& b) {
+    // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] a socket under the frame is written through its stream
+    if (auto ss = socket_under::of(fd)) { if (!ss->send_all(b.data(), b.size())) throw Unreachable("send failed under the frame: " + ss->why()); return; }
     size_t off = 0;
     while (off < b.size()) {
         ssize_t_fr n = ::send(fd, b.data() + off, int(b.size() - off), FR_NOSIGNAL);
@@ -84,6 +88,11 @@ void send_all(int fd, const std::string& b) {
     }
 }
 std::string recv_n(int fd, size_t n) {
+    if (auto ss = socket_under::of(fd)) {                  // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1]
+        std::string d(n, '\0');
+        if (n && !ss->recv_n(&d[0], n)) throw Unreachable("the connection under the frame ended: " + ss->why());
+        return d;
+    }
     std::string d(n, '\0'); size_t off = 0;
     while (off < n) {
         ssize_t_fr r = ::recv(fd, &d[off], int(n - off), 0);
@@ -101,6 +110,14 @@ uint64_t rd64(const std::string& s, size_t o) { uint64_t v = 0; for (int i = 0; 
 void send_frame(int fd, const std::string& f) { send_all(fd, be32(uint32_t(f.size())) + f); }
 std::string recv_frame(int fd) { return recv_n(fd, rd32(recv_n(fd, 4), 0)); }
 std::string hello(const std::string& t) { return std::string(MAGIC, 4) + char(OP_HELLO) + char(t.size()) + t; }
+// [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] A socket this client dialled for an API path whose Role the
+// program named: under the frame from its first byte, and greeted, so both directions are keyed before the HELLO.
+void under_the_frame(int fd, const std::string& api, const std::string& far) {
+    auto& h = socket_under::hooks();
+    if (!h.dialled) return;
+    const std::string why = h.dialled(fd, api, far);
+    if (!why.empty()) throw frogram::Refused("the memory at " + far + " did not take this connection under the frame: " + why);
+}
 
 std::string urlenc(const std::string& s) {
     static const char* hex = "0123456789ABCDEF"; std::string o;
@@ -219,16 +236,17 @@ struct Session::Impl {
 Session::Session(const std::string& host, int port, const std::string& api) : host_(host), api_(api), port_(port), d_(new Impl) {
     std::random_device rd; std::ostringstream t; t << "frogram-cpp-" << std::hex << rd() << rd();
     token_ = t.str();
-    req_ = dial(host, port);
+    const std::string far_ = host + ":" + std::to_string(port);
+    req_ = dial(host, port); under_the_frame(req_, api, far_);
     // THE BUFFER IS THE LATENCY. A writer that does not wait for acknowledgements can
     // only be held back by TCP, and TCP holds it back when this buffer and the far
     // end's are full. Small buffers keep that backlog to a fraction of a second.
     { int buf = 32 * 1024; setsockopt(req_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }
     send_frame(req_, hello(token_));
-    ret_ = dial(host, port); send_frame(ret_, hello("RETURN:" + token_));
+    ret_ = dial(host, port); under_the_frame(ret_, api, far_); send_frame(ret_, hello("RETURN:" + token_));
     std::string f = recv_frame(ret_);
     if (f.size() < 5 || f.compare(0, 4, MAGIC) || uint8_t(f[4]) != OP_HELLO) throw Refused("expected the far end's HELLO");
-    dat_ = dial(host, port);
+    dat_ = dial(host, port); under_the_frame(dat_, api, far_);
     // THE BUFFER IS THE LATENCY, on the data socket too: the interleaver decides what goes next, and a large kernel
     // buffer would let one transfer's segments queue ahead of every later one anyway. Keep the queue at the wire short.
     { int buf = 32 * 1024; setsockopt(dat_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }

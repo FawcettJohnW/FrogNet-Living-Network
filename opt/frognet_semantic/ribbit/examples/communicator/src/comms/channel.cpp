@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "channel.hpp"
 #include "stamp.hpp"
+#include "sealed_stream.hpp"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -122,6 +123,7 @@ void Channel::read(const std::optional<std::map<std::string, std::string>>& fiel
         say("the setting of '" + role_ + "' is now " + text_of(held_) + (t.fingerprint.empty() ? " (this machine holds no secret for it)" : " (secret " + t.fingerprint + ")")
             + (t.moved ? "; this machine's secret file moved forward to that step and the earlier secret was erased" : ""));
         for (auto& w : codecs_) if (auto c = w.lock()) c->setting(role_, held_);     // each switches in its own stream
+        if (framed_) sealed_stream::setting(role_, held_);     // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] and its RAM connections
         auto h = fields_.find("ram_host"); auto p = fields_.find("ram_port");
         if (h != fields_.end() && p != fields_.end() && !h->second.empty()) { to_host = h->second; to_port = std::atoi(p->second.c_str()); }
     }
@@ -242,6 +244,11 @@ ProgramChannel channel_for_program(const std::string& role, const std::string& m
     p.channel = std::make_shared<Channel>(framed ? role : std::string(CHANNEL_ROLE), channel_sender_id(me), channel_secrets_dir(), framed);
     watched_channel() = p.channel;
     if (framed) Channel::set_for_process(p.channel);
+    // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] (29 Nov 2026) John: "Then seal it!" A program under the frame
+    // has its RAM connections under it too, from the first one it dials: the one that reads the Role's setting. A
+    // program that has just started knows only the secret; a memory that is sealed says so under its key, and this
+    // end goes from that (sealed_stream.hpp).
+    if (framed) sealed_stream::under("/comms-api", sealed_stream::Under{role, p.channel->sender(), p.channel->secrets(), [](const std::string& m) { say("ram: " + m); }});
     if (ram_host.empty()) { if (framed) say("no memory was named: this process holds no setting for '" + role + "' (tcp, not sealed)"); return p; }
     p.watch = std::make_unique<ChannelWatch>(p.channel, ram_host, ram_port);
     if (!framed) return p;                                    // nothing of its planes waits on the setting
