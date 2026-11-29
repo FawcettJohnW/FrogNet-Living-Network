@@ -209,6 +209,15 @@ point). The record of the runs: `docs/admin-state-2026-11-28/`.
 Not in this build: the Communicator's own memory (comms-ram) and the Android and Windows apps' copy of the channel
 code (`Channel.java`, `channel.hpp`) read and write the setting as before.
 
+### A report refused for the seal is written again at once (v12e)
+
+An end's report to a Role's memory can leave just before its node's proxy seals for a Role that has just been sealed.
+The memory's daemon refuses it, 403 `[SEALED_AT_NUMBER n]`. That refusal is the event, as it is for the hold: it came
+back through the node's proxy, which seals for the Role from there on. The report is written again at once, three
+times at most; after that, and for any other refusal, it is owed to the next held read of the end, as before
+(`[A_REPORT_REFUSED_FOR_THE_SEAL_IS_WRITTEN_AGAIN_V1]`). The record is
+`docs/admin-state-2026-11-28/ADMIN-STATE-PROPAGATION-2026-11-28.md`, item 6.
+
 ## Known limits
 
 - On a node that hosts the ControlRam and a memory of a Role, they are one store (api.php does not keep memories

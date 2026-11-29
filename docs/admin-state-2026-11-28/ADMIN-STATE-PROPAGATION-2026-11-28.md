@@ -1,7 +1,7 @@
 # One write by a Role's Admin, kept by each machine that hosts the Role's memory
 
 28 November 2026. Branch `admin-state-propagation-20261128` (from `setting-not-written-from-behind-20261126`, ca71796).
-Build `channel-setting-kept-by-each-memory-host-v12-20261128d`.
+Build `channel-setting-kept-by-each-memory-host-v12-20261128e`.
 
 ## What was asked
 
@@ -81,6 +81,20 @@ machine's read and before its next hold is answered at once by that hold (run fl
    same moment: the two arrived as one line and the tier's json reading stopped with "Extra data" (the chat step,
    "the client that answers ended by itself", failed for it). The tier reads the answer and prints what followed
    it (`simulation/roles_exercise_tier.py`).
+6. **An end's report refused because the Role had just been sealed was never written again.** About one run of the
+   Roles exercise in ten: the Admin sealed a Role; an end held the new setting, and its node's proxy held it too
+   but was 57 ms from sealing with it. The end's report went out unsealed, the memory's daemon refused it (403
+   `[SEALED_AT_NUMBER n]`), and the report was owed to "a held read of this end next returning". None did, and the
+   Admin's command waited its 60 s and counted the end behind. The hold already treats that refusal as its event
+   and holds again at once; the report now does the same, three times at most
+   (`[A_REPORT_REFUSED_FOR_THE_SEAL_IS_WRITTEN_AGAIN_V1]`, `core/channel_setting.py`). For it, `core/frognet_tuples.py`
+   keeps the text of a thread's last refused write (`last_put_failure()`); `put()` itself is unchanged.
+7. **The simulator's hosts file could be read empty.** The harness and its elector wrote a machine's hosts file with
+   `open(..., "w")`, which empties the file before writing. The ControlRam's php read it in between, answered a
+   hold HTTP 503 "contains no host entries", and the full test waited for good on a change that was never made.
+   The file is now written over and then cut to length (`[A_HOSTS_FILE_IS_NEVER_SEEN_EMPTY_V1]`).
+8. **The gate threw away what a failing tier said.** `simulation/run_all.py` sent each tier's output to /dev/null.
+   It keeps it in `/tmp/frognet-run_all-said/` and a FAIL line names the file. Items 6 and 7 were found from it.
 
 ## The run report: each machine's own cell and its stamp
 
@@ -168,11 +182,12 @@ under a key of its own (`--side-a=--seal --side-c=--seal`) ends the same way.
 
 ## The rules alone
 
-`core/test_memory_host_keeps_newest_setting_oracle.py`, 21 checks: three machines over stand-in stores whose clocks the
+`core/test_memory_host_keeps_newest_setting_oracle.py`, 25 checks: three machines over stand-in stores whose clocks the
 oracle sets. One write; nothing rewritten on a second read; a machine away for three writes; its own first with the
 old stamp, and the others not going back; an older and a duplicate cell; equal timestamp and id in two memories
 (every machine picks the memory whose name sorts last, whichever is read first); a store whose clock is behind; a
-split with an Admin on each side; no cell removed by anyone.
+split with an Admin on each side; no cell removed by anyone. A report refused for the seal: written again at once,
+three times at most; refused for another reason: once, and owed.
 
 ## Not in this build
 
