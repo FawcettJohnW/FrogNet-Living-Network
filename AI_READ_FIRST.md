@@ -1334,6 +1334,30 @@ hosts file names it. `fdf-comms` starts the Communicator's servers on the System
 from the pond's where cell or from `databasehost.frognet:8994` in a call's offer. John, 29 Nov 2026: "I do not have
 MediaServer in any of the hosts files. It is a role."
 
+### 10c.5 A message is not looked up in /etc/hosts (29 Nov 2026, build no-hosts-lookup-for-a-message-v1-20261129a)
+
+John, 29 Nov 2026: "The only time the proxy or daemon care about hosts AT ALL is when they are updating it. There is
+no other legitimate reason for that. ALL comms go from the node to the RAM server, so there is no 'this node or that
+node' that has to happen."
+
+* The proxy (`proxy/proxy_main.py`, `proxy/dialed.py`): a connection the firewall redirected into the proxy goes to
+  the address its sender dialed (the kernel's SO_ORIGINAL_DST). A connection made to the proxy itself is for this
+  node. The name in the request is not looked up.
+* The daemon (`daemon/engine/resolver.py`): a request that reaches a daemon runs on that node's store. It is not
+  looked up and it is not handed back to the proxy to be sent on.
+* What this removed: until this build both looked the request's name up in the node's hosts file for every request.
+  The file is rewritten at every election, and a Role's memory name that was not in it at that moment was answered
+  400 "Missing/invalid Host header" (seen on John's network at 09:00:19, and 60 to 64 times in each simulator run).
+  After the change the simulator shows none.
+* Oracle: `proxy/test_dialed_destination_oracle.py` (the kernel's real redirect in a namespace).
+* Still reading hosts and NOT changed here: the reflect handler in `proxy_main.py` and `proxy/transport_real.py`
+  (discovery and routing code), and the metrics threads, which read the node's own address once.
+* NOT fixed by this: `roles_exercise_tier.py --step test-while-sealed` fails as it did before. A node restarted while
+  a Role is sealed ignores the Role's setting ("its check does not verify", "step 5 is lower than ... (8)") and sends
+  unsealed, which the memory's host refuses. The fault is in how an end gets the setting it SENDS with
+  (`core/channel_setting.py`); the reading side already follows what the wire says (`core/channel_frame.py`).
+
+
 ## The frame is also a library, and the Communicator's calls are under it (2026-11-24)
 
 `opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp` is `core/channel_frame.py`'s frame with no socket in it, in

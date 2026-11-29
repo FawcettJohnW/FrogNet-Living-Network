@@ -63,6 +63,7 @@ from proxy.constants import (
     decide_semantic_mode,
 )
 
+from proxy.dialed import dialed_destination
 from proxy.netutil import (
     DEFAULT_UPSTREAM_IFACES,
     target_host_and_ip,
@@ -614,8 +615,18 @@ class FrogNetProxyHandler(BaseHTTPRequestHandler):
         # This is not a recovery path. Nothing is substituted and nothing
         # continues: the request fails with the real cause named, at the one
         # place in the process that still has a client to tell.
+        # [THE_ADDRESS_DIALED_IS_THE_DESTINATION_V1] a connection the firewall redirected here already has its
+        # destination: the address the client dialed. It is used as it is; the name in the request is the memory's
+        # name and is not looked up (proxy/dialed.py). A connection made to this proxy itself (the daemon handing
+        # over what came off the wire) was sent to this node, so this node is its destination. Neither reads
+        # /etc/hosts: "The only time the proxy or daemon care about hosts AT ALL is when they are updating it."
         try:
-            target_host, target_ip = target_host_and_ip(host_header)
+            dialed = dialed_destination(self.connection)
+            if dialed is not None:
+                target_host, target_ip = (host_header.split(":", 1)[0].strip() or dialed[0]), dialed[0]
+            else:
+                here = self.connection.getsockname()[0]
+                target_host, target_ip = (host_header.split(":", 1)[0].strip() or here), here
         except NetutilFailure as e:
             return send_error_reply(
                 self, 503, f"Node environment unreadable: {e}",
