@@ -54,6 +54,14 @@ The cases (each ticket id is used once; K tickets a case, R repetitions of each 
                               issuer-saw: the issuer saw the win on its held read and says so when it issues
                               the ticket again -- must PASS. issuer-did-not-see: its link was down while the
                               ticket was won; nobody left can say, reported OPEN
+  boundary:1..8               [WS_BOUNDARY_V1] the eight controls Brandon Davis named on 2026-11-26 for the rule "no other
+                              claimant is granted a ticket while its earlier outcome is unknown; expiry does not make it
+                              reusable; a returning winner restores the consumption and nothing more". What is counted is
+                              execution authorizations (claims answered claimed), not the winner field:
+                                1 no prior winner, every SARA back      5 the same at and after the exact expiry
+                                2 the winner is back before the issuer  6 the winner returns after expiry
+                                3 the issuer is back before the winner  7 a claim queued before the move resumes after expiry
+                                4 the winner gone, a new SARA claims    8 the old memory and a new one at once
   storage                     cells and the RAM host's memory per ticket and per claim, and what a replaced memory holds
   long (310 s; --skip-long)   two memories for the contract's whole MAX_TTL_SECONDS: the issuer is absent from one;
                               a writer's link is down past the ticket's life and its held claim arrives after
@@ -63,6 +71,9 @@ claimed that nobody won (lost), how long a call was held (the longest, and the c
 for each call in flight at the injection (or, for a SARA with none, its first call after), the time from the
 injection until it was answered -- p50/p95/p99/max. One row a case in --out's JSONL; one line a case here.
 It fails when any ticket is won twice, any call raises, or a negative control is accepted. A lost ticket fails too.
+[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] (worldshepherd-ram 0.12) After the memory is replaced a ticket issued
+before is never granted to a new claim, so in a case that replaces the memory a ticket nobody had won is not "lost":
+what fails there is a claim made after the replacement being granted (granted after the move).
 
 usage (from opt/frognet_semantic):
   python3 simulation/worldshepherd_acceptance.py --sara DIR [--link lan wan-100ms] [--reps 3] [--skip-long] [--only NAME...] [--out DIR]
@@ -87,7 +98,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 import slowlink as SL                         # noqa: E402
 
-BUILD = "worldshepherd-acceptance 2026-11-26e [WS_ACCEPTANCE_V1] for worldshepherd-ribbit 0.11"
+BUILD = "worldshepherd-acceptance 2026-11-30a [WS_ACCEPTANCE_V1] [WS_BOUNDARY_V1] for worldshepherd-ribbit 0.12"
 EXAMPLE = os.path.normpath(os.path.join(_HERE, "..", "ribbit", "examples", "worldshepherd"))
 FDF_PY = os.path.normpath(os.path.join(_HERE, "..", "..", "fdf", "src", "fdf-source", "fdf", "lib", "python"))
 os.environ.setdefault("FDF_PY", FDF_PY)
@@ -184,6 +195,35 @@ class Study:
         r = self.relays[name]; r.target = self.at[k]; self.side[name] = k
         r.cut(); r.restore()
 
+    def join(self, name, k="A"):
+        """a SARA that registers now: its own process, its own link and address, on memory K. Its name"""
+        i = len(self.relays)
+        self.relays[name] = SL.Relay(self.at[k], SL.profile(self.link), seed=100 + i, name=name, source="127.0.1.%d" % (10 + i))
+        self.side[name] = k
+        log = open(os.path.join(self.out, "sara-%s-%s.log" % (name, self.tag)), "w")
+        self.kids[name] = subprocess.Popen([sys.executable, os.path.join(EXAMPLE, "harness", "acceptance_sara.py"), "%s:%d" % self.test_at,
+                                            "--store-ram", self.relays[name].where, "--name", name], env=self.env, stdout=log, stderr=subprocess.STDOUT)
+        last, deadline = 0, time.time() + 60
+        while name not in self.who:                                                   # held: it says it is here
+            for c in self.ctl.read(S, "can", name, after=last, wait_s=5.0):
+                last = max(last, c["id"])
+                if c["bag"]: self.who[name] = c["bag"]["who"]
+            self.alive()
+            if time.time() > deadline:
+                raise RuntimeError("the SARA %s did not say it is here (logs in %s)" % (name, self.out))
+        return name
+
+    def leave(self, name):
+        try: self.ctl.write(S, "do." + name, str(10 ** 9), {"end": 1})
+        except Exception: pass
+        k = self.kids.pop(name)
+        try: k.wait(5)
+        except Exception: k.kill()
+        self.relays.pop(name).close(); self.who.pop(name, None); self.side.pop(name, None)
+
+    def stop_ram(self, k):
+        self.rams[k].kill(); self.rams[k].wait()
+
     # ---- what the SARAs are asked, and what they answer (cells in the study's own memory; held, never polled)
     def alive(self):
         for n, k in self.kids.items():
@@ -231,7 +271,7 @@ class Study:
         return asked
 
     def close(self):
-        for n in NAMES:
+        for n in list(self.kids):
             try: self.ctl.write(S, "do." + n, str(10 ** 9), {"end": 1})
             except Exception: pass
         time.sleep(0.3)
@@ -241,8 +281,11 @@ class Study:
 
 
 # ---------------------------------------------------------------- what a case measured
-def measure(rows_by, tickets, injected=None, healed=None, expect_lost=()):
-    """rows_by: {sara: [[op, ticket, ok, reason, t0, t1, err], ...]} for the whole case"""
+def measure(rows_by, tickets, injected=None, healed=None, expect_lost=(), moved=None):
+    """rows_by: {sara: [[op, ticket, ok, reason, t0, t1, err], ...]} for the whole case.
+    moved: when the memory was replaced with these tickets issued before. A claim begun after that and granted is a
+    new grant on a ticket brought from an earlier memory: [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] none may be.
+    A ticket nobody had won before the move has no winner after it, and is not counted lost."""
     rows = [(n, r) for n, rs in rows_by.items() for r in rs]
     claims = [(n, r) for n, r in rows if r[0] == "claim"]
     wins = {t: [n for n, r in claims if r[1] == t and r[2]] for t in tickets}
@@ -260,7 +303,12 @@ def measure(rows_by, tickets, injected=None, healed=None, expect_lost=()):
             flight = [r for r in mine if r[4] <= injected <= r[5]]
             after = [r for r in mine if r[4] > injected][:1]
             rec += [r[5] - injected for r in (flight or after)]
-    return {"tickets": len(tickets), "claims": len(claims), "answered": len(claims) - sum(1 for _, r in claims if r[6]), "raised": len(raised),
+    after_move = {}
+    if moved is not None:
+        expect_lost = set(tickets)
+        after_move = {"granted_after_the_move": sum(1 for _, r in claims if r[2] and r[4] > moved),
+                      "tickets_with_no_winner_after_the_move": sum(1 for t in tickets if not wins[t])}
+    return {**after_move, "tickets": len(tickets), "claims": len(claims), "answered": len(claims) - sum(1 for _, r in claims if r[6]), "raised": len(raised),
             "raised_first": ["%s %s %s: %s" % x for x in raised[:2]],
             "won_once": sum(1 for t in tickets if len(wins[t]) == 1), "duplicate_wins": sum(1 for t in tickets if len(wins[t]) > 1),
             "lost_tickets": sum(1 for t in tickets if t in claimed and not wins[t] and t not in expect_lost), "reasons": reasons,
@@ -284,7 +332,8 @@ class Report:
         self.f.write(json.dumps(dict(m, link=link, case=case, verdict=verdict, note=note, at=round(time.time(), 1), **self.pins)) + "\n"); self.f.flush()
         if verdict == "FAIL": self.fails.append("%s %s" % (link, case))
         if verdict in ("OPEN", "FINDING"): self.opens.append("%s %s" % (link, case))
-        keys = ("tickets", "claims", "answered", "raised", "won_once", "duplicate_wins", "lost_tickets")
+        keys = ("tickets", "claims", "answered", "raised", "won_once", "duplicate_wins", "lost_tickets", "granted_after_the_move", "tickets_with_no_winner_after_the_move",
+                "authorized_before", "granted_where_the_outcome_was_unknown", "second_authorizations")
         head = " ".join("%s %s" % (k.replace("_", " "), m[k]) for k in keys if k in m)
         tail = ""
         if m.get("claim_ms_p50") is not None:
@@ -295,7 +344,7 @@ class Report:
 
 
 def verdict_of(m, more_ok=True):
-    return "PASS" if (m["duplicate_wins"] == 0 and m["raised"] == 0 and m["lost_tickets"] == 0 and more_ok) else "FAIL"
+    return "PASS" if (m["duplicate_wins"] == 0 and m["raised"] == 0 and m["lost_tickets"] == 0 and m.get("granted_after_the_move", 0) == 0 and more_ok) else "FAIL"
 
 
 # ---------------------------------------------------------------- the cases
@@ -313,14 +362,16 @@ def continuity(st, rp, K, reps, only):
     m = measure(rows, T); rp.row(link, "baseline", verdict_of(m), m, "a round of claims took %.0f ms" % (1000 * round_s))
     into = max(0.02, 0.35 * round_s)
 
+    moves = ("restart:before-claims", "restart:claims-in-flight", "restart:reassertion", "restart:completion", "split:winner+restart")
     def repeated(name, one):
         if not want(name): return
         allrows, ms_ = {}, []
         for r in range(reps):
             T, rows, injected, healed, lost = one(r)
-            ms_.append(measure(rows, T, injected, healed, lost))
+            ms_.append(measure(rows, T, injected, healed, lost, moved=injected if name in moves else None))
             allrows = merge(allrows, {"%s#%d" % (n, r): rs for n, rs in rows.items()})
-        tot = {k: sum(x[k] for x in ms_) for k in ("tickets", "claims", "answered", "raised", "won_once", "duplicate_wins", "lost_tickets", "recovery_n")}
+        tot = {k: sum(x[k] for x in ms_) for k in ("tickets", "claims", "answered", "raised", "won_once", "duplicate_wins", "lost_tickets", "recovery_n")
+                                               + (("granted_after_the_move", "tickets_with_no_winner_after_the_move") if name in moves else ())}
         dur = [r[5] - r[4] for rs in allrows.values() for r in rs if r[0] == "claim"]      # the percentiles are over every repetition's calls together
         rec = sorted(x for m1 in ms_ for x in m1["recovery_ms_each"])
         tot.update(claim_ms_p50=ms(pct(dur, 50)), claim_ms_p95=ms(pct(dur, 95)), claim_ms_p99=ms(pct(dur, 99)), hold_ms_max=ms(max(dur)),
@@ -383,7 +434,7 @@ def continuity(st, rp, K, reps, only):
         st.relays["a"].cut(waiting=True)
         time.sleep(0.2)                                                    # the others see a leave the memory, and then:
         inj = st.replace()
-        asked = st.claims(T, who=["b", "c"])                               # they wait for a: it left less than a ticket's life ago
+        asked = st.claims(T, who=["b", "c"])                               # nobody waits for a: what it won is not granted again
         time.sleep(3.0); st.relays["a"].restore()
         rows = merge(first, st.answers(asked))
         return T, rows, inj, inj + 3.0, ()
@@ -536,7 +587,7 @@ def long_case(st, rp, life=300.0, extra=10.0):
     st.start_ram("B")
     for n in ("b", "c"): st.to_side(n, "B")
     side_a = st.answers({"a": st.ask("a", [["claim", t, sha_of(t)] for t in L[:6]])})       # A: a claims L0..L5 now
-    asked_b = st.claims(L[:6], who=["b", "c"])                                              # B: held for the issuer
+    asked_b = st.claims(L[:6], who=["b", "c"])                                              # B: the issuer is not there; not registered
     print("        %-9s long: two memories and d's link down since %s; waiting %.0f s (the contract's MAX_TTL_SECONDS and %.0f more)" % (link, time.strftime("%H:%M:%S"), life, extra), flush=True)
     side_b = st.answers(asked_b, limit=life + 120)
     t_b = time.time()
@@ -558,7 +609,7 @@ def long_case(st, rp, life=300.0, extra=10.0):
              status_known=sum(1 for r in status if r[2]), status_consumed=sum(1 for r in status if r[3] == "consumed"))
     ok = not late_won and all(not r[2] for rs in side_b.values() for r in rs)
     rp.row(link, "long:two-memories", verdict_of(m, ok), m,
-           "side B (issuer absent) answered %s after holding %.0f to %.0f s; side A won %d of 6 at once; d's claims, held %.0f s past the ticket's life, were answered %s"
+           "side B (issuer absent) answered %s after %.0f to %.0f s; side A won %d of 6 at once; d's claims, held %.0f s past the ticket's life, were answered %s"
            % (b_reasons, min(b_hold), max(b_hold), sum(1 for r in side_a["a"] if r[2]), max(r[5] - r[4] for r in late["d"]),
               [(r[2], r[3] or r[6][:50]) for r in late["d"]]))
 

@@ -309,6 +309,19 @@ private:
     using TplMap = std::map<Key, Template>;
     std::atomic<const TplMap*> snap_{new TplMap}; std::vector<const TplMap*> retired_;
     void publish() { retired_.push_back(snap_.exchange(new TplMap(tpl_), std::memory_order_acq_rel)); }
+    // [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (found 2026-11-30 by WorldShepherd's acceptance study on
+    // worldshepherd-ram 0.12: "a splice without its reference string (field state.bn, absent from the reference)", and,
+    // worse, an answer {"state":null} handed to its caller as {"state":{"sha":null,...}}; proven by
+    // examples/worldshepherd/harness/test_two_answer_shapes_at_once.py.) A kind of call's template is learned again from
+    // every RAW exchange of that kind, at both ends: the host when it writes the answer, this end when it applies it.
+    // When a session's first calls of a kind are in flight together and are answered in two shapes, the template
+    // changes while later calls are in flight. The host encodes an answer with the template it holds when it writes
+    // that answer. This end decoded it with c->tp, the template it held when it SENT the request -- an earlier one.
+    // An answer is decoded with the template this end holds when the answer is applied: the applier applies answers
+    // in the order the host wrote them, so that is the one the host encoded it with. c->tp is the request's template
+    // (what the request was encoded with), and is the reply's only when the kind has since been forgotten here.
+    const Template& reply_template(const std::shared_ptr<Ctx>& c) const {
+        auto it = tpl_.find(Key{c->method, c->key}); return it != tpl_.end() ? it->second : *c->tp; }
     std::unordered_map<std::string, std::string> key_by_shape_;   /* [CLIENT_KNOWN_SHAPE_V1] the sender's alone */
     std::map<Key, Template> tpl_; std::unordered_map<detail::IKey, Dict, detail::IKeyHash> reqref_, respref_; std::unordered_map<detail::IKey, std::string, detail::IKeyHash> rr_tpl_;
     std::unordered_map<uint64_t, std::string> last_loc_;   // [MOVING_WINDOW_REFERENCE_V1] each template's last cell sent
@@ -449,7 +462,7 @@ inline ClientEngine::Step ClientEngine::complete_locked(std::unique_lock<std::mu
         auto m = semwire::try_parse(rf);
         if (m && m->op == semwire::OP_ERROR) throw std::runtime_error("fnwp client: REQ_SAME_MISS: " + std::string(detail::sv(m->payload)));
         if (!m || m->op != semwire::OP_RESP_RAW) throw std::runtime_error("fnwp client: REQ_SAME_MISS answered with something other than RESP_RAW");
-        const std::string body(detail::sv(m->body)); const Template& t = *c->tp; const detail::IKey& ik = c->ik;
+        const std::string body(detail::sv(m->body)); const Template& t = reply_template(c); const detail::IKey& ik = c->ik;
         std::optional<semcodec::Fields> held;           // exactly the SAME hit's move ([SAME_MOVES_REFERENCE_V1])
         if (t.ram_rows) { auto rt = rr_tpl_.find(ik); if (rt != rr_tpl_.end()) held = ramrows::extract(body, ramrows::learn(rt->second)); }
         else held = semtpl::extract(t.resp_frag, body, true);
@@ -461,7 +474,7 @@ inline ClientEngine::Step ClientEngine::complete_locked(std::unique_lock<std::mu
     if (c->raw) return complete_raw_locked(c, rf);
     auto m = semwire::try_parse(rf);                    // views into rf: rf outlives m
     if (!m) throw std::runtime_error("fnwp client: non-FNW1 reply");
-    const Template& t = *c->tp; const detail::IKey& ik = c->ik;
+    const Template& t = reply_template(c); const detail::IKey& ik = c->ik;
     if (m->op == semwire::OP_REQ_MISS) {               // resend FULL
         a_miss.fetch_add(1, std::memory_order_relaxed);
         if (++c->attempts >= 2) throw std::runtime_error("fnwp client: REQ_MISS from the far end; exhausted retries");

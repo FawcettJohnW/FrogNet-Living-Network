@@ -11,7 +11,7 @@
 #   register   op=issue {"who","ticket","sha","exp","n"} -> {"state"}. The state names my issue ("by", "bn"), or it
 #              is another's ticket: a duplicate.
 #   claim      op=claim {"who","ticket","sha","at","n"[,"held":1]} -> {"outcome", "state"}. The outcome: claimed,
-#              consumed, digest, expired or absent.
+#              consumed, digest, expired, absent or unknown.
 #   status     two reads of one cell each: (worldshepherd, ticket, <ticket>), then (worldshepherd, won.<its issuer>, <ticket>).
 # [EACH_FACT_ITS_OWN_CELL_V1] The ticket writes each of its two facts once, in its own cell. The issuer holds a read on
 # won.<itself>, sees each of its tickets won, and says so when it makes them again in a new memory
@@ -37,12 +37,17 @@
 #       serves (fdf-app, serving, worldshepherd.general.*) in the SystemRam, which also ends when /etc/hosts is written,
 #     writes its issues and its won claims into that memory (each won claim saying "held", so the ticket takes it
 #       whichever of the issue and the claim arrives first; a claim that lost was withdrawn and is not written),
-#     writes its own cell in the SARAs' family after them, and holds a read on that family until every SARA that was
-#       in the memory before is in this one ([THEN_LEARN_THE_WORLD_AGAIN_V1]): each has written its own truth first,
+#     writes its own cell in the SARAs' family after them,
 #     holds its read again,
 # and the SARA's calls proceed: a call that found the memory gone waits for that and is made again in the new one.
-# A ticket issued before is claimable after; a ticket consumed before is consumed after; a ticket whose issuer is
-# gone is absent, and a claim on it is refused. Only the attaching thread replaces the session, so no lock guards it.
+# [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] (worldshepherd_ram.cpp; Brandon Davis 2026-11-26, John 2026-11-30) A
+# ticket consumed before is consumed after. A ticket issued before and not known to be won is NOT claimable after: the
+# RAM host answers a new claim on it "unknown", which here is refused as "ticket outcome unknown after recovery", until
+# it expires; its issuer issues a new ticket if the work is still wanted. A ticket whose issuer is gone is absent, and
+# a claim on it is refused. Nobody is waited for: up to 0.11 this SARA held its calls for up to a ticket's life until
+# every SARA it had seen before was back ([THEN_LEARN_THE_WORLD_AGAIN_V1], [A_SARA_THAT_LEFT_IS_WAITED_FOR_V1]), and a
+# SARA that had seen nobody waited for nobody. The rule is the host's now, and that wait is gone.
+# Only the attaching thread replaces the session, so no lock guards it.
 #
 # RibbitClaimStore() is a SARA on a node. RibbitClaimStore("HOST:PORT") names one RAM host directly, for the simulator
 # and the tests; when nothing answers there it says so and its calls raise.
@@ -63,10 +68,10 @@ import fdf_appram
 import fdfram
 import frognet_held
 import ribbit
-from worldshepherd_sara.connector_ticket_lifecycle import MAX_TTL_SECONDS, TicketClaim
+from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.11 2026-11-26j [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THEN_LEARN_THE_WORLD_AGAIN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.12 2026-11-30a [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -85,15 +90,13 @@ class RibbitClaimStore:
         self._n = itertools.count(1)                          # its own cells' numbers; shared with nobody
         self._mine = {}                                       # the truth this SARA owns: ("issue" | "claim", ticket_id) -> the call that wrote it
         self._watching = threading.Lock()                     # taken once: this SARA holds a read on its own tickets
-        self._saras = set()                                   # the SARAs in the memory this one is on; the attaching thread's
-        self._left = {}                                       # a SARA that left it, and when (this clock): [A_SARA_THAT_LEFT_IS_WAITED_FOR_V1]
         self.memory = None
-        self._attach("opened", time.monotonic())
+        self._attach("opened")
         threading.Thread(target=self._hold_the_saras, daemon=True, name="worldshepherd-attach-" + self.who).start()
 
     # ---- the session, and this SARA's own truth in whatever memory answers ------------------------------------
-    def _attach_once(self, why, lost_at):
-        """one try: (the memory, where, my own, the SARAs there, those absent, why) -- the memory None when it is to be tried again"""
+    def _attach_once(self, why):
+        """one try: (the memory, where, my own, why) -- the memory None when it is to be tried again"""
         seen, tried = None, None
         while True:
             if not self.fixed:                                # held: what fdf-app says is served, and /etc/hosts written
@@ -131,7 +134,7 @@ class RibbitClaimStore:
                     raise RuntimeError("%s refused this SARA's own issues and claims: %s" % (memory.where, r.get("error", r)))
             memory.write(SERVICE, "sara", self.who, {"build": BUILD, "own": len(mine)}, own=True)   # after them, on the same session: where
             #                                                   this cell is, this SARA's own cells are. It goes with the session.
-            there, absent = self._learn_the_saras(memory, lost_at)
+            self._last = max([c["id"] for c in memory.read(SERVICE, "sara")] or [0])   # where this SARA's one held read begins
         except ribbit.RibbitError as e:
             # [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] (the acceptance study, restart:reassertion, 2026-11-25: every SARA ended
             # here with "nothing more is tried") the memory this SARA was writing its own truth into is gone too. Nothing
@@ -154,76 +157,33 @@ class RibbitClaimStore:
                     pass
             try: memory.close()
             except Exception: pass
-            return None, where, mine, None, None, "%s; and the memory after it went during the writing" % why
-        return memory, where, mine, there, absent, why
+            return None, where, mine, "%s; and the memory after it went during the writing" % why
+        return memory, where, mine, why
 
-    def _attach(self, why, lost_at):
+    def _attach(self, why):
         """find the RAM, write my own truth into it, and only then let this SARA's calls use it"""
         while True:
-            memory, where, mine, there, absent, why = self._attach_once(why, lost_at)
+            memory, where, mine, why = self._attach_once(why)
             if memory is not None:
                 break
         self._refused = memory.refused()
         was, self.memory = self.memory, memory                # one store, replaced whole, by this thread only
-        print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: %s, %s's RAM at %s (%s); %d of its own cell(s) written into this memory; SARAs there: %d%s"
-              % (self.who, BUILD, APP, where, why, len(mine), len(there),
-                 "" if not absent else "; not there, their tickets past their longest life: %s" % sorted(absent)),
-              file=sys.stderr, flush=True)
-        self._saras = there
+        print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: %s, %s's RAM at %s (%s); %d of its own issue(s) and won claim(s) made again in this memory; nobody is waited for"
+              % (self.who, BUILD, APP, where, why, len(mine)), file=sys.stderr, flush=True)
         if was is not None:
             was.replaced.set()                                # this SARA's calls proceed
 
-    def _seen(self, cells, there):
-        """the SARAs' family, as read: who is in this memory, and who has left it and when"""
-        for c in cells:
-            if c["bag"]:
-                there.add(c["instance"]); self._left.pop(c["instance"], None)
-            elif c["instance"] in there:
-                there.discard(c["instance"]); self._left[c["instance"]] = time.monotonic()
-
-    def _learn_the_saras(self, memory, lost_at):
-        """[THEN_LEARN_THE_WORLD_AGAIN_V1] hold a read on the SARAs' family in this memory until every SARA that may hold
-        truth about a live ticket is in this one: each wrote its own tickets and won claims first. That is every SARA
-        that was in the memory when it was lost, and
-        [A_SARA_THAT_LEFT_IS_WAITED_FOR_V1] (the acceptance study, split:winner+restart, 2026-11-25: 240 tickets were won
-        twice) every SARA that LEFT it less than a ticket's life before. A SARA whose link went down a moment before the
-        memory was replaced was not in it at the end, and still holds the claims it won; nobody waited for it, and
-        its tickets were claimed again in the new memory.
-        Each is waited for no longer than a ticket lives (the contract's MAX_TTL_SECONDS) from when it was last in the
-        memory: after that nothing it issued or consumed can be claimed by anyone, so what it would have written
-        decides nothing. Returns (who is here, who was waited for and is not)."""
-        now = time.monotonic()
-        self._left = {w: t for w, t in self._left.items() if t + MAX_TTL_SECONDS > now}
-        until = {w: lost_at + MAX_TTL_SECONDS for w in self._saras}
-        until.update({w: t + MAX_TTL_SECONDS for w, t in self._left.items()})
-        left_before = dict(self._left)                        # _seen forgets one that is here again
-        cells = memory.read(SERVICE, "sara")
-        there = set(); self._seen([c for c in cells if c["bag"]], there)
-        last = max([c["id"] for c in cells] + [0])
-        while True:
-            waiting = {w: t - time.monotonic() for w, t in until.items() if w not in there and t > time.monotonic()}
-            if not waiting:
-                break
-            cells = memory.read(SERVICE, "sara", after=last, wait_s=min(ribbit.HOLD_S, max(waiting.values())))
-            last = max([last] + [c["id"] for c in cells])
-            self._seen(cells, there)
-        self._last = last
-        absent = {w for w in until if w not in there}
-        self._left = {w: t for w, t in left_before.items() if w in absent and t + MAX_TTL_SECONDS > time.monotonic()}
-        return there, absent
-
     def _hold_the_saras(self):
-        """the one read this SARA holds: the SARAs' family. It says who is here, and it ends when the memory is gone."""
+        """the one read this SARA holds: the SARAs' family, where its own cell is. It ends when the memory is gone: that is the event."""
         while True:
             memory, last = self.memory, self._last
             try:
                 while True:
                     for c in memory.read(SERVICE, "sara", after=last, wait_s=ribbit.HOLD_S):
                         last = max(last, c["id"])
-                        self._seen([c], self._saras)
             except ribbit.RibbitError as gone:
                 try:
-                    self._attach("the memory it was reading is gone: %s" % str(gone).split(": ", 1)[-1], time.monotonic())
+                    self._attach("the memory it was reading is gone: %s" % str(gone).split(": ", 1)[-1])
                 except ribbit.RibbitError as e:               # a named address with nothing there: said, and this SARA's calls say it too
                     print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: no RAM manager at %s (%s). Its %d own cell(s) are in no memory; nothing more is tried"
                           % (self.who, self.fixed, str(e).split(": ", 1)[-1], len(self._mine)), file=sys.stderr, flush=True)
@@ -313,7 +273,9 @@ class RibbitClaimStore:
             return TicketClaim(True, ticket_id, "ticket claimed for one-time host execution", float(state["at"])), state
         return TicketClaim(False, ticket_id, {"absent": "ticket not registered in this ledger",
                                               "digest": "ticket digest does not match registered ticket",
-                                              "expired": "ticket expired", "consumed": "ticket already consumed"}[outcome]), state
+                                              "expired": "ticket expired", "consumed": "ticket already consumed",
+                                              # [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] not one of his stores' four: his stores do not lose their ledger
+                                              "unknown": "ticket outcome unknown after recovery"}[outcome]), state
 
     def claim(self, *, ticket_id, ticket_sha256, now):
         return self.claim_as_it_stands(ticket_id, ticket_sha256, now)[0]
