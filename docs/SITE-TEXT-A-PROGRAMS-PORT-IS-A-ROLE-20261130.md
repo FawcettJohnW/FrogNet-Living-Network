@@ -2,7 +2,7 @@
 
 For the thread that holds the site tree and the Magnum Croakus build. This file is the text only. It changes no
 site file. The facts are in `opt/frognet_semantic/docs/A-PROGRAMS-PORT-IS-A-ROLE-RULINGS-20261130.md` and in
-revision m of the architecture document (section 4, section 5, Appendix A).
+revision n of the architecture document (section 4, section 5, Appendix A).
 
 Where it goes: with the security material on the site, and in the Magnum Croakus beside the Role's channel
 (chapter 39.1). Not the main page's lead.
@@ -21,7 +21,7 @@ the one permanent connection to the other machine. There the Role's handler unpa
 deals with its content. The program at each end still sees its own port and its own protocol.
 
 The web traffic CroakOS has always carried is the first such Role: port 80, a handler that reads HTTP, and a web
-server at the far end. It is what runs today. The Role's setting for any other port is the next build.
+server at the far end. It runs today. Another program is the same mechanism with its own port, handler, and target.
 
 ### You cannot tell traffic apart by port
 

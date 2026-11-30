@@ -1,7 +1,8 @@
 # A program's own port is a Role: rulings of 30 November 2026
 
-John W. Fawcett's rulings, in his words, and what they mean in the code. This is a design record. The code does not
-do this yet, except for the first Role; "What the code does today" says exactly where it stands.
+John W. Fawcett's rulings, in his words, and what they mean in the code. John, 30 November 2026: "this is simple
+polymorphism and configuration, mostly complete, but it needs a good test network." The mechanism is in the code and
+the first Role runs on it; "Where the code stands" says which values are still fixed where a setting will be read.
 
 ## The rulings
 
@@ -47,7 +48,7 @@ do this yet, except for the first Role; "What the code does today" says exactly 
 - **The wire is used once for everything.** One connection set up once; each Role's traffic reduced to a reference
   or a change by a handler that knows its format.
 
-## What the code does today (checked on `communicator-keys-20261124` and `communicator-ram-sealed-wip-20261129`, 30 November 2026)
+## Where the code stands (checked on `communicator-keys-20261124` and `communicator-ram-sealed-wip-20261129`, 30 November 2026)
 
 | | File | Today |
 |---|---|---|
@@ -58,7 +59,9 @@ do this yet, except for the first Role; "What the code does today" says exactly 
 | Handlers for content | `core/json_handler.py`, `xml_handler.py`, `html_handler.py`, `text_handler.py`, `unrest_handler.py`, `openqasm_handler.py` | Chosen by the content of an HTTP body |
 | A Role's protocol, cipher and key | `core/channel_setting.py`, `core/channel_frame.py`, `core/transport_driver.py` | Per Role, in the Role's RAM; the setting has no port, no handler and no delivery target in it |
 
-## To build
+## What is left
+
+Configuration and one derivation, on a mechanism that is already there.
 
 1. The Role's setting carries its port, its handler and its delivery target.
 2. The diversion rules are written from the settings of the Roles a machine holds, not fixed at 80. FrogNet's own
@@ -67,5 +70,6 @@ do this yet, except for the first Role; "What the code does today" says exactly 
    reader becomes the first Role's handler.
 4. The dialed port crosses with the request, and the far end calls the Role's handler, which delivers to the Role's
    program. The web server on 8080 becomes the first Role's delivery.
-5. Proof in the simulator: a program with its own port and a format that is not HTTP, carried between two nodes
-   with the first Role's traffic on the same connection, sealed, with the channel test's changes made under it.
+5. A test network: a second program with its own port and a format that is not HTTP, carried between nodes with
+   the first Role's traffic on the same connection, sealed, with the channel test's changes made under it. In the
+   simulator first, then on real nodes.

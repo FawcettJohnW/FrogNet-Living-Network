@@ -1,6 +1,6 @@
 # CroakOS: the network, the operating system, and the security model
 
-John W. Fawcett · 30 November 2026 (revision m)
+John W. Fawcett · 30 November 2026 (revision n)
 
 ## The system in one view
 
@@ -107,7 +107,7 @@ The Communicator applies the same operating-system facilities to a harder worklo
 
 The channel also has its own test program, used in ordinary development: `core/channel_test.py`. With traffic running to a memory of the Role on every other node, it seals the Role, changes the key, the cipher, and the protocol in turn, and then writes three settings that must be refused: a forged one, a valid one with a field altered, and a valid one from a generation already passed. It then moves a memory to another RAM host under the same traffic. On 29 November 2026 it was run on a seven-node network with 23 reporting ends. Every one of the 23 ends refused each of the three settings, the memory's host was moved in 1.7 seconds with no request failed, and 2,423 round trips completed with none failed. Of its 69 checks, 65 passed; the four that did not were on the first two changes and named ends that had been restarted shortly before the run.
 
-Taking over a program's own port as a Role setting, described in section 4, was ruled on 30 November 2026 and is not yet in the code. The code diverts port 80 alone, reads what arrives as HTTP, and delivers it to the web server at the far end; that path is the first Role in everything but the setting. What remains is to put the port, the handler, and the delivery target in the Role's setting, write the diversion from it, carry the port the program dialed, and have each end call the Role's handler and deliver to the Role's target in place of the HTTP reader and the web server.
+Taking over a program's own port, described in section 4, is polymorphism and configuration on what is already there. The diversion of a port, the reading of the address and port a program dialed, a Role's own protocol driver, cipher, and key, the semantic layer, and the one sealed connection between machines are in the code, and the web path runs on them as the first Role. Its three values, port 80, the HTTP handler, and the web server on 8080, are fixed in the code today. What is left is to read those three from the Role's setting, and to run a second program's Role beside the first on a test network.
 
 That run was of the channel as built on that date, in which a sender stated the Role's name, its own identifier, and a key number in the clear, a Role without a secret of its own used one placed for the whole network, and the Communicator's memory was not yet under the channel. The channel described in section 5, with nothing of the key on the wire and the memory always sealed, is the design the code on the review branch is being changed to; this document will carry the results of the same test on it when it has run.
 
