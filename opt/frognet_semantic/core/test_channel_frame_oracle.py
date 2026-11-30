@@ -68,10 +68,15 @@ check(m and m[4] == b"three" and any("moved forward 1 step" in t for t in B.said
 A.setting = dict(A.setting, protection="chacha20-poly1305", number=79); A.link.setting_changed(R)
 A.link.submit(R, b"four"); m = get(B)
 check(m and m[4] == b"four", "5 a change of cipher at a point in the stream")
-# 6 a plain frame for a sealed Role is rejected
+# 6 a plain frame for a sealed Role is rejected, its sender is told at once, and the connection goes on
 A2, B2, at = pair(0, 0, plain, seal)
-A2.link.submit(R, b"plain-into-sealed"); m = get(B2, 1.0); time.sleep(0.2)
-check(m is None and B2.why and "SEALED_IS_SEALED" in B2.why, "6 a plain frame for a sealed Role is rejected: %s" % (B2.why or "")[:90])
+rej = []
+A2.link.on_rejected = lambda pid, why: rej.append((F.id_parts(pid)[0], why))
+A2.link.submit(R, b"plain-into-sealed"); m = get(B2, 1.0); time.sleep(0.3)
+check(m is None and B2.why is None and B2.link.rejected == 1 and rej and rej[0][0] == 1 and "sealed" in rej[0][1],
+      "6 a plain request for a sealed Role is rejected and its sender is told at once: %s" % (rej[:1],))
+A2.setting = dict(seal); A2.link.setting_changed(R); A2.link.submit(R, b"now sealed"); m = get(B2)
+check(m and m[4] == b"now sealed" and A2.why is None, "6 the connection goes on: sealed, the next request is taken")
 # 7 an end that is behind: a at step 0, b (the Role) at step 3. a's frame cannot open at b; b says HERE; a moves forward
 A3, B3, at = pair(0, 3, seal, dict(seal, step=3))
 A3.link.submit(R, b"from behind"); m = get(B3, 1.0); time.sleep(0.5)

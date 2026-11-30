@@ -98,7 +98,8 @@ SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secret
 SWITCH_PROTOCOL = b"SWP\x01"
 SWITCH_ENCRYPTION = b"SWE\x01"
 HERE = b"HRE\x01"                # + the Role's name: "this Role's key is the one that opened this" (said before ending a connection whose frames did not open)
-CALLS = (SWITCH_PROTOCOL, SWITCH_ENCRYPTION, HERE)
+REJECTED = b"REJ\x01"            # + a counter: "your request with this counter was plain, and this Role is sealed: it was not taken"
+CALLS = (SWITCH_PROTOCOL, SWITCH_ENCRYPTION, HERE, REJECTED)
 PLAIN, SEALED = b"\x00", b"\x01"  # the first byte of a frame: what follows is plain, or the cipher's nonce and sealed bytes
 NO_AAD = bytes(8)                # nothing outside the seal is bound to it: there is nothing outside it
 DEFAULT_PROTECTION = "aes-256-gcm"
@@ -523,6 +524,7 @@ class Link:
         self.on_broken: Optional[Callable] = None    # on_broken(why): the writer could not write
         self.on_sent: Optional[Callable] = None      # on_sent(role, reply, bytes, protocol): a message went on the connection
         self.on_running: Optional[Callable] = None   # on_running(): what running() returns has changed
+        self.on_rejected: Optional[Callable] = None  # on_rejected(packet ID, why): a request this end sent was not taken, or its reply was not
         self._out: Dict[int, _Side] = {}
         self._in: Dict[int, _Side] = {}
         self._stream: Dict[str, int] = {}
@@ -532,7 +534,7 @@ class Link:
         self._opened_last: Optional[_Side] = None    # the receiving side whose key opened the last sealed frame: tried first
         self._rf = sock.makefile("rb", buffering=1 << 16)
         self.sent = self.received = 0                # bytes this end has put on, and taken off, the connection
-        self.calls = {"protocol": [0, 0], "encryption": [0, 0], "here": [0, 0]}   # [sent, received]
+        self.calls = {"protocol": [0, 0], "encryption": [0, 0], "here": [0, 0], "rejected": [0, 0]}   # [sent, received]
         self.rejected = 0                            # frames this end did not take
         self._nonce_head, self._nonce_n = os.urandom(8), 0
         self._nonce_in: Tuple[bytes, int] = (b"", 0)
@@ -780,6 +782,13 @@ class Link:
                     finally:
                         item[1].set()
                     continue
+                if kind == "rejected":                       # from the reader: a plain request for a sealed Role was not taken
+                    _k, role, stream, counter = item
+                    stream, side = self._out_side(role, stream)
+                    self._catch_up(stream, side)
+                    self._call(stream, side, REJECTED + _varint(counter))
+                    self.calls["rejected"][0] += 1
+                    continue
                 if kind == "changed":
                     for stream, side in list(self._out.items()):
                         if side.named and (item[1] is None or side.role == item[1]):
@@ -925,9 +934,7 @@ class Link:
         if counter == 0 and not reply:                       # the first frame of a sequence, this direction: its Role
             name = data.decode("utf-8", "replace")
             if role is None:
-                if self._sealed_role(name):
-                    self._reject(name, "a sequence named in a plain frame")
-                role = name
+                role = name                                  # (a name is only a name: what follows on it is judged frame by frame)
             elif name != role:
                 raise ConnectionGone("a sequence from %s:%d named %r in a frame that the key of %r opened: refused"
                                      % (self.far[0], self.far[1], name, role))
@@ -950,8 +957,9 @@ class Link:
         if role is None:
             # [SEALED_IS_SEALED_V1] John, 29 Nov 2026: "Unsealed can exist. If an unsealed data segment is received on a
             # sealed Role it is rejected. Sealed is sealed." "Either the role is sealed or not. One setting for all."
-            if self._sealed_role(side.role):
-                self._reject(side.role, "a plain frame")
+            if self._sealed_role(side.role) and counter:
+                self._reject(side, stream, counter, reply)
+                return
             side.key = None
         elif role != side.role:
             raise ConnectionGone("a frame from %s:%d on the sequence of %r that the key of %r opened: refused"
@@ -968,6 +976,14 @@ class Link:
                 self.calls["encryption"][1] += 1
                 side.unsure = True
                 self._say("from %s:%d for %r: SWITCH ENCRYPTION read: what follows is the new way" % (self.far[0], self.far[1], side.role))
+            elif call == REJECTED and role is not None:
+                self.calls["rejected"][1] += 1
+                n, shift = 0, 0
+                for b in data[4:]:
+                    n |= (b & 0x7f) << shift
+                    shift += 7
+                if self.on_rejected is not None:
+                    self.on_rejected(packet_id(n, stream, False), "%r is sealed and the request was sent plain" % side.role)
             else:
                 raise ConnectionGone("a call from %s:%d for %r that this end does not know: %r" % (self.far[0], self.far[1], side.role, data[:8]))
             return
@@ -985,10 +1001,25 @@ class Link:
         else:
             self._ready.append(got)
 
-    def _reject(self, role: str, what: str) -> None:
+    def _reject(self, side: _Side, stream: int, counter: int, reply: bool) -> None:
+        """[SEALED_IS_SEALED_V1] A plain frame for a sealed Role is not taken. A request is answered REJECTED, under the
+        Role's key, so its sender knows at once and does not wait for a reply that will not come; a reply that
+        arrives plain ends the request it would have answered. The connection stays: the Role's other frames, and
+        every other Role's, go on."""
         self.rejected += 1
-        raise ConnectionGone("[SEALED_IS_SEALED_V1] %s from %s:%d for %r, which is sealed: rejected, and the connection is ended"
-                             % (what, self.far[0], self.far[1], role))
+        if self.rejected == 1 or self.rejected % 100 == 0:
+            self._say("[SEALED_IS_SEALED_V1] from %s:%d for %r, which is sealed: a plain frame, rejected (%d so far on this connection)"
+                      % (self.far[0], self.far[1], side.role, self.rejected))
+        if not counter:
+            return                                           # (a call: a sender's own switch goes out the old way and is read above)
+        if reply:
+            if self.on_rejected is not None:
+                self.on_rejected(packet_id(counter, stream, False), "its reply for %r arrived plain and the Role is sealed" % side.role)
+        else:
+            try:
+                self._hand(("rejected", side.role, stream, counter))
+            except ConnectionGone:
+                pass
 
     def receive(self) -> Tuple[str, int, int, bool, bytes]:
         """The next message: (the Role, its sequence, its counter, whether it is a reply, the message). Names and

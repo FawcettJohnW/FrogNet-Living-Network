@@ -259,6 +259,7 @@ class FrameCarrier:
         link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
         link.on_sent = self._sent
         link.on_running = self._report
+        link.on_rejected = lambda pid, why, _l=link: self._rejected(_l, pid, why)
         with self._lock:
             self._accepted.add(link)
         self._say("%s a connection from %s:%d is this carrier's; it is held open" % (BUILD, addr[0], addr[1]))
@@ -271,6 +272,7 @@ class FrameCarrier:
         link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
         link.on_sent = self._sent
         link.on_running = self._report
+        link.on_rejected = lambda pid, why, _l=link: self._rejected(_l, pid, why)
 
     def adopt_pipe(self, pipe: "WirePipe", peer_ip: str) -> None:
         """[THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] The daemon's end: the wire session from `peer_ip` has carried a first
@@ -339,6 +341,7 @@ class FrameCarrier:
             link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
             link.on_sent = self._sent
             link.on_running = self._report
+            link.on_rejected = lambda pid, why, _l=link: self._rejected(_l, pid, why)
             with self._lock:
                 self._links[far] = link
             self._say("%s the connection to %s:%d is open; it is held open, and everything for that destination crosses it"
@@ -422,6 +425,18 @@ class FrameCarrier:
         self.n_req_out += 1
         self.bytes_out += len(payload)
         return rid
+
+    def _rejected(self, link, pid: int, why: str) -> None:
+        """[SEALED_IS_SEALED_V1] The far end did not take one request (it was plain and its Role is sealed), or its
+        reply was not taken here. The request ends now, with the reason; whoever made it asks again on its next event."""
+        with self._lock:
+            rid = self._by_pid.pop((id(link), pid), None)
+            hit = self._out.pop(rid, None) if rid is not None else None
+        if hit is None:
+            return
+        self.n_failed += 1
+        self._say("%s a request to %s:%d was rejected: %s" % (BUILD, link.far[0], link.far[1], why))
+        self._inbox.put(RpcFailed(rid, hit[0], errno.EACCES, "rejected by %s:%d: %s" % (link.far[0], link.far[1], why)))
 
     def _sent(self, role: str, reply: bool, n: int, protocol: str) -> None:
         if WIRE_BYTES:
