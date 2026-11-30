@@ -83,6 +83,15 @@ if ! $SUDO mysql -u root -e "SELECT 1" >/dev/null 2>&1; then
   for i in $(seq 30); do $SUDO mysql -u root -e "SELECT 1" >/dev/null 2>&1 && break; sleep 1; done
   $SUDO mysql -u root -e "SELECT 1" >/dev/null || { echo "setup.sh: MariaDB did not start"; exit 1; }
 fi
+# [THE_GATE_NEEDS_MORE_THAN_151_CONNECTIONS_V1] 30 Nov 2026: MariaDB's default is 151 connections. The between-machines
+# tier on topo_multilan_shared_wg_transit (188 pairs) used all of them (Max_used_connections 152) and its requests were
+# answered "Too many connections" and "Lost connection to MySQL server", which failed that one topology. The limit is
+# set for the running server and written where the server reads it at its next start.
+if [ "$($SUDO mysql -u root -N -e "SELECT @@max_connections")" -lt 2000 ]; then
+  say "MariaDB: max_connections 2000"
+  $SUDO mysql -u root -e "SET GLOBAL max_connections = 2000"
+  if [ -d /etc/mysql/mariadb.conf.d ]; then printf '[mysqld]\nmax_connections = 2000\n' | $SUDO tee /etc/mysql/mariadb.conf.d/99-frogsim.cnf >/dev/null; fi
+fi
 if [ ! -s $FROGSIM_HOME/DB_CONFIG.json ]; then
   say "MariaDB: FrogUser, FrogNet, FrogNet7; $FROGSIM_HOME/DB_CONFIG.json"
   PW=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)
