@@ -23,7 +23,11 @@ class End:
                            secret=lambda r: self.sec[0], step=lambda r: self.sec[1], say=self.said.append, learned=self.learned, roles=lambda: [R])
         self.why = None
         threading.Thread(target=self.pump, daemon=True).start()
-    def learned(self, role, number, protection, step, secret): self.sec = [secret, step]; self.said.append("LEARNED step %d" % step)
+    def learned(self, role, number, protection, step, secret):
+        # as core/channel_setting.learned does: what a frame of the Role proved is what this end runs
+        self.sec = [secret, step]; self.said.append("LEARNED step %d" % step)
+        self.setting = dict(self.setting or {}, number=number or 1, protection=protection, step=step)
+        self.link.setting_changed(R)
     def pump(self):
         try: self.link.pump()
         except Exception as e:
@@ -70,11 +74,16 @@ check(m and m[4] == b"three" and any("moved forward 1 step" in t for t in B.said
 A.setting = dict(A.setting, protection="chacha20-poly1305", number=79); A.link.setting_changed(R)
 A.link.submit(R, b"four"); m = get(B)
 check(m and m[4] == b"four", "5 a change of cipher at a point in the stream")
-# 6 a plain frame for a sealed Role is rejected: its sender is told, under the key, and the connection is ended
+# 6 a plain message for a sealed Role is rejected; its sender is told under the key, seals, and sends again in order
 A2, B2, at = pair(0, 0, plain, seal)
-A2.link.submit(R, b"plain-into-sealed"); m = get(B2, 1.0); time.sleep(0.5)
-check(m is None and B2.why and "SEALED_IS_SEALED" in B2.why and B2.link.rejected == 1 and A2.link.calls["rejected"][1] == 1 and A2.why is not None,
-      "6 a plain frame for a sealed Role is rejected, its sender is told REJECTED under the key, and the connection is ended (%s)" % (B2.why or "")[:70])
+for i in range(5): A2.link.submit(R, b"asked while behind %d" % i)
+got6 = [get(B2, 3.0) for _ in range(5)]
+check(all(got6) and [g[4] for g in got6] == [b"asked while behind %d" % i for i in range(5)] and B2.link.rejected >= 1 and A2.link.sent_again >= 1
+      and A2.why is None and B2.why is None and get(B2, 0.3) is None,
+      "6 plain messages for a sealed Role are rejected (%d), their sender is told REJECTED under the key, seals and sends %d again: each arrives once, in order, "
+      "and the connection stays" % (B2.link.rejected, A2.link.sent_again))
+B2.link.submit_reply(R, got6[0][1], got6[0][2], b"answer"); r6 = get(A2)
+check(r6 and r6[4] == b"answer", "6 and the reply to one of them comes back")
 # 7 an end that is behind: a at step 0, b (the Role) at step 3. a's frame cannot open at b; b says HERE; a moves forward
 A3, B3, at = pair(0, 3, seal, dict(seal, step=3))
 A3.link.submit(R, b"from behind"); m = get(B3, 1.0); time.sleep(0.5)
@@ -198,7 +207,7 @@ W.link.sock.sendall(F._varint(len(body)) + body)                   # a switch ca
 body = F.PLAIN + W.link._id_out(F.packet_id(1, 0, False)) + b"TCP\x01plain after a forged switch"
 W.link.sock.sendall(F._varint(len(body)) + body)
 g3 = get(X, 0.8)
-check(g3 is None and X.link.rejected == 1 and X.why and "SEALED_IS_SEALED" in X.why, "16 a switch call that is not under the key changes nothing: the plain frame after it is rejected")
+check(g3 is None and X.link.rejected == 1 and X.why is None, "16 a switch call that is not under the key changes nothing: the plain message after it is rejected")
 check(F.BUILD.startswith("channel-frame-v16"), "the build is named (%s)" % F.BUILD)
 print("RESULT", "PASS" if ok else "FAIL", F.BUILD)
 sys.exit(0 if ok else 1)
