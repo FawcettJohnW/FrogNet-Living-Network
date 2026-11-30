@@ -917,7 +917,9 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
     if (!sealed) {
         // [SEALED_IS_SEALED_V1] John, 29 Nov 2026: "Unsealed can exist. If an unsealed data segment is received on a
         // sealed Role it is rejected. Sealed is sealed." "Either the role is sealed or not. One setting for all."
-        if (wanted(setting_of(side.role)).first && counter) {
+        // A sender that holds the Role's secret and goes plain says so first, under the key: the switch call is the point
+        // in the stream, and what follows it on that sequence is taken plain. Nobody without the secret can make that call.
+        if (wanted(setting_of(side.role)).first && counter && !side.unsure) {
             rejected_++;
             if (rejected_ == 1 || rejected_ % 100 == 0)
                 say("[SEALED_IS_SEALED_V1] from " + far_ + " for '" + side.role + "', which is sealed: a plain frame, rejected (" + std::to_string(rejected_) + " so far on this connection)");
@@ -926,10 +928,10 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
         }
         side.sealed = false; side.key.clear();
     } else if (role != side.role) throw Gone("a frame from " + far_ + " on the sequence of '" + side.role + "' that the key of '" + role + "' opened: refused");
-    else if (searched) found(role, &side, f, ahead);
+    else { if (searched) found(role, &side, f, ahead); side.unsure = false; }
     if (counter == 0) {                                         // a call
         if (first4 == SWITCH_PROTOCOL && data.size() == 4) { protocol_in_++; side.state.clear(); say("from " + far_ + " for '" + side.role + "': SWITCH PROTOCOL read"); }
-        else if (first4 == SWITCH_ENCRYPTION && data.size() == 4) { encryption_in_++; side.unsure = true; say("from " + far_ + " for '" + side.role + "': SWITCH ENCRYPTION read: what follows is the new way"); }
+        else if (first4 == SWITCH_ENCRYPTION && data.size() == 4) { encryption_in_++; side.unsure = sealed;   /* only a switch said under the key lets plain frames follow */ say("from " + far_ + " for '" + side.role + "': SWITCH ENCRYPTION read: what follows is the new way"); }
         else if (first4 == REJECTED && sealed) {
             rejected_calls_in_++;
             say("from " + far_ + " for '" + side.role + "': REJECTED: this end's message " + std::to_string(number_in(data.data() + 4, data.size() - 4)) + " was plain and the Role is sealed; it was not taken");

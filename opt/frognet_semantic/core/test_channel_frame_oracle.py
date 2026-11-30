@@ -183,6 +183,18 @@ check(Q.why and "no registered protocol's word" in Q.why, "14 data that begins w
 P2, Q2 = both({"units": sealed()}, {"units": {"driver": "tcp", "number": 0}}, ["units"], ["units"])
 P2.link.submit("units", b"sealed first"); g = get(Q2)
 check(g and g[4] == b"sealed first", "15 an end that has not read the setting yet takes the Role's sealed frames: it holds the secret")
+# 16 an unseal reaches an end whose copy of the setting is a moment behind; a forged switch does not
+U, V = both({"units": sealed(1)}, {"units": sealed(1)}, ["units"], ["units"])
+U.link.submit("units", b"sealed"); g = get(V)
+U.set("units", number=0); U.link.submit("units", b"plain after the switch"); g2 = get(V)
+check(g and g2 and g2[4] == b"plain after the switch" and V.why is None and V.link.rejected == 0,
+      "16 the sender, which holds the secret, says under the key that it is switching and goes plain: what follows on that sequence is taken")
+W, X = both({"units": {"driver": "tcp", "number": 0}}, {"units": sealed(1)}, ["units"], ["units"])
+W.link.submit("units", b"x"); time.sleep(0.2)                     # rejected: W sends plain
+body = F.PLAIN + W.link._id_out(F.packet_id(0, 0, True)) + F.SWITCH_ENCRYPTION
+W.link.sock.sendall(F._varint(len(body)) + body)                   # a switch call that is NOT under the key
+W.link.submit("units", b"plain after a forged switch"); g3 = get(X, 0.8)
+check(g3 is None and X.link.rejected >= 2, "16 a switch call that is not under the key changes nothing: the plain frames after it are rejected (%d)" % X.link.rejected)
 check(F.BUILD.startswith("channel-frame-v16"), "the build is named (%s)" % F.BUILD)
 print("RESULT", "PASS" if ok else "FAIL", F.BUILD)
 sys.exit(0 if ok else 1)

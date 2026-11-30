@@ -150,7 +150,8 @@ CF_API char* cf_key_tag(const char* role, const char* sender, unsigned long long
     try {
         std::string r(role ? role : ""); for (auto& ch : r) if (ch >= 'A' && ch <= 'Z') ch = char(ch + 32);
         const Secret s = secret_at(r, step, secrets && *secrets ? secrets : DEFAULT_SECRETS);
-        return text(secret_fingerprint(key_for(s.value, sender ? sender : "", r, number)));
+        (void)sender; (void)number;
+        return text(secret_fingerprint(key_for(s.value, r)));
     } catch (const std::exception& e) { if (err) *err = text(e.what()); return nullptr; }
 }
 // The check a setting for this Role must carry, made with this machine's secret for it at the setting's step.

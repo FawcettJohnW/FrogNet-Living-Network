@@ -959,15 +959,21 @@ class Link:
         if role is None:
             # [SEALED_IS_SEALED_V1] John, 29 Nov 2026: "Unsealed can exist. If an unsealed data segment is received on a
             # sealed Role it is rejected. Sealed is sealed." "Either the role is sealed or not. One setting for all."
-            if self._sealed_role(side.role) and counter:
+            # ... A sender that holds the Role's secret and goes plain says so first, under the key: the switch call is
+            # the point in the stream ([A_CHANGE_IS_A_POINT_IN_THE_STREAM_V1]), and what follows it on that sequence is
+            # taken plain. It is how an end whose copy of the setting is a moment behind hears that the Role was
+            # unsealed: the setting itself comes to it in those frames. Nobody without the secret can make that call.
+            if self._sealed_role(side.role) and counter and not side.unsure:
                 self._reject(side, stream, counter, reply)
                 return
             side.key = None
         elif role != side.role:
             raise ConnectionGone("a frame from %s:%d on the sequence of %r that the key of %r opened: refused"
                                  % (self.far[0], self.far[1], side.role, role))
-        elif found is not None:
-            self._found(role, side, found)
+        else:
+            if found is not None:
+                self._found(role, side, found)
+            side.unsure = False                              # (sealed: the switch read before it was to another key or cipher)
         if counter == 0:                                     # a call
             call = bytes(data[:4])
             if call == SWITCH_PROTOCOL and len(data) == 4:
@@ -976,7 +982,7 @@ class Link:
                 self._say("from %s:%d for %r: SWITCH PROTOCOL read" % (self.far[0], self.far[1], side.role))
             elif call == SWITCH_ENCRYPTION and len(data) == 4:
                 self.calls["encryption"][1] += 1
-                side.unsure = True
+                side.unsure = body[:1] == SEALED             # only a switch said under the key lets plain frames follow
                 self._say("from %s:%d for %r: SWITCH ENCRYPTION read: what follows is the new way" % (self.far[0], self.far[1], side.role))
             elif call == REJECTED and role is not None:
                 self.calls["rejected"][1] += 1
