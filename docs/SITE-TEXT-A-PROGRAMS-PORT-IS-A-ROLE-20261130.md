@@ -2,7 +2,7 @@
 
 For the thread that holds the site tree and the Magnum Croakus build. This file is the text only. It changes no
 site file. The facts are in `opt/frognet_semantic/docs/A-PROGRAMS-PORT-IS-A-ROLE-RULINGS-20261130.md` and in
-revision n of the architecture document (section 4, section 5, Appendix A).
+revision o of the architecture document (section 4, section 5, Appendix A).
 
 Where it goes: with the security material on the site, and in the Magnum Croakus beside the Role's channel
 (chapter 39.1). Not the main page's lead.
