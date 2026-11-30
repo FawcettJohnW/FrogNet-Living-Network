@@ -1358,6 +1358,24 @@ node' that has to happen."
   (`core/channel_setting.py`); the reading side already follows what the wire says (`core/channel_frame.py`).
 
 
+### 10c.6 A program's own port is a Role (ruled 30 Nov 2026; NOT BUILT except the first Role)
+`opt/frognet_semantic/docs/A-PROGRAMS-PORT-IS-A-ROLE-RULINGS-20261130.md` has John's words, the design, a table of what
+the code does today, and the build list. Read it before touching `etc/setup_iptables`, `proxy/proxy_main.py`'s front
+door, or the daemon's delivery.
+
+- The design: a special-purpose program that talks on its own port is brought in as a Role, unchanged. The Role's
+  setting names the port and the handler (kept with its protocol, cipher and key, in the Role's own RAM). The
+  program's connection to that port is diverted; "the hijacked socket calls the handler, which prepares the packet,
+  and so on": SAME/DIFF, sealed under the Role's key, on the permanent socket, and the far end's handler unpacks it
+  and calls whatever deals with its content.
+- "The existing is the first role": port 80, the handler that reads HTTP, delivery to the web server on 8080. It is
+  not a special case and must not be treated as the system's one path.
+- It is NOT "divert every port" and NOT raw bytes on the wire. FrogNet's own ports are never diverted.
+- What it gives, in his words: "Can't tell traffic apart by port anymore" and "Optimal use of the wire."
+- Today's code: the diversion is fixed at port 80; the proxy reads the dialed address and port and drops the port;
+  the diverted socket is read as HTTP; the daemon delivers to the web server. Do not describe the Role-specific
+  port and handler as running until that changes.
+
 ## The frame is also a library, and the Communicator's calls are under it (2026-11-24)
 
 `opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp` is `core/channel_frame.py`'s frame with no socket in it, in
