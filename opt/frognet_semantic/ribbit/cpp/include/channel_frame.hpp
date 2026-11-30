@@ -59,7 +59,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v8-20261128b (the frame of channel-frame-v15-20261128a)";
+constexpr const char* BUILD = "channel-frame-cpp-v9-20261129a (the frame of channel-frame-v16-20261129a)";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -96,7 +96,8 @@ Secret read_secret(const std::string& role, const std::string& dir);            
 Secret secret_at(const std::string& role, long step, const std::string& dir);             // in memory; step -1: as the file is
 Bytes next_secret(const Bytes& secret, const std::string& role, long step);
 bool keep_secret(const std::string& role, const Bytes& secret, long step, const std::string& dir);   // moves the file forward
-Bytes key_for(const Bytes& secret, const std::string& fnid, const std::string& role, uint64_t number);
+Bytes key_for(const Bytes& secret, const std::string& role);                              // v16: from the Role's secret and its name, nothing else
+std::vector<std::string> roles_held(const std::string& dir);                             // the Roles this machine holds a secret for
 std::string secret_fingerprint(const Bytes& secret);
 // The text a setting's check is made over: the Role's name, then each other field as name=value, sorted by name.
 // `fields` holds every field of the setting but "check" and "ts", each value as Python prints it (true/false for a
@@ -168,28 +169,22 @@ public:
     std::string far() const { return far_; }
 
 private:
-    struct Kept { uint64_t pid; bool reply; std::shared_ptr<const Bytes> message; };
     struct Side {
-        std::string role, fnid, protection = DEFAULT_PROTECTION;
+        std::string role, protection = DEFAULT_PROTECTION;
         std::string word;                           // 4 bytes, or empty
-        uint64_t number = 0, count = 0, got = 0, skip = 0, base = 0, since = 0;
-        bool sealed = false, named = false, owed = false, lost = false, spoke = false;
-        long step = -1;                             // sending: the step of the Role's secret this side's key was computed at
-        bool unsure = false;                        // receiving: the sender stated its number and nothing has opened under it yet
-        int ask = 0;                                // receiving: 1 a number was stated and nothing asked since; 2 say NOT OPENED now
+        uint64_t number = 0, count = 0;
+        bool sealed = false, named = false;
+        bool unsure = false;                        // receiving: a switch of encryption was read
+        long step = -1;                             // the step of the Role's secret this side's key was computed at
         Bytes key;
         DriverState state;
-        std::vector<Kept> kept;
     };
-    struct Item { int kind; int stream; uint64_t n; bool flag; std::string role; };   // what the reader (or anyone) hands the writer
-    struct Owed { int kind; int stream; uint64_t n; bool started; std::string role; };
+    struct Item { int kind; int stream; uint64_t n; std::string role; };   // what the reader (or anyone) hands the writer
     struct Out {                                    // everything the writer changes: copied whole for undo()
         std::map<int, Side> side;
         std::map<std::string, int> stream;          // a Role's sequence
-        std::map<int, std::string> in_role;         // the sequences the far end has named, as the reader said
-        std::map<int, uint64_t> count, parked;
-        std::set<int> asked;
-        std::deque<Owed> owed;
+        std::map<int, uint64_t> count;
+        std::deque<Item> owed;
         int last = -1;
         Counts counts;
     };
@@ -197,26 +192,21 @@ private:
     std::optional<Setting> setting_of(const std::string& role);
     void hand(Item i);
     void take_handed();
-    void put(Bytes& unit, uint64_t pid, const Bytes& body);
-    Bytes seal(Side& s, uint64_t pid, const Bytes& data);
-    void rekey(Side& s, uint64_t number, const std::string& protection);
+    void id_out(Bytes& inner, uint64_t pid);
+    void put(Bytes& unit, Side& s, uint64_t pid, const Bytes& data);
+    void key_now(Side& s, const std::optional<Setting>& held);
     std::pair<int, Side*> out_side(Bytes& unit, const std::string& role, int stream);
     void call(Bytes& unit, int stream, Side& s, const Bytes& data);
     void catch_up(Bytes& unit, int stream, Side& s);
-    void message(Bytes& unit, Side& s, uint64_t pid, const Bytes& m);
-    void ask_again(Bytes& unit, int stream);
     bool one(Bytes& unit, const std::string& role, int stream, uint64_t counter, bool reply, const Bytes& m);
-    bool owed_into(Bytes& unit, bool calls_only);
+    bool owed_into(Bytes& unit);
     void say(const std::string& text) const { if (say_) say_(text); }
-    const std::string& mine();
     // the reader's
-    bool take(uint64_t& pid, Bytes& body);
-    void frame(uint64_t pid, const Bytes& body, std::vector<Message>& out);
-    bool open(Side& s, uint64_t pid, const Bytes& body, Bytes& data);
-    void rekey_in(Side& s, uint64_t number, const std::string& protection);
-    void rekey_stated(Side& s, uint64_t number);
-    bool search(Side& s, uint64_t pid, const Bytes& body, Bytes& data);
-    static Bytes stated(const Side& s);
+    bool take(Bytes& body);
+    void frame(const Bytes& body, std::vector<Message>& out);
+    bool try_open(const Bytes& key, const std::string& protection, const Bytes& body, Bytes& inner);
+    bool search(const std::string& role, const Bytes& body, Bytes& inner, Side& found, int& ahead);
+    void found(const std::string& role, Side* side, const Side& f, int ahead);
 
     const bool opener_;
     const std::string far_, secrets_;
@@ -226,7 +216,6 @@ private:
     std::mutex guard_;                              // this end's settings and what is handed to the writer; nothing else
     std::map<std::string, std::optional<Setting>> settings_;
     std::map<std::string, Setting> learned_;        // [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] a Role the program holds no setting for
-    std::set<int> tried_again_;                     // sequences this end asked for again: what comes is tried against the secret held now
     std::deque<Item> handed_;
     Out o_, before_;
     bool can_undo_ = false;
@@ -236,9 +225,14 @@ private:
     std::map<int, Side> in_;
     std::map<int, uint64_t> count_in_;
     int last_in_ = -1;
+    int opened_last_ = -1;                          // the receiving sequence whose key opened the last sealed frame: tried first
+    uint8_t nonce_in_head_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    uint32_t nonce_in_n_ = 0;
+    bool nonce_in_set_ = false;
+    std::string ended_;                             // why this connection is ended, once the HERE calls owed have gone
     Bytes buf_;
     size_t at_ = 0;
-    uint64_t received_ = 0, not_opened_ = 0, calls_in_[5] = {0, 0, 0, 0, 0};
+    uint64_t received_ = 0, rejected_ = 0, protocol_in_ = 0, encryption_in_ = 0, rejected_calls_in_ = 0;
 };
 
 }  // namespace channel_frame

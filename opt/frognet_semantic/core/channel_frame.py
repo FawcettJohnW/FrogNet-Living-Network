@@ -532,6 +532,7 @@ class Link:
         self._count_out: Dict[int, int] = {}         # a sequence's last counter, each way
         self._count_in: Dict[int, int] = {}
         self._opened_last: Optional[_Side] = None    # the receiving side whose key opened the last sealed frame: tried first
+        self._proved: Dict[str, tuple] = {}          # a Role -> (algorithm, step, secret) that opened a frame of it here
         self._rf = sock.makefile("rb", buffering=1 << 16)
         self.sent = self.received = 0                # bytes this end has put on, and taken off, the connection
         self.calls = {"protocol": [0, 0], "encryption": [0, 0], "here": [0, 0], "rejected": [0, 0]}   # [sent, received]
@@ -642,7 +643,7 @@ class Link:
             raise DoesNotOpen("the channel of %r names the algorithm %r, which this machine has not registered" % (side.role, protection))
         side.number, side.protection = number, protection
         side.step = self._step(side.role) if number else None
-        side.key = key_for(self._secret(side.role), side.role) if number else None
+        side.key = key_for(self._secret(side.role), side.role.lower()) if number else None
 
     def _out_side(self, role: str, stream: Optional[int]) -> Tuple[int, _Side]:
         """This end's sending side for a Role, named on the connection before its first frame. The name is a frame of
@@ -854,8 +855,8 @@ class Link:
             return None
         for ahead in range(self.MAX_STEPS_AHEAD + 1):
             if ahead:
-                secret = next_secret(secret, role, at + ahead)
-            key = key_for(secret, role)
+                secret = next_secret(secret, role.lower(), at + ahead)
+            key = key_for(secret, role.lower())
             for protection in CP.PROTECTIONS:
                 inner = self._try(key, protection, nonce, sealed)
                 if inner is not None:
@@ -899,6 +900,7 @@ class Link:
     def _found(self, role: str, side: Optional[_Side], found: tuple) -> None:
         """A search opened a frame: this is the key the sender is on for the Role."""
         _inner, key, protection, step, secret, ahead = found
+        self._proved[role] = (protection, step, secret)
         if side is not None:
             side.key, side.protection, side.step, side.unsure = key, protection, step, False
             self._opened_last = side
@@ -982,6 +984,11 @@ class Link:
                 for b in data[4:]:
                     n |= (b & 0x7f) << shift
                     shift += 7
+                # The far end, which holds the Role's secret, says under its key that the Role is sealed: this end's copy
+                # of the setting is behind. It runs what a frame of the Role proved here, as an end that has just started does.
+                proved = self._proved.get(side.role)
+                if proved is not None and self._learned is not None:
+                    self._learned(side.role, wanted(self._setting(side.role))[0] or 1, *proved)
                 if self.on_rejected is not None:
                     self.on_rejected(packet_id(n, stream, False), "%r is sealed and the request was sent plain" % side.role)
             else:
