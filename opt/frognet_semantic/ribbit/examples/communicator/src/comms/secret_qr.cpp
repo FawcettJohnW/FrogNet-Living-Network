@@ -23,7 +23,7 @@ static std::string base64url(const channel_frame::Bytes& b) {
 SecretQr secret_qr(const std::string& role, const std::string& dir) {
     const channel_frame::Secret s = channel_frame::read_secret(role, dir);     // the one reader of a secret file
     SecretQr q;
-    q.name = s.own ? role : "default";
+    q.name = role;                                           // (v16: a Role reads its own secret and no other)
     for (char c : q.name)                                // it goes into JSON as it is: a Role's name is plain
         if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-' || c == '.')) throw std::runtime_error("the Role's name '" + q.name + "' cannot be put in a QR code");
     q.step = s.step;

@@ -21,6 +21,7 @@ struct Io {
 };
 
 struct Hooks {
+    std::atomic<unsigned long long> proved{0};                             // how many times a frame taught this process where a Role is
     std::atomic<int> any{0};                                               // 0: no socket in this process has anything under it
     std::shared_ptr<Io> (*of)(int fd) = nullptr;
     void (*detach)(int fd) = nullptr;

@@ -113,7 +113,7 @@ void Channel::read(const std::optional<std::map<std::string, std::string>>& fiel
             changed_what_ = what; changed_at_ = wall_clock_ms(); changed_when_ = std::chrono::steady_clock::now();
             key_tag_.clear();
             if (now.number) {
-                try { key_tag_ = channel_frame::secret_fingerprint(channel_frame::key_for(channel_frame::secret_at(role_, now.step, secrets_).value, sender_, role_, now.number)); }
+                try { key_tag_ = channel_frame::secret_fingerprint(channel_frame::key_for(channel_frame::secret_at(role_, now.step, secrets_).value, role_)); }
                 catch (const std::exception&) { key_tag_ = "no secret"; }
             }
         }
@@ -287,7 +287,7 @@ ChannelNow channel_show(const std::string& ram_host, int ram_port, const std::st
 
 std::string channel_secret_line(const std::string& role, const std::string& secrets) {
     const cf::Secret s = cf::read_secret(role, secrets);
-    return std::string(s.own ? "the Role's own" : "the network's default") + ", hash " + cf::secret_fingerprint(s.value) + (s.own ? ", at step " + std::to_string(s.step) : std::string());
+    return std::string("the Role's own") + ", hash " + cf::secret_fingerprint(s.value) + (s.own ? ", at step " + std::to_string(s.step) : std::string());
 }
 
 std::string ChannelDone::summary() const {

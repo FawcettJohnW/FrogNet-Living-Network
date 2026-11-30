@@ -29,10 +29,9 @@ static bool would_block() { return errno == EAGAIN || errno == EWOULDBLOCK || er
 
 namespace sealed_stream {
 using channel_frame::Bytes;
+void keep_proved(const std::string& role, const channel_frame::Setting& p);
 
 namespace {
-constexpr uint8_t GREETING = 0x00, DATA = 0x01;
-
 // Is there something to read on fd now (wait_ms 0), or within wait_ms (< 0: wait without limit)?
 bool readable(int fd, int wait_ms) {
 #ifdef _WIN32
@@ -48,14 +47,26 @@ bool readable(int fd, int wait_ms) {
     }
 #endif
 }
+// [THE_RAM_CONNECTION_HAS_NO_UNSEALED_STATE_V1] John, 29 Nov 2026: "Why that dance where a new key is picked? We have a
+// key." A connection under this stream is sealed from its first byte with the key each end computes from the Role's
+// secret as its file holds it. A setting can change the cipher and say the step; it cannot unseal the connection.
+channel_frame::Setting always_sealed(const std::optional<channel_frame::Setting>& s) {
+    channel_frame::Setting out;
+    if (s) out = *s;
+    if (!out.number) { out.number = 1; out.step = -1; }        // (not sealed in the setting: sealed here, from the file as it is)
+    if (out.protection.empty()) out.protection = channel_frame::DEFAULT_PROTECTION;
+    out.driver = "tcp";                                        // the connection's own packing is the RAM's wire; no protocol goes under it
+    return out;
+}
 }   // namespace
 
 Stream::Stream(int fd, bool opener, std::string role, std::string far_end, std::string fnid, std::string secrets, Say say)
-    : fd_(fd), opener_(opener), role_(std::move(role)), codec_(opener, std::move(far_end), std::move(fnid), std::move(secrets), std::move(say)) {}
+    : fd_(fd), opener_(opener), role_(std::move(role)), codec_(opener, std::move(far_end), std::move(fnid), std::move(secrets), std::move(say)) {
+    codec_.setting(role_, always_sealed(std::nullopt));
+}
 
 void Stream::setting(std::optional<channel_frame::Setting> s) {
-    codec_.setting(role_, std::move(s));
-    if (!greeted_.load()) return;                              // nothing is on the connection yet: it starts from this setting
+    codec_.setting(role_, always_sealed(s));
     std::lock_guard<std::mutex> g(write_);
     send_owed();
 }
@@ -64,84 +75,65 @@ bool Stream::raw_send(const Bytes& unit) {
     size_t off = 0;
     while (off < unit.size()) {
         const auto n = ::send(fd_, reinterpret_cast<const char*>(unit.data()) + off, sock_len_t(unit.size() - off), NOSIGNAL);
-        if (n <= 0) { if (n < 0 && would_block()) { readable(fd_, 5); continue; } why_ = "the connection ended while this end was writing"; return false; }
+        if (n <= 0) { if (n < 0 && would_block()) { readable(fd_, 5); continue; } set_why("the connection ended while this end was writing"); return false; }
         off += size_t(n);
     }
     return true;
 }
 
-// What this end owes the far end without being asked: calls, and messages sent again. With write_ held.
+void Stream::set_why(const std::string& w) { std::lock_guard<std::mutex> g(why_m_); if (why_.empty()) why_ = w; }
+std::string Stream::why() const { std::lock_guard<std::mutex> g(why_m_); return why_; }
+
+// What this end owes the far end without being asked: a switch after its setting changed, HERE before the connection
+// is ended. With write_ held.
 bool Stream::send_owed() {
     Bytes unit;
     try {
         while (codec_.next(unit)) { if (!raw_send(unit)) return false; unit.clear(); }
-    } catch (const channel_frame::Gone& e) { why_ = e.what(); return false; }
+    } catch (const channel_frame::Gone& e) { set_why(e.what()); return false; }
     return true;
 }
 
-// Read the socket once and give the frame what arrived. Opened messages: a greeting is answered (by the end that did
-// not open) or noted (by the one that did); data is queued for the program. With read_ held.
+// Read the socket once and give the frame what arrived; what it opens is queued for the program. With read_ held.
 bool Stream::take(bool wait) {
     if (!wait && !readable(fd_, 0)) return false;
     char buf[64 * 1024];
     const auto n = ::recv(fd_, buf, sizeof buf, 0);
-    if (n <= 0) { if (n < 0 && would_block()) return wait; why_ = "the far end closed the connection"; return false; }
+    if (n <= 0) { if (n < 0 && would_block()) return wait; set_why("the far end closed the connection"); return false; }
     std::vector<channel_frame::Message> out;
+    bool ok = true;
     try { codec_.feed(reinterpret_cast<const uint8_t*>(buf), size_t(n), out); }
-    catch (const channel_frame::Gone& e) { why_ = e.what(); return false; }
-    bool answer = false;
+    catch (const channel_frame::Gone& e) { set_why(e.what()); ok = false; }
     for (auto& m : out) {
         if (m.data.empty()) continue;
-        if (m.data[0] == GREETING) { if (opener_) greeted_.store(true); else answer = true; }
-        else if (m.data[0] == DATA) {
-            if (at_ && at_ == in_.size()) { in_.clear(); at_ = 0; }
-            in_.append(reinterpret_cast<const char*>(m.data.data()) + 1, m.data.size() - 1);
-        }
+        if (at_ && at_ == in_.size()) { in_.clear(); at_ = 0; }
+        in_.append(reinterpret_cast<const char*>(m.data.data()), m.data.size());
     }
+    if (auto p = codec_.proved(role_)) keep_proved(role_, *p);   // a later connection of this process starts from it
+    if (!ok) return false;
     std::lock_guard<std::mutex> g(write_);
-    if (!send_owed()) return false;
-    if (answer) { greeted_.store(true); if (!one(GREETING, nullptr, 0)) return false; }
-    return true;
-}
-
-// One message onto the connection, behind whatever this end owes. With write_ held.
-bool Stream::one(uint8_t kind, const char* p, size_t n) {
-    Bytes m(1 + n); m[0] = kind;
-    if (n) std::memcpy(m.data() + 1, p, n);
-    Bytes unit;
-    try {
-        while (!codec_.pack(role_, m, unit)) {                 // messages are being sent again: they go first
-            unit.clear();
-            if (!send_owed()) return false;
-        }
-    } catch (const channel_frame::Gone& e) { why_ = e.what(); return false; }
-    return raw_send(unit) && send_owed();
-}
-
-bool Stream::greet(int wait_ms) {
-    { std::lock_guard<std::mutex> g(write_); if (!one(GREETING, nullptr, 0)) return false; }
-    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(wait_ms);
-    std::lock_guard<std::mutex> g(read_);
-    while (!greeted_.load()) {
-        int left = -1;
-        if (wait_ms > 0) {
-            left = int(std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count());
-            if (left <= 0) { why_ = "the far end did not answer this end's greeting: it does not speak the frame, or cannot open what this end sends"; return false; }
-        }
-        if (!readable(fd_, left)) continue;
-        if (!take(true)) return false;
-    }
-    return true;
+    return send_owed();
 }
 
 bool Stream::send_all(const char* p, size_t n) {
-    // A socket the program only writes still carries the far end's calls: take what has arrived, without waiting.
+    // A socket the program only writes may still be told something by the far end: take what has arrived, without waiting.
     if (read_.try_lock()) {
         std::lock_guard<std::mutex> g(read_, std::adopt_lock);
         while (readable(fd_, 0)) if (!take(true)) return false;
     }
+    // The end that did not open the connection sends on the sequence the opener names: it reads until that is here.
+    for (;;) {
+        { std::lock_guard<std::mutex> g(write_); try { if (codec_.can_send(role_)) break; } catch (const channel_frame::Gone& e) { set_why(e.what()); return false; } }
+        std::lock_guard<std::mutex> g(read_);
+        // (another thread of this end may have read the name while this one waited for the reader's lock)
+        { std::lock_guard<std::mutex> w(write_); try { if (codec_.can_send(role_)) break; } catch (const channel_frame::Gone& e) { set_why(e.what()); return false; } }
+        if (!take(true)) return false;
+    }
     std::lock_guard<std::mutex> g(write_);
-    return one(DATA, p, n);
+    Bytes m(reinterpret_cast<const uint8_t*>(p), reinterpret_cast<const uint8_t*>(p) + n), unit;
+    try { codec_.pack(role_, m, unit); }
+    catch (const channel_frame::Gone& e) { set_why(e.what()); return false; }
+    return raw_send(unit);
 }
 
 long Stream::recv(char* buf, size_t want) {
@@ -185,10 +177,8 @@ std::string hook_dialled(int fd, const std::string& api, const std::string& far)
     auto u = under_for(api);
     if (!u) return "";
     auto ss = attach(fd, true, *u, far);
-    if (ss->greet(10000)) return "";
-    const std::string why = "Role '" + u->role + "': " + ss->why();
-    detach(fd);
-    return why;
+    (void)ss;                                                  // nothing is said to find a key: each end has it
+    return "";
 }
 bool hook_accepted(int fd, const std::string& role, const std::string& peer) {
     Under u;
@@ -201,6 +191,12 @@ void fill_hooks() {
     h.of = hook_of; h.detach = hook_detach; h.dialled = hook_dialled; h.accepted = hook_accepted;
 }
 }   // namespace
+
+void keep_proved(const std::string& role, const channel_frame::Setting& p) {
+    auto& r = reg(); std::lock_guard<std::mutex> g(r.m);
+    auto& h = r.held[role];
+    if (!h || !h->number || p.step > (h->step < 0 ? 0 : h->step)) { h = p; socket_under::hooks().proved++; }
+}
 
 void host(Under u) { fill_hooks(); auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.hosted = std::move(u); }
 

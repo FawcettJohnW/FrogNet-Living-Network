@@ -25,7 +25,7 @@
 // setting is. It takes no connection that is not under the frame and does not answer plain HTTP. It holds the Role's
 // setting as every other program does: a held read on the tuple, here in its own memory.
 static std::string g_channel;
-static comms::ProgramChannel g_under;
+static comms::ProgramChannel& g_under = *new comms::ProgramChannel;   // (never destroyed: the process ends with threads still reading it)
 
 class CommsRam : public ribbit::RamHost {
 public:

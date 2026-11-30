@@ -195,7 +195,7 @@ void fill_hooks() {
 void keep_proved(const std::string& role, const channel_frame::Setting& p) {
     auto& r = reg(); std::lock_guard<std::mutex> g(r.m);
     auto& h = r.held[role];
-    if (!h || !h->number || p.step > (h->step < 0 ? 0 : h->step)) h = p;
+    if (!h || !h->number || p.step > (h->step < 0 ? 0 : h->step)) { h = p; socket_under::hooks().proved++; }
 }
 
 void host(Under u) { fill_hooks(); auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.hosted = std::move(u); }

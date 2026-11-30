@@ -237,23 +237,35 @@ Session::Session(const std::string& host, int port, const std::string& api) : ho
     std::random_device rd; std::ostringstream t; t << "frogram-cpp-" << std::hex << rd() << rd();
     token_ = t.str();
     const std::string far_ = host + ":" + std::to_string(port);
-    req_ = dial(host, port); under_the_frame(req_, api, far_);
-    // THE BUFFER IS THE LATENCY. A writer that does not wait for acknowledgements can
-    // only be held back by TCP, and TCP holds it back when this buffer and the far
-    // end's are full. Small buffers keep that backlog to a fraction of a second.
-    { int buf = 32 * 1024; setsockopt(req_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }
-    send_frame(req_, hello(token_));
-    ret_ = dial(host, port); under_the_frame(ret_, api, far_); send_frame(ret_, hello("RETURN:" + token_));
-    std::string f = recv_frame(ret_);
-    if (f.size() < 5 || f.compare(0, 4, MAGIC) || uint8_t(f[4]) != OP_HELLO) throw Refused("expected the far end's HELLO");
-    dat_ = dial(host, port); under_the_frame(dat_, api, far_);
-    // THE BUFFER IS THE LATENCY, on the data socket too: the interleaver decides what goes next, and a large kernel
-    // buffer would let one transfer's segments queue ahead of every later one anyway. Keep the queue at the wire short.
-    { int buf = 32 * 1024; setsockopt(dat_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }
-    send_frame(dat_, hello("DATA:" + token_));
-    f = recv_frame(dat_);
-    if (f.size() < 5 || f.compare(0, 4, MAGIC) || uint8_t(f[4]) != OP_HELLO)
-        throw Refused("the far end did not accept the data socket (HELLO DATA:) -- it does not speak the full FNWP contract");
+    auto open_three = [&] {
+        req_ = dial(host, port); under_the_frame(req_, api, far_);
+        // THE BUFFER IS THE LATENCY. A writer that does not wait for acknowledgements can
+        // only be held back by TCP, and TCP holds it back when this buffer and the far
+        // end's are full. Small buffers keep that backlog to a fraction of a second.
+        { int buf = 32 * 1024; setsockopt(req_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }
+        send_frame(req_, hello(token_));
+        ret_ = dial(host, port); under_the_frame(ret_, api, far_); send_frame(ret_, hello("RETURN:" + token_));
+        std::string f = recv_frame(ret_);
+        if (f.size() < 5 || f.compare(0, 4, MAGIC) || uint8_t(f[4]) != OP_HELLO) throw Refused("expected the far end's HELLO");
+        dat_ = dial(host, port); under_the_frame(dat_, api, far_);
+        // THE BUFFER IS THE LATENCY, on the data socket too: the interleaver decides what goes next, and a large kernel
+        // buffer would let one transfer's segments queue ahead of every later one anyway. Keep the queue at the wire short.
+        { int buf = 32 * 1024; setsockopt(dat_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }
+        send_frame(dat_, hello("DATA:" + token_));
+        f = recv_frame(dat_);
+        if (f.size() < 5 || f.compare(0, 4, MAGIC) || uint8_t(f[4]) != OP_HELLO)
+            throw Refused("the far end did not accept the data socket (HELLO DATA:) -- it does not speak the full FNWP contract");
+    };
+    // [AN_END_THAT_IS_BEHIND_IS_TOLD_WHERE_THE_ROLE_IS_V1] Under the frame, a memory that cannot open what this end sent
+    // says where its Role is, under the Role's key, and ends the connection. If that taught this end something, the
+    // three sockets are opened once more, from what it now knows. Nothing else is tried.
+    const auto proved_before = socket_under::hooks().proved.load();
+    try { open_three(); }
+    catch (const Unreachable&) {
+        if (socket_under::hooks().proved.load() == proved_before) throw;
+        for (int* fd : {&req_, &ret_, &dat_}) if (*fd >= 0) { FR_CLOSE(*fd); *fd = -1; }
+        open_three();
+    }
     sockaddr_storage me{}; socklen_t ml = sizeof me; char ip[64] = "";
     if (getsockname(req_, reinterpret_cast<sockaddr*>(&me), &ml) == 0 && me.ss_family == AF_INET)
         inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in*>(&me)->sin_addr, ip, sizeof ip);

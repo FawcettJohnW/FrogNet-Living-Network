@@ -40,7 +40,7 @@
 
 namespace sealed_stream {
 
-constexpr const char* BUILD = "sealed-stream-v2-20261129a";
+constexpr const char* BUILD = "sealed-stream-v3-20261129b";
 
 class Stream : public socket_under::Io {
 public:
@@ -52,10 +52,6 @@ public:
     // The setting this process holds for the Role (nullopt: none). Anyone, any time; the switch goes into the stream.
     void setting(std::optional<channel_frame::Setting> s);
 
-    // The opener: greet and wait for the far end's greeting. false: the connection ended, or `wait_ms` passed
-    // (0: no limit). The other end needs no call: it answers a greeting when its reader meets one.
-    bool greet(int wait_ms = 0);
-
     // All of [p, p+n) as one message. false: the connection ended.
     bool send_all(const char* p, size_t n);
     bool send_all(const std::string& b) { return send_all(b.data(), b.size()); }
@@ -66,13 +62,13 @@ public:
     bool recv_n(char* buf, size_t n);
 
     std::string running();                 // "driver=.. number=.. protection=.. sealed=.." for the Role, as this end sends
-    std::string why() const { return why_; }
+    std::string why() const override;
 
 private:
     bool raw_send(const channel_frame::Bytes& unit);
     bool send_owed();                      // with write_ held
     bool take(bool wait);                  // read the socket once and feed the frame; false: ended (or nothing, when !wait)
-    bool one(uint8_t kind, const char* p, size_t n);
+    void set_why(const std::string& w);
 
     const int fd_;
     const bool opener_;
@@ -81,7 +77,7 @@ private:
     std::mutex write_, read_;
     std::string in_;                       // opened bytes not yet handed to the program
     size_t at_ = 0;
-    std::atomic<bool> greeted_{false};
+    mutable std::mutex why_m_;
     std::string why_;
 };
 
