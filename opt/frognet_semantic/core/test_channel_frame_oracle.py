@@ -26,7 +26,9 @@ class End:
     def learned(self, role, number, protection, step, secret): self.sec = [secret, step]; self.said.append("LEARNED step %d" % step)
     def pump(self):
         try: self.link.pump()
-        except Exception as e: self.why = str(e)
+        except Exception as e:
+            self.why = str(e)
+            self.link.close()                    # as the carrier does when a connection's reading ends
 def pair(a_step, b_step, a_set, b_set):
     base = hashlib.sha384(b"s0").digest()
     def at(n):
@@ -68,15 +70,11 @@ check(m and m[4] == b"three" and any("moved forward 1 step" in t for t in B.said
 A.setting = dict(A.setting, protection="chacha20-poly1305", number=79); A.link.setting_changed(R)
 A.link.submit(R, b"four"); m = get(B)
 check(m and m[4] == b"four", "5 a change of cipher at a point in the stream")
-# 6 a plain frame for a sealed Role is rejected, its sender is told at once, and the connection goes on
+# 6 a plain frame for a sealed Role is rejected: its sender is told, under the key, and the connection is ended
 A2, B2, at = pair(0, 0, plain, seal)
-rej = []
-A2.link.on_rejected = lambda pid, why: rej.append((F.id_parts(pid)[0], why))
-A2.link.submit(R, b"plain-into-sealed"); m = get(B2, 1.0); time.sleep(0.3)
-check(m is None and B2.why is None and B2.link.rejected == 1 and rej and rej[0][0] == 1 and "sealed" in rej[0][1],
-      "6 a plain request for a sealed Role is rejected and its sender is told at once: %s" % (rej[:1],))
-A2.setting = dict(seal); A2.link.setting_changed(R); A2.link.submit(R, b"now sealed"); m = get(B2)
-check(m and m[4] == b"now sealed" and A2.why is None, "6 the connection goes on: sealed, the next request is taken")
+A2.link.submit(R, b"plain-into-sealed"); m = get(B2, 1.0); time.sleep(0.5)
+check(m is None and B2.why and "SEALED_IS_SEALED" in B2.why and B2.link.rejected == 1 and A2.link.calls["rejected"][1] == 1 and A2.why is not None,
+      "6 a plain frame for a sealed Role is rejected, its sender is told REJECTED under the key, and the connection is ended (%s)" % (B2.why or "")[:70])
 # 7 an end that is behind: a at step 0, b (the Role) at step 3. a's frame cannot open at b; b says HERE; a moves forward
 A3, B3, at = pair(0, 3, seal, dict(seal, step=3))
 A3.link.submit(R, b"from behind"); m = get(B3, 1.0); time.sleep(0.5)
@@ -125,7 +123,9 @@ class Many:
         threading.Thread(target=self.pump, daemon=True).start()
     def pump(self):
         try: self.link.pump()
-        except Exception as e: self.why = str(e)
+        except Exception as e:
+            self.why = str(e)
+            self.link.close()                    # as the carrier does when a connection's reading ends
     def set(self, role, **ch):
         self.settings[role] = dict(self.settings.get(role) or {}, **ch); self.link.setting_changed(role)
 def sec_of(r, step=0):
@@ -190,11 +190,15 @@ U.set("units", number=0); U.link.submit("units", b"plain after the switch"); g2 
 check(g and g2 and g2[4] == b"plain after the switch" and V.why is None and V.link.rejected == 0,
       "16 the sender, which holds the secret, says under the key that it is switching and goes plain: what follows on that sequence is taken")
 W, X = both({"units": {"driver": "tcp", "number": 0}}, {"units": sealed(1)}, ["units"], ["units"])
-W.link.submit("units", b"x"); time.sleep(0.2)                     # rejected: W sends plain
+W.link.settle()
+body = F.PLAIN + W.link._id_out(F.packet_id(0, 0, False)) + b"units"
+W.link.sock.sendall(F._varint(len(body)) + body)                   # a sequence named plain
 body = F.PLAIN + W.link._id_out(F.packet_id(0, 0, True)) + F.SWITCH_ENCRYPTION
 W.link.sock.sendall(F._varint(len(body)) + body)                   # a switch call that is NOT under the key
-W.link.submit("units", b"plain after a forged switch"); g3 = get(X, 0.8)
-check(g3 is None and X.link.rejected >= 2, "16 a switch call that is not under the key changes nothing: the plain frames after it are rejected (%d)" % X.link.rejected)
+body = F.PLAIN + W.link._id_out(F.packet_id(1, 0, False)) + b"TCP\x01plain after a forged switch"
+W.link.sock.sendall(F._varint(len(body)) + body)
+g3 = get(X, 0.8)
+check(g3 is None and X.link.rejected == 1 and X.why and "SEALED_IS_SEALED" in X.why, "16 a switch call that is not under the key changes nothing: the plain frame after it is rejected")
 check(F.BUILD.startswith("channel-frame-v16"), "the build is named (%s)" % F.BUILD)
 print("RESULT", "PASS" if ok else "FAIL", F.BUILD)
 sys.exit(0 if ok else 1)

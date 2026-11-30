@@ -259,7 +259,6 @@ class FrameCarrier:
         link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
         link.on_sent = self._sent
         link.on_running = self._report
-        link.on_rejected = lambda pid, why, _l=link: self._rejected(_l, pid, why)
         with self._lock:
             self._accepted.add(link)
         self._say("%s a connection from %s:%d is this carrier's; it is held open" % (BUILD, addr[0], addr[1]))
@@ -272,7 +271,6 @@ class FrameCarrier:
         link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
         link.on_sent = self._sent
         link.on_running = self._report
-        link.on_rejected = lambda pid, why, _l=link: self._rejected(_l, pid, why)
 
     def adopt_pipe(self, pipe: "WirePipe", peer_ip: str) -> None:
         """[THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] The daemon's end: the wire session from `peer_ip` has carried a first
@@ -341,8 +339,7 @@ class FrameCarrier:
             link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
             link.on_sent = self._sent
             link.on_running = self._report
-            link.on_rejected = lambda pid, why, _l=link: self._rejected(_l, pid, why)
-            with self._lock:
+                with self._lock:
                 self._links[far] = link
             self._say("%s the connection to %s:%d is open; it is held open, and everything for that destination crosses it"
                       % (BUILD, far[0], far[1]))
@@ -407,7 +404,7 @@ class FrameCarrier:
                                      % (far[0], far[1], getattr(link, "gone", None) or "it was closed"))
             rid = self._next_id
             self._next_id += 2
-            self._out[rid] = [cookie, far, link, None, ram, payload, 0]    # (the Role, the request, times sent again: _rejected)
+            self._out[rid] = [cookie, far, link, None]
 
         def known(pid: int) -> None:                  # on the writer's thread, before the frame is written
             with self._lock:
@@ -425,42 +422,6 @@ class FrameCarrier:
         self.n_req_out += 1
         self.bytes_out += len(payload)
         return rid
-
-    def _rejected(self, link, pid: int, why: str) -> None:
-        """[SEALED_IS_SEALED_V1] The far end did not take one request: it was plain and its Role is sealed, so this end's
-        copy of the Role's setting was behind. The far end said so under the Role's key, and the frame has taken what
-        that proved. The request is sent once more, on the same connection, as the Role now stands here. A request
-        rejected a second time ends with the reason, and whoever made it asks again on its next event."""
-        with self._lock:
-            rid = self._by_pid.pop((id(link), pid), None)
-            hit = self._out.get(rid) if rid is not None else None
-            again = hit is not None and hit[6] == 0 and self._links.get(hit[1]) is link
-            if hit is not None:
-                if again:
-                    hit[6], hit[3] = 1, None
-                else:
-                    self._out.pop(rid, None)
-        if hit is None:
-            return
-        if again:
-            def known(new_pid: int, _rid=rid) -> None:
-                with self._lock:
-                    h = self._out.get(_rid)
-                    if h is not None:
-                        h[3] = new_pid
-                        self._by_pid[(id(link), new_pid)] = _rid
-            try:
-                link.setting_changed(hit[4])
-                link.submit(hit[4], hit[5], known)
-                self._say("%s a request to %s:%d was rejected (%s): sent again as the Role now stands here" % (BUILD, link.far[0], link.far[1], why))
-                return
-            except ConnectionGone as e:
-                why = "%s, and it could not be sent again: %s" % (why, e)
-                with self._lock:
-                    self._out.pop(rid, None)
-        self.n_failed += 1
-        self._say("%s a request to %s:%d was rejected: %s" % (BUILD, link.far[0], link.far[1], why))
-        self._inbox.put(RpcFailed(rid, hit[0], errno.EACCES, "rejected by %s:%d: %s" % (link.far[0], link.far[1], why)))
 
     def _sent(self, role: str, reply: bool, n: int, protocol: str) -> None:
         if WIRE_BYTES:
