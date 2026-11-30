@@ -264,8 +264,9 @@ def _is_ahead_of(learned_now: Optional[dict], held: Optional[dict]) -> bool:
     with this machine's secret moved forward is the proof that the Role is at that later step: what was learned
     there is what this end runs, over a setting at a lower step, until a setting at that step or later is read."""
     try:
-        return bool(learned_now) and bool(held) and learned_now.get("step") is not None and held.get("step") is not None \
-            and int(learned_now["step"]) > int(held["step"])
+        # (v16) a setting from before the Role was ever sealed names no step: it is at step 0, and a sealing raises the step
+        return bool(learned_now) and bool(held) and learned_now.get("step") is not None \
+            and int(learned_now["step"]) > int(held.get("step") or 0)
     except (TypeError, ValueError):
         return False
 

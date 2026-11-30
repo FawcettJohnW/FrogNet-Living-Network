@@ -16,7 +16,7 @@ The one given --start asks the network's application election for a memory of th
 `<role>Host.protocolchat`, on a THIRD node, so that what both clients say crosses the wire as that Role's traffic, and
 then says a line once a second. The other answers each line as it arrives. Each prints what it hears, how long the
 round trip took, and how the Role's traffic is going at that moment: the protocol, sealed or not and the algorithm,
-and this node's sending key (its fingerprint). Anything typed, then Enter, is said in place of the next line.
+and the Role's key (its fingerprint). Anything typed, then Enter, is said in place of the next line.
 q and Enter, or Ctrl-C, ends it; the one that started it gives the memory back.
 
 Change the Role while they talk, from any node that holds its secret:

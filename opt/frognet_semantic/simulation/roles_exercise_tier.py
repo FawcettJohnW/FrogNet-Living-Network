@@ -531,8 +531,8 @@ def step_test(a, check):
           "the RAM host switch of part L (key h) is in the table and passed: the memory moved to the other machine and traffic followed")
     check(all(any(w in l and l.rstrip().endswith("| PASS   |") for l in table1.splitlines()) for w in ("to chorus)", "to openqasm)", "to tcp)")),
           "the protocols cycle tcp, chorus, openqasm and round again, each in the table and passed with traffic under it")
-    check(out.count("   NOW  RAM host of ") >= 6 and "this node's sending key: fingerprint " in out,
-          "after each change of part L a line says the memory's RAM host, the protocol and this node's sending key")
+    check(out.count("   NOW  RAM host of ") >= 6 and "the Role's key: fingerprint " in out,
+          "after each change of part L a line says the memory's RAM host, the protocol and the Role's key")
     check(said.get("rc") == 0 and "Changed elsewhere (a new key)" in out,
           "a new key set from %s while the test waited is in its table as a change made elsewhere (%s)" % (other.name, str(said.get("out") or said)[-120:].strip()))
     check(not any("protocoltest" in l for l in open(c.hosts)), "the test's memories are gone from %s's hosts file when it ends" % c.name)

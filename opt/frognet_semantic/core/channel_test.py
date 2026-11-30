@@ -45,7 +45,7 @@ WHAT IT DOES, IN ORDER
          s  sealing on / off  h  move the memory to another RAM host
          i  show host, protocol and key        q  finish
      After each one a line says where things stand: the moving memory's RAM host, the protocol, sealed or not and
-     the algorithm, the number, the step, and this node's sending key (its fingerprint; --show-key shows the key).
+     the algorithm, the number, the step, and the Role's key (its fingerprint; --show-key shows the key).
      Each one is one write, timed and checked like the ones above. A change made anywhere else (channel_admin.py on
      another node, an Admin page) is seen here on a held read and timed and checked the same way.
   G. After everything, sealing is turned off by one write. This is what the test leaves: the Role unsealed, its
@@ -231,7 +231,7 @@ def main(argv=None) -> int:
     ap.add_argument("--within", type=float, default=5.0, help="seconds: every end must act on a write within this (default 5)")
     ap.add_argument("--no-keys", action="store_true", help="leave out the part where you change things from the keyboard")
     ap.add_argument("--keys", default="", help="for the simulator: the keys of part L from this list instead of the keyboard")
-    ap.add_argument("--show-key", action="store_true", help="show this node's sending key itself in the status line, not its fingerprint")
+    ap.add_argument("--show-key", action="store_true", help="show the Role's key itself in the status line, not its fingerprint")
     ap.add_argument("--verbose", action="store_true", help="also print the tuple layer's own diagnostic lines ([DIAG-STORE], [HELD])")
     a = ap.parse_args(argv)
     role, within = a.role.lower(), a.within
@@ -515,7 +515,7 @@ def main(argv=None) -> int:
             return ip
 
         def status():
-            """Where things stand now: the moving memory's host, the Role's protocol, and this node's sending key."""
+            """Where things stand now: the moving memory's host, the Role's protocol, and the Role's key."""
             import hashlib
             if now.get("number"):
                 key = F.key_for(F.secret_at(role, now.get("step"))[0], role)
