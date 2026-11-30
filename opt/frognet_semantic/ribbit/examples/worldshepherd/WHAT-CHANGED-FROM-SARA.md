@@ -160,25 +160,26 @@ nothing is restored.
 **On memory.** The RAM manager keeps no file of the tickets. Each SARA keeps what it owns for as long as it runs:
 the tickets it issued and the claims it won. Each SARA holds one read, on the family of SARAs present. When the
 memory goes away (the serving machine stops, or its RAM manager dies) that read ends, and the network elects another
-machine, whose memory is empty. Then each SARA does four things, in this order:
+machine, whose memory is empty. Then each SARA does three things, in this order:
 
 1. It finds the RAM where it is served now.
 2. It brings its own truth back in one call (`op=again`, since 0.11): its issues and its won claims. A won claim is a
    held claim, so the ticket takes it whichever of the issue and the claim arrives first.
-3. It learns the world again: it holds a read on the family of SARAs until every SARA that was in the old memory is
-   in the new one. Each wrote its own truth before announcing itself, so their tickets and won claims are there. A
-   SARA that never arrives is waited for no longer than a ticket can live (`MAX_TTL_SECONDS`, 300 s), after which
-   nothing it issued or consumed can be claimed by anyone.
-4. It holds its read again, and its calls proceed. A claim that was in flight when the memory went away is made
-   again in the new memory. It does not raise.
+3. It holds its read again, and its calls proceed. A claim that was in flight when the memory went away is made
+   again in the new memory. It does not raise. Nobody waits for anybody else (since 0.12).
 
-A ticket issued before the failure is claimable after it. A ticket consumed before is still consumed. A ticket whose
-issuer has gone is absent and a claim on it is refused, which is the safe side for a credential.
+A ticket consumed before the failure is still consumed after it. A ticket issued before and not known to be won is
+granted to nobody after it (0.12, 2026-11-30; your rule of 2026-11-26): the new memory cannot see whether it was won
+in the old one, so the RAM host answers a new claim on it `unknown`, which the store refuses as "ticket outcome
+unknown after recovery", until the ticket expires, and "ticket expired" after. Only its earlier winner, bringing its
+won claim back, changes how it stands, and that restores the consumption and authorizes nothing. The issuer issues
+a new ticket if the work is still wanted. A ticket whose issuer has gone is absent and a claim on it is refused.
+Your eight cases and their results are in `ACCEPTANCE.md`, "The study on 0.12".
 
 Tested (`harness/test_the_apphost_moves.py`): three SARAs, the serving machine stopped with 80 claims in flight, then
-the new machine's RAM manager killed with 80 more in flight. All 160 claims were answered, none raised, and each of
-the 80 tickets was won by exactly one SARA. The previously consumed ticket was refused as consumed by every SARA
-afterwards.
+the new machine's RAM manager killed with 80 more in flight. All 160 claims were answered, none raised, and no
+ticket was won by two SARAs. The previously consumed ticket was refused as consumed by every SARA afterwards, and the
+ticket issued before and not won was granted to nobody.
 
 ### 9. Observing the ledger
 

@@ -11,8 +11,10 @@ machine's memory is empty.
  1  the service: one configuration tuple, the AppHost elected, worldshepherd-ram answering on the configured port
  2  before: two tickets issued, one claimed once, the second claim of it refused
  3  the AppHost moves to another machine; every SARA is on the new memory, having written its own cells into it
- 4  after: the consumed ticket is refused as consumed, by every SARA; the ticket issued before is claimable, once
- 5  claims made while the AppHost moves: each returns an answer, none raises, each ticket has one winner
+ 4  after: the consumed ticket is refused as consumed, by every SARA; the ticket issued before and not won is granted
+    to nobody ([A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]: its outcome is unknown); a ticket issued after is won once
+ 5  claims made while the AppHost moves: each returns an answer, none raises, no ticket has two winners, and a ticket
+    with no winner was refused as unknown, not registered or consumed, never left unanswered
  6  the serving machine's worldshepherd-ram is killed: fdf-app starts it again on the socket it holds; the same holds
 
 The scaffolding (role hosts on api.php, the hosts file, the election, the machines) is rinab/tools/test_fdf_app.py's.
@@ -215,17 +217,21 @@ try:
     check(w1 is not None and bool(ok) and w1 != w0,
           "3 c stopped serving: %sHost.frognet on b, worldshepherd-ram at %s %.0f ms after; all three SARAs on that memory %.0f ms after the stop, "
           "each having written its own cells into it (%s)" % (APP, w1, dt * 1000, (time.monotonic() - t0) * 1000, wrote))
+    UNKNOWN = "ticket outcome unknown after recovery"
+    NOT_GRANTED = (UNKNOWN, "ticket not registered in this ledger", "ticket already consumed")
     r1 = [claim(s, "T1") for s in saras]
     r2 = [claim(s, "T2") for s in (loser, winner)]
     st = issuer.status("T1")
+    issue("T3"); r3 = [claim(s, "T3") for s in (loser, winner)]
     check(all(not r.ok and r.reason == "ticket already consumed" for r in r1) and st.get("known") and st.get("consumed")
-          and r2[0].ok and not r2[1].ok,
-          "4 after: T1, consumed before, is refused as consumed by every SARA (%s); T2, issued before, is claimed once (%s / %s)"
-          % (sorted({r.reason for r in r1}), r2[0].reason, r2[1].reason))
+          and all(not r.ok and r.reason == UNKNOWN for r in r2) and r3[0].ok and not r3[1].ok,
+          "4 after: T1, consumed before, is refused as consumed by every SARA (%s); T2, issued before and not won, is granted to nobody (%s / %s); "
+          "T3, issued after, is claimed once (%s / %s)" % (sorted({r.reason for r in r1}), r2[0].reason, r2[1].reason, r3[0].reason, r3[1].reason))
     wins = [sum(1 for tag in "wl" if (tag, i) in got and got[(tag, i)].ok) for i in range(K)]
-    check(not raised and len(got) == 2 * K and all(w == 1 for w in wins),
-          "5 %d claims made while the AppHost moved: %d answered, %d raised; tickets with one winner %d, two %d, none %d %s"
-          % (2 * K, len(got), len(raised), wins.count(1), wins.count(2), wins.count(0), raised[:2]))
+    none = sorted({got[(tag, i)].reason for i in range(K) if wins[i] == 0 for tag in "wl" if (tag, i) in got})
+    check(not raised and len(got) == 2 * K and all(w <= 1 for w in wins) and all(x in NOT_GRANTED for x in none),
+          "5 %d claims made while the AppHost moved: %d answered, %d raised; tickets with one winner %d, two %d, none %d (those were refused: %s) %s"
+          % (2 * K, len(got), len(raised), wins.count(1), wins.count(2), wins.count(0), none, raised[:2]))
 
     # ---- the serving machine's worldshepherd-ram is killed: fdf-app starts it again on the socket it holds
     port = w1.rsplit(":", 1)[1]
@@ -244,12 +250,14 @@ try:
     ok, dt = wait_for(lambda: all(s.memory is not m for s, m in zip(saras, was)) or None, 20)
     for t in th: t.join(60)
     wins = [sum(1 for tag in "wl" if (tag, i) in got2 and got2[(tag, i)].ok) for i in range(K)]
-    r1 = [claim(s, "T1") for s in saras] + [claim(s, "T2") for s in saras]
-    check(bool(pids) and bool(ok) and not raised2 and len(got2) == 2 * K and all(w == 1 for w in wins)
-          and all(not r.ok and r.reason == "ticket already consumed" for r in r1),
+    r1 = [claim(s, "T1") for s in saras] + [claim(s, "T3") for s in saras]; r2 = [claim(s, "T2") for s in saras]
+    none = sorted({got2[(tag, i)].reason for i in range(K) if wins[i] == 0 for tag in "wl" if (tag, i) in got2})
+    check(bool(pids) and bool(ok) and not raised2 and len(got2) == 2 * K and all(w <= 1 for w in wins) and all(x in NOT_GRANTED for x in none)
+          and all(not r.ok and r.reason == "ticket already consumed" for r in r1) and all(not r.ok and r.reason == UNKNOWN for r in r2),
           "6 worldshepherd-ram on b killed (pid %s): all three SARAs on the memory fdf-app started %.0f ms after; %d claims across it: %d answered, "
-          "%d raised, one winner %d, two %d, none %d; T1 and T2 still consumed (%s) %s"
-          % (",".join(pids), dt * 1000, 2 * K, len(got2), len(raised2), wins.count(1), wins.count(2), wins.count(0), sorted({r.reason for r in r1}), raised2[:2]))
+          "%d raised, one winner %d, two %d, none %d (those were refused: %s); T1 and T3 still consumed (%s), T2 still granted to nobody (%s) %s"
+          % (",".join(pids), dt * 1000, 2 * K, len(got2), len(raised2), wins.count(1), wins.count(2), wins.count(0), none,
+             sorted({r.reason for r in r1}), sorted({r.reason for r in r2}), raised2[:2]))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()

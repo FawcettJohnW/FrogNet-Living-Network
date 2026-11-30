@@ -36,6 +36,11 @@
     again." 0.7 did the first two and its calls proceeded; the interval it left was measured in 0.8's test as a
     ticket refused to both claimants. 0.8 holds a read on the SARAs' family until the SARAs that were there before
     are there again, each having written its own truth first (`[THEN_LEARN_THE_WORLD_AGAIN_V1]`).
+    **0.12 takes that wait out again, for another reason.** It kept a ticket from being refused; it did not keep a
+    ticket from being granted twice, because a SARA that registered after the move had seen nobody and waited for
+    nobody (Brandon Davis's cases 4 and 8: 6 of 6 tickets authorized twice on 0.11j). Who may be granted a ticket is
+    the ticket's to decide, in the RAM host, not something each participant arranges by waiting for the others:
+    a ticket brought into a new memory is granted to nobody (`[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]`).
 12. **A call raising when the memory moved under it (0.7).** It waits for the SARA to be on the new memory and is
     made again there (John: "On failover, assert and set up held reads, then proceed").
 

@@ -128,3 +128,11 @@ What changed is stated plainly, because one item on this audit's own list is now
 - A SARA brings its own back to a new memory in one call (`op=again`), not one call per ticket.
 - `_learn_the_saras` and the study's SARAs are as audited for 0.9.
 
+## 0.12, audited the same way
+- `_learn_the_saras`, `_seen`, `_saras` and `_left` are gone from `ribbit_claim_store.py`: no SARA holds its calls
+  until other SARAs arrive. That wait was the participants coordinating among themselves; what it was for is now one
+  flag on the ticket's issue in `worldshepherd-ram` (`again`), read by the claim that finds no winner.
+- The rule adds no call, no cell written by a SARA, and nothing held: a claim on a ticket brought from an earlier
+  memory is answered `unknown` by the same one call. The issue cell carries `"again":1`, written once by the ticket.
+- The SARA still holds one read on the SARAs' family. It is read for one thing: it ends when the memory is gone.
+

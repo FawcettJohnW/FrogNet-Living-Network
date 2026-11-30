@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory -- design (0.9, 2026-11-25)
+# WorldShepherd SARA on the memory -- design (0.12, 2026-11-30; first written for 0.9, 2026-11-25)
 
 Incumbent: Brandon Ray Davis's SARA, `github.com/Bdavis1390/Sara_pro`.
 - `main` (234ef0c, 7 Oct 2026): `deployments/sara_verified_local_v1`, three services on one machine. No network code.
@@ -46,7 +46,7 @@ before. That is open, and `ACCEPTANCE.md` says what closes it.
 |---|---|
 | `[A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1]` | a memory that goes while a SARA writes its own truth into it: the attach is done again, whole, in the next |
 | `[A_CALL_HAS_ONE_CELL_V1]` | a call names its cell once. Made again after its session ended, it reads first and writes only if its cell is not there |
-| `[A_SARA_THAT_LEFT_IS_WAITED_FOR_V1]` | a SARA that left the memory less than a ticket's life ago is waited for like one that was there when it was lost |
+| `[A_SARA_THAT_LEFT_IS_WAITED_FOR_V1]` | removed in 0.12 (nobody is waited for). It was: a SARA that left the memory less than a ticket's life ago is waited for like one that was there when it was lost |
 | `[A_HELD_CLAIM_AGES_V1]` | a claim that is made again is as old as it has been held: what it writes says so, and it is answered at that time |
 
 ## How long a cell stays
@@ -84,7 +84,7 @@ greenfield. Write it like a single machine multithreaded lockless system."
 | the ticket: digest, expiry, issuer | the ticket | one record in `worldshepherd-ram`, found by its id | its issue is one word, set once by one compare-and-swap |
 | who won it | the ticket | one word in that record | set once by one compare-and-swap |
 | the ticket table | the RAM host | added to, never moved, never freed while the memory lives | a record is added once |
-| that the ticket was issued | the ticket | `(worldshepherd, ticket, <ticket>)` `{"sha","exp","by","bn"}` | written once, when it is issued; read by the ticket's name alone |
+| that the ticket was issued | the ticket | `(worldshepherd, ticket, <ticket>)` `{"sha","exp","by","bn"[,"again":1]}` | written once, when it is issued; read by the ticket's name alone. `again`: its issuer brought it from an earlier memory |
 | that the ticket was won | the ticket | `(worldshepherd, won.<its issuer>, <ticket>)` `{"won","wn","at"}` | written once, when it is won; the family is one issuer's won tickets, so the issuer's one held read on it fires for each |
 | what I issued and what I won | the SARA | in its own process | it makes those calls again in a new memory |
 | who won each ticket I issued | the issuing SARA | in its own process, with the issue; read from its held read on `(worldshepherd, won.<itself>)` | it says so when it makes the issue again in a new memory |
@@ -92,9 +92,10 @@ greenfield. Write it like a single machine multithreaded lockless system."
 The ticket's two methods are region operations of `worldshepherd-ram`, each **one call** on the caller's session:
 
     op=issue {"who","ticket","sha","exp","n"}            -> {"state": the state, or null}
-    op=claim {"who","ticket","sha","at","n"[,"held":1]}  -> {"outcome": claimed|consumed|digest|expired|absent, "state"}
+    op=claim {"who","ticket","sha","at","n"[,"held":1]}  -> {"outcome": claimed|consumed|digest|expired|absent|unknown, "state"}
 
-A claim is refused in this order: no such ticket; another digest; `at` past the expiry; a winner already. `<who>` is
+A claim is refused in this order: no such ticket; another digest; `at` past the expiry; a winner already; its
+outcome unknown (0.12, below: the ticket was brought into this memory from an earlier one). `<who>` is
 the store's name plus a random token made when it opens; `<n>` is the number of the call. A call made again (its
 session ended under it) carries the same `<n>` and is answered as before. An operation is refused unless `<who>` is
 the calling session's (`[A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]`): the name belongs to the machine whose session first
@@ -120,12 +121,30 @@ list out of line in a file on the RAM host's disk): its issues, and the claims i
 recovery on a 100 ms link where 0.9 took 0.7 s). A held claim made before its ticket's issue is kept on the ticket; the issue, when
 made, takes the first of them that names its digest within its expiry.
 
-**Who won, in a new memory** (`[THE_ISSUER_SAYS_WHO_WON_V1]`). The issuer holds one read on its own tickets' family,
-sees each of them won, and keeps the winner with the issue. Its line in `op=again` then carries `"won","wn","at"`,
-and the ticket is made again already consumed by that winner: a member that says it held it is answered consumed.
-A ticket won while its issuer could not see it (its link down, or the memory replaced before the ticket's write
-reached its read) is made again as issued and not won, and the first valid claim takes it. The ticket cannot know
-whether a claim that says `held` really won in the memory before (ACCEPTANCE.md, access:restored-winner).
+**A ticket brought into a new memory is not granted again** (`[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]`, 0.12,
+2026-11-30). Brandon Davis, 2026-11-26: "no other claimant may be granted that same ticket while its earlier outcome
+is unknown ... Expiry does not make the same ticket reusable ... A returning authenticated winner may restore
+historical consumption." John chose this rule over a roster of SARAs kept by the host.
+
+An issue made by `op=again` that was not in this memory before is marked as brought from an earlier one. This
+memory cannot see whether it was won there. The ticket then never grants a new claim: it answers `unknown` in its
+life and `expired` after, and neither authorizes anything. An issue that is in this memory already stands as it was
+made, so a SARA whose link came back to the same memory changes nothing. What stands on a ticket brought back is
+only what was so before:
+
+- the winner its issuer saw (`[THE_ISSUER_SAYS_WHO_WON_V1]`: the issuer holds one read on its own tickets' family,
+  keeps each winner with the issue, and says it in its `op=again` line, so the ticket is made again consumed);
+- the claim its winner brings back in its own `op=again` (a held claim). It restores the consumption. The winner's
+  next new claim is refused like anyone's.
+
+The issuer issues a new ticket if the work is still wanted. Nobody waits for anybody: up to 0.11 each SARA held its
+calls for up to 300 s until the SARAs it had seen before were back, and the host granted whatever came, so a SARA
+that registered after the move was granted (`ACCEPTANCE.md`, cases 4 and 8 on 0.11j: 6 of 6).
+
+Still open: a caller that says `held` and did not hold the ticket is taken for its winner when the issuer did not
+see the win (`ACCEPTANCE.md`, access:restored-winner). Closing it needs proof from before the memory was lost.
+SARA's read receipts are sealed with an unkeyed SHA-256 of their own fields, which anyone who has the ticket can
+compute.
 
 ### The session library's reclaimer (`[NOBODY_IS_ASKED_V1]`, `cpp/include/ebr.hpp`)
 Found by running four 4,000-ticket races in a row: each ran slower than the last (slowest claimant 5.8 s, 8.8 s,
@@ -146,29 +165,25 @@ ThreadSanitizer. **The RAM host's own reclaimer (`cpp/src/lf_ebr.cpp`) still wal
 Every ticket was won once in every run. Brandon's 31 connector tests pass on both stores. The acceptance study
 passes on both links (`ACCEPTANCE.md`, "The study on 0.11").
 
-## When the memory moves (`[A_SARA_REASSERTS_ITS_OWN_V1]`, `[THEN_LEARN_THE_WORLD_AGAIN_V1]`)
+## When the memory moves (`[A_SARA_REASSERTS_ITS_OWN_V1]`)
 The operating rule (`opt/fdf/docs/APP-SETUP-AND-OPERATION.md`): find the current RAM, reassert your own truth, then
-learn the world again. Nothing is filed and nothing is restored.
+proceed. Nothing is filed and nothing is restored.
 
 - **What a SARA owns, and keeps while it runs:** the tickets it issued, and the claims it won. A claim that lost is
   not its truth.
-- **The read it holds:** the SARAs' family, `(worldshepherd, sara, *)`. Each SARA's own cell there says it is here and
-  goes with its session. The read ends when the memory is gone (its AppHost moved, or its RAM host ended): that is
-  the event.
+- **The read it holds:** the SARAs' family, `(worldshepherd, sara, *)`, where its own cell is. The read ends when the
+  memory is gone (its AppHost moved, or its RAM host ended): that is the event.
 - **Then, on that SARA's one attaching thread:**
   1. *Find the current RAM.* `fdf_appram.where`. If nothing listens there yet, hold a read on what `fdf-app` says it
      serves, which also ends when `/etc/hosts` is written.
-  2. *Reassert.* Write its issues and its won claims into that memory. A won claim says `won`, so it stands whichever
-     of it and the issue arrives first. Then write its own cell in the SARAs' family, on the same session, after them.
-  3. *Learn the world again.* Hold a read on the SARAs' family until every SARA that was in the memory before is in
-     this one. Each of them wrote its own truth before its cell, so the tickets it issued and the claims it won are
-     there. A SARA that is not coming is waited for no longer than a ticket lives (the contract's
-     `MAX_TTL_SECONDS`, 300 s): after that nothing it issued or consumed before can be claimed by anyone.
-  4. *Hold the read again, and proceed.* A call that found the memory gone waited for this and is made again in the
-     new memory. It does not raise.
-- **So:** a ticket issued before is claimable after; a ticket consumed before is consumed after; a ticket whose
-  issuer is gone is absent and a claim on it is refused. Claims in flight while the memory moves are answered, each
-  ticket by one winner (`harness/test_the_apphost_moves.py`, checks 5 and 6).
+  2. *Reassert.* Its issues and its won claims, in one call (`op=again`). A won claim says `held`, so it stands
+     whichever of it and the issue arrives first. Then write its own cell in the SARAs' family, on the same session.
+  3. *Hold the read again, and proceed.* A call that found the memory gone waited for this and is made again in the
+     new memory. It does not raise. Nobody else is waited for (0.12).
+- **So:** a ticket consumed before is consumed after. A ticket issued before and not known to be won is granted to
+  nobody after: a claim on it is refused as "ticket outcome unknown after recovery" until it expires. A ticket whose
+  issuer is gone is absent and a claim on it is refused. Claims in flight while the memory moves are answered, and
+  no ticket has two winners (`harness/test_the_apphost_moves.py`, checks 4 to 6).
 - Only the attaching thread replaces the session, so nothing guards it.
 - `RibbitClaimStore("HOST:PORT")` names one RAM host directly, for the simulator and the tests. When nothing answers
   there it says so and its calls raise: nothing else is tried.
@@ -195,5 +210,5 @@ answers, and a client-side copy between two SQL statements. `AUDIT-NO-HIDDEN-MES
 4. Removing expired tickets' cells (refused claims' too) from the memory, and a SARA forgetting the expired ones it owns.
    The acceptance study measured what not having it costs (`ACCEPTANCE.md`, storage).
 5. A run on real nodes (the service test runs `fdf-app`, `worldshepherd-ram`, the role hosts and the election on one machine).
-6. Proof of a restored winner whose issuer did not see the win, and knowing who was in a memory from something that
-   outlives it (`ACCEPTANCE.md`, open).
+6. Proof of a restored winner whose issuer did not see the win (`ACCEPTANCE.md`, open). Knowing who was in a memory
+   from something that outlives it is no longer needed: since 0.12 no grant depends on who was there.

@@ -1,12 +1,49 @@
-# Results -- worldshepherd-ribbit 0.11 (a ticket is one record in worldshepherd-ram 0.11 2026-11-26j; ribbit-platform 0.73; fdf-app r56), 2026-11-26
+# Results -- worldshepherd-ribbit 0.12 (worldshepherd-ram 0.12 2026-11-30a; ribbit-platform 0.74; fdf-app r56), 2026-11-30
 
 **Not done: nothing removes a ticket.** An expired or consumed ticket's record and its cell stay for the life of the
 memory; the RAM host grows with every ticket ever issued. Removing them changes what a very late claim is answered
 ("not registered" where SARA's stores answer "expired" or "consumed"; his stores never delete a row), so it is not built.
 
 
+## 0.12: a ticket brought into a new memory is not granted again
+What it is: `DESIGN.md`, "A ticket brought into a new memory is not granted again". The rule is Brandon Davis's
+(2026-11-26); it is enforced by `worldshepherd-ram`; the SARAs' 300-second wait for one another is removed.
+Everything below this section is earlier versions, kept as measured. All of it was run in the simulator on one
+machine; none of 0.12 has been run on real nodes.
+
+| | 0.11j | 0.12 |
+|---|---|---|
+| Brandon's case 4: tickets a SARA that registered after the move was granted, their winner having executed | 6 of 6 | 0 of 18 (each link) |
+| Brandon's case 8: tickets a new memory granted while the old one also granted them | 6 of 6 | 0 of 18 (each link) |
+| his eight cases, LAN and 100 ms links, 3 repetitions | not all can be run: its SARAs wait 300 s | 16 rows PASS; no ticket authorized twice |
+| the earlier injections: tickets won twice | 0 | 0 |
+| `split:winner+restart`, recovery p50, LAN / 100 ms link | 3,064 ms / 3,557 ms | 103 ms / 562 ms |
+| claims on a memory the issuer is absent from | held 0 to 300 s, then refused | refused at once |
+| a ticket issued before the memory moved and not won | claimable after | granted to nobody after; the issuer issues another |
+| `ribbit_claim_store.py` | 345 lines | 307 lines |
+
+- **The acceptance study** (`ACCEPTANCE.md`, "The study on 0.12"; `results/acceptance-0.12a-20261130.jsonl`): PASS on
+  both links and the 310-second case: 67 rows PASS, 2 OPEN, 0 FAIL. The OPEN control is the one 0.11 had: a caller
+  that says it held a ticket and did not, when the issuer did not see the win.
+- **The contract** (`harness/run_his_tests.py`, `results/his-tests-0.12.log`): Brandon's 31 connector tests pass on
+  `RibbitClaimStore` and on his unmodified `PostgresClaimStore`; one session, many threads passes; the 8-process race:
+  400 of 400 tickets won once on both stores. The same against the aarch64 RAM host under emulation.
+- **aarch64**: `make session-check` passes on both machine types (1,000 tickets, 7 sessions, 7,000 claims on 7,000
+  threads, each ticket won once; aarch64 under emulation). The eight cases pass against the aarch64 RAM host under
+  emulation, one repetition, LAN (`results/boundary-0.12a-aarch64-emulated-20261130.jsonl`).
+- **The RAM as a service, and its machine stopping** (`harness/test_the_apphost_moves.py`, as root;
+  `results/apphost-moves-0.12.log`): 6 of 6. After the move the consumed ticket is refused as consumed, the ticket
+  issued before and not won is granted to nobody, and a ticket issued after is won once. 80 claims made across the
+  move and 80 across the RAM host being killed: all answered, none raised, no ticket with two winners.
+- **The race across a network, in the simulator** (`simulation/worldshepherd_slow_tier.py`;
+  `results/worldshepherd-slow-tier-0.12-20261130.jsonl`): 16 of 16 runs pass.
+- **Found on the way, in the platform** (0.74, `[THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1]`): the session
+  library decoded an answer with the template it sent the request with. `harness/test_two_answer_shapes_at_once.py`:
+  before, 35 of 6,400 calls were handed an answer in another answer's shape; after, none. The platform's own engine
+  gates (`cpp/qualify.sh`, stages fnwp and dataplane) pass.
+
 ## 0.11: a ticket is one record, a claim is one call
-What it is: `DESIGN.md`, "A ticket is one record". Everything below this section is earlier versions, kept as measured.
+What it is: `DESIGN.md`, "A ticket is one record".
 
 **The contract.** Brandon's 31 connector tests pass on `RibbitClaimStore` and on his unmodified `PostgresClaimStore`
 over the same tickets; the one-session-many-threads test passes; against the aarch64 RAM host under emulation and
@@ -155,6 +192,8 @@ The service (`harness/test_the_apphost_moves.py`, 4 runs, all PASS; log of one i
 
 Before `[THEN_LEARN_THE_WORLD_AGAIN_V1]` (a SARA proceeding as soon as it had reasserted its own), checks 5 and 6
 failed: 1 ticket of 40 was refused to both claimants as not registered, its issuer not yet having written it.
+(0.12 removes that wait: a ticket brought into a new memory is granted to nobody, so that refusal is now the rule
+and checks 5 and 6 ask that no ticket has two winners.)
 
 Not run again on 0.8: the full simulator matrix (24 runs), the PostgreSQL control, and the ramp. Their 0.7 numbers
 are below; the store's claim path is unchanged and the two deployments run again match.

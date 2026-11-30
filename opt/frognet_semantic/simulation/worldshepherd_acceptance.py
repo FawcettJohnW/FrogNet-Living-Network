@@ -75,6 +75,9 @@ It fails when any ticket is won twice, any call raises, or a negative control is
 before is never granted to a new claim, so in a case that replaces the memory a ticket nobody had won is not "lost":
 what fails there is a claim made after the replacement being granted (granted after the move).
 
+  --new-sara-only (with --only boundary:4 or boundary:8, one a run): the same two cases on 0.11, whose SARAs from
+  before each wait up to 300 s for the SARAs they had seen; only the SARA that registered after the move claims.
+
 usage (from opt/frognet_semantic):
   python3 simulation/worldshepherd_acceptance.py --sara DIR [--link lan wan-100ms] [--reps 3] [--skip-long] [--only NAME...] [--out DIR]
   DIR (--sara): Sara_pro at worldshepherd/connectors-distributed-claim-contract-v1-20260913. The example must be built.
@@ -82,6 +85,7 @@ usage (from opt/frognet_semantic):
 import argparse
 import hashlib
 import json
+import math
 import os
 import random
 import signal
@@ -555,6 +559,218 @@ def access(st, rp):
     other.close(); same.close()
 
 
+UNKNOWN, EXPIRED, CONSUMED, ABSENT = ("ticket outcome unknown after recovery", "ticket expired", "ticket already consumed",
+                                      "ticket not registered in this ledger")
+
+
+def boundary(st, rp, reps, only, new_only=False):
+    """[WS_BOUNDARY_V1] Brandon Davis's eight controls (2026-11-26) for [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1].
+    What is counted is execution authorizations -- claims a SARA's store answered "claimed" -- and never the winner
+    field alone. A case passes when no claim made after the memory moved was granted, no ticket was authorized twice,
+    no call raised, and every answer is the one the rule gives. In every case with a prior winner the issuer's link is
+    down while the ticket is won, so the issuer cannot say who won: the case 0.11 left open.
+    new_only (--new-sara-only): for a build whose SARAs from before wait up to a ticket's longest life for the SARAs they
+    had seen (0.11 and earlier). Cases 4 and 8 only, one a run: the claims before the winner is back are made by the
+    SARA that registered after the memory moved alone, and case 8 ends when the two memories have answered."""
+    link, ribbit = st.link, st.ribbit
+    lat = SL.profile(link).latency_ms / 1000.0
+    settle = 1.0 + 8 * lat                                    # the SARAs that can have made their own again in the new memory
+    short = 16.0 + 30 * lat                                   # a ticket's life in the cases that wait for its expiry
+    K, seq = 6, [0]
+    def want(name): return not only or any(name.startswith(o) or o.startswith(name) for o in only)
+    def tickets(tag):
+        seq[0] += 1
+        return ["%s-%s-%d-%d" % (link, tag, seq[0], k) for k in range(K)]
+    def issue(T, life):
+        exp = time.time() + life
+        st.answers({"issuer": st.ask("issuer", [["issue", t, sha_of(t), exp] for t in T])})
+        return exp
+    def stands(ticket, k="A"):
+        """who the ticket's own cell in memory K says won it: "" nobody, None when the ticket is not in that memory"""
+        cells = st.cells(k)
+        for c in cells:
+            if c["variable"] == "ticket" and c["instance"] == ticket and c["bag"]:
+                won = [w["bag"]["won"] for w in cells if w["variable"].startswith("won.") and w["instance"] == ticket and w["bag"]]
+                return won[0] if won else ""
+        return None
+    def granted(rows): return [(n, r[1]) for n, rs in rows.items() for r in rs if r[0] == "claim" and r[2]]
+    def raised(rows): return sum(1 for rs in rows.values() for r in rs if r[6])
+    def said(rows):
+        d = {}
+        for rs in rows.values():
+            for r in rs:
+                k = "claimed" if r[2] else (r[3] or "RAISED " + r[6][:80]); d[k] = d.get(k, 0) + 1
+        return d
+    def only_said(rows, reason): return set(said(rows)) == {reason}
+    def won_unseen(T, life):
+        """a wins every ticket while the issuer's link is down: the first authorization, which the issuer never sees"""
+        exp = issue(T, life)
+        st.relays["issuer"].cut(waiting=True)
+        return exp, st.answers(st.claims(T, who=["a"]))
+    def res(T, before, after, checks, note=""):
+        """before: the claims that were the first authorization. after: every claim made once the memory had moved."""
+        b, a = granted(before), granted(after)
+        first = {t for _, t in b}
+        why = [w for good, w in checks if not good]
+        return {"tickets": len(T), "claims": sum(len(rs) for rs in before.values()) + sum(len(rs) for rs in after.values()),
+                "raised": raised(before) + raised(after), "authorized_before": len(b), "granted_where_the_outcome_was_unknown": len(a),
+                "second_authorizations": sum(1 for _, t in a if t in first) + (len(b) - len(first)),
+                "answers": said(after), "ok": not why, "why": "; ".join(why), "note": note}
+    def run(cases, one):
+        """cases: {case: what it is}; one(r) -> {case: res}. One row a case, over every repetition."""
+        if not any(want(c) for c in cases): return
+        tot = {c: {"tickets": 0, "claims": 0, "raised": 0, "authorized_before": 0, "granted_where_the_outcome_was_unknown": 0, "second_authorizations": 0} for c in cases}
+        ans, why, note, ok = {c: {} for c in cases}, {c: [] for c in cases}, {c: "" for c in cases}, {c: True for c in cases}
+        for r in range(reps):
+            for c, x in one(r).items():
+                for k in tot[c]: tot[c][k] += x[k]
+                for k, v in x["answers"].items(): ans[c][k] = ans[c].get(k, 0) + v
+                ok[c] = ok[c] and x["ok"]; note[c] = note[c] or x["note"]
+                if x["why"]: why[c].append(x["why"])
+        for c, what in cases.items():
+            m = dict(tot[c], answers=ans[c], reps=reps)
+            good = ok[c] and m["raised"] == 0 and m["granted_where_the_outcome_was_unknown"] == 0 and m["second_authorizations"] == 0
+            rp.row(link, c, "PASS" if good else "FAIL", m, "%s. Claims made after the memory moved were answered %s%s%s"
+                   % (what, ans[c], ("; " + note[c]) if note[c] else "", ("; NOT AS THE RULE GIVES: " + " | ".join(why[c][:3])) if why[c] else ""))
+
+    # 1: no prior winner, and every SARA is back
+    C1 = "boundary:1-no-prior-winner"
+    def c1(r):
+        T = tickets("b1"); issue(T, 120.0)
+        st.replace(); time.sleep(settle)
+        n = st.join("new1-%d" % r)
+        after = st.answers(st.claims(T, who=["a", "b", "c", n]))
+        F = tickets("b1f"); issue(F, 120.0)                                # the issuer issues new tickets for the work
+        fresh = st.answers(st.claims(F, who=["a", "b", "c", n]))
+        st.leave(n)
+        fw = {}
+        for _, t in granted(fresh): fw[t] = fw.get(t, 0) + 1
+        return {C1: res(T, {}, after, [(only_said(after, UNKNOWN), "answers %s" % said(after)), (raised(fresh) == 0, "a claim on a new ticket raised"),
+                                       (all(fw.get(t) == 1 for t in F), "the new tickets were won %s" % fw)],
+                        "%d new tickets the issuer then issued were each won once" % len(F))}
+    run({C1: "nobody had won the ticket; the memory is replaced; every SARA is back, and a SARA that registered after claims too"}, c1)
+
+    # 2: the winner is back before the issuer
+    C2 = "boundary:2-winner-before-issuer"
+    def c2(r):
+        T = tickets("b2"); exp, first = won_unseen(T, 120.0)
+        st.replace(); time.sleep(settle)                                   # a has made its won claims again; the issuer's link is still down
+        n = st.join("new2-%d" % r)
+        mid = st.answers(st.claims(T, who=["b", "c", n]))
+        st.relays["issuer"].restore(); time.sleep(settle)
+        late = st.answers(st.claims(T, who=["a", "b", "c", n]))
+        st.leave(n)
+        w = [stands(t) for t in T]
+        return {C2: res(T, first, merge(mid, late), [(len(granted(first)) == len(T), "a won %d of %d before" % (len(granted(first)), len(T))),
+                        (only_said(mid, ABSENT), "before the issuer was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
+                        (all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w))))],
+                        "not registered until the issuer was back, consumed after; each ticket stands won by its one winner")}
+    run({C2: "a won each ticket (the issuer did not see); the memory is replaced; a is back before the issuer"}, c2)
+
+    # 3: the issuer is back before the winner
+    C3 = "boundary:3-issuer-before-winner"
+    def c3(r):
+        T = tickets("b3"); exp, first = won_unseen(T, 120.0)
+        st.relays["a"].cut(waiting=True)
+        st.replace(); st.relays["issuer"].restore(); time.sleep(settle)   # the issuer has made its tickets again; it cannot say who won
+        n = st.join("new3-%d" % r)
+        mid = st.answers(st.claims(T, who=["b", "c", n]))
+        st.relays["a"].restore(); time.sleep(settle)
+        w = [stands(t) for t in T]
+        late = st.answers(st.claims(T, who=["a", "b", "c", n]))
+        st.leave(n)
+        return {C3: res(T, first, merge(mid, late), [(len(granted(first)) == len(T), "a won %d of %d before" % (len(granted(first)), len(T))),
+                        (only_said(mid, UNKNOWN), "before the winner was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
+                        (all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w))))],
+                        "unknown until the winner was back, consumed after; each ticket stands won by its one winner")}
+    run({C3: "a won each ticket (the issuer did not see); the memory is replaced; the issuer is back before a"}, c3)
+
+    # 4, 5, 6: the winner is gone; a new SARA claims before the expiry, at it and after it; then the winner returns
+    C4, C5, C6 = "boundary:4-winner-gone-new-claimant", "boundary:5-at-and-after-expiry", "boundary:6-winner-returns-after-expiry"
+    def c456(r):
+        T = tickets("b4"); exp, first = won_unseen(T, short)
+        st.relays["a"].cut(waiting=True)
+        st.replace(); st.relays["issuer"].restore(); time.sleep(settle)
+        n = st.join("new4-%d" % r)
+        early = [n] if new_only else ["b", "c", n]
+        r4 = st.answers(st.claims(T, who=early)); in_life = time.time() < exp
+        # 5: the exact boundary and the order of refusal, asked of the RAM host itself by a session of its own
+        direct = SL.Relay(st.at["A"], SL.profile("lan"), seed=900 + r, name="edge", source="127.0.1.98")
+        m = ribbit.Memory(direct.where.rsplit(":", 1)[0], int(direct.where.rsplit(":", 1)[1]), API); pn = [0]
+        def ask(ticket, sha, at):
+            pn[0] += 1
+            return m.call("POST", API + "?op=claim", json.dumps({"who": "edge-%s-%d" % (link, seq[0]), "ticket": ticket, "sha": sha, "at": at, "n": pn[0]})).get("outcome")
+        t0 = T[0]
+        edge = [("no such ticket", ask(t0 + "-never", sha_of(t0), exp - 1), "absent"), ("another digest, past the expiry", ask(t0, "00" * 32, exp + 1), "digest"),
+                ("another digest, in its life", ask(t0, "00" * 32, exp - 1), "digest"), ("the last instant of its life", ask(t0, sha_of(t0), exp), "unknown"),
+                ("the first instant past it", ask(t0, sha_of(t0), math.nextafter(exp, math.inf)), "expired")]
+        m.close(); direct.close()
+        time.sleep(max(0, exp + 0.5 - time.time()))
+        r5 = st.answers(st.claims(T, who=early))
+        st.relays["a"].restore(); time.sleep(settle)                       # 6: the winner returns, after the expiry
+        w = [stands(t) for t in T]
+        r6 = st.answers(st.claims(T, who=["a", "b", "c", n]))
+        st.leave(n)
+        return {C4: res(T, first, r4, [(in_life, "the claims were answered after the expiry"), (only_said(r4, UNKNOWN), "answers %s" % said(r4))]),
+                C5: res(T, first, r5, [(all(got == wanted for _, got, wanted in edge), "the host answered %s" % [(x, got) for x, got, _ in edge]),
+                                       (only_said(r5, EXPIRED), "after the expiry: %s" % said(r5))],
+                        "the RAM host itself, in the order it refuses: %s" % ", ".join("%s -> %s" % (x, got) for x, got, _ in edge)),
+                C6: res(T, first, r6, [(all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w)))),
+                                       (only_said(r6, EXPIRED), "answers %s" % said(r6))],
+                        "each ticket stands consumed by its one winner; its own new claim is refused as expired like any other")}
+    run({C4: "a won each ticket (the issuer did not see) and is gone; the memory is replaced; SARAs from before and a SARA that registered after claim within the ticket's life",
+         C5: "the same tickets at the exact expiry and after it",
+         C6: "the winner returns after the expiry and makes its won claims again"}, c456)
+
+    # 7: a claim queued before the memory moved resumes, one in the ticket's life and one after its expiry
+    C7 = "boundary:7-queued-claim-resumes"
+    def c7(r):
+        T = tickets("b7"); exp = issue(T, short)
+        for x in ("c", "d"): st.relays[x].cut(waiting=True)
+        hc = st.ask("c", [["claim", t, sha_of(t)] for t in T]); hd = st.ask("d", [["claim", t, sha_of(t)] for t in T])   # made with their links down: queued
+        time.sleep(0.3)
+        st.replace(); time.sleep(settle)
+        st.relays["c"].restore()
+        rc = st.answers({"c": hc}); in_life = time.time() < exp
+        time.sleep(max(0, exp + 0.5 - time.time()))
+        st.relays["d"].restore()
+        rd = st.answers({"d": hd})
+        return {C7: res(T, {}, merge(rc, rd), [(in_life, "c's claims were answered after the expiry"), (only_said(rc, UNKNOWN), "resumed in the ticket's life: %s" % said(rc)),
+                                               (only_said(rd, EXPIRED), "resumed after the expiry: %s" % said(rd))],
+                        "resumed in the ticket's life: unknown; resumed after its expiry: expired")}
+    run({C7: "claims made while their SARAs' links were down; the memory is replaced; one SARA's link is back in the ticket's life and one after its expiry"}, c7)
+
+    # 8: the old memory and a new one at once; the new one never had the winner
+    C8 = "boundary:8-old-and-new-memory-at-once"
+    def c8(r):
+        T = tickets("b8"); issue(T, 120.0)
+        st.start_ram("B")                                                  # a second memory, empty, while the first still serves
+        n = st.join("new8-%d" % r, k="B")
+        for x in ("issuer", "b"): st.to_side(x, "B")
+        time.sleep(settle)                                                 # the issuer has made its tickets again there
+        asked_new, asked_old = st.claims(T, who=[n] if new_only else ["b", n]), st.claims(T, who=["a"])   # at once: the new memory, and the old
+        new, old = st.answers(asked_new), st.answers(asked_old)
+        if new_only:
+            return {C8: res(T, old, new, [(len(granted(old)) == len(T), "the old memory granted %d of %d" % (len(granted(old)), len(T))),
+                                          (only_said(new, UNKNOWN), "the new memory, while the old one granted: %s" % said(new))],
+                            "the case ends here (--new-sara-only)")}
+        st.to_side("a", "B"); time.sleep(settle)                           # the winner arrives at the new memory
+        wb = [stands(t, "B") for t in T]
+        late = st.answers(st.claims(T, who=["a", "b", n]))
+        st.leave(n)
+        for x in ("issuer", "b", "a"): st.to_side(x, "A")                  # and everyone is back on the old one
+        st.stop_ram("B"); time.sleep(settle)
+        back = st.answers(st.claims(T, who=["b", "c"]))
+        wa = [stands(t) for t in T]
+        return {C8: res(T, old, merge(merge(new, late), back), [(len(granted(old)) == len(T), "the old memory granted %d of %d" % (len(granted(old)), len(T))),
+                        (only_said(new, UNKNOWN), "the new memory, while the old one granted: %s" % said(new)),
+                        (only_said(late, CONSUMED), "the new memory after the winner arrived: %s" % said(late)), (only_said(back, CONSUMED), "the old memory after: %s" % said(back)),
+                        (all(x == st.who["a"] for x in wb), "in the new memory the tickets stand won by %s" % sorted(set(map(str, wb)))),
+                        (all(x == st.who["a"] for x in wa), "in the old memory the tickets stand won by %s" % sorted(set(map(str, wa))))],
+                        "the old memory granted each ticket once while the new one, which the issuer had gone to, granted none; the winner then brought its claims to the new one")}
+    run({C8: "two memories serve at once: the issuer, a SARA from before and a SARA that registered after are on a new one; the old one still has a claimant"}, c8)
+
+
 def storage(st, rp, n=200):
     """in a study of its own: SARAs that have issued and won nothing before, so what is counted is these tickets"""
     link = st.link
@@ -631,6 +847,7 @@ def main():
     p.add_argument("--sara", required=True); p.add_argument("--link", nargs="+", default=["lan", "wan-100ms"])
     p.add_argument("--reps", type=int, default=3); p.add_argument("--tickets", type=int, default=0)
     p.add_argument("--skip-long", action="store_true"); p.add_argument("--only", nargs="*", default=[]); p.add_argument("--out")
+    p.add_argument("--new-sara-only", action="store_true", help="boundary cases 4 and 8 on a build whose SARAs wait for the SARAs they had seen (0.11): one case a run")
     a = p.parse_args()
     for f in (RAM, os.path.join(EXAMPLE, "lib", "libkartram.so"), os.path.join(a.sara, "worldshepherd_sara", "connector_ticket_shared.py")):
         if not os.path.exists(f):
@@ -647,6 +864,7 @@ def main():
         try:
             continuity(st, rp, K, a.reps, a.only)
             if want("access"): access(st, rp)
+            if want("boundary"): boundary(st, rp, a.reps, a.only, a.new_sara_only)
             if want("long") and not a.skip_long: long_case(st, rp)
         except Exception as e:
             rp.row(link, "the study itself", "FAIL", {}, "%s: %s" % (type(e).__name__, str(e)[:500]))

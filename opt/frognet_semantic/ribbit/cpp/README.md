@@ -14,6 +14,24 @@ What every vendor's executable and client library is built from.
 | `tools/tuple_write.cpp` | `tuple-write`: cells written and read from a script, one JSON line at a time |
 | `tests/` | the platform's tests; the oracle the C++ wire is compared with is FrogNet's live Python engine, `opt/frognet_semantic` |
 
+## 0.74 (2026-11-30): an answer is decoded with the template in force when it is applied
+`[THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1]` (`include/fnwp_engine.hpp`, `ClientEngine::reply_template`)
+
+- **What was wrong.** A kind of call's template is learned again from every RAW exchange of that kind, at both ends:
+  the host when it writes the answer, the session library when it applies it. A new session's first calls of a kind
+  all go RAW. When several are in flight together and are answered in two shapes (`{"state": null}` and
+  `{"state": {...}}`), the template changes while later calls are in flight. The host encodes an answer with the
+  template it holds when it writes that answer. The session library decoded it with the template it held when it
+  sent the request. With two different templates the caller was handed an answer in the other shape
+  (`{"state": {"sha": null, ...}}` for `{"state": null}`), or the call failed with "a splice without its reference
+  string", and the session's reference for that kind of call stayed wrong for every later call.
+- **Now.** An answer is decoded with the template the session library holds when the answer is applied. The applier
+  applies answers in the order the host wrote them, so that is the template the host used.
+- **Found by** WorldShepherd 0.12's acceptance study (`examples/worldshepherd/ACCEPTANCE.md`), where a SARA's first
+  claims in a new memory are no longer all answered alike. **Checked** by
+  `examples/worldshepherd/harness/test_two_answer_shapes_at_once.py` (before: 35 of 6,400 calls wrong; after: none)
+  and `qualify.sh` stages `fnwp` and `dataplane`.
+
 ## 0.73 (2026-11-26): a stored bag is ASCII, in one form
 `[A_STORED_BAG_IS_ASCII_V1]` (John: "The stored bag should be ASCII. Convert the binary before storing it.")
 

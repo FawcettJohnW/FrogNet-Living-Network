@@ -6,10 +6,124 @@ absent or a writer is late, with the measurements he named; and the access-contr
 the real RAM API. It is one program, `opt/frognet_semantic/simulation/worldshepherd_acceptance.py`. This file says
 what it runs, what it measured on 2026-11-25, what it found, and what was changed because of it.
 
+## The study on 0.12 (2026-11-30): a ticket brought into a new memory is not granted again
+**This section is the current result.** The section after it is the study on 0.11, and from "What is pinned" on it
+is the study as run on 0.9. Their methods and injections still read true. Their numbers are those builds', and one
+of their rules is gone: on 0.12 a ticket issued before the memory moved is not claimable after it.
+
+### The rule (`[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]`)
+Brandon Davis, 2026-11-26: "no other claimant may be granted that same ticket while its earlier outcome is unknown,
+even if doing so would improve availability ... Expiry does not make the same ticket reusable ... A returning
+authenticated winner may restore historical consumption, not obtain permission to execute again."
+
+A ticket its issuer brings into a new memory was issued where that memory cannot see. Somebody may have won it
+there. So `worldshepherd-ram` never grants it to a new claim. A claim on it is answered `unknown` while the ticket
+is in its life (the store refuses it as "ticket outcome unknown after recovery") and `expired` after. What stands on
+it is what was so before: the winner its issuer saw, or the claim its winner brings back. The issuer issues a new
+ticket if the work is still wanted.
+
+The rule is the RAM host's. Up to 0.11 it was each SARA's: a SARA held its own calls for up to 300 s until every
+SARA it had seen before was back, and the host granted whatever came. A SARA that registered after the memory moved
+had seen nobody, waited for nobody, and was granted. That wait is removed (`ribbit_claim_store.py` is 38 lines
+shorter), and no SARA's call is held for another SARA any more.
+
+### Brandon's eight cases
+`boundary:1` to `boundary:8` in the study. What is counted is execution authorizations (claims a SARA's store
+answered "ticket claimed for one-time host execution"), not the winner field. In every case with a prior winner the
+issuer's link is down while the ticket is won, so the issuer cannot say who won. Six tickets a case, three
+repetitions, both links; the numbers are the same on both.
+
+| case | tickets | authorized before the move | granted after it | authorized twice | claims after the move were answered |
+|---|---|---|---|---|---|
+| 1 no prior winner, every SARA back, and a new SARA | 18 | 0 | 0 | 0 | unknown 72. The issuer then issued 6 new tickets a repetition: each won once |
+| 2 the winner is back before the issuer | 18 | 18 | 0 | 0 | not registered 54 (no issuer yet), then consumed 72 |
+| 3 the issuer is back before the winner | 18 | 18 | 0 | 0 | unknown 54, then consumed 72 once the winner was back |
+| 4 the winner gone; SARAs from before and a new SARA claim in the ticket's life | 18 | 18 | 0 | 0 | unknown 54 |
+| 5 the same at the exact expiry and after | 18 | 18 | 0 | 0 | expired 54 |
+| 6 the winner returns after the expiry | 18 | 18 | 0 | 0 | expired 72; each ticket stands consumed by its one winner |
+| 7 a claim queued before the move resumes | 18 | 0 | 0 | 0 | resumed in the ticket's life: unknown 18; after its expiry: expired 18 |
+| 8 the old memory and a new one at once | 18 | 18 | 0 | 0 | the new memory: unknown 36 while the old one granted each ticket once; consumed 90 after |
+
+Case 5 also asks the RAM host itself, in the order it refuses: no such ticket, absent; another digest, digest,
+before the expiry and after it; the right digest at the last instant of the ticket's life, unknown; at the first
+instant past it, expired. In case 6 the winner's own new claim is refused as expired like any other.
+
+**The same cases on 0.11j** (`--new-sara-only`; one repetition each; `results/boundary-4-on-0.11j-20261130.jsonl`,
+`results/boundary-8-on-0.11j-20261130.jsonl`):
+
+| case | 0.11j | 0.12 |
+|---|---|---|
+| 4: tickets a new SARA was granted after their winner had executed | 6 of 6 | 0 of 18 |
+| 4, when the winner returned: the ticket stands won by | the new SARA, 6 of 6 | its one winner, 18 of 18 |
+| 8: tickets the new memory granted while the old one also granted them | 6 of 6 | 0 of 18 |
+
+### The earlier cases on 0.12
+Pinned: FrogNet `98efaf0e+uncommitted` on `worldshepherd-ribbit-20261124`; SARA `52b3764c`; `worldshepherd-ram 0.12
+2026-11-30a`; platform `ribbit-platform 0.74`; `fdf-app-2026-11-25-r56`; study `worldshepherd-acceptance 2026-11-30a`.
+Three repetitions on each link; the 310-second case once, on the LAN link. Rows: `results/acceptance-0.12a-20261130.jsonl`.
+
+    python3 simulation/worldshepherd_acceptance.py --sara $SARA --link lan --skip-long --reps 3
+    python3 simulation/worldshepherd_acceptance.py --sara $SARA --link wan-100ms --skip-long --reps 3
+    python3 simulation/worldshepherd_acceptance.py --sara $SARA --link lan --only long
+
+**Result: PASS on both links: 67 rows PASS, 2 OPEN, 0 FAIL. No ticket was authorized twice and no call raised.**
+In a case that replaces the memory, a ticket nobody had won is now granted to nobody, so "granted after the move"
+is what must be 0.
+
+| case | link | tickets | claims | won twice | granted after the move | no winner after the move | recovery p50 / max ms | 0.11 recovery p50 / max ms |
+|---|---|---|---|---|---|---|---|---|
+| restart:before-claims | LAN | 720 | 2160 | 0 | 0 | 720 | 68.4 / 79.9 | 73.7 / 116.7 |
+| restart:claims-in-flight | LAN | 720 | 2160 | 0 | 0 | 89 | 60.7 / 71.2 | 89.1 / 125.0 |
+| restart:reassertion | LAN | 720 | 3240 | 0 | 0 | 360 | 96.9 / 100.6 | 177.2 / 185.2 |
+| restart:completion | LAN | 720 | 4320 | 0 | 0 | 0 | 82.5 / 99.4 | 166.1 / 170.6 |
+| split:issuer | LAN | 720 | 2160 | 0 | no move | no move | 14.1 / 18.9 | 15.3 / 19.2 |
+| split:claimant-in-flight | LAN | 720 | 2160 | 0 | no move | no move | 2.4 / 2040.9 | 1.9 / 2041.0 |
+| split:winner+restart | LAN | 720 | 2160 | 0 | 0 | 0 | 102.9 / 109.2 | 3064.5 / 3118.8 |
+| restart:before-claims | WAN | 72 | 216 | 0 | 0 | 72 | 559.5 / 565.7 | 654.7 / 662.3 |
+| restart:claims-in-flight | WAN | 72 | 216 | 0 | 0 | 18 | 561.2 / 567.0 | 657.3 / 663.0 |
+| restart:reassertion | WAN | 72 | 324 | 0 | 0 | 36 | 721.3 / 727.5 | 821.9 / 823.5 |
+| restart:completion | WAN | 72 | 432 | 0 | 0 | 0 | 562.8 / 564.8 | 662.8 / 674.5 |
+| split:issuer | WAN | 72 | 216 | 0 | no move | no move | 114.8 / 118.2 | 112.2 / 137.9 |
+| split:claimant-in-flight | WAN | 72 | 216 | 0 | no move | no move | 96.8 / 2553.3 | 95.7 / 2548.3 |
+| split:winner+restart | WAN | 72 | 216 | 0 | 0 | 0 | 561.8 / 572.0 | 3557.0 / 3563.1 |
+
+`split:winner+restart` took 3 s on 0.11 because the others waited for the winner. Nobody waits now: its tickets come
+back consumed (the issuer saw them won) and are refused at once.
+
+**The long case (LAN).** PASS. On the memory the issuer was absent from, the twelve claims were answered "ticket not
+registered in this ledger" at once (0.11 held them 0 to 300 s first). The claims a link held 310 s past the ticket's
+life were answered "ticket expired".
+
+**The access controls** gave the same verdicts as on 0.11, on both links, with the same one OPEN.
+
+### What is still open
+`access:restored-winner(issuer-did-not-see)`: a caller that says it held a ticket before, and did not, in a new
+memory before the true winner is back, is taken for it (4 of 4 on both links). The rule above does not close this:
+a claim that says "held" is how the true winner restores its consumption, and the RAM host cannot tell the two
+apart. Closing it needs evidence the winner carries from before, which is WorldShepherd's signed receipt.
+
+### What the study found in 0.12, and what was changed
+**An answer handed to its caller in another answer's shape** (platform, `[THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1]`,
+0.74). With nobody waited for, a SARA's first claims in a new memory go out together and are answered in two shapes:
+`{"state": null}` before the issuer is back and `{"state": {...}}` after. `restart:before-claims` then failed about
+one run in four with 235 to 470 claims raising "a splice without its reference string". The session library decoded
+an answer with the template it held when it sent the request; the host had encoded it with the one it held when it
+wrote the answer, and the two differ while a session's first calls of a kind are in flight. The library now decodes
+with the template it holds when the answer is applied. `harness/test_two_answer_shapes_at_once.py` makes it certain
+(before: 35 of 6,400 calls handed `{"state": {"sha": null, ...}}` for `{"state": null}`; after: none in three runs),
+and `restart:before-claims` then passed eight runs of eight.
+
+### With his Postgres store on the memory
+`PostgresClaimStore` on `ticket_sql.py` refuses such a claim too: no row comes back, and his own code names the
+reason "ticket claim lost compare-and-set race". The injections were run with `RibbitClaimStore`, as before.
+
+### What was not run
+The study has not been run on real nodes. The WAN link's long case was not run. The aarch64 RAM host under emulation
+was not run through the study on 0.12; `make session-check` was (below).
+
 ## The study on 0.11 (2026-11-26)
-**This section is the current result. Everything after it, from "What is pinned" on, is the study as it was run on
-0.9: its method, cases and injections are unchanged and still read true; its numbers, its access controls and its
-storage finding are 0.9's.**
+**This section is the study on 0.11. On 0.12 the wait it describes is gone and a ticket issued before the memory
+moved is no longer claimable after (above).**
 
 Pinned: FrogNet `b5442b3+uncommitted` on `worldshepherd-ribbit-20261124`; SARA `52b3764c`; `worldshepherd-ram worldshepherd-ram 0.11 2026-11-26j`; platform `ribbit-platform 0.73`; `fdf-app-2026-11-25-r56`; study `worldshepherd-acceptance 2026-11-26e`. Three repetitions
 of each injection on each link; the 310-second case once, on the LAN link. Rows: `results/acceptance-0.11j-20261126.jsonl`.

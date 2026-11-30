@@ -12,14 +12,14 @@ A=${1:?package.sh aarch64|x86_64}; H=$(cd "$(dirname "$0")/.." && pwd); TREE=$(c
 : "${SARA:?package.sh: SARA=DIR, a checkout of Sara_pro at worldshepherd/connectors-distributed-claim-contract-v1-20260913}"
 [ -f "$SARA/worldshepherd_sara/connector_ticket_shared.py" ] || { echo "package.sh: $SARA is not that checkout" >&2; exit 1; }
 B="$(cut -d' ' -f2 "$H/VERSION")-$(sed -n 's/^BUILD_TAG = "fdf-app-\(.*\)".*/\1/p' "$TREE/opt/fdf/src/fdf-source/fdf/bin/fdf-app")"
-REV=j
+REV=a
 B="$B$REV"
 S=$(mktemp -d); E=$S/opt/frognet_semantic/ribbit/examples/worldshepherd
 mkdir -p "$S/opt/fdf/bin" "$E/lib" "$E/node" "$E/harness" "$E/Sara_pro" "$H/dist"
 install -m 755 "$TREE/opt/fdf/src/fdf-source/fdf/bin/fdf-app" "$H/node/$A/worldshepherd-ram" "$S/opt/fdf/bin/"
 install -m 644 "$H/node/$A/libkartram.so" "$TREE/opt/fdf/src/fdf-source/rinab/kart/ribbit.py" "$E/lib/"
 install -m 644 "$H"/{ribbit_claim_store.py,ticket_sql.py,sara_ui.py,VERSION,README.md,DESIGN.md,ACCEPTANCE.md,RESULTS.md} "$E/"
-install -m 644 "$H"/harness/{race.py,on_the_memory.py,run_his_tests.py,test_one_session_many_threads.py,acceptance_sara.py} "$E/harness/"
+install -m 644 "$H"/harness/{race.py,on_the_memory.py,run_his_tests.py,test_one_session_many_threads.py,test_two_answer_shapes_at_once.py,acceptance_sara.py} "$E/harness/"
 install -m 755 "$H/node/worldshepherd" "$E/node/"; install -m 644 "$H/node/NODE.md" "$E/node/"
 mkdir -p "$E/Sara_pro/data"; git -C "$SARA" ls-files data | (cd "$SARA" && xargs -d "\n" cp --parents -t "$E/Sara_pro/")   # the data files his tests read, as committed
 cp -r "$SARA/worldshepherd_sara" "$SARA/tests" "$E/Sara_pro/"; find "$E/Sara_pro" -name __pycache__ -prune -exec rm -rf {} +

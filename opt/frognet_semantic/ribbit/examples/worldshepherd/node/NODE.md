@@ -86,8 +86,17 @@ into it again. On a node that is not serving the RAM there is nothing to restart
 run again. Stop the claimants of an earlier race first (`W end`, or Ctrl-C): a claimant is a program of the earlier
 build until it is started again.
 
+## Build 0.12 (2026-11-30a): a ticket brought into a new memory is not granted again
+
+Every node takes the same build: the RAM host answers a claim `unknown` for a ticket its issuer brought from an
+earlier memory, and only this build's store knows that answer. `W his-tests` and `W race` are as before: no memory
+moves in them. What changes on a node is what a SARA of your own sees after the RAM moves or its host is restarted
+(`W setup` on the serving node does that): a ticket issued before and not won is refused as "ticket outcome unknown
+after recovery" until it expires, and the issuer issues another (`DESIGN.md`).
+
 ## On hardware
 
-Build 2026-11-26j ran on John's seven nodes on 2026-11-26 (`RESULTS.md`, "On real nodes"): `W his-tests` on two Pis,
+Build 0.12 has not run on nodes; its failure injections, Brandon's eight cases among them, ran in the simulator
+(`ACCEPTANCE.md`, "The study on 0.12"). Build 2026-11-26j ran on John's seven nodes on 2026-11-26 (`RESULTS.md`, "On real nodes"): `W his-tests` on two Pis,
 and five 4,000-ticket races across all seven, four of them in a row on the same claimants. What has not run on
 nodes is the acceptance study's failure injections.

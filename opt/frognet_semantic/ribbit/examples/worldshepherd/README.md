@@ -22,6 +22,7 @@ Read `WHAT-CHANGED-FROM-SARA.md` first (each difference from SARA's stores and w
 | `harness/test_the_apphost_moves.py` | the service: configured, elected, served; the serving machine stops and then its `worldshepherd-ram` is killed, with claims in flight |
 | `harness/on_the_memory.py` | the pytest plugin `run_his_tests.py` uses (`WS_STORE=sql` for his Postgres store on the memory) |
 | `harness/test_one_session_many_threads.py` | 16 threads of one process on one session, 300 tickets |
+| `harness/test_two_answer_shapes_at_once.py` | a new session's first claims in flight together and answered in two shapes (the platform fault 0.12 found): `WS_RAM=host:port python3 -m pytest -q harness/test_two_answer_shapes_at_once.py` |
 | `harness/session_check.cpp` | the session library (`libkartram.so`) driven from C++, so it is checked on a machine type with no Python here: `make session-check` runs it for aarch64 under emulation, then x86_64 |
 | `harness/race.py` | many SARAs on many machines claiming the same tickets at once, coordinated through the memory |
 | `../../../simulation/worldshepherd_acceptance.py`, `harness/acceptance_sara.py` | the acceptance study: the memory replaced, links split, two memories, the access controls, storage; every SARA its own process on its own link (`ACCEPTANCE.md`) |
@@ -70,13 +71,19 @@ installs and builds all of it). As root:
 It configures the app with `fdf-app config worldshepherd general --host general=worldshepherd-ram`, installs and serves it on three machines, and
 runs three SARAs that find the RAM with no address given. Then the serving machine stops (the RAM is elected onto
 another machine, whose memory is empty), and then that machine's `worldshepherd-ram` is killed, each with 80 claims in flight.
-Six lines and `RESULT PASS`; line 5 and line 6 must say `80 answered, 0 raised` and `one winner 40, two 0, none 0`.
+Six lines and `RESULT PASS`; line 5 and line 6 must say `80 answered, 0 raised` and `two 0`. A ticket with no winner
+is one whose claims met the new memory before anybody had won it: it is granted to nobody (line 4 says the same of
+T2), and the line names how its claims were refused.
 
-## Test 3: the acceptance study, in the simulator (1 minute; 7 minutes a link with the long case)
+## Test 3: the acceptance study, in the simulator (4 minutes a link; 6 more with the long case)
 
 From `opt/frognet_semantic`:
 
     python3 simulation/worldshepherd_acceptance.py --sara $SARA --link lan --skip-long
+
+Brandon's eight cases for a ticket whose earlier outcome is unknown, alone (about 2 minutes a link):
+
+    python3 simulation/worldshepherd_acceptance.py --sara $SARA --link lan --skip-long --only boundary
 
 (SARA's Python packages, fastapi and pytest, must be importable: the study keeps the caller's `PYTHONPATH`.)
 
