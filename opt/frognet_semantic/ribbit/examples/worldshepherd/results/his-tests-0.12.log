@@ -1,0 +1,6 @@
+PASS  1 his connector tests, WS_STORE=memory: on_the_memory: 4 RibbitClaimStore store(s) made on the memory at 127.0.0.1:56149 | 31 passed in 0.13s
+PASS  2 his connector tests, WS_STORE=sql: on_the_memory: 4 PostgresClaimStore store(s) made on the memory at 127.0.0.1:56149 | 31 passed in 0.13s
+PASS  3 one session, many threads: 2 passed in 1.38s
+PASS  4 the race, memory: 8 processes, 400 tickets: won once 400, twice 0, never 0; 5039.6 claims/s, claim median 16.56 ms
+PASS  4 the race, sql: 8 processes, 400 tickets: won once 400, twice 0, never 0; 5225.2 claims/s, claim median 17.46 ms
+RESULT PASS
