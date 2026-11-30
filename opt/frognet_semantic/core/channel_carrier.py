@@ -339,7 +339,7 @@ class FrameCarrier:
             link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
             link.on_sent = self._sent
             link.on_running = self._report
-                with self._lock:
+            with self._lock:
                 self._links[far] = link
             self._say("%s the connection to %s:%d is open; it is held open, and everything for that destination crosses it"
                       % (BUILD, far[0], far[1]))

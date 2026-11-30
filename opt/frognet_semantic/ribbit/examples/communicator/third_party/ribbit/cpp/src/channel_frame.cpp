@@ -672,6 +672,7 @@ void Codec::catch_up(Bytes& unit, int stream, Side& s) {
         call(unit, stream, s, bytes_of(SWITCH_ENCRYPTION));
         o_.counts.encryption[0]++;
         key_now(s, held);
+        s.state.clear();                                       // the protocol starts again from nothing at the switch, at both ends
         say("to " + far_ + " for '" + s.role + "': SWITCH ENCRYPTION sent; now " + running_of(s.word, s.number, s.protection, s.sealed));
     } else s.number = want.first;                              // (the owner wrote the setting again and the key did not change)
 }
@@ -951,7 +952,7 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
     else { if (searched) found(role, &side, f, ahead); side.unsure = false; }
     if (counter == 0) {                                         // a call
         if (first4 == SWITCH_PROTOCOL && data.size() == 4) { protocol_in_++; side.state.clear(); say("from " + far_ + " for '" + side.role + "': SWITCH PROTOCOL read"); }
-        else if (first4 == SWITCH_ENCRYPTION && data.size() == 4) { encryption_in_++; side.unsure = sealed;   /* only a switch said under the key lets plain frames follow */ say("from " + far_ + " for '" + side.role + "': SWITCH ENCRYPTION read: what follows is the new way"); }
+        else if (first4 == SWITCH_ENCRYPTION && data.size() == 4) { encryption_in_++; side.unsure = sealed;   /* only a switch said under the key lets plain frames follow */ side.state.clear(); say("from " + far_ + " for '" + side.role + "': SWITCH ENCRYPTION read: what follows is the new way"); }
         else if (first4 == REJECTED && sealed) {
             rejected_calls_in_++;
             say("from " + far_ + " for '" + side.role + "': REJECTED: this end's message " + std::to_string(number_in(data.data() + 4, data.size() - 4)) + " was plain and the Role is sealed; it was not taken");
