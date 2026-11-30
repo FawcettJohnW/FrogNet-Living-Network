@@ -688,7 +688,9 @@ bool Codec::owed_into(Bytes& unit) {
     const size_t was = unit.size();
     while (!o_.owed.empty()) {
         Item i = std::move(o_.owed.front()); o_.owed.pop_front();
-        if (i.kind == CHANGED) {
+        if (i.kind == NAMED) {                                  // the far end named a sequence: this end, which did not open the connection, sends that Role on it
+            if (!opener_) o_.stream.emplace(i.role, i.stream);
+        } else if (i.kind == CHANGED) {
             for (auto& kv : o_.side) if (kv.second.named && (i.role.empty() || kv.second.role == i.role)) catch_up(unit, kv.first, kv.second);
         } else if (i.kind == SAY_REJECTED) {
             auto sp = out_side(unit, i.role, i.stream);
@@ -719,6 +721,7 @@ bool Codec::owed_into(Bytes& unit) {
 
 bool Codec::next(Bytes& unit) {
     before_ = o_; can_undo_ = true;
+    if (!pending_.empty()) { unit.insert(unit.end(), pending_.begin(), pending_.end()); pending_.clear(); }
     take_handed();
     if (owed_into(unit)) return true;
     if (!ended_.empty()) throw Gone(ended_);
@@ -727,6 +730,7 @@ bool Codec::next(Bytes& unit) {
 
 bool Codec::one(Bytes& unit, const std::string& role, int stream, uint64_t counter, bool reply, const Bytes& m) {
     before_ = o_; can_undo_ = true;
+    if (!pending_.empty()) { unit.insert(unit.end(), pending_.begin(), pending_.end()); pending_.clear(); }
     take_handed();
     owed_into(unit);
     if (!ended_.empty()) throw Gone(ended_);
@@ -816,6 +820,22 @@ void Codec::found(const std::string& role, Side* side, const Side& f, int ahead)
         say("for '" + role + "': this end runs what that frame proved, " + f.protection + " at step " + std::to_string(f.step) + ", until it is given the Role's setting at that step or later");
         if (wake_) wake_();
     }
+}
+
+// Whether this end can send the Role now: it opened the connection, or the far end has named the Role's sequence.
+bool Codec::can_send(const std::string& role) {
+    if (opener_) return true;
+    take_handed();
+    Bytes none; owed_into(none);                               // (a NAMED handed by the reader is taken; anything owed stays owed)
+    if (!none.empty()) { /* put back what was produced: it is sent by the next unit */ pending_.insert(pending_.end(), none.begin(), none.end()); }
+    return o_.stream.count(role) != 0;
+}
+
+std::optional<Setting> Codec::proved(const std::string& role) {
+    std::lock_guard<std::mutex> g(guard_);
+    auto l = learned_.find(role);
+    if (l == learned_.end()) return std::nullopt;
+    return l->second;
 }
 
 bool Codec::take(Bytes& body) {

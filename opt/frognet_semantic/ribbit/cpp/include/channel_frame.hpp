@@ -164,6 +164,11 @@ public:
     // The reader: bytes as they arrived, in order, in any pieces. Messages are added to `out` in the order opened.
     void feed(const uint8_t* p, size_t n, std::vector<Message>& out);
 
+    // What a frame of the Role proved here that the program's setting does not say: the Role is sealed, at this step
+    // and with this cipher (nullopt: nothing beyond the program's setting). A program that opens connection after
+    // connection keeps it, and gives it to the next one as the Role's setting.
+    std::optional<Setting> proved(const std::string& role);
+    bool can_send(const std::string& role);           // the writer's: this end opened the connection, or the far end has named the Role's sequence
     std::map<std::string, std::string> running();     // Role -> "driver=.. number=.. protection=.. sealed=.." (the writer's)
     Counts counts() const;
     std::string far() const { return far_; }
@@ -229,6 +234,7 @@ private:
     uint8_t nonce_in_head_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     uint32_t nonce_in_n_ = 0;
     bool nonce_in_set_ = false;
+    Bytes pending_;                                 // the writer's: produced while it looked, sent first in the next unit
     std::string ended_;                             // why this connection is ended, once the HERE calls owed have gone
     Bytes buf_;
     size_t at_ = 0;

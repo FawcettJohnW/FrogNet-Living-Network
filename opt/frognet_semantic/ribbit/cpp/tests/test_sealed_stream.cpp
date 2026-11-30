@@ -64,65 +64,86 @@ static bool both_ways(Pair& p, std::mt19937& rng, int n, size_t biggest) {
 }
 
 int main() {
-    std::mt19937 rng(20261128);
-    const std::string role = "mediahost", secret = "the Communicator's one secret, on every machine that may use it";
-
-    {   // 1: no setting at either end
-        const std::string d = dir_with(role, secret, 0);
-        Pair p(role, d, d);
-        std::thread r([&] { char c; p.ram->recv_n(&c, 1); p.ram->send_all(&c, 1); });
-        const bool g = p.app->greet(5000); char c = 'x', back = 0;
-        const bool ok = g && p.app->send_all(&c, 1) && p.app->recv_n(&back, 1) && back == 'x'; r.join();
-        check(ok && both_ways(p, rng, 50, 4000), "1 no setting at either end: the greeting is answered and 50 pieces each way arrive whole, not sealed (" + p.app->running() + ")");
-    }
-    for (long behind : {0L, 3L, 100L}) {   // 2: the RAM is sealed; the app has just started and knows only the secret
-        const std::string d_ram = dir_with(role, secret, behind), d_app = dir_with(role, secret, 0);
+    std::mt19937 rng(20261129);
+    const std::string role = "mediahost", secret(48, 's');
+    {   // 1: both ends hold the secret and neither was given a setting: sealed from the first byte
+        const std::string d_ram = dir_with(role, secret, 0), d_app = dir_with(role, secret, 0);
+        int tap[2]; socketpair(AF_UNIX, SOCK_STREAM, 0, tap);
+        Stream w(tap[0], true, role, "ram", "", d_app);
+        const std::string hello = "FNW1 HELLO token-in-the-clear-would-be-here";
+        w.send_all(hello);
+        char raw[4096]; const ssize_t n = ::recv(tap[1], raw, sizeof raw, 0);
+        const std::string on_wire(raw, n > 0 ? size_t(n) : 0);
+        check(n > 0 && on_wire.find("HELLO") == std::string::npos && on_wire.find(role) == std::string::npos && on_wire.find("TCP") == std::string::npos,
+              "1 the first bytes on the connection are sealed: no name of the Role, no protocol word, nothing of what was written (" + std::to_string(n) + " bytes)");
+        close(tap[0]); close(tap[1]);
         Pair p(role, d_ram, d_app);
-        p.ram->setting(sealed(880000 + uint64_t(behind), "chacha20-poly1305", behind ? behind : -1));
-        std::thread r([&] { char c; p.ram->recv_n(&c, 1); });
-        const bool g = p.app->greet(8000); char c = 'h';
-        const bool sent = g && p.app->send_all(&c, 1); r.join();
-        const bool sealed_now = p.app->running().find("sealed=true") != std::string::npos && p.app->running().find("number=" + std::to_string(880000 + behind)) != std::string::npos;
-        check(g && sent && sealed_now && p.said_by(0, "UNSEALED message") && p.said_by(1, "moved forward " + std::to_string(behind) + " step") && both_ways(p, rng, 50, 4000),
-              "2 the RAM's end is sealed and the app's end was given no setting, its secret " + std::to_string(behind) + " step(s) behind: its plain greeting is not taken, "
-              "it advances its secret until the RAM's NOT OPENED opens, seals, greets again and is answered; then 50 pieces each way arrive whole (" + p.app->running() + ")");
-        // 3: the key, the algorithm and the protocol change under traffic, each end hearing at a different moment
-        bool ok = true;
-        const char* algo[] = {"aes-256-gcm", "chacha20-poly1305"}; const char* drv[] = {"tcp", "chorus", "openqasm"};
-        for (int i = 0; i < 6 && ok; ++i) {
-            Setting s = sealed(990000 + uint64_t(i), algo[i % 2], behind ? behind : -1); s.driver = drv[i % 3];
-            (i % 2 ? p.app : p.ram)->setting(s);
-            ok = both_ways(p, rng, 20, 3000);
-            (i % 2 ? p.ram : p.app)->setting(s);
-            ok = ok && both_ways(p, rng, 20, 3000);
+        check(both_ways(p, rng, 50, 4000) && p.app->running().find("sealed=true") != std::string::npos,
+              "1 no setting at either end: 50 pieces each way arrive whole, sealed with the key each end holds (" + p.app->running() + ")");
+    }
+    for (long behind : {3L, 100L}) {   // 2: the app's secret is behind the RAM's
+        const std::string d_ram = dir_with(role, secret, behind), d_app = dir_with(role, secret, 0);
+        std::optional<Setting> proved;
+        {
+            Pair p(role, d_ram, d_app);
+            std::thread r([&] { char c; p.ram->recv_n(&c, 1); });
+            char c = 'h'; p.app->send_all(&c, 1);
+            r.join(); ::shutdown(p.fd[0], SHUT_RDWR);          // the memory's program closes a connection whose read failed
+            char back; const bool got = p.app->recv_n(&back, 1);
+            check(!got && p.said_by(0, "opens under no key") && p.said_by(0, "HERE said") && p.said_by(1, "moved forward " + std::to_string(behind) + " step"),
+                  "2 the app's secret is " + std::to_string(behind) + " step(s) behind: its first piece does not open at the RAM, the RAM says HERE under its key and ends "
+                  "the connection, and the app moves its secret forward");
         }
-        const std::string big = blob(rng, 3u << 20); std::string got(big.size(), '\0');
-        std::thread w([&] { p.app->send_all(big); });
-        ok = ok && p.ram->recv_n(&got[0], got.size()) && got == big; w.join();
-        check(ok, "3 six changes of key, algorithm and protocol under traffic, one end told before the other each time: every piece both ways arrives whole, "
-                  "and one piece of 3 MB (" + p.ram->running() + ")");
+        Pair q(role, d_ram, d_app);
+        q.app->setting(sealed(1, "aes-256-gcm", behind));      // what the registry keeps for the process and gives its next connection
+        check(both_ways(q, rng, 20, 2000), "2 and on its next connection, at that step, 20 pieces each way arrive whole");
     }
-    {   // 4: a socket the program only writes
-        const std::string d = dir_with(role, secret, 0);
-        Pair p(role, d, d);
-        p.ram->setting(sealed(4242, "aes-256-gcm", -1)); p.app->setting(sealed(4242, "aes-256-gcm", -1));
-        std::string all, got; for (int i = 0; i < 2000; ++i) all += blob(rng, 300);
-        got.assign(all.size(), '\0'); bool rd = false;
+    {   // 3: the key and the cipher change under traffic, each end hearing at a different moment
+        const std::string d_ram = dir_with(role, secret, 0), d_app = dir_with(role, secret, 0);
+        Pair p(role, d_ram, d_app);
+        bool ok = both_ways(p, rng, 10, 2000);
+        const char* ciphers[] = {"chacha20-poly1305", "aes-256-gcm"};
+        for (int k = 1; k <= 6 && ok; ++k) {
+            const Setting s = sealed(900 + uint64_t(k), ciphers[k % 2], (k + 1) / 2);
+            Stream* first = k % 2 ? p.ram.get() : p.app.get(); Stream* second = k % 2 ? p.app.get() : p.ram.get();
+            first->setting(s); ok = ok && both_ways(p, rng, 10, 2000);
+            second->setting(s); ok = ok && both_ways(p, rng, 10, 2000);
+        }
+        check(ok, "3 six changes of key and cipher under traffic, one end told before the other each time: every piece both ways arrives whole (" + p.app->running() + ")");
+        Setting plain; plain.number = 0;
+        p.app->setting(plain); p.ram->setting(plain);
+        check(both_ways(p, rng, 10, 2000) && p.app->running().find("sealed=true") != std::string::npos,
+              "3 a setting that says not sealed does not unseal this connection: it has no unsealed state (" + p.app->running() + ")");
+    }
+    {   // 4: a connection the opener only writes
+        const std::string d_ram = dir_with(role, secret, 0), d_app = dir_with(role, secret, 0);
+        Pair p(role, d_ram, d_app);
+        std::string all, got; bool ok = true, rd = true;
+        std::vector<std::string> pieces; for (int i = 0; i < 2000; ++i) { pieces.push_back(blob(rng, 1 + rng() % 600)); all += pieces.back(); }
+        got.resize(all.size());
         std::thread r([&] { rd = p.ram->recv_n(&got[0], got.size()); });
-        bool ok = p.app->greet(5000);
-        for (int i = 0; i < 2000 && ok; ++i) ok = p.app->send_all(all.data() + size_t(i) * 300, 300);
+        for (auto& m : pieces) ok = ok && p.app->send_all(m);
         r.join();
-        check(ok && rd && got == all, "4 a connection the opener only writes: 2000 sealed pieces arrive whole, the far end's calls taken as the writer goes");
+        check(ok && rd && got == all, "4 a connection the opener only writes: 2000 sealed pieces arrive whole");
     }
-    {   // 5: another secret
-        Pair p(role, dir_with(role, secret, 0), dir_with(role, "not that secret at all, some other machine's", 0));
-        p.ram->setting(sealed(5151, "aes-256-gcm", -1));
+    {   // 5: the app holds another secret
+        const std::string d_ram = dir_with(role, secret, 0), d_app = dir_with(role, std::string(48, 'x'), 0);
+        Pair p(role, d_ram, d_app);
         std::thread r([&] { char c; p.ram->recv_n(&c, 1); });
-        const bool g = p.app->greet(1500);
-        shutdown(p.fd[0], SHUT_RDWR); shutdown(p.fd[1], SHUT_RDWR); r.join();
-        check(!g && p.said_by(1, "NOTHING OPENS") && p.said_by(1, "QR code") && p.app->why().find("did not answer") != std::string::npos,
-              "5 the app's machine holds another secret: nothing opens, the greeting is never answered, and it says the secret must be taken again from the QR code");
+        char c = 'h'; p.app->send_all(&c, 1); r.join(); ::shutdown(p.fd[0], SHUT_RDWR);
+        char back; const bool got = p.app->recv_n(&back, 1);
+        check(!got && p.said_by(0, "opens under no key") && !p.said_by(1, "moved forward"), "5 an app with another secret: nothing of it opens at the RAM, and what the RAM says opens nothing at the app");
     }
-    std::printf("RESULT %s (%s; %s)\n", fails ? "FAIL" : "PASS", sealed_stream::BUILD, channel_frame::BUILD);
+    {   // 6: what is not the frame is not taken
+        const std::string d_ram = dir_with(role, secret, 0);
+        int fd[2]; socketpair(AF_UNIX, SOCK_STREAM, 0, fd);
+        Stream ram(fd[0], false, role, "someone", "", d_ram);
+        const std::string http = "GET /comms-api/read?service=communicator&var=presence HTTP/1.1\r\nHost: 10.170.170.1:8800\r\nAccept: */*\r\nUser-Agent: curl\r\n\r\n";
+        ::send(fd[1], http.data(), http.size(), 0);
+        char c; const bool got = ram.recv_n(&c, 1);
+        check(!got && !ram.why().empty(), "6 plain HTTP to a memory under the frame is not taken: " + ram.why().substr(0, 90));
+        close(fd[0]); close(fd[1]);
+    }
+    std::printf("%s  %s\n", fails ? "RESULT FAIL" : "RESULT PASS", sealed_stream::BUILD);
     return fails ? 1 : 0;
 }
