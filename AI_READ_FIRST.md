@@ -1364,7 +1364,8 @@ the code does today, and the build list. Read it before touching `etc/setup_ipta
 door, or the daemon's delivery.
 
 - The design: a special-purpose program that talks on its own port is brought in as a Role, unchanged. The Role's
-  setting names the port and the handler (kept with its protocol, cipher and key, in the Role's own RAM). The
+  setting names the port, the handler and what the far end delivers to (kept with its protocol, cipher and key, in
+  the Role's own RAM; two Roles naming one port on a machine is a configuration error, with no rule to pick one). The
   program's connection to that port is diverted; "the hijacked socket calls the handler, which prepares the packet,
   and so on": SAME/DIFF, sealed under the Role's key, on the permanent socket, and the far end's handler unpacks it
   and calls whatever deals with its content.

@@ -22,7 +22,9 @@ do this yet, except for the first Role; "What the code does today" says exactly 
 ## The design
 
 1. A program that talks on a port of its own is brought in as a Role. The program is not changed.
-2. The Role's setting names the port the program talks to and the handler for it. They are kept where the Role's
+2. The Role's setting names three things: the port the program talks to, the handler for it, and what the far end
+   delivers to. Two Roles that name the same port on one machine are a configuration error; no rule picks one.
+   The three are kept where the Role's
    protocol, cipher and key are kept: in the Role's own RAM (ruling of 28 November 2026,
    `ROLE-SETTING-IS-IN-THE-ROLES-RAM.md`).
 3. On the machine the program runs on, a connection to that port is diverted. The diverted socket calls the Role's
@@ -31,9 +33,10 @@ do this yet, except for the first Role; "What the code does today" says exactly 
    have to.
 5. The packet goes through SAME/DIFF, is sealed under the Role's cipher and key, and goes on the permanent socket
    to the other machine. Nothing new is opened for it.
-6. At the other machine the Role's handler unpacks the packet and calls whatever deals with its format and content.
+6. At the other machine the Role's handler unpacks the packet and hands it to the Role's delivery target, which is
+   whatever deals with its format and content.
    The answer comes back the same way.
-7. The existing path is the first Role: port 80, the handler that reads HTTP, delivery to the web server. It is not
+7. The existing path is the first Role: port 80, the handler that reads HTTP, delivery to the web server on 8080. It is not
    a special case. A second program is a second Role's setting and its handler.
 
 ## What follows
@@ -53,11 +56,11 @@ do this yet, except for the first Role; "What the code does today" says exactly 
 | What the diverted socket calls | `proxy/proxy_main.py`, `FrogNetProxyHandler` | An HTTP request reader (GET and POST). Anything that is not HTTP is refused before any Role sees it |
 | Delivery at the far end | `daemon/engine/` (`execution.py`, `session.py`) | The web server on port 8080 |
 | Handlers for content | `core/json_handler.py`, `xml_handler.py`, `html_handler.py`, `text_handler.py`, `unrest_handler.py`, `openqasm_handler.py` | Chosen by the content of an HTTP body |
-| A Role's protocol, cipher and key | `core/channel_setting.py`, `core/channel_frame.py`, `core/transport_driver.py` | Per Role, in the Role's RAM; the setting has no port and no handler in it |
+| A Role's protocol, cipher and key | `core/channel_setting.py`, `core/channel_frame.py`, `core/transport_driver.py` | Per Role, in the Role's RAM; the setting has no port, no handler and no delivery target in it |
 
 ## To build
 
-1. The Role's setting carries its port and its handler.
+1. The Role's setting carries its port, its handler and its delivery target.
 2. The diversion rules are written from the settings of the Roles a machine holds, not fixed at 80. FrogNet's own
    ports (ping-pong 9009, the wire, the reflect port) are never diverted.
 3. The proxy finds the Role by the port that was dialed and calls that Role's handler with the socket. The HTTP

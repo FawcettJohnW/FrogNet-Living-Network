@@ -2,7 +2,7 @@
 
 For the thread that holds the site tree and the Magnum Croakus build. This file is the text only. It changes no
 site file. The facts are in `opt/frognet_semantic/docs/A-PROGRAMS-PORT-IS-A-ROLE-RULINGS-20261130.md` and in
-revision l of the architecture document (section 4, section 5, Appendix A).
+revision m of the architecture document (section 4, section 5, Appendix A).
 
 Where it goes: with the security material on the site, and in the Magnum Croakus beside the Role's channel
 (chapter 39.1). Not the main page's lead.
@@ -14,7 +14,7 @@ Where it goes: with the security material on the site, and in the Magnum Croakus
 A program does not have to be rewritten to run on CroakOS. A special-purpose program that talks on a port of its
 own is brought in as a Role by taking over that port.
 
-The Role names the port and a handler for it. When the program connects to its port, the connection is diverted on
+The Role names the port, a handler for it, and what the far end delivers to. When the program connects to its port, the connection is diverted on
 the machine the program runs on and handed to the handler. The handler knows the program's format and prepares the
 packet. The packet is reduced to a reference or a change, sealed with the Role's own cipher and key, and sent on
 the one permanent connection to the other machine. There the Role's handler unpacks it and hands it to whatever
