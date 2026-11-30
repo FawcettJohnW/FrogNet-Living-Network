@@ -29,7 +29,7 @@ What every vendor's executable and client library is built from.
   applies answers in the order the host wrote them, so that is the template the host used.
 - **Found by** WorldShepherd 0.12's acceptance study (`examples/worldshepherd/ACCEPTANCE.md`), where a SARA's first
   claims in a new memory are no longer all answered alike. **Checked** by
-  `examples/worldshepherd/harness/test_two_answer_shapes_at_once.py` (before: 35 of 6,400 calls wrong; after: none)
+  `examples/worldshepherd/harness/test_two_answer_shapes_at_once.py` (the one run before: 35 of 6,400 calls wrong; after: none in four runs)
   and `qualify.sh` stages `fnwp` and `dataplane`.
 
 ## 0.73 (2026-11-26): a stored bag is ASCII, in one form

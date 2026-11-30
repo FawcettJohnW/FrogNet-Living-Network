@@ -81,9 +81,10 @@ From `opt/frognet_semantic`:
 
     python3 simulation/worldshepherd_acceptance.py --sara $SARA --link lan --skip-long
 
-Brandon's eight cases for a ticket whose earlier outcome is unknown, alone (about 2 minutes a link):
+Brandon's eight cases for a ticket whose earlier outcome is unknown, and a ninth (the memory lost again), alone (about
+3 minutes a link). Every decision is one line of `worldshepherd-boundary-trace.jsonl` in `--out`:
 
-    python3 simulation/worldshepherd_acceptance.py --sara $SARA --link lan --skip-long --only boundary
+    python3 simulation/worldshepherd_acceptance.py --sara $SARA --link lan --skip-long --only boundary --out DIR
 
 (SARA's Python packages, fastapi and pytest, must be importable: the study keeps the caller's `PYTHONPATH`.)
 

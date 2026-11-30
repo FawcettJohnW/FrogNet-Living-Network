@@ -126,9 +126,15 @@ made, takes the first of them that names its digest within its expiry.
 is unknown ... Expiry does not make the same ticket reusable ... A returning authenticated winner may restore
 historical consumption." John chose this rule over a roster of SARAs kept by the host.
 
-An issue made by `op=again` that was not in this memory before is marked as brought from an earlier one. This
-memory cannot see whether it was won there. The ticket then never grants a new claim: it answers `unknown` in its
-life and `expired` after, and neither authorizes anything. An issue that is in this memory already stands as it was
+**The ticket is an object, and there is no guard** (`[A_TICKET_IS_AN_OBJECT_V1]`; John: "If you're going to go OO, go
+fully OO and take advantage of all of it"; "There shouldn't be any guards"). In `worldshepherd_ram.cpp` a `Ticket`
+has the methods `issued_as`, `claimed_anew`, `held_before` and `won_by`, and it asks its `Issue` what to do with a
+new claim. `Issue` has two kinds. `IssuedHere` is made by `op=issue` and takes the first valid claim.
+`BroughtFromAnEarlierMemory` is made by `op=again` when the ticket was not in this memory before; it has no way to
+take a new claim, because this memory cannot see whether the ticket was won before. It answers `unknown` in the
+ticket's life, and the ticket answers `expired` after. Neither authorizes anything. No call tests a flag: the
+operation that makes the issue makes it of its kind, and from then on the ticket is that kind of ticket. In the next
+memory the issuer makes it again the same way, so it is the same kind there (`ACCEPTANCE.md`, case 9). An issue that is in this memory already stands as it was
 made, so a SARA whose link came back to the same memory changes nothing. What stands on a ticket brought back is
 only what was so before:
 

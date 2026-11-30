@@ -89,7 +89,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.12 2026-11-30a [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.12 2026-11-30b [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -146,32 +146,16 @@ static std::string owns(uint64_t session, const std::string& who) {
     }
 }
 
-// ---- the ticket: [A_TICKET_IS_ONE_RECORD_V1] ----------------------------------------------------------------------
-struct Issue { const std::string sha, who; const double exp; const uint64_t n; const bool again; };   // again: brought into this memory from an earlier one
-struct Claim { const std::string who, sha; const double at; const uint64_t n; Claim* next = nullptr; };
-struct Ticket {
-    const std::string id; Ticket* next = nullptr;
-    std::atomic<const Issue*> issue{nullptr};
-    std::atomic<const Claim*> won{nullptr};
-    std::atomic<Claim*> held{nullptr};
-    explicit Ticket(const std::string& t) : id(t) {}
-    std::string state(const Issue& is, const Claim* w) const {
-        return "{\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who) + ",\"bn\":" + std::to_string(is.n) + (is.again ? ",\"again\":1" : "")
-             + ",\"won\":" + Json::quote(w ? w->who : "") + ",\"wn\":" + std::to_string(w ? w->n : 0) + ",\"at\":" + num(w ? w->at : 0) + "}";
-    }
-    // [EACH_FACT_ITS_OWN_CELL_V1] In its own space, two cells, each written once by the call that made the fact:
-    //   (worldshepherd, ticket, <ticket>)        {"sha","exp","by","bn"[,"again":1]}   that it was issued: read by its name alone
-    //   (worldshepherd, won.<issuer>, <ticket>)  {"won","wn","at"}         that it was won: its issuer's family
-    void tell_issued(const Issue& is) const {
-        ramm::WritingFor mine(0, ramm::LINGER_STAYS);
-        MEM().write(SVC, "ticket", id, "{\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who) + ",\"bn\":" + std::to_string(is.n) + (is.again ? ",\"again\":1" : "") + "}", now_s());
-    }
-    void tell_won(const Issue& is, const Claim& w) const {
-        ramm::WritingFor mine(0, ramm::LINGER_STAYS);
-        MEM().write(SVC, "won." + is.who, id, "{\"won\":" + Json::quote(w.who) + ",\"wn\":" + std::to_string(w.n) + ",\"at\":" + num(w.at) + "}", now_s());
-    }
-};
-static Table<std::string, Ticket> g_tickets;
+// ---- the ticket: [A_TICKET_IS_ONE_RECORD_V1] [A_TICKET_IS_AN_OBJECT_V1] ---------------------------------------------
+// John, 2026-11-25: "If you're going to go OO, go fully OO and take advantage of all of it." 2026-11-30, of the rule for
+// a ticket brought from an earlier memory: "There shouldn't be any guards."
+// A ticket is an object, and what it does with a claim is what kind of ticket it is. Its kind is its issue, made once:
+//   IssuedHere                   issued in this memory. It takes the first valid claim.
+//   BroughtFromAnEarlierMemory   made again here by its issuer ([A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]). It has
+//                                no way to take a new claim: nobody here can know whether it was won before. It
+//                                answers "unknown".
+// Either kind keeps the claim its winner brings back (held_before). Nothing tests a flag to decide: the operation that
+// makes the issue makes it of its kind (op=issue, op=again), and the ticket asks its issue.
 static std::atomic<uint64_t> g_issued{0}, g_again{0}, g_consumed{0}, g_unknown{0}, g_calls{0}; static std::atomic<int64_t> g_told{0};
 static void count() {                                             // at most once a second, by whichever call notices
     g_calls.fetch_add(1, std::memory_order_relaxed);
@@ -181,48 +165,128 @@ static void count() {                                             // at most onc
              + "; claims not granted because the outcome is unknown: " + std::to_string(g_unknown.load()) + "; calls " + std::to_string(g_calls.load()));
 }
 
-// The ticket's issue: made by this call, or there already (this call made again, or a duplicate: its caller reads which).
-// [THE_ISSUER_SAYS_WHO_WON_V1] `seen`: the winner the issuer saw before, when it makes its ticket again in a new memory.
-// again: its issuer brings it from an earlier memory ([A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]). An issue that is
-// here already stands as it was made: a SARA whose link came back to the same memory changes nothing.
-static Ticket* issue(const std::string& who, const std::string& id, const std::string& sha, double exp, uint64_t n, const Issue*& is, bool again = false, const Claim* seen = nullptr) {
-    Ticket* t = g_tickets.find_or_add(id, [&] { return new Ticket(id); });
-    is = new Issue{sha, who, exp, n, again}; const Issue* was = nullptr;
-    if (!t->issue.compare_exchange_strong(was, is, std::memory_order_acq_rel)) { delete is; delete seen; is = was; return t; }
-    g_issued.fetch_add(1, std::memory_order_relaxed); if (again) g_again.fetch_add(1, std::memory_order_relaxed);
-    const Claim* first = seen;                                    // what its issuer saw; else, of those that say they held it: the first made (the last on the list)
-    if (!first) for (const Claim* h = t->held.load(std::memory_order_acquire); h; h = h->next) if (h->sha == is->sha && h->at <= is->exp) first = h;
-    const Claim* none = nullptr;
-    t->tell_issued(*is);
-    if (first && t->won.compare_exchange_strong(none, first, std::memory_order_acq_rel)) { g_consumed.fetch_add(1, std::memory_order_relaxed); t->tell_won(*is, *first); }
-    else delete seen;                                             // a claim made here already won it: what was seen is not kept
-    return t;
-}
-// A claim: claimed | consumed | digest | expired | absent | unknown. t and is are the ticket and its issue as the claim found them.
-static const char* claim(const std::string& who, const std::string& id, const std::string& sha, double at, uint64_t n, bool held, Ticket*& t, const Issue*& is) {
-    t = held ? g_tickets.find_or_add(id, [&] { return new Ticket(id); }) : g_tickets.find(id);
-    is = t ? t->issue.load(std::memory_order_acquire) : nullptr;
-    Claim* mine = nullptr; bool kept = false;                     // kept: on the ticket's held list, the ticket's from then on
-    if (t && !is && held) {                                       // its issuer has not made it in this memory yet
-        mine = new Claim{who, sha, at, n}; kept = true;
-        Claim* head = t->held.load(std::memory_order_acquire);
-        do { mine->next = head; } while (!t->held.compare_exchange_weak(head, mine, std::memory_order_acq_rel));
-        is = t->issue.load(std::memory_order_acquire);            // made since: that issue may not have seen this claim
+struct Claim { const std::string who, sha; const double at; const uint64_t n; Claim* next = nullptr; };
+class Ticket;
+class Issue {
+public:
+    const std::string sha, who; const double exp; const uint64_t n;
+    Issue(const std::string& sha_, const std::string& who_, double exp_, uint64_t n_) : sha(sha_), who(who_), exp(exp_), n(n_) {}
+    virtual ~Issue() = default;
+    // A claim nobody made before, on a ticket nobody has won in this memory. The answer, and `winner` as it then stands.
+    virtual const char* a_new_claim(Ticket& t, const Claim* mine, const Claim*& winner) const = 0;
+    virtual const char* in_its_cell() const { return ""; }        // what its cell and its state say of its kind
+    virtual void made() const { g_issued.fetch_add(1, std::memory_order_relaxed); }
+};
+
+class Ticket {
+public:
+    const std::string id; Ticket* next = nullptr;
+    explicit Ticket(const std::string& t) : id(t) {}
+    static Ticket& named(const std::string& id);                  // the ticket of that name, made if it was not there
+    static Ticket* find(const std::string& id);
+
+    std::string state(const Issue& is) const {
+        const Claim* w = won_.load(std::memory_order_acquire);
+        return "{\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who) + ",\"bn\":" + std::to_string(is.n) + is.in_its_cell()
+             + ",\"won\":" + Json::quote(w ? w->who : "") + ",\"wn\":" + std::to_string(w ? w->n : 0) + ",\"at\":" + num(w ? w->at : 0) + "}";
     }
-    if (!is) return "absent";
-    if (is->sha != sha) return "digest";
-    if (at > is->exp) return "expired";
-    const Claim* w = t->won.load(std::memory_order_acquire);
-    if (!w) {
-        // [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] issued in an earlier memory, and nobody here knows it was won there
-        // or that it was not: not granted. Only a claim that says it held it before stands.
-        if (is->again && !held) { g_unknown.fetch_add(1, std::memory_order_relaxed); return "unknown"; }
-        if (!mine) mine = new Claim{who, sha, at, n};
-        if (t->won.compare_exchange_strong(w, mine, std::memory_order_acq_rel)) { g_consumed.fetch_add(1, std::memory_order_relaxed); t->tell_won(*is, *mine); return "claimed"; }
-        if (!kept) delete mine;                                   // never seen by anyone else
+
+    // Its issue: `mine`, made by this call, or the one there already (this call made again, or a duplicate: its caller
+    // reads which). [THE_ISSUER_SAYS_WHO_WON_V1] `seen`: the winner its issuer saw before.
+    const Issue* issued_as(const Issue* mine, const Claim* seen = nullptr) {
+        const Issue* was = nullptr;
+        if (!issue_.compare_exchange_strong(was, mine, std::memory_order_acq_rel)) { delete mine; delete seen; return was; }
+        mine->made();
+        const Claim* first = seen;                                // what its issuer saw; else, of those that say they held it: the first made (the last on the list)
+        if (!first) for (const Claim* h = held_.load(std::memory_order_acquire); h; h = h->next) if (h->sha == mine->sha && h->at <= mine->exp) first = h;
+        tell_issued(*mine);
+        const Claim* winner = nullptr;
+        if (!first || !won_by(*mine, first, winner)) delete seen; // a claim made here already won it: what was seen is not kept
+        return mine;
     }
-    return w->who == who && w->n == n ? "claimed" : "consumed";   // claimed: this call, made again
-}
+
+    // A claim made now: claimed | consumed | digest | expired | absent | unknown. `is`: its issue as the claim found it.
+    const char* claimed_anew(const std::string& who, const std::string& sha, double at, uint64_t n, const Issue*& is) {
+        is = issue_.load(std::memory_order_acquire);
+        if (const char* no = refuses(is, sha, at)) return no;
+        const Claim* w = won_.load(std::memory_order_acquire);
+        if (!w) {
+            const Claim* mine = new Claim{who, sha, at, n};
+            const char* answer = is->a_new_claim(*this, mine, w); // its kind decides
+            if (w == mine) return answer;                         // it won
+            delete mine;                                          // never seen by anyone else
+            if (!w) return answer;                                // its kind takes no new claim, and nobody has won it here
+        }
+        return w->who == who && w->n == n ? "claimed" : "consumed";   // claimed: this call, made again
+    }
+
+    // The claim its winner brings back from an earlier memory. It stands whichever of it and the issue arrives first.
+    const char* held_before(const std::string& who, const std::string& sha, double at, uint64_t n, const Issue*& is) {
+        is = issue_.load(std::memory_order_acquire);
+        Claim* kept = nullptr;                                    // on the ticket's held list, the ticket's from then on
+        if (!is) {                                                // its issuer has not made it in this memory yet
+            kept = new Claim{who, sha, at, n};
+            Claim* head = held_.load(std::memory_order_acquire);
+            do { kept->next = head; } while (!held_.compare_exchange_weak(head, kept, std::memory_order_acq_rel));
+            is = issue_.load(std::memory_order_acquire);          // made since: that issue may not have seen this claim
+        }
+        if (const char* no = refuses(is, sha, at)) return no;
+        const Claim* w = won_.load(std::memory_order_acquire);
+        if (!w) {
+            const Claim* mine = kept ? kept : new Claim{who, sha, at, n};
+            if (won_by(*is, mine, w)) return "claimed";
+            if (!kept) delete mine;
+        }
+        return w->who == who && w->n == n ? "claimed" : "consumed";
+    }
+
+    // The ticket is won by this claim if nobody won it first. `winner` is who has it after.
+    bool won_by(const Issue& is, const Claim* c, const Claim*& winner) {
+        winner = nullptr;
+        if (!won_.compare_exchange_strong(winner, c, std::memory_order_acq_rel)) return false;
+        winner = c; g_consumed.fetch_add(1, std::memory_order_relaxed); tell_won(is, *c);
+        return true;
+    }
+
+private:
+    std::atomic<const Issue*> issue_{nullptr};
+    std::atomic<const Claim*> won_{nullptr};
+    std::atomic<Claim*> held_{nullptr};
+    // The contract's refusals, in its order: no such ticket; another digest; past its expiry.
+    static const char* refuses(const Issue* is, const std::string& sha, double at) {
+        if (!is) return "absent";
+        if (is->sha != sha) return "digest";
+        if (at > is->exp) return "expired";
+        return nullptr;
+    }
+    // [EACH_FACT_ITS_OWN_CELL_V1] In its own space, two cells, each written once by the call that made the fact:
+    //   (worldshepherd, ticket, <ticket>)        {"sha","exp","by","bn"[,"again":1]}   that it was issued: read by its name alone
+    //   (worldshepherd, won.<issuer>, <ticket>)  {"won","wn","at"}         that it was won: its issuer's family
+    void tell_issued(const Issue& is) const {
+        ramm::WritingFor mine(0, ramm::LINGER_STAYS);
+        MEM().write(SVC, "ticket", id, "{\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who) + ",\"bn\":" + std::to_string(is.n) + is.in_its_cell() + "}", now_s());
+    }
+    void tell_won(const Issue& is, const Claim& w) const {
+        ramm::WritingFor mine(0, ramm::LINGER_STAYS);
+        MEM().write(SVC, "won." + is.who, id, "{\"won\":" + Json::quote(w.who) + ",\"wn\":" + std::to_string(w.n) + ",\"at\":" + num(w.at) + "}", now_s());
+    }
+};
+static Table<std::string, Ticket> g_tickets;
+Ticket& Ticket::named(const std::string& id) { return *g_tickets.find_or_add(id, [&] { return new Ticket(id); }); }
+Ticket* Ticket::find(const std::string& id) { return g_tickets.find(id); }
+
+class IssuedHere : public Issue {
+public:
+    using Issue::Issue;
+    const char* a_new_claim(Ticket& t, const Claim* mine, const Claim*& winner) const override { return t.won_by(*this, mine, winner) ? "claimed" : "consumed"; }
+};
+class BroughtFromAnEarlierMemory : public Issue {
+public:
+    using Issue::Issue;
+    const char* a_new_claim(Ticket&, const Claim*, const Claim*& winner) const override { winner = nullptr; g_unknown.fetch_add(1, std::memory_order_relaxed); return "unknown"; }
+    const char* in_its_cell() const override { return ",\"again\":1"; }
+    void made() const override { Issue::made(); g_again.fetch_add(1, std::memory_order_relaxed); }
+};
 
 class WorldShepherdRam : public ribbit::RamHost {
 public:
@@ -279,18 +343,20 @@ public:
             for (size_t k = 1; k < lines.size(); ++k) { const Json& x = lines[k]; if (!is_number(x["exp"])) continue;   // every issue, then every claim
                 ++issues;
                 const Claim* seen = x["won"].s.empty() || !is_number(x["wn"]) || !is_number(x["at"]) ? nullptr : new Claim{x["won"].s, x["sha"].s, x["at"].n, uint64_t(x["wn"].n)};
-                t = issue(who, x["ticket"].s, x["sha"].s, x["exp"].n, uint64_t(x["n"].n), is, true, seen); if (is->who == who && is->n == uint64_t(x["n"].n)) ++mine; }
+                t = &Ticket::named(x["ticket"].s); is = t->issued_as(new BroughtFromAnEarlierMemory(x["sha"].s, who, x["exp"].n, uint64_t(x["n"].n)), seen);
+                if (is->who == who && is->n == uint64_t(x["n"].n)) ++mine; }
             for (size_t k = 1; k < lines.size(); ++k) { const Json& x = lines[k]; if (is_number(x["exp"])) continue;
-                ++claims; if (!strcmp(claim(who, x["ticket"].s, x["sha"].s, x["at"].n, uint64_t(x["n"].n), true, t, is), "claimed")) ++kept; }
+                ++claims; if (!strcmp(Ticket::named(x["ticket"].s).held_before(who, x["sha"].s, x["at"].n, uint64_t(x["n"].n), is), "claimed")) ++kept; }
             said(who + " made its own again: " + std::to_string(issues) + " issue(s), " + std::to_string(mine) + " its; " + std::to_string(claims) + " claim(s) it held, " + std::to_string(kept) + " kept."
                  " An issue that was not in this memory before is brought from an earlier one: no new claim on it is granted");
             return ribbit::Reply{200, "{\"ok\":true,\"issues\":" + std::to_string(mine) + ",\"claims\":" + std::to_string(kept) + "}"};
         }
         const char* outcome = nullptr;
-        if (issuing) t = issue(who, b["ticket"].s, b["sha"].s, b["exp"].n, uint64_t(b["n"].n), is);
-        else outcome = claim(who, b["ticket"].s, b["sha"].s, b["at"].n, uint64_t(b["n"].n), is_true(b["held"]), t, is);
+        if (issuing) { t = &Ticket::named(b["ticket"].s); is = t->issued_as(new IssuedHere(b["sha"].s, who, b["exp"].n, uint64_t(b["n"].n))); }
+        else if (is_true(b["held"])) { t = &Ticket::named(b["ticket"].s); outcome = t->held_before(who, b["sha"].s, b["at"].n, uint64_t(b["n"].n), is); }
+        else { t = Ticket::find(b["ticket"].s); outcome = t ? t->claimed_anew(who, b["sha"].s, b["at"].n, uint64_t(b["n"].n), is) : "absent"; }
         return ribbit::Reply{200, std::string("{\"ok\":true,") + (outcome ? std::string("\"outcome\":\"") + outcome + "\"," : std::string())
-                                  + "\"state\":" + (is ? t->state(*is, t->won.load(std::memory_order_acquire)) : std::string("null")) + "}"};
+                                  + "\"state\":" + (is ? t->state(*is) : std::string("null")) + "}"};
     }
 
     // the only cell a SARA writes itself: it is here

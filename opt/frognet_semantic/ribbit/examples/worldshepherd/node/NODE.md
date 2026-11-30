@@ -86,7 +86,7 @@ into it again. On a node that is not serving the RAM there is nothing to restart
 run again. Stop the claimants of an earlier race first (`W end`, or Ctrl-C): a claimant is a program of the earlier
 build until it is started again.
 
-## Build 0.12 (2026-11-30a): a ticket brought into a new memory is not granted again
+## Build 0.12 (2026-11-30b): a ticket brought into a new memory is not granted again
 
 Every node takes the same build: the RAM host answers a claim `unknown` for a ticket its issuer brought from an
 earlier memory, and only this build's store knows that answer. `W his-tests` and `W race` are as before: no memory

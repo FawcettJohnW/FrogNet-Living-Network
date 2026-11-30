@@ -62,6 +62,13 @@ The cases (each ticket id is used once; K tickets a case, R repetitions of each 
                                 2 the winner is back before the issuer  6 the winner returns after expiry
                                 3 the issuer is back before the winner  7 a claim queued before the move resumes after expiry
                                 4 the winner gone, a new SARA claims    8 the old memory and a new one at once
+                                9 (his question of 2026-11-30) the memory is lost AGAIN while the outcome is unknown
+                              [WS_BOUNDARY_TRACE_V1] every decision of these cases is one line of
+                              worldshepherd-boundary-trace.jsonl in --out: the ticket, its original winner, which
+                              memory answered (A1, A2, B1: the letter and how many RAM hosts were started there), who
+                              asked and whether it registered before or after the move, whether the ticket was in its
+                              life, the answer, and whether it authorized execution. The RAM host's own log beside it
+                              has each SARA's "made its own again" line: the issues and held claims it brought back.
   storage                     cells and the RAM host's memory per ticket and per claim, and what a replaced memory holds
   long (310 s; --skip-long)   two memories for the contract's whole MAX_TTL_SECONDS: the issuer is absent from one;
                               a writer's link is down past the ticket's life and its held claim arrives after
@@ -102,7 +109,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 import slowlink as SL                         # noqa: E402
 
-BUILD = "worldshepherd-acceptance 2026-11-30a [WS_ACCEPTANCE_V1] [WS_BOUNDARY_V1] for worldshepherd-ribbit 0.12"
+BUILD = "worldshepherd-acceptance 2026-11-30b [WS_ACCEPTANCE_V1] [WS_BOUNDARY_V1] [WS_BOUNDARY_TRACE_V1] for worldshepherd-ribbit 0.12"
 EXAMPLE = os.path.normpath(os.path.join(_HERE, "..", "ribbit", "examples", "worldshepherd"))
 FDF_PY = os.path.normpath(os.path.join(_HERE, "..", "..", "fdf", "src", "fdf-source", "fdf", "lib", "python"))
 os.environ.setdefault("FDF_PY", FDF_PY)
@@ -171,6 +178,7 @@ class Study:
     # ---- the RAM hosts
     def start_ram(self, k):
         self.starts += 1
+        self.epoch = getattr(self, "epoch", {}); self.epoch[k] = self.epoch.get(k, 0) + 1    # which memory this is: A1, A2, B1...
         log = open(os.path.join(self.out, "worldshepherd-ram-%s-%s.log" % (k, self.tag)), "a")
         ls = self.ls[k]
         self.rams[k] = subprocess.Popen([RAM, "--listen", "%s:%d" % self.at[k], "--api", API], env=dict(self.env, RIBBIT_LISTEN_FD=str(ls.fileno())),
@@ -224,6 +232,10 @@ class Study:
         try: k.wait(5)
         except Exception: k.kill()
         self.relays.pop(name).close(); self.who.pop(name, None); self.side.pop(name, None)
+
+    def memory(self, k="A"):
+        """the name of the memory now served at K: the letter and how many RAM hosts have been started there"""
+        return "%s%d" % (k, self.epoch[k])
 
     def stop_ram(self, k):
         self.rams[k].kill(); self.rams[k].wait()
@@ -602,11 +614,29 @@ def boundary(st, rp, reps, only, new_only=False):
                 k = "claimed" if r[2] else (r[3] or "RAISED " + r[6][:80]); d[k] = d.get(k, 0) + 1
         return d
     def only_said(rows, reason): return set(said(rows)) == {reason}
-    def won_unseen(T, life):
+    def won_unseen(T, life, case="", r=0):
         """a wins every ticket while the issuer's link is down: the first authorization, which the issuer never sees"""
         exp = issue(T, life)
         st.relays["issuer"].cut(waiting=True)
-        return exp, st.answers(st.claims(T, who=["a"]))
+        first = st.answers(st.claims(T, who=["a"]))
+        if case: trace(case, r, "the first authorization (the issuer's link is down)", first, exp, st.memory(), first)
+        return exp, first
+    tr = open(os.path.join(st.out, "worldshepherd-boundary-trace.jsonl"), "a")
+    def trace(case, r, phase, rows, exp, memory, first=None, queued_in=""):
+        """[WS_BOUNDARY_TRACE_V1] one line a decision. first: the rows of the first authorization, to name the original winner"""
+        won = {t: n for n, t in granted(first)} if first else {}
+        for n, rs in rows.items():
+            for x in rs:
+                tr.write(json.dumps({"link": link, "case": case, "rep": r, "phase": phase, "ticket": x[1], "memory": memory, "claim_made_in": queued_in or memory,
+                                     "sara": n, "who": st.who.get(n, n), "registered": "after the memory moved" if n.startswith("new") else "before the memory moved",
+                                     "called_at": x[4], "answered_at": x[5], "expires_at": round(exp, 4), "ticket_was": "in its life" if x[5] <= exp else "past its expiry",
+                                     "answer": "claimed" if x[2] else (x[3] or "RAISED " + x[6][:160]), "execution_authorized": bool(x[2]),
+                                     "original_winner": st.who.get(won.get(x[1], ""), "") if won else ""}) + "\n")
+        tr.flush()
+    def trace_stands(case, r, phase, T, memory, w):
+        for t, x in zip(T, w):
+            tr.write(json.dumps({"link": link, "case": case, "rep": r, "phase": phase, "ticket": t, "memory": memory, "ticket_stands_won_by": x}) + "\n")
+        tr.flush()
     def res(T, before, after, checks, note=""):
         """before: the claims that were the first authorization. after: every claim made once the memory had moved."""
         b, a = granted(before), granted(after)
@@ -639,9 +669,9 @@ def boundary(st, rp, reps, only, new_only=False):
         T = tickets("b1"); issue(T, 120.0)
         st.replace(); time.sleep(settle)
         n = st.join("new1-%d" % r)
-        after = st.answers(st.claims(T, who=["a", "b", "c", n]))
+        after = st.answers(st.claims(T, who=["a", "b", "c", n])); trace(C1, r, "after the move", after, time.time() + 100, st.memory())
         F = tickets("b1f"); issue(F, 120.0)                                # the issuer issues new tickets for the work
-        fresh = st.answers(st.claims(F, who=["a", "b", "c", n]))
+        fresh = st.answers(st.claims(F, who=["a", "b", "c", n])); trace(C1, r, "new tickets issued after the move", fresh, time.time() + 100, st.memory())
         st.leave(n)
         fw = {}
         for _, t in granted(fresh): fw[t] = fw.get(t, 0) + 1
@@ -653,14 +683,14 @@ def boundary(st, rp, reps, only, new_only=False):
     # 2: the winner is back before the issuer
     C2 = "boundary:2-winner-before-issuer"
     def c2(r):
-        T = tickets("b2"); exp, first = won_unseen(T, 120.0)
+        T = tickets("b2"); exp, first = won_unseen(T, 120.0, C2, r)
         st.replace(); time.sleep(settle)                                   # a has made its won claims again; the issuer's link is still down
         n = st.join("new2-%d" % r)
-        mid = st.answers(st.claims(T, who=["b", "c", n]))
+        mid = st.answers(st.claims(T, who=["b", "c", n])); trace(C2, r, "the winner is back, the issuer is not", mid, exp, st.memory(), first)
         st.relays["issuer"].restore(); time.sleep(settle)
-        late = st.answers(st.claims(T, who=["a", "b", "c", n]))
+        late = st.answers(st.claims(T, who=["a", "b", "c", n])); trace(C2, r, "the issuer is back", late, exp, st.memory(), first)
         st.leave(n)
-        w = [stands(t) for t in T]
+        w = [stands(t) for t in T]; trace_stands(C2, r, "at the end", T, st.memory(), w)
         return {C2: res(T, first, merge(mid, late), [(len(granted(first)) == len(T), "a won %d of %d before" % (len(granted(first)), len(T))),
                         (only_said(mid, ABSENT), "before the issuer was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
                         (all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w))))],
@@ -670,14 +700,14 @@ def boundary(st, rp, reps, only, new_only=False):
     # 3: the issuer is back before the winner
     C3 = "boundary:3-issuer-before-winner"
     def c3(r):
-        T = tickets("b3"); exp, first = won_unseen(T, 120.0)
+        T = tickets("b3"); exp, first = won_unseen(T, 120.0, C3, r)
         st.relays["a"].cut(waiting=True)
         st.replace(); st.relays["issuer"].restore(); time.sleep(settle)   # the issuer has made its tickets again; it cannot say who won
         n = st.join("new3-%d" % r)
-        mid = st.answers(st.claims(T, who=["b", "c", n]))
+        mid = st.answers(st.claims(T, who=["b", "c", n])); trace(C3, r, "the issuer is back, the winner is not", mid, exp, st.memory(), first)
         st.relays["a"].restore(); time.sleep(settle)
-        w = [stands(t) for t in T]
-        late = st.answers(st.claims(T, who=["a", "b", "c", n]))
+        w = [stands(t) for t in T]; trace_stands(C3, r, "the winner is back", T, st.memory(), w)
+        late = st.answers(st.claims(T, who=["a", "b", "c", n])); trace(C3, r, "the winner is back", late, exp, st.memory(), first)
         st.leave(n)
         return {C3: res(T, first, merge(mid, late), [(len(granted(first)) == len(T), "a won %d of %d before" % (len(granted(first)), len(T))),
                         (only_said(mid, UNKNOWN), "before the winner was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
@@ -688,12 +718,12 @@ def boundary(st, rp, reps, only, new_only=False):
     # 4, 5, 6: the winner is gone; a new SARA claims before the expiry, at it and after it; then the winner returns
     C4, C5, C6 = "boundary:4-winner-gone-new-claimant", "boundary:5-at-and-after-expiry", "boundary:6-winner-returns-after-expiry"
     def c456(r):
-        T = tickets("b4"); exp, first = won_unseen(T, short)
+        T = tickets("b4"); exp, first = won_unseen(T, short, C4, r)
         st.relays["a"].cut(waiting=True)
         st.replace(); st.relays["issuer"].restore(); time.sleep(settle)
         n = st.join("new4-%d" % r)
         early = [n] if new_only else ["b", "c", n]
-        r4 = st.answers(st.claims(T, who=early)); in_life = time.time() < exp
+        r4 = st.answers(st.claims(T, who=early)); in_life = time.time() < exp; trace(C4, r, "the winner is gone", r4, exp, st.memory(), first)
         # 5: the exact boundary and the order of refusal, asked of the RAM host itself by a session of its own
         direct = SL.Relay(st.at["A"], SL.profile("lan"), seed=900 + r, name="edge", source="127.0.1.98")
         m = ribbit.Memory(direct.where.rsplit(":", 1)[0], int(direct.where.rsplit(":", 1)[1]), API); pn = [0]
@@ -706,10 +736,13 @@ def boundary(st, rp, reps, only, new_only=False):
                 ("the first instant past it", ask(t0, sha_of(t0), math.nextafter(exp, math.inf)), "expired")]
         m.close(); direct.close()
         time.sleep(max(0, exp + 0.5 - time.time()))
-        r5 = st.answers(st.claims(T, who=early))
+        r5 = st.answers(st.claims(T, who=early)); trace(C5, r, "the winner is gone, past the expiry", r5, exp, st.memory(), first)
+        for what, got, wanted in edge:
+            tr.write(json.dumps({"link": link, "case": C5, "rep": r, "phase": "asked of the RAM host itself with a stated time", "ticket": t0, "memory": st.memory(),
+                                 "asked": what, "answer": got, "the_rule_gives": wanted, "execution_authorized": got == "claimed"}) + "\n")
         st.relays["a"].restore(); time.sleep(settle)                       # 6: the winner returns, after the expiry
-        w = [stands(t) for t in T]
-        r6 = st.answers(st.claims(T, who=["a", "b", "c", n]))
+        w = [stands(t) for t in T]; trace_stands(C6, r, "the winner returned after the expiry", T, st.memory(), w)
+        r6 = st.answers(st.claims(T, who=["a", "b", "c", n])); trace(C6, r, "the winner returned after the expiry", r6, exp, st.memory(), first)
         st.leave(n)
         return {C4: res(T, first, r4, [(in_life, "the claims were answered after the expiry"), (only_said(r4, UNKNOWN), "answers %s" % said(r4))]),
                 C5: res(T, first, r5, [(all(got == wanted for _, got, wanted in edge), "the host answered %s" % [(x, got) for x, got, _ in edge]),
@@ -728,13 +761,13 @@ def boundary(st, rp, reps, only, new_only=False):
         T = tickets("b7"); exp = issue(T, short)
         for x in ("c", "d"): st.relays[x].cut(waiting=True)
         hc = st.ask("c", [["claim", t, sha_of(t)] for t in T]); hd = st.ask("d", [["claim", t, sha_of(t)] for t in T])   # made with their links down: queued
-        time.sleep(0.3)
+        time.sleep(0.3); was = st.memory()
         st.replace(); time.sleep(settle)
         st.relays["c"].restore()
-        rc = st.answers({"c": hc}); in_life = time.time() < exp
+        rc = st.answers({"c": hc}); in_life = time.time() < exp; trace(C7, r, "queued before the move, resumed in the ticket's life", rc, exp, st.memory(), None, was)
         time.sleep(max(0, exp + 0.5 - time.time()))
         st.relays["d"].restore()
-        rd = st.answers({"d": hd})
+        rd = st.answers({"d": hd}); trace(C7, r, "queued before the move, resumed past the expiry", rd, exp, st.memory(), None, was)
         return {C7: res(T, {}, merge(rc, rd), [(in_life, "c's claims were answered after the expiry"), (only_said(rc, UNKNOWN), "resumed in the ticket's life: %s" % said(rc)),
                                                (only_said(rd, EXPIRED), "resumed after the expiry: %s" % said(rd))],
                         "resumed in the ticket's life: unknown; resumed after its expiry: expired")}
@@ -743,25 +776,27 @@ def boundary(st, rp, reps, only, new_only=False):
     # 8: the old memory and a new one at once; the new one never had the winner
     C8 = "boundary:8-old-and-new-memory-at-once"
     def c8(r):
-        T = tickets("b8"); issue(T, 120.0)
+        T = tickets("b8"); exp = issue(T, 120.0)
         st.start_ram("B")                                                  # a second memory, empty, while the first still serves
         n = st.join("new8-%d" % r, k="B")
         for x in ("issuer", "b"): st.to_side(x, "B")
         time.sleep(settle)                                                 # the issuer has made its tickets again there
         asked_new, asked_old = st.claims(T, who=[n] if new_only else ["b", n]), st.claims(T, who=["a"])   # at once: the new memory, and the old
         new, old = st.answers(asked_new), st.answers(asked_old)
+        trace(C8, r, "the old memory, while the new one is asked too: the first authorization", old, exp, st.memory("A"), old)
+        trace(C8, r, "the new memory, while the old one grants", new, exp, st.memory("B"), old)
         if new_only:
             return {C8: res(T, old, new, [(len(granted(old)) == len(T), "the old memory granted %d of %d" % (len(granted(old)), len(T))),
                                           (only_said(new, UNKNOWN), "the new memory, while the old one granted: %s" % said(new))],
                             "the case ends here (--new-sara-only)")}
         st.to_side("a", "B"); time.sleep(settle)                           # the winner arrives at the new memory
-        wb = [stands(t, "B") for t in T]
-        late = st.answers(st.claims(T, who=["a", "b", n]))
+        wb = [stands(t, "B") for t in T]; trace_stands(C8, r, "the winner arrived at the new memory", T, st.memory("B"), wb)
+        late = st.answers(st.claims(T, who=["a", "b", n])); trace(C8, r, "the winner arrived at the new memory", late, exp, st.memory("B"), old)
         st.leave(n)
         for x in ("issuer", "b", "a"): st.to_side(x, "A")                  # and everyone is back on the old one
         st.stop_ram("B"); time.sleep(settle)
-        back = st.answers(st.claims(T, who=["b", "c"]))
-        wa = [stands(t) for t in T]
+        back = st.answers(st.claims(T, who=["b", "c"])); trace(C8, r, "everyone back on the old memory", back, exp, st.memory("A"), old)
+        wa = [stands(t) for t in T]; trace_stands(C8, r, "everyone back on the old memory", T, st.memory("A"), wa)
         return {C8: res(T, old, merge(merge(new, late), back), [(len(granted(old)) == len(T), "the old memory granted %d of %d" % (len(granted(old)), len(T))),
                         (only_said(new, UNKNOWN), "the new memory, while the old one granted: %s" % said(new)),
                         (only_said(late, CONSUMED), "the new memory after the winner arrived: %s" % said(late)), (only_said(back, CONSUMED), "the old memory after: %s" % said(back)),
@@ -769,6 +804,30 @@ def boundary(st, rp, reps, only, new_only=False):
                         (all(x == st.who["a"] for x in wa), "in the old memory the tickets stand won by %s" % sorted(set(map(str, wa))))],
                         "the old memory granted each ticket once while the new one, which the issuer had gone to, granted none; the winner then brought its claims to the new one")}
     run({C8: "two memories serve at once: the issuer, a SARA from before and a SARA that registered after are on a new one; the old one still has a claimant"}, c8)
+
+    # 9: Brandon Davis, 2026-11-30: "whether the host-side guard can preserve safety through another loss of the host
+    #    while the outcome is unknown". The winner is gone; the memory is replaced, and replaced again; then the winner returns.
+    C9 = "boundary:9-memory-lost-again-while-unknown"
+    def c9(r):
+        T = tickets("b9"); exp, first = won_unseen(T, 120.0, C9, r)
+        st.relays["a"].cut(waiting=True)
+        st.replace(); st.relays["issuer"].restore(); time.sleep(settle)   # the second memory: the issuer cannot say who won
+        n = st.join("new9-%d" % r)
+        one = st.answers(st.claims(T, who=["b", "c", n])); trace(C9, r, "the second memory: the outcome is unknown", one, exp, st.memory(), first)
+        st.replace(); time.sleep(settle)                                   # the third memory, the outcome still unknown
+        m = st.join("new9b-%d" % r)                                        # and a SARA that has seen only this one
+        two = st.answers(st.claims(T, who=["b", "c", n, m])); trace(C9, r, "the third memory: the outcome is still unknown", two, exp, st.memory(), first)
+        st.relays["a"].restore(); time.sleep(settle)
+        w = [stands(t) for t in T]; trace_stands(C9, r, "the winner is back, in the third memory", T, st.memory(), w)
+        late = st.answers(st.claims(T, who=["a", "b", "c", n, m])); trace(C9, r, "the winner is back, in the third memory", late, exp, st.memory(), first)
+        st.leave(n); st.leave(m)
+        return {C9: res(T, first, merge(merge(one, two), late), [(len(granted(first)) == len(T), "a won %d of %d before" % (len(granted(first)), len(T))),
+                        (only_said(one, UNKNOWN), "the second memory: %s" % said(one)), (only_said(two, UNKNOWN), "the third memory: %s" % said(two)),
+                        (only_said(late, CONSUMED), "after the winner was back: %s" % said(late)),
+                        (all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w))))],
+                        "unknown in the second memory and in the third; consumed once the winner was back; each ticket stands won by its one winner")}
+    run({C9: "a won each ticket (the issuer did not see) and is gone; the memory is replaced, and replaced again; then a returns"}, c9)
+    tr.close()
 
 
 def storage(st, rp, n=200):

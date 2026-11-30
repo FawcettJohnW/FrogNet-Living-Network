@@ -17,18 +17,28 @@ even if doing so would improve availability ... Expiry does not make the same ti
 authenticated winner may restore historical consumption, not obtain permission to execute again."
 
 A ticket its issuer brings into a new memory was issued where that memory cannot see. Somebody may have won it
-there. So `worldshepherd-ram` never grants it to a new claim. A claim on it is answered `unknown` while the ticket
+there. So it never grants a new claim. A claim on it is answered `unknown` while the ticket
 is in its life (the store refuses it as "ticket outcome unknown after recovery") and `expired` after. What stands on
 it is what was so before: the winner its issuer saw, or the claim its winner brings back. The issuer issues a new
 ticket if the work is still wanted.
 
-The rule is the RAM host's. Up to 0.11 it was each SARA's: a SARA held its own calls for up to 300 s until every
+**There is no guard.** A ticket is an object in `worldshepherd-ram`, and what it does with a claim is what kind of
+ticket it is (`[A_TICKET_IS_AN_OBJECT_V1]`; John: "If you're going to go OO, go fully OO", and of this rule, "There
+shouldn't be any guards"). A ticket issued in this memory is one kind: it takes the first valid claim. A ticket its
+issuer brings from an earlier memory is another kind: it has no way to take a new claim, and answers `unknown`. Either
+kind keeps the claim its winner brings back. Nothing tests a flag on the way in, so there is no check to get around
+and none to lose: when the memory is lost again, the issuer brings the ticket into the next memory the same way, and
+it is the same kind of ticket there (case 9).
+
+The rule is the ticket's, in the RAM host. Up to 0.11 it was each SARA's: a SARA held its own calls for up to 300 s until every
 SARA it had seen before was back, and the host granted whatever came. A SARA that registered after the memory moved
 had seen nobody, waited for nobody, and was granted. That wait is removed (`ribbit_claim_store.py` is 38 lines
 shorter), and no SARA's call is held for another SARA any more.
 
-### Brandon's eight cases
-`boundary:1` to `boundary:8` in the study. What is counted is execution authorizations (claims a SARA's store
+### Brandon's eight cases, and a ninth for his question of 30 November
+`boundary:1` to `boundary:9` in the study. The ninth is his question whether safety holds "through another loss of
+the host while the outcome is unknown": the winner is gone, the memory is replaced, and replaced again, with a SARA
+that registered in each new memory claiming; then the winner returns. What is counted is execution authorizations (claims a SARA's store
 answered "ticket claimed for one-time host execution"), not the winner field. In every case with a prior winner the
 issuer's link is down while the ticket is won, so the issuer cannot say who won. Six tickets a case, three
 repetitions, both links; the numbers are the same on both.
@@ -43,13 +53,24 @@ repetitions, both links; the numbers are the same on both.
 | 6 the winner returns after the expiry | 18 | 18 | 0 | 0 | expired 72; each ticket stands consumed by its one winner |
 | 7 a claim queued before the move resumes | 18 | 0 | 0 | 0 | resumed in the ticket's life: unknown 18; after its expiry: expired 18 |
 | 8 the old memory and a new one at once | 18 | 18 | 0 | 0 | the new memory: unknown 36 while the old one granted each ticket once; consumed 90 after |
+| 9 the memory lost again while the outcome is unknown | 18 | 18 | 0 | 0 | unknown 126, in the second memory and in the third; consumed 90 once the winner was back |
 
 Case 5 also asks the RAM host itself, in the order it refuses: no such ticket, absent; another digest, digest,
 before the expiry and after it; the right digest at the last instant of the ticket's life, unknown; at the first
 instant past it, expired. In case 6 the winner's own new claim is refused as expired like any other.
 
-**The same cases on 0.11j** (`--new-sara-only`; one repetition each; `results/boundary-4-on-0.11j-20261130.jsonl`,
-`results/boundary-8-on-0.11j-20261130.jsonl`):
+**Every decision is kept** (`[WS_BOUNDARY_TRACE_V1]`). `results/acceptance-0.12b-20261130/boundary-trace-lan.jsonl` and
+`boundary-trace-wan-100ms.jsonl` have one line for each of the 1,167 decisions a link: the ticket, its original winner,
+which memory answered (A1, A2, A3, B1: the letter and how many RAM hosts had been started there), which SARA asked
+and whether it registered before or after the memory moved, the memory the claim was made in when it was queued, the
+times, whether the ticket was in its life, the answer, and whether it authorized execution. A line with
+`ticket_stands_won_by` is what the ticket's own cell said at that point. The RAM hosts' logs are beside them
+(`boundary-ram-host-*.log`): each SARA's "made its own again" line says the issues and held claims it brought into a
+memory, in order.
+
+**The same cases on 0.11j, kept as failing traces** (`--new-sara-only`; one repetition each;
+`results/acceptance-0.12b-20261130/on-0.11j-cases-4-and-8-rows.jsonl` and `-trace.jsonl`: 6 decisions in each case
+authorized a ticket whose original winner was another SARA):
 
 | case | 0.11j | 0.12 |
 |---|---|---|
@@ -57,35 +78,38 @@ instant past it, expired. In case 6 the winner's own new claim is refused as exp
 | 4, when the winner returned: the ticket stands won by | the new SARA, 6 of 6 | its one winner, 18 of 18 |
 | 8: tickets the new memory granted while the old one also granted them | 6 of 6 | 0 of 18 |
 
+On 0.11j the same run also fails cases 5 and 6 as a consequence: the ticket then stands won by the new SARA.
+
 ### The earlier cases on 0.12
-Pinned: FrogNet `98efaf0e+uncommitted` on `worldshepherd-ribbit-20261124`; SARA `52b3764c`; `worldshepherd-ram 0.12
-2026-11-30a`; platform `ribbit-platform 0.74`; `fdf-app-2026-11-25-r56`; study `worldshepherd-acceptance 2026-11-30a`.
-Three repetitions on each link; the 310-second case once, on the LAN link. Rows: `results/acceptance-0.12a-20261130.jsonl`.
+Pinned: FrogNet `b7f44bc7+uncommitted` on `worldshepherd-ribbit-20261124`; SARA `52b3764c`; `worldshepherd-ram 0.12
+2026-11-30b` (the ticket as an object); platform `ribbit-platform 0.74`; `fdf-app-2026-11-25-r56`; study
+`worldshepherd-acceptance 2026-11-30b`. Three repetitions on each link; the 310-second case once, on the LAN link.
+Rows: `results/acceptance-0.12b-20261130/rows.jsonl`. Everything in this section was run on build 2026-11-30b.
 
     python3 simulation/worldshepherd_acceptance.py --sara $SARA --link lan --skip-long --reps 3
     python3 simulation/worldshepherd_acceptance.py --sara $SARA --link wan-100ms --skip-long --reps 3
     python3 simulation/worldshepherd_acceptance.py --sara $SARA --link lan --only long
 
-**Result: PASS on both links: 67 rows PASS, 2 OPEN, 0 FAIL. No ticket was authorized twice and no call raised.**
+**Result: PASS on both links: 69 rows PASS, 2 OPEN, 0 FAIL. No ticket was authorized twice and no call raised.**
 In a case that replaces the memory, a ticket nobody had won is now granted to nobody, so "granted after the move"
 is what must be 0.
 
 | case | link | tickets | claims | won twice | granted after the move | no winner after the move | recovery p50 / max ms | 0.11 recovery p50 / max ms |
 |---|---|---|---|---|---|---|---|---|
-| restart:before-claims | LAN | 720 | 2160 | 0 | 0 | 720 | 68.4 / 79.9 | 73.7 / 116.7 |
-| restart:claims-in-flight | LAN | 720 | 2160 | 0 | 0 | 89 | 60.7 / 71.2 | 89.1 / 125.0 |
-| restart:reassertion | LAN | 720 | 3240 | 0 | 0 | 360 | 96.9 / 100.6 | 177.2 / 185.2 |
-| restart:completion | LAN | 720 | 4320 | 0 | 0 | 0 | 82.5 / 99.4 | 166.1 / 170.6 |
-| split:issuer | LAN | 720 | 2160 | 0 | no move | no move | 14.1 / 18.9 | 15.3 / 19.2 |
-| split:claimant-in-flight | LAN | 720 | 2160 | 0 | no move | no move | 2.4 / 2040.9 | 1.9 / 2041.0 |
-| split:winner+restart | LAN | 720 | 2160 | 0 | 0 | 0 | 102.9 / 109.2 | 3064.5 / 3118.8 |
-| restart:before-claims | WAN | 72 | 216 | 0 | 0 | 72 | 559.5 / 565.7 | 654.7 / 662.3 |
-| restart:claims-in-flight | WAN | 72 | 216 | 0 | 0 | 18 | 561.2 / 567.0 | 657.3 / 663.0 |
-| restart:reassertion | WAN | 72 | 324 | 0 | 0 | 36 | 721.3 / 727.5 | 821.9 / 823.5 |
-| restart:completion | WAN | 72 | 432 | 0 | 0 | 0 | 562.8 / 564.8 | 662.8 / 674.5 |
-| split:issuer | WAN | 72 | 216 | 0 | no move | no move | 114.8 / 118.2 | 112.2 / 137.9 |
-| split:claimant-in-flight | WAN | 72 | 216 | 0 | no move | no move | 96.8 / 2553.3 | 95.7 / 2548.3 |
-| split:winner+restart | WAN | 72 | 216 | 0 | 0 | 0 | 561.8 / 572.0 | 3557.0 / 3563.1 |
+| restart:before-claims | LAN | 720 | 2160 | 0 | 0 | 720 | 51.2 / 66.0 | 73.7 / 116.7 |
+| restart:claims-in-flight | LAN | 720 | 2160 | 0 | 0 | 166 | 57.3 / 63.5 | 89.1 / 125.0 |
+| restart:reassertion | LAN | 720 | 3240 | 0 | 0 | 360 | 84.7 / 89.4 | 177.2 / 185.2 |
+| restart:completion | LAN | 720 | 4320 | 0 | 0 | 0 | 62.4 / 67.9 | 166.1 / 170.6 |
+| split:issuer | LAN | 720 | 2160 | 0 | no move | no move | 11.7 / 14.8 | 15.3 / 19.2 |
+| split:claimant-in-flight | LAN | 720 | 2160 | 0 | no move | no move | 2.7 / 2035.2 | 1.9 / 2041.0 |
+| split:winner+restart | LAN | 720 | 2160 | 0 | 0 | 0 | 73.1 / 77.6 | 3064.5 / 3118.8 |
+| restart:before-claims | WAN | 72 | 216 | 0 | 0 | 72 | 552.7 / 562.6 | 654.7 / 662.3 |
+| restart:claims-in-flight | WAN | 72 | 216 | 0 | 0 | 18 | 554.9 / 559.7 | 657.3 / 663.0 |
+| restart:reassertion | WAN | 72 | 324 | 0 | 0 | 36 | 710.8 / 719.8 | 821.9 / 823.5 |
+| restart:completion | WAN | 72 | 432 | 0 | 0 | 0 | 560.1 / 572.4 | 662.8 / 674.5 |
+| split:issuer | WAN | 72 | 216 | 0 | no move | no move | 111.0 / 115.6 | 112.2 / 137.9 |
+| split:claimant-in-flight | WAN | 72 | 216 | 0 | no move | no move | 96.7 / 2544.1 | 95.7 / 2548.3 |
+| split:winner+restart | WAN | 72 | 216 | 0 | 0 | 0 | 555.2 / 559.5 | 3557.0 / 3563.1 |
 
 `split:winner+restart` took 3 s on 0.11 because the others waited for the winner. Nobody waits now: its tickets come
 back consumed (the issuer saw them won) and are refused at once.
@@ -105,12 +129,13 @@ apart. Closing it needs evidence the winner carries from before, which is WorldS
 ### What the study found in 0.12, and what was changed
 **An answer handed to its caller in another answer's shape** (platform, `[THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1]`,
 0.74). With nobody waited for, a SARA's first claims in a new memory go out together and are answered in two shapes:
-`{"state": null}` before the issuer is back and `{"state": {...}}` after. `restart:before-claims` then failed about
-one run in four with 235 to 470 claims raising "a splice without its reference string". The session library decoded
+`{"state": null}` before the issuer is back and `{"state": {...}}` after. `restart:before-claims` then failed in 2
+runs of 7, with 235 and 470 claims raising "a splice without its reference string". The session library decoded
 an answer with the template it held when it sent the request; the host had encoded it with the one it held when it
 wrote the answer, and the two differ while a session's first calls of a kind are in flight. The library now decodes
 with the template it holds when the answer is applied. `harness/test_two_answer_shapes_at_once.py` makes it certain
-(before: 35 of 6,400 calls handed `{"state": {"sha": null, ...}}` for `{"state": null}`; after: none in three runs),
+(in the one run made before the change, 35 of 6,400 calls were handed `{"state": {"sha": null, ...}}` for
+`{"state": null}`; that run's output was not kept. After: none in four runs),
 and `restart:before-claims` then passed eight runs of eight.
 
 ### With his Postgres store on the memory
@@ -118,8 +143,9 @@ and `restart:before-claims` then passed eight runs of eight.
 reason "ticket claim lost compare-and-set race". The injections were run with `RibbitClaimStore`, as before.
 
 ### What was not run
-The study has not been run on real nodes. The WAN link's long case was not run. The aarch64 RAM host under emulation
-was not run through the study on 0.12; `make session-check` was (below).
+The study has not been run on real nodes: everything here is the simulator, on one machine, with shaped links. The
+WAN link's long case was not run. Against the aarch64 RAM host under emulation the nine cases were run once, on the
+LAN link (all pass; `boundary-aarch64-emulated-rows.jsonl`), and `make session-check` passes on both machine types.
 
 ## The study on 0.11 (2026-11-26)
 **This section is the study on 0.11. On 0.12 the wait it describes is gone and a ticket issued before the memory
