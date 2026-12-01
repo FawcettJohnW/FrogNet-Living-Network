@@ -1,6 +1,6 @@
 # A Role, installed, configured and controlled: the base, worked out from WorldShepherd
 
-John W. Fawcett · 30 November 2026 · design, revision b
+John W. Fawcett · 30 November 2026 · design, revision c
 
 John, 30 November 2026: "We need to treat this as an opportunity to work out [what] the generic, base class, role
 installation and configuration processes are, including an Android and a Windows configuration and control app, that
@@ -23,6 +23,34 @@ by somebody else's contract, and so it shows what a Role's author actually had t
 - **The door.** What a Windows or Android device talks to on the node it attached to (`ram.php`). It finds the
   Role's RAM by name and reads and writes there for the device.
 - **Admin.** The person who installs a Role and changes its configuration, and the app they do it with.
+
+## Installing a Role: install, customize, run
+
+John, 30 November 2026: "each Role needs to install as an independent service, put its API into /var/www/html, place
+its override or modules required for the handlers, etc. It can install packages and run pip or other configuration
+stuff if it needs to, but when it gets done the role is ready to be customized", and then it runs.
+
+So a Role has three states, and installing is only the first.
+
+1. **Installed.** On a node, installing a Role does four things and nothing else:
+   - it makes the Role its own service, `fdf-app@ROLE.service`, separate from every other Role's;
+   - it puts the Role's API into `/var/www/html`, beside `api.php`. That is what the Role's participants call on the
+     node they are attached to;
+   - it places the Role's overrides and the modules its handlers need: its RAM host program where it derives one, and
+     its handler and protocol modules where the wire calls them;
+   - it runs the Role's own install step, which may install packages, run pip, or do whatever else the Role needs.
+   A Role meant for nodes with no Internet carries what it needs in its tarball, as WorldShepherd does; that is the
+   Role's choice, not a rule of the base.
+   When this is done the Role is on the node and serves nothing. It is ready to be customized.
+2. **Customized.** The Admin sets the Role's configuration, in the Admin app or with `fdf-app config`: its RAMs, its
+   admin, its access, its protocol, cipher and key, its port, handler and delivery target. That is written once, signed,
+   and every installed node adopts it.
+3. **Running.** Each installed node announces what it can serve; the calculation names one; that one serves the Role's
+   memory. Nothing more is asked of anyone.
+
+Today `fdf-app config` is run before `fdf-app install` and both start the service at once, so a Role cannot be put on
+every node first and customized after. The order above changes that: an installed Role's service is up and holds a read
+on the Role's configuration, and it serves when there is one.
 
 ## What a Role needs, and who does it today
 
@@ -58,12 +86,16 @@ One file in the Role's own directory, `role.json`, and nothing else for `fdf-app
     { "role": "worldshepherd",
       "rams": { "general": { "host": "worldshepherd-ram", "api": "/FawcettInnovations.RINA.ram_interface.php" } },
       "builds": { "aarch64": "node/aarch64", "x86_64": "node/x86_64" },
-      "needs": ["pydeps"],
+      "api": ["www/worldshepherd_api.php"],
+      "handlers": [],
+      "install": "node/install.sh",
       "port": null, "handler": null, "delivers_to": null,
       "tests": { "contract": "harness/run_his_tests.py", "race": "harness/race.py" },
       "admin_layer": "admin/worldshepherd.js" }
 
-`port`, `handler` and `delivers_to` are the three settings of the 30 November ruling. The web path's are 80, the HTTP
+`api` is what is put into `/var/www/html`. `handlers` are the handler and protocol modules to place. `install` is
+the Role's own install step (packages, pip, anything else), run once on each node. `port`, `handler` and
+`delivers_to` are the three settings of the 30 November ruling. The web path's are 80, the HTTP
 handler and the web server on 8080. A Role whose clients call its library, as WorldShepherd's do, names none.
 
 ### 2. `fdf-app` does the rest, the same for every Role
@@ -71,8 +103,8 @@ handler and the web server on 8080. A Role whose clients call its library, as Wo
 | Command | What it does | Replaces |
 |---|---|---|
 | `fdf-app pack ROLE` | one tarball for each machine type, aarch64 first, named by the Role's build | each Role's `package.sh` |
-| `fdf-app config ROLE --admin USER:PASSWORD` | as now, reading the RAMs and their programs from `role.json` | the `--host` arguments and the wrapper |
-| `fdf-app install ROLE` | as now. A node that still has one shared service is asked, then separated | `worldshepherd setup` |
+| `fdf-app config ROLE --admin USER:PASSWORD` | customizes an installed Role from the console (the Admin app does the same): reads the RAMs and their programs from `role.json` | the `--host` arguments and the wrapper |
+| `fdf-app install ROLE` | the four things above: its own service, its API into `/var/www/html`, its overrides and handler modules, its own install step. A node that still has one shared service is asked, then separated. The Role is then ready to be customized | `worldshepherd setup`, and the placing each Role does by hand |
 | `fdf-app status ROLE` | this node's builds, its service, where the RAM is served, and the Role's stats cell | `worldshepherd status` |
 | `fdf-app test ROLE NAME` | starts the Role's named test through the shared RAM (section 5) | each Role's own controller |
 
@@ -147,7 +179,9 @@ and everything that carries them is the base's.
 
 Each step is proven in the simulator before the next, and WorldShepherd is carried through each.
 
-1. `role.json`, and `fdf-app pack`, `status` and `install`'s question. WorldShepherd's wrapper and `package.sh` go.
+1. `role.json`, and `fdf-app pack`, `status` and `install` as above: the service, the API in `/var/www/html`, the
+   overrides and handler modules, the Role's install step, and a Role that is installed first and customized after.
+   WorldShepherd's wrapper and `package.sh` go.
 2. `RamHost::stats()` and the stats cell. WorldShepherd's count line becomes its override.
 3. The base Admin layer on Windows: Role, Machines, RAM host, Stats. `WorldShepherd -- Admin`.
 4. The same on Android.
@@ -167,5 +201,7 @@ Each step is proven in the simulator before the next, and WorldShepherd is carri
 
 ## What this was not checked against
 
-OpenEOC's app code was read only through its README today, not its source. The Communicator's Security tab and the
+WorldShepherd has no API file in `/var/www/html` today: its participants call its RAM host through its client
+library, and devices would reach it through the door. The `api` line in the example is what it would install, not
+something in the tree. OpenEOC's app code was read only through its README today, not its source. The Communicator's Security tab and the
 channel's counts are from the other branch and from the record of that work, not read again for this document.
