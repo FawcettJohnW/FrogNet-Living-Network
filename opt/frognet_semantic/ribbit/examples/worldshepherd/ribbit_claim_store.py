@@ -66,13 +66,14 @@ _OPT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, os.environ.get("FDF_PY") or os.path.join(_OPT, "fdf", "lib", "python"))   # fdfram, fdf_appram: the node's own
 sys.path.insert(0, os.environ.get("FROGNET_CORE") or os.path.join(_OPT, "frognet_semantic", "core"))   # frognet_held: held reads at a role
 import fdf_appram
+import fdf_watch
 import fdfram
 import frognet_held
 import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.17 2026-12-01d [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.17 2026-12-01d [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -116,12 +117,26 @@ class RibbitClaimStore:
     # ---- the session, and this SARA's own truth in whatever memory answers ------------------------------------
     def _attach_once(self, why):
         """one try: (the memory, where, my own, why) -- the memory None when it is to be tried again"""
-        seen, tried = None, None
+        seen, tried, not_held = None, None, False
         while True:
             if not self.fixed:                                # held: what fdf-app says is served, and /etc/hosts written
-                system = fdfram.system_ram().host
-                said = frognet_held.wait_change("fdf-app", system, seen, name_like="serving.%s.%s.%%" % (APP, RAM), wait_s=ribbit.HOLD_S)
-                seen = frognet_held.signature(said)
+                # [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] (John's nodes, 1 Dec 2026: Seattle7's claimant
+                # ended with a traceback, "HoldError: hold fdf-app at 10.188.188.1: timed out", and New-York-2's
+                # stopped following the RAM when the thread that follows it ended the same way, "HTTP 503 ... PeerGone".)
+                # The SystemRam not answering this read is not the end of this SARA. It is said. The first time, the
+                # RAM is looked for where the hosts file names it, which needs no SystemRam; after that the read is
+                # held again when the hosts file is next written, and not before: nothing is tried in a loop.
+                try:
+                    system = fdfram.system_ram().host
+                    said = frognet_held.wait_change("fdf-app", system, seen, name_like="serving.%s.%s.%%" % (APP, RAM), wait_s=ribbit.HOLD_S)
+                    seen, not_held = frognet_held.signature(said), False
+                except (frognet_held.HoldError, fdfram.RamError) as e:
+                    print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: the read held on where %s's RAM is served was not taken at the SystemRam (%s); %s"
+                          % (self.who, APP, str(e)[:300], ("held again when %s is next written" % fdf_appram.HOSTS) if not_held
+                             else ("the RAM is looked for where %s names it" % fdf_appram.HOSTS)), file=sys.stderr, flush=True)
+                    if not_held:
+                        fdf_watch.Inotify(os.path.dirname(fdf_appram.HOSTS) or ".").read()
+                    seen, tried, not_held = None, None, True
             where = self.fixed or fdf_appram.where(APP, RAM)
             if (where, seen) == tried:
                 continue                                      # the hold ended with nothing written: held again
