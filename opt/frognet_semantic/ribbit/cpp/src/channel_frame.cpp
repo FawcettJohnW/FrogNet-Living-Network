@@ -565,13 +565,30 @@ static std::pair<uint64_t, std::string> wanted(const std::optional<Setting>& s) 
 
 // [THE_KEY_IS_THE_ROLES_SECRET_V1] This side's key as the Role's setting stands: from the Role's own secret at the
 // step this end is on, and from nothing else. No key when the Role is not sealed.
+// [THE_SECRET_IS_AT_THE_LATER_STEP_V1] The Role's secret as this machine holds it for this connection, and the step it
+// is at: the later of the step the process's setting names and the step the machine's secret file is at. The file is
+// one for the node and each process is told of a new setting by its own held read, so for a moment the file is a step
+// past the setting this connection was last given (simulator, 1 Dec 2026: the daemon on this library ended 3 of 418
+// round trips at a key change, "step 2 is lower than the step this machine's secret is at (3)"). A secret moves forward
+// only, so the later step is the one that can be computed and the one the far end is at or is coming to.
+static Secret secret_now(const std::string& role, long want, const std::string& dir, long& step) {
+    Secret at = secret_at(role, -1, dir);
+    step = at.step;
+    if (want >= 0) {
+        if (!at.own) step = want;
+        else if (want > at.step) { at = secret_at(role, want, dir); step = want; }
+    }
+    return at;
+}
+
 void Codec::key_now(Side& s, const std::optional<Setting>& held) {
     const auto want = wanted(held);
     if (want.first && !protection_known(want.second)) throw DoesNotOpen("the channel of '" + s.role + "' names the algorithm '" + want.second + "', which this machine has not registered");
     s.number = want.first; s.protection = want.second; s.key.clear(); s.sealed = false; s.step = -1;
     if (!want.first) return;
-    const Secret at = secret_at(lower(s.role), held ? held->step : -1, secrets_);
-    s.step = held && held->step >= 0 ? held->step : at.step;
+    long step = -1;
+    const Secret at = secret_now(lower(s.role), held ? held->step : -1, secrets_, step);
+    s.step = step;
     s.key = key_for(at.value, lower(s.role));
     s.sealed = true;
 }
@@ -671,7 +688,8 @@ void Codec::catch_up(Bytes& unit, int stream, Side& s) {
     }
     const auto want = wanted(held);
     const long step = !want.first ? -1 : (held && held->step >= 0 ? held->step : s.step);
-    if ((want.first != 0) != s.sealed || (want.first && (want.second != s.protection || step != s.step))) {
+    // (a setting at a lower step than this side is at is the older one: [THE_SECRET_IS_AT_THE_LATER_STEP_V1])
+    if ((want.first != 0) != s.sealed || (want.first && (want.second != s.protection || step > s.step))) {
         call(unit, stream, s, bytes_of(SWITCH_ENCRYPTION));
         o_.counts.encryption[0]++;
         key_now(s, held);
@@ -786,6 +804,7 @@ bool Codec::one(Bytes& unit, const std::string& role, int stream, uint64_t count
     auto sp = out_side(unit, role, stream);
     Side& s = *sp.second;
     if (!reply) counter = ++s.count;
+    last_sequence_ = sp.first; last_counter_ = counter;
     catch_up(unit, sp.first, s);
     const uint64_t pid = packet_id(counter, sp.first, reply);
     kept_[sp.first].kept.push_back(KeptOne{pid, reply, m});     // until the far end says it has it
@@ -796,6 +815,9 @@ bool Codec::one(Bytes& unit, const std::string& role, int stream, uint64_t count
 
 bool Codec::pack(const std::string& role, const Bytes& m, Bytes& unit) { return one(unit, role, -1, 0, false, m); }
 bool Codec::pack_reply(const std::string& role, int sequence, uint64_t counter, const Bytes& m, Bytes& unit) { return one(unit, role, sequence, counter, true, m); }
+bool Codec::pack_on(const std::string& role, int sequence, const Bytes& m, Bytes& unit) { return one(unit, role, sequence, 0, false, m); }
+std::map<int, std::string> Codec::named() { std::lock_guard<std::mutex> g(guard_); return named_in_; }
+std::vector<std::pair<std::string, Setting>> Codec::take_learned() { std::lock_guard<std::mutex> g(guard_); std::vector<std::pair<std::string, Setting>> out; out.swap(learned_news_); return out; }
 
 void Codec::undo() {
     if (!can_undo_) return;
@@ -832,8 +854,7 @@ bool Codec::search(const std::string& role, const Bytes& body, Bytes& inner, Sid
     long base = 0;
     try {
         const auto held = setting_of(role);
-        at = secret_at(lower(role), held && held->number ? held->step : -1, secrets_);
-        base = held && held->number && held->step >= 0 ? held->step : at.step;
+        at = secret_now(lower(role), held && held->number ? held->step : -1, secrets_, base);   // [THE_SECRET_IS_AT_THE_LATER_STEP_V1]
     } catch (const DoesNotOpen&) { return false; }
     Bytes secret = at.value;
     for (int ahead = 0; ahead <= last_step; ++ahead) {
@@ -973,7 +994,7 @@ void Codec::learn(const std::string& role, const Side& f, int ahead) {
             learned = was == learned_.end() || was->second.protection != l.protection || was->second.step != l.step;
             if (was != learned_.end()) l.driver = was->second.driver;
             if (!(none ? false : (it->second->number && it->second->step == f.step && it->second->protection == f.protection))) learned_[role] = l; else learned = false;
-            if (learned) handed_.push_back(Item{CHANGED, 0, 0, role});
+            if (learned) { handed_.push_back(Item{CHANGED, 0, 0, role}); learned_news_.emplace_back(role, l); }
         }
     }
     if (learned) {
@@ -1085,6 +1106,7 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
         Side& s = in_[stream] = Side();
         s.role = role; s.named = true;
         if (sealed) { s.key = f.key; s.protection = f.protection; s.step = f.step; s.sealed = true; opened_last_ = stream; }
+        { std::lock_guard<std::mutex> g(guard_); named_in_[stream] = role; }
         hand(Item{NAMED, stream, 0, role});
         if (searched) found(role, &s, f, ahead);
         say("from " + far_ + ", sequence " + std::to_string(stream) + " is '" + role + "'" + (s.sealed ? ", sealed with " + s.protection : ", not sealed"));

@@ -82,6 +82,30 @@ CF_API int cf_pack_reply(void* c, const char* role, int sequence, unsigned long 
         *unit = bytes(u); *unit_n = u.size(); return 1;
     });
 }
+CF_API int cf_pack_on(void* c, const char* role, int sequence, const uint8_t* m, size_t n, uint8_t** unit, size_t* unit_n, char** err) {
+    return guarded(err, [&] {
+        Bytes u;
+        if (!static_cast<Handle*>(c)->codec->pack_on(role ? role : "", sequence, Bytes(m, m + n), u)) return 0;
+        *unit = bytes(u); *unit_n = u.size(); return 1;
+    });
+}
+// The sequence and counter of the last message packed (the writer's).
+CF_API void cf_last(void* c, int* sequence, unsigned long long* counter) {
+    int s = -1; uint64_t n = 0; static_cast<Handle*>(c)->codec->last(s, n); *sequence = s; *counter = n;
+}
+// "sequence\trole\n" for each sequence the far end has named (cf_free it).
+CF_API char* cf_named(void* c) {
+    std::string s;
+    for (auto& kv : static_cast<Handle*>(c)->codec->named()) s += std::to_string(kv.first) + "\t" + kv.second + "\n";
+    return text(s);
+}
+// "role\tnumber\tprotection\tstep\tdriver\n" for each thing a frame proved since the last call (cf_free it).
+CF_API char* cf_learned(void* c) {
+    std::string s;
+    for (auto& kv : static_cast<Handle*>(c)->codec->take_learned())
+        s += kv.first + "\t" + std::to_string(kv.second.number) + "\t" + kv.second.protection + "\t" + std::to_string(kv.second.step) + "\t" + kv.second.driver + "\n";
+    return text(s);
+}
 CF_API int cf_next(void* c, uint8_t** unit, size_t* unit_n, char** err) {
     return guarded(err, [&] {
         Bytes u;

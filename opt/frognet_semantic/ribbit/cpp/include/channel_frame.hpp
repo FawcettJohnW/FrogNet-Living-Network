@@ -60,7 +60,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v10-20261201c (the frame of channel-frame-v16-20261129a)";
+constexpr const char* BUILD = "channel-frame-cpp-v11-20261201e (the frame of channel-frame-v16-20261129a)";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -159,6 +159,16 @@ public:
     //   undo()   the unit last returned did NOT go on the connection (none of it): this end is as it was before it.
     bool pack(const std::string& role, const Bytes& message, Bytes& unit);
     bool pack_reply(const std::string& role, int sequence, uint64_t counter, const Bytes& message, Bytes& unit);
+    // A message this end sends of its own accord on a sequence the far end has already named
+    // ([THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1], core/channel_frame.py's submit_on).
+    bool pack_on(const std::string& role, int sequence, const Bytes& message, Bytes& unit);
+    // The writer's: the sequence and counter of the last message pack(), pack_on() or pack_reply() packed.
+    void last(int& sequence, uint64_t& counter) const { sequence = last_sequence_; counter = last_counter_; }
+    // Any thread's: the sequences the far end has named on this connection, {its number: the Role it is for}.
+    std::map<int, std::string> named();
+    // Any thread's: what frames have proved for Roles since the last call ([AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1]),
+    // for the program to give to its other connections. Each is given once.
+    std::vector<std::pair<std::string, Setting>> take_learned();
     bool next(Bytes& unit);
     void undo();
 
@@ -255,6 +265,10 @@ private:
     std::string ended_;                             // why this connection is ended, once the HERE calls owed have gone
     Bytes buf_;
     size_t at_ = 0;
+    int last_sequence_ = -1;
+    uint64_t last_counter_ = 0;
+    std::map<int, std::string> named_in_;           // under guard_
+    std::vector<std::pair<std::string, Setting>> learned_news_;   // under guard_
     uint64_t received_ = 0, rejected_ = 0, protocol_in_ = 0, encryption_in_ = 0, rejected_calls_in_ = 0, again_in_ = 0, received_calls_in_ = 0;
 };
 

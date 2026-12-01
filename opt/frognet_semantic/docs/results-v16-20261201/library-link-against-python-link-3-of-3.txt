@@ -1,0 +1,4 @@
+PASS  library to library: plain, sealed, a cipher and protocol change, unsealed, 211 round trips, packet IDs, a message on a named sequence
+PASS  library opens to Python: plain, sealed, a cipher and protocol change, unsealed, 211 round trips, packet IDs, a message on a named sequence
+PASS  Python opens to library: plain, sealed, a cipher and protocol change, unsealed, 211 round trips, packet IDs, a message on a named sequence
+RESULT PASS channel-frame-lib-v1-20261201a channel-frame-cpp-v11-20261201e (the frame of channel-frame-v16-20261129a)

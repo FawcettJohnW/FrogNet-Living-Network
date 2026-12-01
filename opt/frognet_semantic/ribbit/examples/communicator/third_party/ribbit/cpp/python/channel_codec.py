@@ -46,6 +46,10 @@ _L.cf_setting.argtypes = [_p, _c, ctypes.c_int, _c, ctypes.c_ulonglong, _c, ctyp
 _L.cf_pack.argtypes = [_p, _c, _c, _sz, ctypes.POINTER(_p), ctypes.POINTER(_sz), _e]
 _L.cf_pack_reply.argtypes = [_p, _c, ctypes.c_int, ctypes.c_ulonglong, _c, _sz, ctypes.POINTER(_p), ctypes.POINTER(_sz), _e]
 _L.cf_next.argtypes = [_p, ctypes.POINTER(_p), ctypes.POINTER(_sz), _e]
+_L.cf_pack_on.argtypes = [_p, _c, ctypes.c_int, _c, _sz, ctypes.POINTER(_p), ctypes.POINTER(_sz), _e]
+_L.cf_last.argtypes = [_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulonglong)]; _L.cf_last.restype = None
+_L.cf_named.argtypes = [_p]; _L.cf_named.restype = _p
+_L.cf_learned.argtypes = [_p]; _L.cf_learned.restype = _p
 _L.cf_undo.argtypes = [_p, _e]
 _L.cf_feed.argtypes = [_p, _c, _sz, _e]
 _L.cf_message.argtypes = [_p, ctypes.POINTER(_p), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_int),
@@ -125,6 +129,10 @@ class Codec:
         if h:
             _L.cf_close(h)
 
+    def __del__(self):                 # (when nothing holds the codec any more: no thread is inside it)
+        try: self.close()
+        except Exception: pass
+
     def setting(self, role, value):
         """The setting this process holds for a Role now (None: it holds none): {driver, number, protection, step}."""
         err = ctypes.c_void_p()
@@ -150,6 +158,29 @@ class Codec:
         unit, n, err = ctypes.c_void_p(), _sz(), ctypes.c_void_p()
         return self._unit(_L.cf_pack_reply(self._h, role.encode(), sequence, counter, bytes(message), len(message), ctypes.byref(unit), ctypes.byref(n),
                                            ctypes.byref(err)), unit, n, err)
+
+    def pack_on(self, role, sequence, message):
+        """A message this end sends of its own accord on a sequence the far end has already named."""
+        unit, n, err = ctypes.c_void_p(), _sz(), ctypes.c_void_p()
+        return self._unit(_L.cf_pack_on(self._h, role.encode(), sequence, bytes(message), len(message), ctypes.byref(unit), ctypes.byref(n), ctypes.byref(err)), unit, n, err)
+
+    def last(self):
+        """(sequence, counter) of the last message packed: the writer's."""
+        s, n = ctypes.c_int(), ctypes.c_ulonglong()
+        _L.cf_last(self._h, ctypes.byref(s), ctypes.byref(n))
+        return s.value, n.value
+
+    def named(self):
+        """{sequence: Role} for the sequences the far end has named on this connection."""
+        return {int(a): b for a, b in (line.split("\t", 1) for line in _text(_L.cf_named(self._h)).splitlines())}
+
+    def learned(self):
+        """[(role, number, protection, step, driver)] that frames have proved since the last call; each is given once."""
+        out = []
+        for line in _text(_L.cf_learned(self._h)).splitlines():
+            role, number, protection, step, driver = line.split("\t")
+            out.append((role, int(number), protection, int(step), driver))
+        return out
 
     def next(self):
         unit, n, err = ctypes.c_void_p(), _sz(), ctypes.c_void_p()

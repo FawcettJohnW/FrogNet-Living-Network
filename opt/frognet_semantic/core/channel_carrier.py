@@ -40,10 +40,11 @@ import time
 from typing import Dict, Optional, Tuple
 
 from core import channel_frame as F
+from core import channel_frame_lib as FL     # [THE_DAEMON_CALLS_THE_FRAME_LIBRARY_V1] the connection, with the frame done by libchannel_frame
 from core.homa_socket import Msg, RpcFailed, CarrierClosed, HomaUnavailable, PeerConnectionEnded
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-carrier-v9-20261128a"
+BUILD = "channel-carrier-v10-20261201a"
 WORD = b"FRM\x01"                     # what the end that opens a connection says first
 DEFAULT_DRIVER = "chorus"            # the protocol of a Role (or of no Role) whose setting names none: this carrier's own
 SERVER = None                        # this process's daemon end, when it has one: adopt() is its call
@@ -81,6 +82,15 @@ class WirePipe:
 
     def makefile(self, *_a, **_k):
         return self
+
+    def recv(self, n: int) -> bytes:
+        """What has arrived, up to n bytes, waiting for some; b"" when the session has ended (core/channel_frame_lib.py)."""
+        with self._cv:
+            while not self._buf and not self.closed:
+                self._cv.wait()
+            out = bytes(self._buf[:n])
+            del self._buf[:n]
+            return out
 
     def read(self, n: int) -> bytes:
         with self._cv:
@@ -179,7 +189,7 @@ class FrameCarrier:
         self._src = src
         self._lock = threading.Lock()
         self._inbox: "queue.Queue" = queue.Queue()
-        self._links: Dict[Tuple[str, int], F.Link] = {}          # proxy: the daemon's address -> the one connection to it
+        self._links: Dict[Tuple[str, int], FL.Link] = {}          # proxy: the daemon's address -> the one connection to it
         self._opening: Dict[Tuple[str, int], threading.Lock] = {}
         self._out: Dict[int, list] = {}                          # proxy: request id -> [cookie, the daemon asked, its link, its packet ID]
         self._by_pid: Dict[Tuple[int, int], int] = {}            # proxy: (a link, a request's packet ID) -> request id
@@ -254,7 +264,7 @@ class FrameCarrier:
                 return False
             got += part
         s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        link = F.Link(s, (addr[0], addr[1]), False, _setting, secret=_secret, say=self._say, step=_step, learned=_learned, roles=_roles)
+        link = FL.Link(s, (addr[0], addr[1]), False, _setting, secret=_secret, say=self._say, step=_step, learned=_learned, roles=_roles)
         link._deliver = lambda *got, _l=link: self._arrived(_l, *got)
         link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
         link.on_sent = self._sent
@@ -266,7 +276,7 @@ class FrameCarrier:
         threading.Thread(target=self._read, args=(link,), daemon=True, name="frame-read-%s" % addr[0]).start()
         return True
 
-    def _hold(self, link: F.Link) -> None:
+    def _hold(self, link: FL.Link) -> None:
         link._deliver = lambda *got, _l=link: self._arrived(_l, *got)
         link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
         link.on_sent = self._sent
@@ -277,7 +287,7 @@ class FrameCarrier:
         packet of this layer. Its packets are this carrier's from here, on that session's own sockets."""
         _pipe_n[0] += 1
         addr = (peer_ip, _pipe_n[0])                  # (a number where a port would be: this is no connection of its own)
-        link = F.Link(pipe, addr, False, _setting, secret=_secret, say=self._say, step=_step, learned=_learned, roles=_roles)
+        link = FL.Link(pipe, addr, False, _setting, secret=_secret, say=self._say, step=_step, learned=_learned, roles=_roles)
         self._hold(link)
         with self._lock:
             self._accepted.add(link)
@@ -298,7 +308,7 @@ class FrameCarrier:
         self.bytes_out += len(payload)
 
     # ------------------------------------------------------------------------------------------- the proxy's end
-    def _link_to(self, far: Tuple[str, int]) -> F.Link:
+    def _link_to(self, far: Tuple[str, int]) -> FL.Link:
         with self._lock:
             link = self._links.get(far)
             gate = self._opening.setdefault(far, threading.Lock())
@@ -312,7 +322,7 @@ class FrameCarrier:
             # [THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] a node not told chorus: its wire session to that daemon carries it
             pipe = self.wire(far) if self.wire is not None else None
             if pipe is not None:
-                link = F.Link(pipe, far, True, _setting, secret=_secret, say=self._say, step=_step, learned=_learned, roles=_roles)
+                link = FL.Link(pipe, far, True, _setting, secret=_secret, say=self._say, step=_step, learned=_learned, roles=_roles)
                 self._hold(link)
                 with self._lock:
                     self._links[far] = link
@@ -334,7 +344,7 @@ class FrameCarrier:
                 # (not _away: a node that cannot be connected to is down or unreachable. Seen in the simulator, 22 Nov:
                 # a restarting daemon was reported as "does not take this node's framed connection".)
                 raise ConnectionGone("no connection to %s:%d: %s" % (far[0], far[1], e)) from e
-            link = F.Link(s, far, True, _setting, secret=_secret, say=self._say, step=_step, learned=_learned, roles=_roles)
+            link = FL.Link(s, far, True, _setting, secret=_secret, say=self._say, step=_step, learned=_learned, roles=_roles)
             link._deliver = lambda *got, _l=link: self._arrived(_l, *got)
             link.on_broken = lambda why, _l=link: self._ended(_l, "its writer stopped: %s" % why, ours=True)
             link.on_sent = self._sent
@@ -477,7 +487,7 @@ class FrameCarrier:
                     out[role] = how
         return out
 
-    def _arrived(self, link: F.Link, role: str, stream: int, counter: int, reply: bool, payload: bytes) -> None:
+    def _arrived(self, link: FL.Link, role: str, stream: int, counter: int, reply: bool, payload: bytes) -> None:
         """One message opened on a connection, in the order it was opened (the Link calls this)."""
         self.bytes_in += len(payload)
         if not getattr(link, "_answered", False):     # the first thing the far machine has said on this connection
@@ -513,7 +523,7 @@ class FrameCarrier:
         self.n_rep_in += 1
         self._inbox.put(Msg(rid, hit[0], hit[1], payload, False))
 
-    def _read(self, link: F.Link) -> None:
+    def _read(self, link: FL.Link) -> None:
         why = "unset"
         try:
             link.pump()
@@ -523,7 +533,7 @@ class FrameCarrier:
             why = "%s: %r" % (type(e).__name__, e)
         self._ended(link, why)
 
-    def _ended(self, link: F.Link, why: str, ours: bool = False) -> int:
+    def _ended(self, link: FL.Link, why: str, ours: bool = False) -> int:
         """A connection has ended. Gone is gone: every request outstanding on it ends here, and nothing is used in its
         place. It is opened again when there is next something to send."""
         if not self._closed and (self.server or link.received):
@@ -599,5 +609,5 @@ class FrameCarrier:
 def startup_line(who: str, s: FrameCarrier) -> str:
     return ("[HOMA] %s build=%s: one connection to each destination, held open (frame %s): every Role's traffic crosses it "
             "under that Role's own protocol and key%s"
-            % (who, BUILD, F.BUILD, (", arriving on the daemon's port %d%s" % (s.port, " (held by its TCP listener, which reads "
+            % (who, BUILD, FL.BUILD + " on " + FL.LIBRARY, (", arriving on the daemon's port %d%s" % (s.port, " (held by its TCP listener, which reads "
                                      "each connection's first word)" if SHARED_PORT else "")) if s.server else ""))
