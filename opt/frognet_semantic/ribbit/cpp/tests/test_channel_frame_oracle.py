@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
 """tests/test_channel_frame_oracle.py -- the C++ frame (src/channel_frame.cpp, through python/channel_codec.py) against the
 nodes' own, core/channel_frame.py's Link, on real sockets: version 16 (docs/CHANNEL-FRAME-V16-RULINGS-20261129.md).
 

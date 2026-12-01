@@ -1,3 +1,6 @@
+// Copyright (C) 2016-2026 Fawcett Innovations LLC
+// SPDX-License-Identifier: GPL-2.0-only
+//
 // socket_under.hpp -- [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] (29 Nov 2026)
 //
 // What Ribbit's RAM host and client ask of whatever is under one of their sockets. They read and write a socket

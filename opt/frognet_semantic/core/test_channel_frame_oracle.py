@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
 """core/test_channel_frame_oracle.py -- what the channel frame, version 16, must do (John, 29 Nov 2026;
 docs/CHANNEL-FRAME-V16-RULINGS-20261129.md), checked between two ends on a real socket pair in one process.
 
