@@ -1,6 +1,6 @@
 # A Role, installed, configured and controlled: the base, worked out from WorldShepherd
 
-John W. Fawcett · 30 November 2026 · design, revision e
+John W. Fawcett · 30 November 2026 · design, revision f
 
 John, 30 November 2026: "We need to treat this as an opportunity to work out [what] the generic, base class, role
 installation and configuration processes are, including an Android and a Windows configuration and control app, that
@@ -118,6 +118,18 @@ wanted.
 The write is made by the machine serving the Role's memory, which holds the Role's secret. Today the setting's only
 writer is the Admin's tool. This adds one writer, and only for this one field.
 
+### The Admin's two acts
+
+John, 30 November 2026: "The admin should have a 'new key now' and 'change ram host' too."
+
+- **New key now.** The Admin's own write of a new number, at any time, whatever the Role's events are. It is the
+  act the channel admin has today (`set ROLE --new-key`), as a button on the Security screen.
+- **Change RAM host.** The Admin names the machine that serves the Role's memory, or gives it back to the calculation.
+  A Team's lead already does this for a Team's memory: the lead's signed place, "here" on a named machine, is adopted
+  by every node (`[GROUP_PLACE_V1]`, in `adopt`). The base gives the same act to the Admin for every RAM of the Role.
+  The machine named must be one that may serve it. Each participant then writes its own again in the new memory, as
+  after any move.
+
 ### Where it is kept
 
 To the Admin it is one configuration, on one set of screens. It is kept in two places, and that is a ruling, not a
@@ -144,7 +156,8 @@ and protocol are local to the role."
 | Carrying the secret to a machine | by hand | admission |
 | Installing on the next node | a command and the admin's password on each node | the node installs itself when admitted |
 | Sealing | the Admin's act | from install, if the Role says so |
-| A new key | the Admin's act | on the Role's events |
+| A new key | the Admin's act | on the Role's events, and the Admin's New key now |
+| Moving the RAM host | the calculation; a Team's lead for a Team | the calculation; the Admin's Change RAM host |
 
 ## What a Role needs, and who does it today
 
@@ -232,8 +245,8 @@ beside it. The app is named by the convention: `WorldShepherd -- Admin`, and its
 |---|---|---|---|
 | Role | its name, its build, its configuration and who changed it last | the configuration, signed with the admin key | the one configuration tuple |
 | Machines | every machine that has the Role, its build, whether it has adopted the current configuration, and a mark on the one serving the RAM | adds a machine by FrogNet QR code; a machine on a LAN with one already admitted inherits | the `can` and `applied` tuples; `/etc/hosts` |
-| RAM host | where the memory is served now and since when | restart it; have the calculation run again without this machine | `fdf-app`; the Role's service |
-| Security | protocol, cipher, the key's fingerprint, sealed or not, and each end's report | seal, unseal, change cipher, change protocol, new key | the Role's setting in its own RAM |
+| RAM host | where the memory is served now and since when | **Change RAM host**: the Admin names the machine, or leaves it to the calculation; restart it | `fdf-app`; the Role's service |
+| Security | protocol, cipher, the key's fingerprint, sealed or not, and each end's report | **New key now**; seal, unseal, change cipher, change protocol; the rules for a new key by itself | the Role's setting in its own RAM |
 | Port | the port taken, the handler, the delivery target | the three, once that setting is read from the Role | `role.json`; the Role's setting |
 | Stats | the base's and the Role's own, live | nothing | the stats cell, by held read |
 | Tests | the Role's named tests and their last results | starts one | section 5 |
