@@ -141,6 +141,11 @@ Python frame's reader to its writer (here, again, rejected, they have, we have) 
 (`_setting`, `_secret`, `_step`, `_roles`, `_learned`, `_deliver`, `on_sent`, `on_running`, `on_broken`) has now been
 read against the library and its Link, one by one. These three were the ones not carried over.
 
+On library v13 with Link v3: `roles_exercise_tier.py --run 1 --told auto` 40 times, 40 pass; in 6 of the 40 an end was
+told HERE, took the step, ended the connection and went on. The tier that failed in the gate
+(`--run all --told auto`) passes, and the channel test is 92 of 92 told tcp/chorus and 92 of 92 told `auto`
+(`docs/results-v16-20261201/library-v13-*.txt`). The full gate has not been run again on v13.
+
 The other steps of `simulation/roles_exercise_tier.py` on the library, each RESULT PASS: `chat`, `chat-again`,
 `admin-restart`, `test-while-sealed` (`docs/results-v16-20261201/daemon-on-the-library-step-*.txt`).
 
