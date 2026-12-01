@@ -1,6 +1,8 @@
 # One frame, in the C++ library, for the daemon, Windows and Android
 
-1 December 2026. Branch `communicator-ram-sealed-wip-20261129`. This file is the state of that work and the order of
+1 December 2026. Branch `worldshepherd-ribbit-20261124`, where this work and the WorldShepherd work converge (John, 1 December:
+"We are converging on the WorldShepherd branch. Use that from now on"). It was begun on
+`communicator-ram-sealed-wip-20261129`, which this branch has merged up to `52e37b14`; nothing more goes there. This file is the state of that work and the order of
 what is left. It stands on its own: read it before touching the frame.
 
 ## The rulings (John, 30 November and 1 December 2026)
