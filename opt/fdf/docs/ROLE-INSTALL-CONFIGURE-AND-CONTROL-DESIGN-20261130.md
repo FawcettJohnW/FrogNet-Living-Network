@@ -1,6 +1,6 @@
 # A Role, installed, configured and controlled: the base, worked out from WorldShepherd
 
-John W. Fawcett · 30 November 2026 · design, revision d
+John W. Fawcett · 30 November 2026 · design, revision e
 
 John, 30 November 2026: "We need to treat this as an opportunity to work out [what] the generic, base class, role
 installation and configuration processes are, including an Android and a Windows configuration and control app, that
@@ -55,6 +55,96 @@ changes it every installed node adopts the newer one (`adopt`) with no command r
 every node first and customized after. What the base adds is that the RAM names come from `role.json`, so the first
 install asks only for the admin, and that install also places the API and the handler modules and runs the Role's own
 install step.
+
+## The master configuration of a Role
+
+John, 30 November 2026: "Make sure those are the only questions that matter. What else in this process could be
+generalized and customized or automated? For example, specifying the behavior of sealing and unsealing, plus options
+for ciphers and automatic key regeneration. Think of this as the master config for the service. Even the name and
+port, etc."
+
+### The questions
+
+The first install of a Role asks eight things today (`_questions` and `install` in `fdf-app` r56): its Teams, its other
+roles, each role's category, whether each role is taken with no login, its users, whether login is required, what to
+do when the primary is unreachable, and the admin's name and password. The first seven are OpenEOC's shape, asked of
+every Role. WorldShepherd answers none of them; its wrapper passes arguments so that they are not asked.
+
+Under the base the first install asks two: **the admin's name and the admin's password.** Every other setting has a
+default, from the base or from the Role's `role.json`, and is changed afterward in the Admin app. A Role that cannot
+start without an answer of its own names that question in `role.json`, and it is asked then.
+
+### The settings
+
+Every setting below has a default, so that a Role nobody has customized runs. "Today" is what the code does now.
+
+| Setting | Today | In the master configuration |
+|---|---|---|
+| **Name** | the install's argument; `fdf-app rename OLD NEW --admin` changes it | the same, and a name to show people |
+| **RAMs, and each one's program** | `config`'s arguments and `--host` | from `role.json`; the Admin adds and removes Teams |
+| **API** | fixed in each RAM host (`api_path`) | named in `role.json`, placed in `/var/www/html` |
+| **Port of each RAM** | picked at random in 20000 to 65535 at the first install and kept (`pick_port`); not settable | picked the same way unless the Admin names one |
+| **Which machines may serve it** | `--serve` on a machine | a setting for each machine, changed in the Machines screen |
+| **How the serving machine is chosen** | `--need` and `--select`: what a machine must have and what ranks it (the default needs MySQL running and ranks by CPU, disk and memory) | the same, in the Admin app |
+| **When the serving machine is unreachable** | `--partition relocate` or `fail` | the same |
+| **Its service** | restarts always, after 2 seconds, fixed in the unit | the same; not a setting |
+| **Login, roles, categories, users, the join password** | the configuration, changed by the Admin | the same; a Role with none shows none |
+| **Admission** | the admin's password given on each node | by FrogNet QR code, or inherited from a machine on the same LAN, by the Role's setting; a node that has the Role's files and is admitted installs itself |
+| **Protocol** | `tcp`, `chorus` or `openqasm`, changed by the Admin while it runs | the same; the list is whatever drivers are registered |
+| **Sealed or not** | not sealed until the Admin seals it | **the Role's choice at install:** sealed from the first frame, or not sealed until the Admin says |
+| **Unsealing** | the Admin may unseal at any time | **allowed or never.** A Role set to never has no unseal act |
+| **Traffic that is not sealed, to a sealed Role** | (not read for this revision) | **refused or carried**, by the Role's setting |
+| **Cipher** | `aes-256-gcm` or `chacha20-poly1305`; more by `register_protection`; changed by the Admin | **the ciphers this Role allows**, and the one it starts with |
+| **A new key** | only when the Admin asks for one | **by itself, on the events the Role names** (below), and when the Admin asks |
+| **The Role's secret** | a file made on a machine by the Admin's tool; carried to other machines by hand | made at the first install; carried by the QR code or the inherited admission |
+| **Port taken, handler, delivery target** | fixed in code for the web path | the three settings of the 30 November ruling |
+| **Stats** | none common | which of the Role's own are shown; never more than one write a second |
+| **Tests** | each Role's own | the Role's named tests |
+
+### A new key by itself
+
+A switch of key is already one write: the Admin's random number changes, and every end computes its new key from it
+(`[THE_KEY_IS_COMPUTED_V1]`). A new key by itself is that same write, made when an event the Role named happens:
+
+- **after a count of frames or of bytes sealed under one key.** Each connection already counts its frames under a key
+  (`channel_frame.py`, the count in its nonce);
+- **when a participant is removed from the Role,** so that what it held opens nothing sent after;
+- **when the Role's memory is served from another machine.**
+
+All three are events. **Age** ("a new key every day") is the fourth that people will ask for, and it is the only one
+that needs a timer, in a system whose rule is events and not timers. It is left out of this design unless it is
+wanted.
+
+The write is made by the machine serving the Role's memory, which holds the Role's secret. Today the setting's only
+writer is the Admin's tool. This adds one writer, and only for this one field.
+
+### Where it is kept
+
+To the Admin it is one configuration, on one set of screens. It is kept in two places, and that is a ruling, not a
+choice made here. John, 28 November 2026: "That data should not exist in control ram if it is not needed. Ciphers, key,
+and protocol are local to the role."
+
+- Its name, RAMs, ports, machines, access and admin are in the one signed configuration tuple in the ControlRam, as now.
+- Its protocol, whether it is sealed, its ciphers, its key's number, and the rules above for sealing, unsealing and new
+  keys are in the Role's own RAM, as the channel setting is now.
+
+`role.json` holds the defaults for both. No key and no secret is in either, in `role.json`, or in a log.
+
+### What becomes automatic
+
+| Step | Today | Under the base |
+|---|---|---|
+| Picking a port | automatic | automatic |
+| Choosing the serving machine | automatic | automatic |
+| Adopting a changed configuration | automatic, by held read | automatic |
+| Separating a node's shared service | `worldshepherd setup`, by hand | asked once, then done by the install |
+| Making the tarballs | each Role's script | `fdf-app pack` |
+| Placing the API and handler modules | by hand | the install |
+| Making the Role's secret | the Admin's tool, by hand | the first install |
+| Carrying the secret to a machine | by hand | admission |
+| Installing on the next node | a command and the admin's password on each node | the node installs itself when admitted |
+| Sealing | the Admin's act | from install, if the Role says so |
+| A new key | the Admin's act | on the Role's events |
 
 ## What a Role needs, and who does it today
 
@@ -205,7 +295,9 @@ Each step is proven in the simulator before the next, and WorldShepherd is carri
 
 ## What this was not checked against
 
-WorldShepherd has no API file in `/var/www/html` today: its participants call its RAM host through its client
+The channel's code (`channel_setting.py`, `channel_admin.py`, `channel_protection.py`, `channel_frame.py`) was read on
+`communicator-keys-20261124` on 30 November 2026 for the master configuration; it is not on this branch. What a sealed
+Role does with traffic that is not sealed was not read. WorldShepherd has no API file in `/var/www/html` today: its participants call its RAM host through its client
 library, and devices would reach it through the door. The `api` line in the example is what it would install, not
 something in the tree. OpenEOC's app code was read only through its README today, not its source. The Communicator's Security tab and the
 channel's counts are from the other branch and from the record of that work, not read again for this document.
