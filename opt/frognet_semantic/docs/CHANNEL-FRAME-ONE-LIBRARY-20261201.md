@@ -128,6 +128,24 @@ node's file (the Python frame computed its keys from the step the process is on)
 `core/test_channel_frame_lib.py` has the case: an end a step behind on a connection nothing closes is told HERE, takes
 the step, ends the connection, and its next connection's message opens. The test fails with either fix taken out.
 
+On that build 11 told-`auto` runs passed and the 12th showed a third thing (`core/channel_frame_lib.py` v3, library
+`channel-frame-cpp-v13-20261201g`). The bytes behind a frame that did not open made the reader end the connection
+before the writer had written HERE; HERE went into a closed pipe and the sender never knew. The Python frame's reader
+hands its writer HERE and waits for it. The library's Link now does: the library says the connection cannot go on
+(`ended`), the reader lets the writer come to a mark, then ends it. The test above sends three messages behind one
+another and closes as the carrier does; it fails 3 of 3 without the wait and passes 3 of 3 with it.
+
+All three came from one cause: the Link over the library was written from what `core/channel_carrier.py` uses of a
+Link, and not from what the Python frame's reader does with its writer and with the process. Every hand-off from the
+Python frame's reader to its writer (here, again, rejected, they have, we have) and every call out of it to the process
+(`_setting`, `_secret`, `_step`, `_roles`, `_learned`, `_deliver`, `on_sent`, `on_running`, `on_broken`) has now been
+read against the library and its Link, one by one. These three were the ones not carried over.
+
+On library v13 with Link v3: `roles_exercise_tier.py --run 1 --told auto` 40 times, 40 pass; in 6 of the 40 an end was
+told HERE, took the step, ended the connection and went on. The tier that failed in the gate
+(`--run all --told auto`) passes, and the channel test is 92 of 92 told tcp/chorus and 92 of 92 told `auto`
+(`docs/results-v16-20261201/library-v13-*.txt`). The full gate has not been run again on v13.
+
 The other steps of `simulation/roles_exercise_tier.py` on the library, each RESULT PASS: `chat`, `chat-again`,
 `admin-restart`, `test-while-sealed` (`docs/results-v16-20261201/daemon-on-the-library-step-*.txt`).
 

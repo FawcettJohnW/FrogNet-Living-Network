@@ -60,7 +60,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v12-20261201f (the frame of channel-frame-v16-20261129a)";
+constexpr const char* BUILD = "channel-frame-cpp-v13-20261201g (the frame of channel-frame-v16-20261129a)";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -164,6 +164,9 @@ public:
     bool pack_on(const std::string& role, int sequence, const Bytes& message, Bytes& unit);
     // The writer's: the sequence and counter of the last message pack(), pack_on() or pack_reply() packed.
     void last(int& sequence, uint64_t& counter) const { sequence = last_sequence_; counter = last_counter_; }
+    // The reader's: why this connection cannot go on, or empty. Set by a frame that feed() took; what this end owes
+    // because of it (HERE) is still to be written, so the program lets its writer write before it ends the connection.
+    const std::string& ended() const { return ended_; }
     // Any thread's: the sequences the far end has named on this connection, {its number: the Role it is for}.
     std::map<int, std::string> named();
     // Any thread's: what frames have proved for Roles since the last call ([AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1]),
