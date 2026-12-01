@@ -119,6 +119,15 @@ request on it timed out for 60 s. The end that is told HERE now ends the connect
 calls prove, and its next message opens a new one. The Python frame has the same gap on a pipe; whether it showed there
 was not measured.
 
+With the HERE rule, 21 of 22 told-`auto` runs passed and the 22nd showed the rest of it
+(`core/channel_frame_lib.py` v2). Seattle3B was a step behind on `exercise`, was told HERE, ended the connection,
+opened a new one and sealed at the old step again, over and over. Two things in the Python that calls the library:
+it read what a frame proved after `feed()`, and a `feed()` that ends the connection raised first, so the process was
+never told; and it gave the library the step the setting names, when the process can be a step past that and past the
+node's file (the Python frame computed its keys from the step the process is on). Both are fixed, and
+`core/test_channel_frame_lib.py` has the case: an end a step behind on a connection nothing closes is told HERE, takes
+the step, ends the connection, and its next connection's message opens. The test fails with either fix taken out.
+
 The other steps of `simulation/roles_exercise_tier.py` on the library, each RESULT PASS: `chat`, `chat-again`,
 `admin-restart`, `test-while-sealed` (`docs/results-v16-20261201/daemon-on-the-library-step-*.txt`).
 

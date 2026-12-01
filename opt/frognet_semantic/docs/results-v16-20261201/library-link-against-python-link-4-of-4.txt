@@ -1,4 +1,5 @@
 PASS  library to library: plain, sealed, a cipher and protocol change, unsealed, 211 round trips, packet IDs, a message on a named sequence
 PASS  library opens to Python: plain, sealed, a cipher and protocol change, unsealed, 211 round trips, packet IDs, a message on a named sequence
 PASS  Python opens to library: plain, sealed, a cipher and protocol change, unsealed, 211 round trips, packet IDs, a message on a named sequence
-RESULT PASS channel-frame-lib-v1-20261201a channel-frame-cpp-v11-20261201e (the frame of channel-frame-v16-20261129a)
+PASS  an end a step behind on a connection nothing closes: told HERE it takes the step, ends the connection, and its next connection's message opens
+RESULT PASS channel-frame-lib-v2-20261201b channel-frame-cpp-v12-20261201f (the frame of channel-frame-v16-20261129a)

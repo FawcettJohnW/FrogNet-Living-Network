@@ -34,7 +34,7 @@ if _BINDING not in sys.path:
     sys.path.insert(0, _BINDING)
 import channel_codec as CC                   # noqa: E402  (raises, with where it looked, when the library is not built)
 
-BUILD = "channel-frame-lib-v1-20261201a"
+BUILD = "channel-frame-lib-v2-20261201b"
 LIBRARY = CC.BUILD
 _NONE = object()
 
@@ -53,6 +53,7 @@ class Link:
         from core import channel_setting
         self.sock, self.far, self.opener = sock, far, opener
         self._setting, self._deliver, self._learned = setting, deliver, learned
+        self._step = step                            # step(role) -> the step of the Role's secret this process is on
         self._secrets = secrets or channel_setting.SECRETS
         self._roles = roles or (lambda: F.roles_held(self._secrets))
         self._say = say or (lambda text: print("[CHANNEL-FRAME] %.6f %s" % (time.time(), text), flush=True))
@@ -77,6 +78,14 @@ class Link:
     # ---- what the library is told
     def _give_setting(self, role: str) -> None:
         value = self._setting(role)
+        if value is not None and self._step is not None and F.wanted(value)[0]:
+            # [A_ROLES_OWN_SECRET_MOVES_FORWARD_V1] The key is computed at the step this process is on, which can be
+            # past the step its copy of the setting names and past the node's secret file: a frame proved the Role is
+            # further on (learned), and the file moves only when the setting itself is read and proved. Simulator,
+            # 1 Dec 2026: Seattle3B, told HERE, knew exercise was at step 1 and went on sealing at its file's step 0.
+            at, named = self._step(role), value.get("step")
+            if at is not None and (named is None or int(at) > int(named)):
+                value = dict(value, step=int(at))
         key = None if value is None else tuple(sorted((k, value.get(k)) for k in ("driver", "number", "protection", "step")))
         with self._give:
             if self._given.get(role, _NONE) == key:
@@ -223,12 +232,10 @@ class Link:
             got = self._c.feed(data)
         except CC.Gone as e:
             self._said()
+            self._take_learned()                      # (what its last frames proved is taken before the connection goes: HERE)
             raise ConnectionGone(str(e)) from e
         self._said()
-        if self._learned is not None:
-            # [AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1] what a frame proved for a Role, for this process's other connections
-            for role, number, protection, step, _driver in self._c.learned():
-                self._learned(role, number or 1, protection, step, F.secret_at(role, step, self._secrets)[0])
+        self._take_learned()
         if any(m[1] not in self._in for m in got):
             self._in = self._c.named()
             for role in set(self._in.values()):
@@ -236,6 +243,14 @@ class Link:
                     self._todo.put(("changed", role))
         self._todo.put(("wake",))                     # the writer sends whatever those bytes made this end owe
         return got
+
+    def _take_learned(self) -> None:
+        """[AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1] What a frame proved for a Role, given to this process so its
+        other connections, and the next one to this far end, run it."""
+        if self._learned is None:
+            return
+        for role, number, protection, step, _driver in self._c.learned():
+            self._learned(role, number or 1, protection, step, F.secret_at(role, step, self._secrets)[0])
 
     def receive(self) -> Tuple[str, int, int, bool, bytes]:
         """The next message: (the Role, its sequence, its counter, whether it is a reply, the message). For an end

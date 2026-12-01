@@ -41,4 +41,40 @@ for name, ca, cb in (("library to library", FL.Link, FL.Link), ("library opens t
     except Exception as e:
         ok = False; print("   ", type(e).__name__, e)
     print(("PASS  " if ok else "FAIL  ") + name + ": plain, sealed, a cipher and protocol change, unsealed, 211 round trips, packet IDs, a message on a named sequence"); fails += not ok
+# An end a step behind, on a connection nothing closes (a wire session's pipe): it is told HERE, takes the step, ends the
+# connection itself, and its next connection is in step. (Simulator, 1 Dec 2026, machines told only auto.)
+import shutil
+def behind_then_in_step():
+    d_old, d_new = secdir(), secdir()
+    v = hashlib.sha384(b"cross secret").digest(); F.read_secret(R, d_new); F.keep_secret(R, F.next_secret(v, R, 1), 1, d_new)
+    process = {"step": None}                                   # the step this process is on, as core/channel_setting keeps it
+    def learned(role, number, protection, step, secret): process["step"] = step
+    sealed_no_step = {"driver": "tcp", "number": 5, "protection": "aes-256-gcm"}          # told the number, not yet the setting
+    sealed_at_1 = dict(sealed_no_step, step=1)
+    def pair():
+        a, b = socket.socketpair(); qa, qb = queue.Queue(), queue.Queue(); said = []
+        A = FL.Link(a, ("far", 0), True, lambda r: sealed_no_step if r == R else None, deliver=lambda *m: qa.put(m), say=said.append,
+                    learned=learned, roles=lambda: [R], secrets=d_old, step=lambda r: process["step"])
+        B = FL.Link(b, ("far", 0), False, lambda r: sealed_at_1 if r == R else None, deliver=lambda *m: qb.put(m), say=lambda t: None,
+                    learned=lambda *x: None, roles=lambda: [R], secrets=d_new, step=lambda r: 1)
+        ended = {}
+        def pump(L, name):
+            try: L.pump()
+            except Exception as e: ended[name] = str(e)
+        for L, name in ((A, "A"), (B, "B")): threading.Thread(target=pump, args=(L, name), daemon=True).start()
+        return A, B, qa, qb, ended, (a, b)
+    A, B, qa, qb, ended, socks = pair()
+    A.submit(R, b"sealed a step behind")
+    try: m = qb.get(timeout=1.0)
+    except queue.Empty: m = None
+    time.sleep(0.5)
+    first = m is None and process["step"] == 1 and "said HERE" in ended.get("A", "") and "opens under no key" in (ended.get("B", "") + (B.broken or ""))
+    A2, B2, qa2, qb2, ended2, socks2 = pair()                   # (the sockets of the first pair are left open: nothing closed them)
+    A2.submit(R, b"in step now")
+    try: m2 = qb2.get(timeout=3.0)
+    except queue.Empty: m2 = None
+    return first and m2 is not None and m2[4] == b"in step now" and not ended2, (m, process, ended, ended2)
+ok, why = behind_then_in_step()
+print(("PASS  " if ok else "FAIL  ") + "an end a step behind on a connection nothing closes: told HERE it takes the step, ends the connection, and its next connection's message opens" + ("" if ok else "  %r" % (why,)))
+fails += not ok
 print("RESULT", "PASS" if not fails else "FAIL %d" % fails, FL.BUILD, FL.LIBRARY)
