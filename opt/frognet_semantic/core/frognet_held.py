@@ -47,7 +47,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-BUILD = "frognet_held 20261126-held3 [HELD_READ_IN_API_V1][A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1][A_REFUSED_HOLD_SAYS_WHO_REFUSED_IT_V1]"
+BUILD = "frognet_held 20261201-held4 [HELD_READ_IN_API_V1][A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1][A_REFUSED_HOLD_SAYS_WHO_REFUSED_IT_V1][A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1]"
 HELD_DIR = os.environ.get("FROGNET_HELD_DIR", "/run/frognet/held")
 HOSTS = os.environ.get("FROGNET_HOSTS") or os.environ.get("FDF_HOSTS") or "/etc/hosts"   # the fdf tools name it FDF_HOSTS
 
@@ -93,6 +93,7 @@ class _Wait:
         self.ev = threading.Event()
         self.fire: Optional[Dict[str, Any]] = None
         self.moved = False
+        self.why = ""                    # [A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1] what ended the hold this wait was on
 
 
 class Holder:
@@ -139,7 +140,7 @@ class Holder:
                     with self.lock:
                         self.waits.clear(); self.early.clear()
                         for w in self.pending:
-                            w.moved = True
+                            w.moved = True; w.why = "this node's proxy said a wire session ended or began: %s" % json.dumps(msg)[:300]
                             w.ev.set()
                     continue
                 with self.lock:
@@ -150,7 +151,7 @@ class Holder:
                         while len(self.early) > 256:   # holds nobody waits on any more
                             self.early.pop(next(iter(self.early)))
                 for w in ws or []:
-                    w.fire = msg
+                    w.fire = msg; w.why = "it fired (what it holds was written): %s" % json.dumps({k: v for k, v in msg.items() if k != "build"})[:400]
                     w.ev.set()
             if self.ino.fd in r and self.hosts_name in self.ino.names():
                 # [HELD_READ_IN_API_V1] rule 6: the merge rewrote /etc/hosts. Every hold
@@ -158,7 +159,7 @@ class Holder:
                 with self.lock:
                     self.waits.clear(); self.early.clear()
                     for w in self.pending:
-                        w.moved = True
+                        w.moved = True; w.why = "%s was rewritten (the merge ran): every hold ended with the old addresses" % HOSTS
                         w.ev.set()
 
     def hold(self, service: str, dbhost: str, name_like: Optional[str] = None,
@@ -208,6 +209,18 @@ class Holder:
         return self.wait_until(service, dbhost, lambda rows: signature(rows) != seen,
                                name_like=name_like, name=name, wait_s=wait_s)
 
+    # [A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1] (Seattle5's journal, 1 Dec 2026: the daemon, the proxy and frogtorch_ram of two
+    # nodes each held SD:setting.openeoc and were holding it again 2 to 7 s later, every time, and nothing on any node
+    # said why. John: "why is the held read being reset?") Every time a hold ends, its holder says how long it was
+    # held and what ended it: the fire and what it carried, this node's proxy saying a wire session ended, the hosts
+    # file rewritten, a fire that came before the wait was registered, or the caller's own bound. FROGNET_HELD_QUIET=1
+    # says only the holds that ended in under 10 s.
+    def _ended(self, service, dbhost, name, name_like, hid, held_s, why):
+        if os.environ.get("FROGNET_HELD_QUIET") and held_s >= 10:
+            return
+        print("[HELD-ENDED] %s holder=%s hold=%s %s %s at %s was held %.1f s; taken again because %s"
+              % (time.strftime("%H:%M:%S"), self.hid, hid, service, name or name_like or "*", dbhost, held_s, why), file=sys.stderr, flush=True)
+
     def wait_until(self, service: str, dbhost: str, done, name_like: Optional[str] = None,
                    name: Optional[str] = None, wait_s: float = 30.0, timeout: float = 10.0) -> List[Dict[str, Any]]:
         """Hold; return the current rows as soon as done(rows), or when wait_s has passed.
@@ -220,16 +233,23 @@ class Holder:
             self.pending.append(w)
         try:
             while True:
-                w.ev.clear(); w.moved = False
+                w.ev.clear(); w.moved = False; w.why = ""
+                began = time.monotonic()
                 hid, rows = self.hold(service, dbhost, name_like=name_like, name=name, timeout=timeout)
                 if done(rows):
                     return rows
                 with self.lock:
-                    if self.early.pop(hid, None) is not None:
-                        continue                         # it fired already: hold again
-                    self.waits.setdefault(hid, []).append(w)
+                    early = self.early.pop(hid, None)
+                    if early is None:
+                        self.waits.setdefault(hid, []).append(w)
+                if early is not None:
+                    self._ended(service, dbhost, name, name_like, hid, time.monotonic() - began,
+                                "it fired before its wait was registered: %s" % json.dumps({k: v for k, v in early.items() if k != "build"})[:400])
+                    continue                             # it fired already: hold again
                 left = deadline - time.monotonic()
                 woke = left > 0 and w.ev.wait(left)
+                self._ended(service, dbhost, name, name_like, hid, time.monotonic() - began,
+                            (w.why or "it was woken and nothing said why") if woke else "its caller's bound of %.0f s passed with nothing written" % wait_s)
                 if woke and w.moved:
                     # /etc/hosts was rewritten: the role may be at another address now. The caller
                     # says which one it means (a name is resolved again on its next hold).
