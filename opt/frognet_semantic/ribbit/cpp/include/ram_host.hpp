@@ -114,6 +114,14 @@ public:
     // [HOST_ANNOUNCES_ITSELF_V1] The host is listening at `bound` (HOST:PORT, the port the system gave when 0 was asked),
     // before the first session is served: a region restores what it keeps and publishes what it owns here. Default: nothing.
     virtual void listening(const std::string& bound) { (void)bound; }
+    // [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (John, 30 Nov 2026: a configuration and control app "that includes whatever
+    // stats you got".) Every host keeps one cell in its own memory, (<region_service>, stats, <the address it listens
+    // at>): its build and the platform's, when it started, its sessions now and ever, the operations and writes it has
+    // taken and the writes it refused. It is the host's own truth at its own place: whoever shows it holds a read on
+    // it, and nothing asks the host. It is written when a number in it changed, at most once a second.
+    // A host adds its own numbers by overriding this: the members of a JSON object, with no braces
+    // ("\"issued\":3,\"consumed\":2"), or nothing. Called on any thread.
+    virtual std::string stats() const { return ""; }
 
     // ---- the platform -------------------------------------------------------------------------------------------
     // Parses --listen HOST:PORT, --version and --help; serves until SIGTERM or SIGINT. A vendor's main() calls this.

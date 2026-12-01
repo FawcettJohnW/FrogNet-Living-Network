@@ -190,7 +190,7 @@ std::string ok_rows(const std::vector<Cell>& rows) { std::string o = "{\"ok\":tr
              ",\"instance\":" + Json::quote(c.instance) + ",\"bag\":" + (c.gone ? std::string("null,\"gone\":true") : c.text()) + ",\"updated_epoch\":" + u + "}"; }
     return o + "]}"; }
 }  // (anonymous) -- the platform's public functions are outside it
-#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.74"   // 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
+#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.75"   // 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
 namespace ribbit {
 Reply error_reply(int status, const std::string& msg) { return Reply{status, "{\"ok\":false,\"error\":" + Json::quote(msg) + "}"}; }
 const char* platform_version() { return RIBBIT_PLATFORM_VERSION; }
@@ -340,6 +340,39 @@ static bool skim_write(const std::string& t, std::string& sv, std::string& vv, s
         return bag && i >= t.size();
     }
 }
+// [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] the host's stats cell (ram_host.hpp). The numbers are counted where they
+// happen; the cell is written by whichever of those events finds it changed, at most once a second. A change inside
+// that second is written when the second ends, by one task the event that found it handed to the pool: nothing runs
+// when nothing happened, and what the cell says after the last event is what is so.
+static std::atomic<uint64_t> ST_SESSIONS{0}, ST_SESSIONS_EVER{0}, ST_OPERATIONS{0}, ST_WRITES{0}, ST_REFUSED{0};
+static std::atomic<int64_t> ST_WRITTEN_MS{0};
+static std::atomic<bool> ST_LATER{false};
+static double ST_STARTED = 0;
+static std::string ST_AT;
+static std::mutex ST_MU; static std::string ST_LAST;
+static int64_t st_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static void stats_write() {
+    if (!HOST || ST_AT.empty()) return;
+    std::string own = HOST->stats();
+    std::string bag = "{\"build\":" + Json::quote(HOST->vendor_version()) + ",\"platform\":" + Json::quote(RIBBIT_PLATFORM_VERSION)
+        + ",\"at\":" + Json::quote(ST_AT) + ",\"started\":" + std::to_string(int64_t(ST_STARTED))
+        + ",\"sessions\":" + std::to_string(ST_SESSIONS.load()) + ",\"sessions_ever\":" + std::to_string(ST_SESSIONS_EVER.load())
+        + ",\"operations\":" + std::to_string(ST_OPERATIONS.load()) + ",\"writes\":" + std::to_string(ST_WRITES.load())
+        + ",\"writes_refused\":" + std::to_string(ST_REFUSED.load()) + (own.empty() ? "" : "," + own) + "}";
+    std::lock_guard<std::mutex> g(ST_MU);
+    if (bag == ST_LAST) return;
+    ST_LAST = bag; ST_WRITTEN_MS.store(st_ms(), std::memory_order_relaxed);
+    ramm::WritingFor mine(0, ramm::LINGER_STAYS);        // the host's own cell: it stays until the host writes it again
+    MEM.write(REGION_SERVICE, "stats", ST_AT, bag, wall());
+}
+static void stats_changed() {
+    const int64_t left = 1000 - (st_ms() - ST_WRITTEN_MS.load(std::memory_order_relaxed));
+    if (left <= 0) { stats_write(); return; }
+    bool no = false;
+    if (!ST_LATER.compare_exchange_strong(no, true)) return;      // the task that ends this second is already handed over
+    ribbit::pool_run([left] { std::this_thread::sleep_for(std::chrono::milliseconds(left)); ST_LATER.store(false); stats_write(); });
+}
+static std::string stats_refused(const std::string& no) { if (!no.empty()) { ST_REFUSED.fetch_add(1, std::memory_order_relaxed); stats_changed(); } return no; }
 bool api(const std::string& method, const std::string& path, const std::string& body, bool may_wait, Reply& out) {
     if (path.compare(0, API_PATH.size(), API_PATH)) { out = bad(403, "not this service's API"); return true; }
     auto q = query(path); const std::string op = q["op"];
@@ -348,7 +381,7 @@ bool api(const std::string& method, const std::string& path, const std::string& 
     if (HOST->handles(op)) {                             // [VENDOR_API_V1] the vendor's region
         if (method != "POST") { out = bad(405, op + " is POST"); return true; }
         if (!may_wait && !HOST->inline_operation(op)) return false;   // its own request thread, unless it never waits [INLINE_REGION_OP_V1]
-        out = HOST->operation(op, body); return true;
+        out = HOST->operation(op, body); ST_OPERATIONS.fetch_add(1, std::memory_order_relaxed); stats_changed(); return true;
     }
     if (op == "write") {
         if (method != "POST") { out = bad(405, "write is POST"); return true; }
@@ -360,9 +393,9 @@ bool api(const std::string& method, const std::string& path, const std::string& 
             if (skim_write(body, sv, vv, iv, b0, b1)) {
                 if (sv.empty() || vv.empty() || iv.empty()) { out = bad(400, std::string("missing coordinate: ") + (sv.empty() ? "service" : vv.empty() ? "variable" : "instance")); return true; }
                 if (private_service(sv)) { out = bad(403, "service " + sv + " is not served"); return true; }
-                { const std::string no = HOST->refuse_write(sv, vv, iv); if (!no.empty()) { out = bad(403, no); return true; } }   // [NET_CONFIG_IS_THE_RAM_MANAGERS_V1]
-                if (HOST->rules_on_cells()) { const std::string no = HOST->refuse_cell(tl_session_id, sv, vv, iv, body.substr(b0, b1 - b0)); if (!no.empty()) { out = bad(403, no); return true; } }   // [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]
-                out = Reply{200, "{\"ok\":true,\"id\":" + std::to_string(MEM.write(sv, vv, iv, body.substr(b0, b1 - b0), wall())) + "}"}; return true;
+                { const std::string no = stats_refused(HOST->refuse_write(sv, vv, iv)); if (!no.empty()) { out = bad(403, no); return true; } }   // [NET_CONFIG_IS_THE_RAM_MANAGERS_V1]
+                if (HOST->rules_on_cells()) { const std::string no = stats_refused(HOST->refuse_cell(tl_session_id, sv, vv, iv, body.substr(b0, b1 - b0))); if (!no.empty()) { out = bad(403, no); return true; } }   // [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]
+                out = Reply{200, "{\"ok\":true,\"id\":" + std::to_string(MEM.write(sv, vv, iv, body.substr(b0, b1 - b0), wall())) + "}"}; ST_WRITES.fetch_add(1, std::memory_order_relaxed); stats_changed(); return true;
             }
         }
         Json in; try { in = Json::parse(body); } catch (const std::exception&) { out = bad(400, "body is not a JSON object"); return true; }
@@ -1283,6 +1316,7 @@ void serve(int fd, std::string peer) {
           if (left <= 0) { std::lock_guard<std::mutex> g(pend_m); pending.erase(token); FR_CLOSE(fd); return; }
           WorkRing::futex_wait(s->ready, 0, left); } }
     logline("session up   " + peer + " " + token); uint32_t seq = 0;
+    ST_SESSIONS.fetch_add(1, std::memory_order_relaxed); ST_SESSIONS_EVER.fetch_add(1, std::memory_order_relaxed); stats_changed();
     HOST->session_up(s->epoch, peer);   // [SESSION_PEER_V1] the address the session arrives from
     s->outq.wake = MEM.wake_word();                             // [FAMILY_HOOKS_V1]
     s->self = s;
@@ -1311,6 +1345,7 @@ void serve(int fd, std::string peer) {
         if (n) logline("session gone " + peer + " " + token + ": " + std::to_string(n) + " rows it wrote are gone");
         for (int32_t lg : later) reaper().add(s->epoch, ended, lg);   // [LINGER_BY_FAMILY_V1] the rest, when their time comes
     }
+    ST_SESSIONS.fetch_sub(1, std::memory_order_relaxed); stats_changed();
     HOST->session_down(s->epoch);   // [SESSION_IS_LIVENESS_V1] before s can be freed and its address reused
     s->landed.close();
     if (s->dsend) s->dsend->stop();
@@ -1373,6 +1408,7 @@ static int ram_server_start(const std::string& listen_on, bool quiet) {
       if (!::getsockname(srv, reinterpret_cast<sockaddr*>(&b), &bl)) LISTEN_PORT = ntohs(b.sin_port); }
     logline(HOST->vendor_id() + "-ram " + HOST->vendor_version() + " (" + RIBBIT_PLATFORM_VERSION + "): the memory and the "
             + HOST->vendor_id() + " region, answering " + API_PATH + " on " + listen_on);
+    ST_AT = listen_on.substr(0, c) + ":" + std::to_string(LISTEN_PORT); ST_STARTED = wall(); stats_write();   // [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] its cell is there before any session
     HOST->listening(listen_on.substr(0, c) + ":" + std::to_string(LISTEN_PORT));   // [HOST_ANNOUNCES_ITSELF_V1] before any session
     std::thread([srv] { int last_e = 0; std::time_t last_t = 0; long failed = 0;
       for (;;) { sockaddr_in p{}; socklen_t pl = sizeof p; int fd = ::accept(srv, reinterpret_cast<sockaddr*>(&p), &pl);

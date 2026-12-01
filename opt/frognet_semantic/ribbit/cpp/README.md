@@ -14,6 +14,17 @@ What every vendor's executable and client library is built from.
 | `tools/tuple_write.cpp` | `tuple-write`: cells written and read from a script, one JSON line at a time |
 | `tests/` | the platform's tests; the oracle the C++ wire is compared with is FrogNet's live Python engine, `opt/frognet_semantic` |
 
+## 0.75 (2026-11-30): every RAM host says how it is doing
+
+`[A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1]` Every host keeps one cell in its own memory, `(<region_service>, stats, <the
+address it listens at>)`: its build and the platform's, when it started, its sessions now and ever, the operations and
+writes it has taken, the writes it refused. A host adds its own numbers by overriding `RamHost::stats()` (the members
+of a JSON object). Whoever shows it holds a read on it; nothing asks the host. The cell is written when a number
+changed, at most once a second; a change inside that second is written when the second ends, by one task the event
+that found it handed to the pool, so nothing runs when nothing happened and the cell says the last numbers.
+`examples/worldshepherd/harness/test_the_ram_host_says_how_it_is_doing.py`: four checks (40 tickets issued and
+claimed, 120 operations: 4 writes of the cell in 2.5 s, none in the 3 s after).
+
 ## 0.74 (2026-11-30): an answer is decoded with the template in force when it is applied
 `[THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1]` (`include/fnwp_engine.hpp`, `ClientEngine::reply_template`)
 

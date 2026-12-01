@@ -89,7 +89,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.12 2026-11-30b [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.13 2026-11-30c [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -296,6 +296,11 @@ public:
     bool own_flag_decides() const override { return true; }      // a cell stays until it is written again or removed
     bool rules_on_cells() const override { return true; }
 
+    // [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] WorldShepherd's own numbers in its stats cell, beside the base's
+    std::string stats() const override {
+        return "\"tickets_issued\":" + std::to_string(g_issued.load()) + ",\"tickets_brought_from_an_earlier_memory\":" + std::to_string(g_again.load())
+             + ",\"tickets_consumed\":" + std::to_string(g_consumed.load()) + ",\"claims_not_granted_outcome_unknown\":" + std::to_string(g_unknown.load());
+    }
     void listening(const std::string& bound) override { said(std::string(WORLDSHEPHERD_RAM_BUILD) + " listening at " + bound + ", answering " + API); }
     void session_up(uint64_t id, const std::string& peer) override { g_sessions.find_or_add(id, [&] { return new Session(id, peer); }); }
     void session_down(uint64_t id) override { if (Session* s = g_sessions.find(id)) s->up.store(false, std::memory_order_release); }
