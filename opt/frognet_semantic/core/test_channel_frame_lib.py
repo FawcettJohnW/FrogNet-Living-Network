@@ -60,11 +60,13 @@ def behind_then_in_step():
         ended = {}
         def pump(L, name):
             try: L.pump()
-            except Exception as e: ended[name] = str(e)
+            except Exception as e:
+                ended[name] = str(e)
+                L.close()                                      # (as core/channel_carrier.py does when its reader ends)
         for L, name in ((A, "A"), (B, "B")): threading.Thread(target=pump, args=(L, name), daemon=True).start()
         return A, B, qa, qb, ended, (a, b)
     A, B, qa, qb, ended, socks = pair()
-    A.submit(R, b"sealed a step behind")
+    for i in range(3): A.submit(R, b"sealed a step behind %d" % i)      # (more bytes behind the frame that does not open)
     try: m = qb.get(timeout=1.0)
     except queue.Empty: m = None
     time.sleep(0.5)

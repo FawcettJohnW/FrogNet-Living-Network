@@ -49,6 +49,7 @@ _L.cf_next.argtypes = [_p, ctypes.POINTER(_p), ctypes.POINTER(_sz), _e]
 _L.cf_pack_on.argtypes = [_p, _c, ctypes.c_int, _c, _sz, ctypes.POINTER(_p), ctypes.POINTER(_sz), _e]
 _L.cf_last.argtypes = [_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulonglong)]; _L.cf_last.restype = None
 _L.cf_named.argtypes = [_p]; _L.cf_named.restype = _p
+_L.cf_ended.argtypes = [_p]; _L.cf_ended.restype = _p
 _L.cf_learned.argtypes = [_p]; _L.cf_learned.restype = _p
 _L.cf_undo.argtypes = [_p, _e]
 _L.cf_feed.argtypes = [_p, _c, _sz, _e]
@@ -169,6 +170,11 @@ class Codec:
         s, n = ctypes.c_int(), ctypes.c_ulonglong()
         _L.cf_last(self._h, ctypes.byref(s), ctypes.byref(n))
         return s.value, n.value
+
+    def ended(self):
+        """Why the connection cannot go on, or "": the reader's, after feed(). What this end owes because of it (HERE)
+        is still to be written by next()."""
+        return _text(_L.cf_ended(self._h))
 
     def named(self):
         """{sequence: Role} for the sequences the far end has named on this connection."""

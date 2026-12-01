@@ -34,7 +34,7 @@ if _BINDING not in sys.path:
     sys.path.insert(0, _BINDING)
 import channel_codec as CC                   # noqa: E402  (raises, with where it looked, when the library is not built)
 
-BUILD = "channel-frame-lib-v2-20261201b"
+BUILD = "channel-frame-lib-v3-20261201c"
 LIBRARY = CC.BUILD
 _NONE = object()
 
@@ -70,6 +70,7 @@ class Link:
         self.on_sent: Optional[Callable] = None      # on_sent(role, reply, bytes, protocol): a message went on the connection
         self.on_running: Optional[Callable] = None   # on_running(): what running() returns has changed
         self.sent = self.received = 0                # bytes this end has put on, and taken off, the connection
+        self._ending: Optional[str] = None           # why the library says the connection cannot go on, once it has
         for role in self._roles():                   # every Role this machine holds a secret for, before a frame arrives
             self._give_setting(role)
         self._writer = threading.Thread(target=self._write, daemon=True, name="frame-write-%s" % (far[0],))
@@ -220,6 +221,9 @@ class Link:
     # ---- receiving: one thread
     def _taken(self) -> List[tuple]:
         """The messages in the next bytes off the connection (there may be none: a name, a call, part of a frame)."""
+        if self._ending is not None:
+            self._last_words()
+            raise ConnectionGone(self._ending)
         s = self.sock
         try:
             data = s.recv(1 << 16) if s is not None else b""
@@ -236,6 +240,7 @@ class Link:
             raise ConnectionGone(str(e)) from e
         self._said()
         self._take_learned()
+        self._ending = self._c.ended() or None        # (the messages opened before it are delivered first)
         if any(m[1] not in self._in for m in got):
             self._in = self._c.named()
             for role in set(self._in.values()):
@@ -243,6 +248,16 @@ class Link:
                     self._todo.put(("changed", role))
         self._todo.put(("wake",))                     # the writer sends whatever those bytes made this end owe
         return got
+
+    def _last_words(self) -> None:
+        """[AN_END_THAT_IS_BEHIND_IS_TOLD_WHERE_THE_ROLE_IS_V1] Something arrived that no key this machine holds opens,
+        and the library owes its sender HERE. The writer writes it before this end ends the connection: the thread that
+        reads waits here for the writer to come to a mark. (Simulator, 1 Dec 2026: the bytes behind the frame that did
+        not open made the reader end the connection first, HERE went into a closed pipe, and the sender never knew.)"""
+        done = threading.Event()
+        self._todo.put(("wake",))
+        self._todo.put(("mark", done))
+        done.wait(5.0)
 
     def _take_learned(self) -> None:
         """[AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1] What a frame proved for a Role, given to this process so its

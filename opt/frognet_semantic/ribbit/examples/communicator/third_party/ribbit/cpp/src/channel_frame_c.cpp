@@ -93,6 +93,8 @@ CF_API int cf_pack_on(void* c, const char* role, int sequence, const uint8_t* m,
 CF_API void cf_last(void* c, int* sequence, unsigned long long* counter) {
     int s = -1; uint64_t n = 0; static_cast<Handle*>(c)->codec->last(s, n); *sequence = s; *counter = n;
 }
+// Why the connection cannot go on, or "" (cf_free it). The reader's, after cf_feed.
+CF_API char* cf_ended(void* c) { return text(static_cast<Handle*>(c)->codec->ended()); }
 // "sequence\trole\n" for each sequence the far end has named (cf_free it).
 CF_API char* cf_named(void* c) {
     std::string s;
