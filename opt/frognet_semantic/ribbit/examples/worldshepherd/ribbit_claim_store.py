@@ -320,12 +320,22 @@ class RibbitClaimStore:
         # call that is made again -- its session ended under it -- has been held, and is that much older: what it says
         # then says so. A call made once is `now`, exactly.
         def call(memory):
-            made.append(1)
+            made.append(memory.number)
             body = {"who": self.who, "ticket": ticket_id, "sha": ticket_sha256, "n": n,
                     "at": float(now) + (time.monotonic() - began if len(made) > 1 else 0.0)}
             return self._ticket(memory, "claim", body), body
         r, body = self._in_the_memory(call)
         state, outcome = r["state"], r["outcome"]
+        # [A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1] (the race across a killed RAM host and across a moved
+        # RAM, 2026-11-30: of 18,000 claims about 2,000 were answered "ticket not registered in this ledger" for tickets
+        # that were registered -- their issuer had not brought them into the new memory yet -- and up to 13 of 6,000
+        # tickets were consumed there, as their issuer had seen them won, while the winner had been answered "not
+        # registered": its claim was in flight when the memory went.) In a memory that replaced another, a ticket that
+        # is not there is not known to be absent: its issuer may not be back yet, and this claim's first making may
+        # have won it. A participant that has been on an earlier memory says its outcome is unknown, and abstains.
+        # Nobody is waited for. A participant on its first memory is answered as the contract says: absent.
+        if outcome == "absent" and (len(made) > 1 or made[-1] > 1):
+            outcome = "unknown"
         if outcome == "claimed":
             self._mine[("claim", ticket_id)] = dict(body, at=float(state["at"]), held=1)   # a claim I won: mine to write again
             return TicketClaim(True, ticket_id, "ticket claimed for one-time host execution", float(state["at"])), state

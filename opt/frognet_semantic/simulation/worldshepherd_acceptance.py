@@ -109,7 +109,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 import slowlink as SL                         # noqa: E402
 
-BUILD = "worldshepherd-acceptance 2026-11-30b [WS_ACCEPTANCE_V1] [WS_BOUNDARY_V1] [WS_BOUNDARY_TRACE_V1] for worldshepherd-ribbit 0.12"
+BUILD = "worldshepherd-acceptance 2026-11-30d [WS_ACCEPTANCE_V1] [WS_BOUNDARY_V1] [WS_BOUNDARY_TRACE_V1] for worldshepherd-ribbit 0.12"
 EXAMPLE = os.path.normpath(os.path.join(_HERE, "..", "ribbit", "examples", "worldshepherd"))
 FDF_PY = os.path.normpath(os.path.join(_HERE, "..", "..", "fdf", "src", "fdf-source", "fdf", "lib", "python"))
 os.environ.setdefault("FDF_PY", FDF_PY)
@@ -692,9 +692,12 @@ def boundary(st, rp, reps, only, new_only=False):
         st.leave(n)
         w = [stands(t) for t in T]; trace_stands(C2, r, "at the end", T, st.memory(), w)
         return {C2: res(T, first, merge(mid, late), [(len(granted(first)) == len(T), "a won %d of %d before" % (len(granted(first)), len(T))),
-                        (only_said(mid, ABSENT), "before the issuer was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
+                        # [A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1] (0.14) b and c were on the memory before: to them a ticket
+                        # that is not there yet is not known to be absent, and they abstain (unknown). The SARA that registered
+                        # after has been on no other memory: it is answered as the contract says (not registered).
+                        (said(mid) == {UNKNOWN: 2 * len(T), ABSENT: len(T)}, "before the issuer was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
                         (all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w))))],
-                        "not registered until the issuer was back, consumed after; each ticket stands won by its one winner")}
+                        "until the issuer was back: outcome unknown to the SARAs that were on the memory before, not registered to the one that was not; consumed after; each ticket stands won by its one winner")}
     run({C2: "a won each ticket (the issuer did not see); the memory is replaced; a is back before the issuer"}, c2)
 
     # 3: the issuer is back before the winner

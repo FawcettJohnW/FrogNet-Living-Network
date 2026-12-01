@@ -38,7 +38,33 @@ from ribbit_claim_store import API
 S = "ws.race"
 
 
-threading.stack_size(256 * 1024)   # every ticket has its own call in flight; a call's thread needs little
+threading.stack_size(256 * 1024)   # a call in flight has its own thread; a call's thread needs little
+# [A_THREAD_STARTS_WHEN_THE_MACHINE_CAN_START_IT_V1] (John's nodes, 2026-11-30: a claimant of a 400,000-ticket race on
+# BABox asked for a thread for each claim in flight and ended in "can't start new thread". John: "If it can't start a
+# new thread, it should wait until it can. The other threads will exit sooner or later.") A thread the machine
+# cannot start now is started when one already started has ended: that ending is the event. Nothing is counted in
+# advance and nothing polls; how many are in flight at once is what the machine gives.
+def start_all(workers, what):
+    started, said = [], False
+    for w in workers:
+        while True:
+            try:
+                w.start(); started.append(w); break
+            except RuntimeError as e:
+                alive = next((x for x in started if x.is_alive()), None)
+                if alive is None:
+                    raise RuntimeError("race: this machine starts no thread at all for %s (%s)" % (what, e))
+                if not said:
+                    said = True
+                    print("[race] %s: this machine starts no more threads now (%d in flight): each further one starts when one in flight has ended"
+                          % (what, sum(1 for x in started if x.is_alive())), flush=True)
+                alive.join()
+    return started
+
+
+def at_once(asked, count):
+    """how many threads make `count` calls: `asked`, or one for each call (all at once)"""
+    return max(1, min(asked or count, count))
 
 
 def open_memory(hostport):
@@ -105,7 +131,7 @@ def claimant(a):
             else:
                 store = stores.get(g["store"]) or stores.setdefault(g["store"], make_store(g["store"], a.store_ram or a.ram or fdf_where(), who))
             tickets = ticket_ids(g["run"], g["tickets"]); random.shuffle(tickets)
-            threads = int(g.get("threads", 1))
+            threads = at_once(int(g.get("threads", 1)), len(tickets))
 
             def claim_these(mine, out):                # one thread's share; what it finds goes in its own slot
                 won, reasons, each = [], {}, []
@@ -119,8 +145,7 @@ def claimant(a):
             slots = [[] for _ in range(threads)]
             workers = [threading.Thread(target=claim_these, args=(tickets[k::threads], slots[k])) for k in range(threads)]
             t0 = time.perf_counter()
-            for w in workers: w.start()
-            for w in workers: w.join()
+            for w in start_all(workers, "claimant %s's claims" % who): w.join()
             dt = time.perf_counter() - t0
             if any(not s_ for s_ in slots):
                 raise RuntimeError("race: a claiming thread ended without a result (its error is above)")
@@ -176,8 +201,8 @@ def controller(a):
     store = p if a.store == "memory" else make_store(a.store, a.ram or fdf_where(), "issuer")   # the issuer: this participant
     if a.store == "postgres": store.initialize()
     tickets = ticket_ids(run, a.tickets)
-    print("[race] controller: [TICKETS_ARE_REGISTERED_AT_ONCE_V1] %s; %d claimant(s) present: %s; registering %d ticket(s), all at once; claims %s at once"
-          % (BUILD.split(" [")[0], len(cans), " ".join(sorted(cans)), len(tickets), a.threads or "all"), flush=True)
+    print("[race] controller: [TICKETS_ARE_REGISTERED_AT_ONCE_V1] %s; %d claimant(s) present: %s; registering %d ticket(s), %d at once; each claimant's claims %d at once"
+          % (BUILD.split(" [")[0], len(cans), " ".join(sorted(cans)), len(tickets), at_once(0, len(tickets)), at_once(a.threads, len(tickets))), flush=True)
     t0 = time.perf_counter()
     # [TICKETS_ARE_REGISTERED_AT_ONCE_V1] (2026-11-25: 4,000 tickets, one register() after another, each waiting for
     # its own read: the run's first minutes were the issuer's round trips.) A register is one cell of the issuer's own
@@ -195,10 +220,9 @@ def controller(a):
                         print("[race] controller: %d of %d registered, %.1f s" % (done[0], len(tickets), time.perf_counter() - t0), flush=True)
         except Exception as e:
             failed.append(e); raise
-    n = len(tickets)
+    n = at_once(0, len(tickets))
     workers = [threading.Thread(target=register_these, args=(tickets[k::n],)) for k in range(n)]
-    for w in workers: w.start()
-    for w in workers: w.join()
+    for w in start_all(workers, "the controller's registering"): w.join()
     if failed:
         raise RuntimeError("race: %d registering thread(s) failed; the first: %r" % (len(failed), failed[0]))
     reg_s = time.perf_counter() - t0
@@ -224,9 +248,11 @@ def controller(a):
     says, asked = [], time.perf_counter()                    # every ticket's status asked at once, as it was registered
     def ask(t):
         if store.status(t).get("consumed"): says.append(t)
-    askers = [threading.Thread(target=ask, args=(t,)) for t in tickets]
-    for w in askers: w.start()
-    for w in askers: w.join()
+    def ask_these(mine):
+        for t in mine: ask(t)
+    k_ = at_once(0, len(tickets))
+    askers = [threading.Thread(target=ask_these, args=(tickets[j::k_],)) for j in range(k_)]
+    for w in start_all(askers, "the controller's asking"): w.join()
     consumed = len(says)
     print("[race] controller: the store says %d of %d consumed, asked in %.1f s" % (consumed, len(tickets), time.perf_counter() - asked), flush=True)
     total = sum(r["claims"] for r in results.values()); slowest = max(r["s"] for r in results.values())
@@ -234,11 +260,18 @@ def controller(a):
     # nobody after (its outcome is unknown there). That is the rule kept, not a ticket lost: the verdict says how many.
     replaced = max([p.memories - on] + [int(r.get("memories") or 0) for r in results.values()])
     unknown = sum(int((r.get("lost") or {}).get("ticket outcome unknown after recovery", 0)) for r in results.values())
-    ok = not twice and consumed == len(wins) and (not never or replaced > 0)
+    lost = {}
+    for r in results.values():
+        for k, v in (r.get("lost") or {}).items(): lost[k] = lost.get(k, 0) + int(v)
+    # a claim in flight when the memory went may have won there: its claimant was never answered, makes it again in the
+    # next memory and is answered that its outcome is unknown. If its issuer saw that win, the ticket is consumed in
+    # the new memory too and stays its winner's; nobody else is granted it, and its winner, not told, does nothing.
+    untold = consumed - len(wins)
+    ok = not twice and untold >= 0 and (replaced > 0 or (untold == 0 and not never))
     out = {"label": a.label, "store": a.store, "run": run, "claimants": len(results), "threads": a.threads or len(tickets), "tickets": len(tickets),
            "claims": total, "won_once": len(tickets) - len(never) - len(twice), "won_twice": len(twice),
            "never_won": len(never), "store_says_consumed": consumed, "memory_replaced_during_the_race": replaced,
-           "claims_answered_outcome_unknown": unknown, "register_per_s": round(len(tickets) / reg_s, 1),
+           "claims_answered_outcome_unknown": unknown, "consumed_but_its_winner_was_not_told": untold, "claims_lost_because": lost, "register_per_s": round(len(tickets) / reg_s, 1),
            "claims_per_s": round(total / slowest, 1), "slowest_claimant_s": round(slowest, 3),
            "claim_ms_p50": sorted(r["p50_ms"] for r in results.values())[len(results) // 2],
            "claim_ms_p99_worst": max(r["p99_ms"] for r in results.values()), "builds": [str(b).split(" [")[0] for b in builds],

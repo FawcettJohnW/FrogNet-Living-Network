@@ -6,6 +6,39 @@ absent or a writer is late, with the measurements he named; and the access-contr
 the real RAM API. It is one program, `opt/frognet_semantic/simulation/worldshepherd_acceptance.py`. This file says
 what it runs, what it measured on 2026-11-25, what it found, and what was changed because of it.
 
+## 0.14 (30 November 2026): what a failover costs, measured by the race, and one answer changed
+
+John ran the race on his seven real nodes at 400, 4,000 and 40,000 tickets on 0.12 and on 0.13: every ticket won once,
+none twice (`results/role-base-0.13-20261130/real-nodes-*.md`). A 400,000-ticket race lost its verdict when he changed
+the RAM host under it. His rule for that: "Keep track of your own memory outside the RAM. On failover, reassert your
+memory, then look for the others. Assume a network event has happened. What was it?"
+
+From 0.14 the race's programs do that, and a race across a replaced memory finishes with a verdict
+(`harness/test_the_apphost_moves.py`, checks 7 and 8: three claimants, 6,000 tickets, 18,000 claims, the memory replaced
+while the claims are in flight). Five runs of each, in the simulator:
+
+| | RAM host killed (restarted at its address) | RAM moved to another machine |
+|---|---|---|
+| Tickets won twice | 0 in every run | 0 in every run |
+| Tickets won once | 1,342 to 1,552 | 698 to 1,028 |
+| Tickets granted to nobody after | the rest | the rest |
+| Tickets consumed whose winner was not told | 0, 0, 1, 0, 1 | 7, 0, 5, 0, 0 |
+
+**Consumed, and its winner not told.** A claim in flight when the memory goes may have won there. Its issuer saw the
+win; the claimant was never answered. In the new memory the issuer brings the ticket back as won by that claimant, so
+nobody else is granted it. The claimant, making its claim again, is answered that its outcome is unknown, and does
+nothing. No ticket is authorized twice; these few are authorized and not executed.
+
+**One answer changed in 0.14** (`[A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1]`). Up to 0.13, a claim on a
+ticket its issuer had not yet brought into the new memory was answered "ticket not registered in this ledger". The race
+showed what that cost: of 18,000 claims about 2,000 were told "not registered" for tickets that were registered, and
+some of those were told it about a ticket they had themselves won. From 0.14 a SARA that has been on an earlier memory
+answers such a claim "ticket outcome unknown after recovery" and abstains. A SARA on its first memory is answered as
+the contract says, "not registered". Nobody is waited for. Boundary case 2 (the winner back before the issuer) is
+changed to match: until the issuer is back, the two SARAs that were on the earlier memory say unknown and the SARA
+that registered after says not registered. All nine boundary cases pass on 0.14 on the LAN and the 100 ms link
+(`results/participant-0.14-20261130/`).
+
 ## The study on 0.12 (2026-11-30): a ticket brought into a new memory is not granted again
 **This section is the current result.** The section after it is the study on 0.11, and from "What is pinned" on it
 is the study as run on 0.9. Their methods and injections still read true. Their numbers are those builds', and one

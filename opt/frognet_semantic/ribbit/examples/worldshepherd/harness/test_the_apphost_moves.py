@@ -289,20 +289,22 @@ try:
         return "worldshepherd-ram at %s killed (pid %s)" % (at, ",".join(ps))
     rc7, o7, b7, e7 = a_race("k", 6000, kill_the_ram_host)
     check(rc7 == 0 and o7.get("won_twice") == 0 and str(o7.get("verdict", "")).startswith("PASS") and o7.get("memory_replaced_during_the_race", 0) >= 1
-          and o7.get("won_once", 0) + o7.get("never_won", 0) == 6000 and o7.get("store_says_consumed") == o7.get("won_once") and any("restarted" in e for e in e7),
+          and o7.get("won_once", 0) + o7.get("never_won", 0) == 6000 and o7.get("store_says_consumed", -1) - o7.get("won_once", 0) == o7.get("consumed_but_its_winner_was_not_told") >= 0 and "ticket not registered in this ledger" not in o7.get("claims_lost_because", {}) and any("restarted" in e for e in e7),
           "7 the race across a RAM host that is killed while the claims are in flight (%s): it finishes with a verdict: %s; %d claims, won once %s, twice %s, "
-          "granted to nobody %s (claims answered unknown: %s), the store says consumed %s. Each program said the event: %s"
+          "granted to nobody %s (claims answered unknown: %s), the store says consumed %s: %s more than the wins, each a claim in flight when the memory went, "
+          "whose winner was answered unknown and was not told. Claims lost because: %s. Each program said the event: %s"
           % (b7, str(o7.get("verdict"))[:60], o7.get("claims", 0), o7.get("won_once"), o7.get("won_twice"), o7.get("never_won"), o7.get("claims_answered_outcome_unknown"),
-             o7.get("store_says_consumed"), e7[:1]))
+             o7.get("store_says_consumed"), o7.get("consumed_but_its_winner_was_not_told"), o7.get("claims_lost_because"), e7[:1]))
     def move_the_ram():
         now_on = next(n for n in "abc" if hosts().get("worldshepherdHost.frognet") == "127.0.%d.1" % IDX[n])
         stop(now_on); return "fdf-app on %s stopped: the RAM is served from another machine" % now_on
     rc8, o8, b8, e8 = a_race("m", 6000, move_the_ram)
     check(rc8 == 0 and o8.get("won_twice") == 0 and str(o8.get("verdict", "")).startswith("PASS") and o8.get("memory_replaced_during_the_race", 0) >= 1
-          and o8.get("won_once", 0) + o8.get("never_won", 0) == 6000 and o8.get("store_says_consumed") == o8.get("won_once") and any("is served at" in e for e in e8),
+          and o8.get("won_once", 0) + o8.get("never_won", 0) == 6000 and o8.get("store_says_consumed", -1) - o8.get("won_once", 0) == o8.get("consumed_but_its_winner_was_not_told") >= 0 and "ticket not registered in this ledger" not in o8.get("claims_lost_because", {}) and any("is served at" in e for e in e8),
           "8 the race across the RAM moving to another machine while the claims are in flight (%s): it finishes with a verdict: %s; won once %s, twice %s, "
-          "granted to nobody %s, the store says consumed %s. Each program said the event: %s"
-          % (b8, str(o8.get("verdict"))[:60], o8.get("won_once"), o8.get("won_twice"), o8.get("never_won"), o8.get("store_says_consumed"), e8[:1]))
+          "granted to nobody %s, the store says consumed %s (%s whose winner was not told). Claims lost because: %s. Each program said the event: %s"
+          % (b8, str(o8.get("verdict"))[:60], o8.get("won_once"), o8.get("won_twice"), o8.get("never_won"), o8.get("store_says_consumed"),
+             o8.get("consumed_but_its_winner_was_not_told"), o8.get("claims_lost_because"), e8[:1]))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()
