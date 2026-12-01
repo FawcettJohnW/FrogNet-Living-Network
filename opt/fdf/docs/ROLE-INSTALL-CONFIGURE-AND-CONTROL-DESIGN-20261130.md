@@ -1,6 +1,6 @@
 # A Role, installed, configured and controlled: the base, worked out from WorldShepherd
 
-John W. Fawcett · 30 November 2026 · design, revision a
+John W. Fawcett · 30 November 2026 · design, revision b
 
 John, 30 November 2026: "We need to treat this as an opportunity to work out [what] the generic, base class, role
 installation and configuration processes are, including an Android and a Windows configuration and control app, that
@@ -136,8 +136,8 @@ and everything that carries them is the base's.
 
 | | Today | Under the base |
 |---|---|---|
-| Packaging | `package.sh`, 60 lines of its own | `role.json` |
-| Node command | `node/worldshepherd`, 12 commands | 2 commands of its own |
+| Packaging | `package.sh`, 44 lines of its own | `role.json` |
+| Node command | `node/worldshepherd`, 10 commands | 2 commands of its own (`claimant`, `python`) |
 | Setup on a node | `setup`, `config`, `install` in its own words | `fdf-app config`, `fdf-app install` |
 | Status | a shell command on each node | the Stats and Machines screens, and `fdf-app status` |
 | Admin app | none | `WorldShepherd -- Admin`, Windows and Android |
