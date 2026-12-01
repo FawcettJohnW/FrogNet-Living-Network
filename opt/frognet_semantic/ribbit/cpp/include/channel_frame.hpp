@@ -60,7 +60,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v10-20261201b (the frame of channel-frame-v16-20261129a)";
+constexpr const char* BUILD = "channel-frame-cpp-v10-20261201c (the frame of channel-frame-v16-20261129a)";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().

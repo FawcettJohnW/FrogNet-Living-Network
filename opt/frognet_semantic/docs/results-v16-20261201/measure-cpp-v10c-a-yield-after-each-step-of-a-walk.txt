@@ -1,0 +1,23 @@
+channel-frame-v16-20261129a; libchannel_frame; 2 cores
+Part 1. Milliseconds to find the Role of the first sealed frame of a new sequence and take its 64-byte message (median of 15)
+Roles  the frame's Role is    steps ahead   Python, Role by Role   C++, a thread a Role
+4      first in the list      0                             0.61                   0.03
+4      first in the list      5                             0.77                   0.32
+4      last in the list       0                             9.62                   0.11
+4      last in the list       5                             9.48                   0.60
+4      not held here          0                            10.90                   2.72
+8      first in the list      0                             0.63                   0.04
+8      first in the list      5                             0.60                   0.39
+8      last in the list       0                            20.17                   0.14
+8      last in the list       5                            20.43                   0.75
+8      not held here          0                            23.15                   5.84
+16     first in the list      0                             0.53                   0.06
+16     first in the list      5                             0.66                   0.84
+16     last in the list       0                            42.37                   0.45
+16     last in the list       5                            41.86                   1.41
+16     not held here          0                            49.42                  11.06
+32     first in the list      0                             0.54                   0.06
+32     first in the list      5                             0.84                   2.06
+32     last in the list       0                           123.12                   0.57
+32     last in the list       5                            97.73                   2.29
+32     not held here          0                            99.62                  20.78

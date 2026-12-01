@@ -11,6 +11,7 @@ what is left. It stands on its own: read it before touching the frame.
   to do that. If it hits, it does the advance." "The winning thread sets the tuples." "And they all run in parallel."
 - "Key progression requires a valid key." "Advance the current secret. Not hunt around for another matching role."
   The walk of up to 100 steps exists only for a machine that missed a key change (ruling of 28 November).
+- "Add an explicit thread yield at the end of each iteration. That lets cores run." (1 December, of a Role's walk.)
 - "It would be faster and more stable if the daemon python code called the C++ library."
 - "Crypto is also more secure in c++."
 - "Having one library gets rid of that kind of drift."
@@ -23,7 +24,7 @@ what is left. It stands on its own: read it before touching the frame.
 | Frame | File | Lines | Version | Used by |
 |---|---|---|---|---|
 | Python | `core/channel_frame.py` | 1,150 | v16 (`channel-frame-v16-20261129a`) | the daemon and proxy, through `core/channel_carrier.py` |
-| C++ | `ribbit/cpp/src/channel_frame.cpp` | about 1,150 | v16 (`channel-frame-cpp-v10-20261201b`) | the Windows Communicator (its vendored copy), the Communicator's Python planes |
+| C++ | `ribbit/cpp/src/channel_frame.cpp` | about 1,150 | v16 (`channel-frame-cpp-v10-20261201c`) | the Windows Communicator (its vendored copy), the Communicator's Python planes |
 | Java | `opt/fdf/src/frognet-android/app/.../core/ChannelFrame.java` | 1,163 | v14/v15 (`channel-frame-java-v2-20261128a`) | the Android Communicator. It does not speak v16. |
 
 There is also a second copy of the C++ library in `ribbit/examples/communicator/third_party/ribbit/cpp`. It is kept
@@ -39,7 +40,8 @@ byte for byte the same as `ribbit/cpp` and should become one copy (`-DRIBBIT_ROO
 2. **The key search in the codec** (`[EVERY_ROLES_KEYS_ARE_TRIED_AT_ONCE_V1]`, `Codec::search_every_role`). Every
    Role's current key is tried first on the thread that took the frame. When none opens it, each Role's walk of 100
    steps goes to a thread of its own, all at once; the thread that opens the frame records the Role's setting and the
-   others stop at their next step. The threads come from a pool that starts one when there is work and none waiting,
+   others stop at their next step. A walk gives its core up after each step, so with more Roles than cores every
+   walk moves a step at a time. The threads come from a pool that starts one when there is work and none waiting,
    and ends one that has waited a minute.
 3. **Measured.** `tests/measure_frame_cpp_against_python.py`; results in `docs/results-v16-20261201/`.
 
@@ -47,20 +49,26 @@ byte for byte the same as `ribbit/cpp` and should become one copy (`-DRIBBIT_ROO
 
 Milliseconds to find the Role of the first sealed frame of a new sequence and take its 64-byte message:
 
-| Roles held | The frame's Role is | Steps ahead | Python frame | C++, a thread a Role from the first try | C++, current keys first |
-|---|---|---|---|---|---|
-| 8 | first in the list | 0 | 0.58 | 0.32 | 0.04 |
-| 8 | last in the list | 0 | 20.24 | 3.99 | 0.14 |
-| 8 | last in the list | 5 | 20.57 | 4.01 | 4.05 |
-| 8 | not held here | 0 | 28.57 | 4.76 | 5.74 |
-| 32 | first in the list | 0 | 0.50 | 0.57 | 0.05 |
-| 32 | last in the list | 0 | 86.65 | 17.37 | 0.48 |
-| 32 | last in the list | 5 | 85.91 | 19.73 | 16.58 |
-| 32 | not held here | 0 | 91.51 | 22.43 | 18.54 |
+| Roles held | The frame's Role is | Steps ahead | Python frame | C++ v10a, a thread a Role from the first try | C++ v10b, current keys first | C++ v10c, and a yield after each step |
+|---|---|---|---|---|---|---|
+| 8 | first in the list | 0 | 0.58 | 0.32 | 0.04 | 0.04 |
+| 8 | first in the list | 5 | 0.75 | 0.33 | 0.42 | 0.39 |
+| 8 | last in the list | 0 | 20.24 | 3.99 | 0.14 | 0.14 |
+| 8 | last in the list | 5 | 20.57 | 4.01 | 4.05 | 0.75 |
+| 8 | not held here | 0 | 28.57 | 4.76 | 5.74 | 5.84 |
+| 32 | first in the list | 0 | 0.50 | 0.57 | 0.05 | 0.06 |
+| 32 | first in the list | 5 | 0.76 | 0.52 | 1.27 | 2.06 |
+| 32 | last in the list | 0 | 86.65 | 17.37 | 0.48 | 0.57 |
+| 32 | last in the list | 5 | 85.91 | 19.73 | 16.58 | 2.29 |
+| 32 | not held here | 0 | 91.51 | 22.43 | 18.54 | 20.78 |
+
+(The Python column is from the v10b run; it was measured again in each run and moves by a few per cent.)
 
 With a thread a Role from the first try, the wrong Roles' walks held both cores before the right Role's thread ran,
-about half a millisecond for each Role held. Trying every current key first removes that. The rows "5 steps ahead"
-and "not held here" are limited by the number of cores, and happen only when a machine missed a key change.
+about half a millisecond for each Role held. Trying every current key first removes that. The yield after each step
+takes a machine 5 steps behind among 32 Roles from 16.58 ms to 2.29 ms. "Not held here" has to finish every walk and
+is limited by the number of cores. The rows "5 steps ahead" and "not held here" happen only when a machine missed a
+key change.
 
 In Python a thread a Role was slower than one thread (the interpreter runs one thread at a time):
 `docs/results-v16-20261201/measure-python-three-ways-20261130.txt`. That change was not committed.

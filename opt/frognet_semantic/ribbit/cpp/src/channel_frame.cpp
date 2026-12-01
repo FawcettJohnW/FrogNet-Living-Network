@@ -847,6 +847,10 @@ bool Codec::search(const std::string& role, const Bytes& body, Bytes& inner, Sid
             ahead_out = ahead;
             return true;
         }
+        // John, 1 Dec 2026: "Add an explicit thread yield at the end of each iteration. That lets cores run." With more
+        // Roles than cores, each walk gives its core up after a step, so every Role's walk moves a step at a time and
+        // the one whose key opens the frame is reached after that many steps of each, not after the others' 100.
+        if (opened) std::this_thread::yield();
     }
     return false;
 }
