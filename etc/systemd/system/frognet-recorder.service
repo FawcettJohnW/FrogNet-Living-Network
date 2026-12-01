@@ -1,0 +1,19 @@
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
+# [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1] what this machine was doing, a line a second, on its disk
+# (/var/log/frognet/recorder.log): still there after the machine has locked up and been restarted. At its start it
+# says in the journal the last lines the boot before left. opt/frognet_semantic/core/node_recorder.py
+[Unit]
+Description=FrogNet node recorder: what this machine was doing, second by second, kept on disk
+DefaultDependencies=no
+After=local-fs.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/frognet_semantic/core/node_recorder.py
+Restart=always
+RestartSec=2
+Nice=-10
+OOMScoreAdjust=-900
+
+[Install]
+WantedBy=multi-user.target

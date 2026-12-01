@@ -67,6 +67,8 @@ FROGNET_FILES=(
   opt/frognet_semantic/internet_tunnels_v3/wg.py
   etc/systemd/system/frognet-host.service
   etc/systemd/system/fdf-inherit.service
+  etc/systemd/system/frognet-recorder.service
+  opt/frognet_semantic/core/node_recorder.py
   usr/local/bin/frognet-merge-watcher.sh
   usr/local/bin/frognet_setup_helper.bash
   usr/local/bin/frognet_dbhost_elector.py
@@ -105,6 +107,15 @@ for b in "$H/build/static/"{fdf-client,fdf-events,fdf-participants,fdf-attention
 # /opt/fdf/comms on the SystemRam's node, ride in the node bundle (tools/build_comms_static.sh arm64|x86_64 builds them).
 for b in "$H/build/comms-x86_64/"{comms-ram,comms-media,comms-channel} "$H/build/comms-arm64/"{comms-ram,comms-media,comms-channel}; do
   [ -x "$b" ] || { echo "make_deliverables: $b missing (tools/build_comms_static.sh first)" >&2; exit 1; }; done
+# [THE_DAEMON_CALLS_THE_FRAME_LIBRARY_V1] 1 Dec 2026: the semantic daemon and proxy load the protocol layer's frame from
+# the C++ library (core/channel_frame_lib.py -> ribbit/cpp/python/channel_codec.py -> libchannel_frame.so). Both ride
+# in the node bundle, the library built for the node's machine (tools/build_frame_lib.sh arm64|x86_64); a bundle
+# without them would end the node's daemon at its import.
+for b in "$H/build/frame-x86_64/libchannel_frame.so" "$H/build/frame-arm64/libchannel_frame.so"; do
+  [ -f "$b" ] || { echo "make_deliverables: $b missing (tools/build_frame_lib.sh first)" >&2; exit 1; }; done
+[ -f "$REPO/opt/frognet_semantic/ribbit/cpp/python/channel_codec.py" ] || { echo "make_deliverables: ribbit/cpp/python/channel_codec.py missing" >&2; exit 1; }
+frame_library() { mkdir -p "$1/opt/frognet_semantic/ribbit/cpp/bin" "$1/opt/frognet_semantic/ribbit/cpp/python"
+  cp "$2/libchannel_frame.so" "$1/opt/frognet_semantic/ribbit/cpp/bin/"; cp "$REPO/opt/frognet_semantic/ribbit/cpp/python/channel_codec.py" "$1/opt/frognet_semantic/ribbit/cpp/python/"; }
 comms_servers() { mkdir -p "$1/opt/fdf/comms"; cp "$2/comms-ram" "$2/comms-media" "$2/comms-channel" "$1/opt/fdf/comms/"; chmod 755 "$1/opt/fdf/comms/"*; }
 # [ADDIN_V1] the Communicator's servers are an add-in now (src/bundles/make_addin.sh comms), not in the node bundles
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
@@ -135,11 +146,11 @@ build_file() { printf 'package=%s\nbuild=%s\nbuilt=%s\nfor=%s\n' "$1" "$TAG" "$N
 tarit() { (cd "$1" && find . \( -type f -o -type l \) | sed 's|^\./||' | sort | tar --owner=0 --group=0 --no-recursion -czf - -T -); }
 # ---- x86 node
 R=$W/node; fdf_tree "$R" "$H/build/static" fdf-client fdf-events fdf-participants fdf-attention fdf-where ram; cp "$H/build/bin/fdf-ram-static" "$R/opt/fdf/bin/fdf-ram"
-node_pages "$R"; frognet_patch "$R"; comms_servers "$R" "$H/build/comms-x86_64"; build_file fdf-node.tgz "x86_64 FrogNet node or leaf" "$R"
+node_pages "$R"; frognet_patch "$R"; frame_library "$R" "$H/build/frame-x86_64"; comms_servers "$R" "$H/build/comms-x86_64"; build_file fdf-node.tgz "x86_64 FrogNet node or leaf" "$R"
 tarit "$R" > "$W/fdf-node.tgz"; cp "$W/fdf-node.tgz" "$OUT/fdf-node-x86_64-$TAG.tgz"; sed 's/__ARCH__/x86_64/' "$TOP/deliverables/header.sh" | cat - "$W/fdf-node.tgz" > "$OUT/fdf-install-x86_64-$TAG.run"
 # ---- arm64 node
 R=$W/arm; fdf_tree "$R" "$H/build/arm64" fdf-client fdf-events fdf-participants fdf-attention fdf-where ram fdf-ram
-node_pages "$R"; frognet_patch "$R"; comms_servers "$R" "$H/build/comms-arm64"; build_file fdf-node-arm64.tgz "aarch64 FrogNet node (Pi)" "$R"
+node_pages "$R"; frognet_patch "$R"; frame_library "$R" "$H/build/frame-arm64"; comms_servers "$R" "$H/build/comms-arm64"; build_file fdf-node-arm64.tgz "aarch64 FrogNet node (Pi)" "$R"
 tarit "$R" > "$W/fdf-node-arm64.tgz"; cp "$W/fdf-node-arm64.tgz" "$OUT/fdf-node-aarch64-$TAG.tgz"; sed 's/__ARCH__/aarch64/' "$TOP/deliverables/header.sh" | cat - "$W/fdf-node-arm64.tgz" > "$OUT/fdf-install-aarch64-$TAG.run"
 # ---- region holder, one per processor ([HOLDER_PER_ARCH_V1]: a Pi holds a LAN region as well as a droplet holds one)
 R=$W/drop; fdf_tree "$R" "$H/build/static" fdf-client fdf-events fdf-participants fdf-attention fdf-where ram; cp "$H/build/bin/fdf-ram-static" "$R/opt/fdf/bin/fdf-ram"

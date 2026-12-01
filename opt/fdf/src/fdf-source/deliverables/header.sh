@@ -98,8 +98,11 @@ fi
 /opt/fdf/bin/fdf-wg-impl --record || { echo "fdf-install: no usable WireGuard implementation (above)"; exit 1; }
 # [ONE_FILE_UPDATE_V1] the units this bundle ships, enabled; the DisasterComm pages' Apache conf enabled
 systemctl daemon-reload
-systemctl enable frognet-host.service fdf-inherit.service >/dev/null 2>&1   # the apps: each its own service, fdf-app@APP.service, enabled by fdf-app ([EACH_APP_ITS_OWN_SERVICE_V1])
+systemctl enable frognet-host.service fdf-inherit.service frognet-recorder.service >/dev/null 2>&1   # the apps: each its own service, fdf-app@APP.service, enabled by fdf-app ([EACH_APP_ITS_OWN_SERVICE_V1])
 systemctl restart fdf-inherit.service && echo "== fdf-inherit.service started ($(sed -n 's/^BUILD_TAG = "\(.*\)"/\1/p' /opt/fdf/bin/fdf-inherit))" || echo "fdf-install: fdf-inherit.service did not start: journalctl -u fdf-inherit"
+# [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1] 1 Dec 2026: what this machine is doing, a line a second, on its disk; after a lock-up
+# and a restart it says in the journal what the machine was doing before (journalctl -u frognet-recorder)
+systemctl restart frognet-recorder.service && echo "== frognet-recorder.service started: /var/log/frognet/recorder.log" || echo "fdf-install: frognet-recorder.service did not start: journalctl -u frognet-recorder"
 if [ -z "$INV" ]; then
   systemctl restart frognet-tunnel-daemon-v3
   # [AN_UPDATE_RUNS_WHAT_IT_LAID_V1] 28 Nov 2026: this bundle carries the semantic daemon's and proxy's files

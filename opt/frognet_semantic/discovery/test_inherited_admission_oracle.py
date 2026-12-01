@@ -66,7 +66,7 @@ def main():
     check("etc/systemd/system/fdf-inherit.service" in text("opt", "fdf", "src", "fdf-source", "rinab", "tools", "make_deliverables.sh"),
           "the node bundle carries the unit (make_deliverables.sh)")
     hdr = text("opt", "fdf", "src", "fdf-source", "deliverables", "header.sh")
-    check('elif [ $# -eq 0 ]; then echo "== laying the FD&F programs' in hdr and "systemctl enable fdf-app.service frognet-host.service fdf-inherit.service" in hdr
+    check('elif [ $# -eq 0 ]; then echo "== laying the FD&F programs' in hdr and "systemctl enable frognet-host.service fdf-inherit.service" in hdr   # 1 Dec 2026: each app is its own service (fdf-app r56), enabled by fdf-app
           and "systemctl restart fdf-inherit.service" in hdr,
           "the node installer with no invitation, on a node in no region, lays the programs, joins nothing, starts fdf-inherit")
     inst = text("usr", "local", "bin", "installer", "frognet_install.sh")

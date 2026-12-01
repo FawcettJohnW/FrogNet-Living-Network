@@ -415,7 +415,7 @@ def plane_units():
                  else "in the node bundle, which every install runs" if in_bundle else "NOWHERE a clean install puts it"))
     hdr = _os.path.join(_TREE, "opt", "fdf", "src", "fdf-source", "deliverables", "header.sh")
     if _os.path.exists(hdr):
-        check("systemctl enable fdf-app.service frognet-host.service fdf-inherit.service" in open(hdr, errors="replace").read(),
+        check("systemctl enable frognet-host.service fdf-inherit.service" in open(hdr, errors="replace").read(),
               "the node bundle's installer enables the units whose programs it lays (frognet-host, fdf-inherit)")
 
 
