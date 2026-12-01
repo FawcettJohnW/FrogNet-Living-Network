@@ -227,4 +227,14 @@ if __name__ == "__main__":
     p.add_argument("--tickets", type=int, default=200); p.add_argument("--store", default="memory")
     p.add_argument("--label", default=""); p.add_argument("--store-ram", default=""); p.add_argument("--threads", type=int, default=0, help="claims a SARA makes at once; 0: all of them"); p.add_argument("--end", action="store_true")
     a = p.parse_args()
-    sys.exit(claimant(a) if a.role == "claimant" else controller(a))
+    if a.role == "claimant":
+        sys.exit(claimant(a))
+    try:
+        sys.exit(controller(a))
+    except ribbit.RibbitError as gone:
+        # [THE_CONTROLLER_SAYS_ITS_RAM_IS_GONE_V1] (John's nodes, 2026-11-30: the RAM host was changed while a 400,000-ticket
+        # race was finishing, and the controller ended in a traceback.) The race's instructions, results and win cells
+        # are in that RAM and in no other: a race whose RAM is replaced has no verdict, and says so.
+        print("[race] controller: NOT FINISHED, NO VERDICT: the RAM at %s is gone (%s). This race's results and win cells were in that RAM "
+              "and are in no other. Start the claimants again and run it again." % (a.ram, str(gone).split(": ", 1)[-1]), flush=True)
+        sys.exit(3)

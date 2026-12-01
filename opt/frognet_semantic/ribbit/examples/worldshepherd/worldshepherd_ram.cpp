@@ -96,7 +96,12 @@ static const std::string SVC = "worldshepherd";
 static std::string API = "/worldshepherd-api";
 static double now_s() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 static ramm::Memory& MEM() { return ribbit::RamHost::memory(); }
-static void said(const std::string& line) { fprintf(stderr, "[WS-RAM] %s\n", line.c_str()); fflush(stderr); }
+// every line says when (John's nodes, 2026-11-30: registering 400,000 tickets stopped twice for 19 and 27 s, and the
+// count lines, one a second, could not say whether this host had stopped: they carried no time)
+static void said(const std::string& line) {
+    const time_t t = time(nullptr); struct tm tmv; localtime_r(&t, &tmv); char when[32]; strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tmv);
+    fprintf(stderr, "[WS-RAM] %s %s\n", when, line.c_str()); fflush(stderr);
+}
 static bool is_number(const Json& j) { return j.type == Json::Num; }
 static bool is_true(const Json& j) { return (j.type == Json::Bool && j.b) || (j.type == Json::Num && j.n != 0); }
 static std::string num(double x) { char b[40]; snprintf(b, sizeof b, "%.17g", x); return b; }
