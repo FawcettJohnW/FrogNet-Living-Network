@@ -42,7 +42,7 @@ lib/ribbit.py: $(KART)/ribbit.py | lib
 # ---- for the nodes: static binaries, one directory per machine type, aarch64 FIRST (John, 2026-11-25: "Do aarch64
 # before x86 all the time"). [NODE_BINARIES_V1] A node has no compiler and needs none: `make node` builds both here.
 #   make node       node/aarch64/{worldshepherd-ram,libkartram.so}, then node/x86_64/{worldshepherd-ram,libkartram.so}
-#   make tarballs   dist/worldshepherd-node-<build>-aarch64.tgz, then -x86_64.tgz (node/package.sh; one a machine type)
+#   make tarballs   dist/worldshepherd-node-<build>-aarch64.tgz, then -x86_64.tgz (fdf-app pack, from role.json; one a machine type)
 # aarch64 needs g++-aarch64-linux-gnu, and lz4 and OpenSSL cross-built once by rinab/tools/build_arm64.sh ($(ARM)).
 # x86_64 needs liblz4-dev, libssl-dev and libjemalloc-dev for their .a files. The host is fully static on both. The
 # library Python loads cannot be: it has libstdc++, lz4 (and on aarch64 OpenSSL) inside and needs the node's glibc
@@ -119,8 +119,8 @@ node/x86_64/libkartram.so: build/x64pic/kartram.o build/x64pic/kartram_glibc.o b
 	$(CXX) $(SOFLAGS) $^ $(XL)/liblz4.a -lcrypto -lresolv -o $@
 
 tarballs: node | dist
-	bash node/package.sh aarch64
-	bash node/package.sh x86_64
+	python3 ../../../../fdf/src/fdf-source/fdf/bin/fdf-app pack . aarch64
+	python3 ../../../../fdf/src/fdf-source/fdf/bin/fdf-app pack . x86_64
 
 clean:
 	rm -rf build lib bin/worldshepherd-ram node/aarch64 node/x86_64 dist

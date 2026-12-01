@@ -306,6 +306,57 @@ try:
           "14 each app its own service: a second app on a started (%s), stopped (its own tuples withdrawn: %s) and started again; openeoc's %d "
           "RAM(s) on that machine kept their processes (%s) and its %d capability tuples were not touched"
           % (sorted((up or {}).values(), key=str)[:1], bool(gone), len(serving0), sorted(b.get("pid") for b in serving1.values()) == sorted(b.get("pid") for b in serving0.values()), len(can0)))
+
+    # [A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1] a Role that says what it is (role.json): the same one command on
+    # every machine. Its first install is given the admin and nothing else; its API, a handler module and a program are
+    # placed; its own install step runs once for each build; its own settings are in the signed configuration.
+    RH = T + "/role-home"; os.makedirs(RH + "/www"); os.makedirs(RH + "/mod")
+    open(RH + "/VERSION", "w").write("thirdrole 1.0\n")
+    open(RH + "/www/third_api.php", "w").write("<?php echo 'third';\n")
+    open(RH + "/mod/third_handler.py", "w").write("NAME = 'third'\n")
+    open(RH + "/third-tool", "w").write("#!/bin/sh\necho third-tool\n")
+    open(RH + "/step.sh", "w").write("#!/bin/sh\necho \"step for $ROLE in $ROLE_HOME\" >> \"$ROLE_HOME/steps.$(basename \"$FDF_VAR\")\"\nexit ${THIRD_STEP_RC:-0}\n")
+    os.chmod(RH + "/step.sh", 0o755)
+    os.makedirs(T + "/roles/third")
+    json.dump({"role": "third", "name": "Third Role", "home": RH, "rams": {"general": {}}, "api": ["www/third_api.php"],
+               "handlers": ["mod/third_handler.py"], "bin": ["third-tool"], "install": "step.sh",
+               "configuration": {"partition": "fail"}, "settings": {"colour": "green", "limit": 5},
+               "questions": [{"key": "limit", "ask": "Limit", "default": 7}]}, open(T + "/roles/third/role.json", "w"))
+    def renv(n, **more):
+        return dict(env_of(n), FDF_ROLES=T + "/roles", FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n, FDF_BIN=T + "/%s/bin" % n, **more)
+    def rrun(n, *a_, **more):
+        p = subprocess.run([sys.executable, fa] + list(a_), env=renv(n, **more), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+        return p.returncode, (p.stdout + p.stderr).strip()
+    rc0, out0 = rrun("a", "install", "third")                                  # no admin, no terminal: nothing
+    none_yet = not live(ctl(), "config", "third") and not os.path.exists(T + "/a/apps/third.json")
+    rcf, outf = rrun("d", "install", "third", "--admin", "boss:adm-2026", THIRD_STEP_RC="3")   # its install step fails: nothing
+    failed = rcf == 3 and not live(ctl(), "config", "third") and not os.path.exists(T + "/d/apps/third.json")
+    rc1, out1 = rrun("a", "install", "third", "--admin", "boss:adm-2026")     # the first install: the admin and nothing else
+    tup = [c for c in live(ctl(), "config", "third")]
+    text = json.loads(tup[0]["bag"]["config"]) if tup else {}
+    placed_a = all(os.path.isfile(T + "/a/" + x) for x in ("www/third_api.php", "handlers/third_handler.py", "bin/third-tool")) and os.access(T + "/a/bin/third-tool", os.X_OK)
+    rc2, out2 = rrun("b", "install", "third", "--admin", "boss:adm-2026")     # the same command on another machine: it adopts
+    rc3, out3 = rrun("b", "install", "third", "--admin", "boss:adm-2026")     # and again: its install step is not run twice
+    steps_b = open(RH + "/steps.b").read().count("step for third")
+    rcw, outw = rrun("c", "install", "third", "--admin", "boss:wrong")
+    check(rc0 != 0 and none_yet and "--admin" in out0 and failed and "status 3" in outf
+          and rc1 == 0 and len(tup) == 1 and tup[0]["bag"].get("mac") and text.get("rams") == ["general"] and text.get("partition") == "fail"
+          and text.get("role") == {"colour": "green", "limit": 7} and "adm-2026" not in json.dumps(tup) and placed_a
+          and rc2 == 0 and os.path.isfile(T + "/b/www/third_api.php") and json.load(open(T + "/b/apps/third.json")).get("role") == {"colour": "green", "limit": 7}
+          and steps_b == 1 and rcw != 0 and not os.path.exists(T + "/c/apps/third.json") and len(live(ctl(), "config", "third")) == 1,
+          "15 a Role that says what it is: with no admin given nothing is installed (%s); its install step failing installs nothing (rc %d); the first "
+          "install, given the admin and nothing else, wrote its one signed configuration (RAMs %s, partition %s, its own settings %s) and placed its "
+          "API, handler module and program (%s); the same command on b adopted it and ran the step once in two installs (%d); a wrong admin "
+          "password on c installed nothing" % (out0.splitlines()[-1:], rcf, text.get("rams"), text.get("partition"), text.get("role"), placed_a, steps_b))
+
+    # the Role served, and what `fdf-app status` says of it
+    for n in "ab":
+        members[n + "/third"] = subprocess.Popen([sys.executable, fa, "serve", "third"], env=dict(renv(n), FDF_BIN=T + "/bin"), stdout=open(T + "/%s/third.log" % n, "a"), stderr=subprocess.STDOUT)
+    upt, _ = wait_for(lambda: of("third", "serving") or None, 15)
+    rcs, outs = rrun("a", "status", "third")
+    check(bool(upt) and rcs == 0 and "Third Role 1.0" in outs.replace("thirdrole", "Third Role") and "general is served at: 127.0." in outs and "fdf-app-2026-11-30-r57" in outs,
+          "16 the Role is served (%s) and fdf-app status says this machine's builds, its configuration and where its RAM is: %s"
+          % (sorted((upt or {}).values(), key=str)[:1], outs.splitlines()[:3]))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()

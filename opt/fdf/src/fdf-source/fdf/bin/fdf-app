@@ -60,6 +60,16 @@ Where things are [APP_SERVICES_V1]:
         [APP_INSTALL_V1] the one command on a machine's console: the app's one configuration tuple, read from
         databasehost-control, shown and adopted as it is (changes are the admin app's); none there: the first install
         (the arguments, or the questions). None named at all (no databasehost_control.frognet): nothing installed.
+        [A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1] (John, 30 Nov 2026) A Role that says what it is
+        (FDF_ROLES/<role>/role.json, lib/python/fdf_role.py) is installed with this one command on every machine and
+        no arguments but --admin: its API is placed in /var/www/html, its handler modules and programs placed, its own
+        install step run (once for each build of the Role), and then it is installed as above. Its first install on a
+        network asks for the admin's name and password and nothing else: its RAMs, their RAM hosts and every default
+        are the Role's own. A machine whose apps still share the one service from before r56 is asked, then separated.
+  fdf-app status APP
+        this machine's builds, APP's service, where each of its RAMs is served and what each RAM host says (its stats)
+  fdf-app pack DIR ARCH [--out DIR]
+        the tarball of the Role whose files are in DIR (its role.json), for aarch64 or x86_64, as paths from /
   fdf-app where APP RAM
         host:port of APP's AppRam RAM now: its AppHost (/etc/hosts) and its port (the configuration tuple), or nothing
   fdf-app serve APP
@@ -86,12 +96,13 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-11-25-r56"   # [ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-11-30-r57"   # [A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
 import fdf_select  # noqa: E402  [APP_SELECTION_V1]
 import fdf_watch  # noqa: E402  [EVENTS_NOT_TIMERS_V1]
+import fdf_role  # noqa: E402  [A_ROLE_SAYS_WHAT_IT_IS_V1]
 
 VAR = os.environ.get("FDF_VAR", "/opt/fdf/var")
 APPS = os.environ.get("FDF_APPS", "/opt/fdf/apps")
@@ -368,7 +379,7 @@ def parse_text(text):
 
 def sign(app, c, seq):
     """the app's one configuration tuple, as its Admin writes it: the text, its seq, the HMAC under the admin key"""
-    text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ())}, sort_keys=True)   # an app with none: its text as before
+    text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ()) + (("role",) if c.get("role") else ())}, sort_keys=True)   # [A_ROLE_SAYS_WHAT_IT_IS_V1] "role": the Role's own settings   # an app with none: its text as before
     a = c.get("admin") or {}
     key = bytes.fromhex(a.get("key") or "")
     mac = hmac.new(key, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest() if key else ""
@@ -414,10 +425,13 @@ def checked(app, bag, mine):
             raise ValueError("partition relocate or fail")
         sel = fdf_select.check(n.get("select") or {})
         hosts = hosts_ok(n.get("hosts") or {}, rams)
+        own = n.get("role") or {}                     # [A_ROLE_SAYS_WHAT_IT_IS_V1] the Role's own settings: read only by the Role
+        if not isinstance(own, dict):
+            raise ValueError("role is the Role's own settings: NAME: VALUE")
     except (ValueError, TypeError, AttributeError) as e:
         return None, "not adopted: %s" % e
     return {"rams": rams, "ports": {r: ports[r] for r in rams}, "partition": part, "login": bool(n.get("login")),
-            "roles": roles, "categories": cats, "users": users, "select": sel, **({"hosts": hosts} if hosts else {})}, ""
+            "roles": roles, "categories": cats, "users": users, "select": sel, **({"hosts": hosts} if hosts else {}), **({"role": own} if own else {})}, ""
 
 
 def hosts_ok(hosts, rams):
@@ -843,6 +857,112 @@ def restart_service(app):
     return 0 if rc == 0 else 1
 
 
+def shared_service_separated(app):
+    """[EACH_APP_ITS_OWN_SERVICE_V1] a machine whose apps still share the one service from before r56 is asked, and then
+    separated here (John, 2026-10-27: "Don't make the users do unnecessary shit. Ask them first"). True when each app
+    has its own service; False when the answer was no, and then nothing is installed."""
+    if os.environ.get("FDF_APP_RESTART") or not os.path.exists("/etc/systemd/system/fdf-app.service"):
+        return True
+    print("The apps on this machine are served by ONE service, fdf-app.service. From fdf-app r56 each has its own\n"
+          "(fdf-app@APP.service), so one is installed, restarted or updated without another being touched. Separating\n"
+          "them restarts that one service once: the RAMs this machine serves at this moment are replaced with empty\n"
+          "ones, and their programs write their own data into them again. Installed here: %s" % (", ".join(sorted(installed())) or "none"))
+    if not sys.stdin.isatty() or not _yes("Separate them now?", False):
+        print("fdf-app: not separated: %s is not installed on this machine until they are" % app)
+        return False
+    systemctl("restart", "fdf-app.service")
+    return True
+
+
+def first_install_of_a_role(app, role, given_admin, rm, tty):
+    """[INSTALL_CUSTOMIZE_RUN_V1] a Role's first install on a network: its one configuration from what the Role says of
+    itself. The base asks for the admin's name and password and for nothing else; the Role's own questions, if it has
+    any, are asked after. Everything else is changed afterward by its Admin."""
+    if given_admin:
+        user, _, pw = given_admin.partition(":")
+        if not user or not pw:
+            print("fdf-app: --admin USER:PASSWORD"); return 2
+    elif tty:
+        print("fdf-app: %s is not set up anywhere on this network yet: this is its first install." % role.name)
+        user = _ask("%s's administrator" % role.name, "admin")
+        pw = _new_password("%s's password" % user)
+    else:
+        print("fdf-app: %s: its first install, and no terminal to ask in: give --admin USER:PASSWORD" % app); return 2
+    answers = {}
+    for q in role.questions:
+        if tty:
+            answers[q["key"]] = _ask(q["ask"], str(q.get("default", "")))
+        elif "default" in q:
+            answers[q["key"]] = q["default"]
+        else:
+            print("fdf-app: %s asks \"%s\" and there is no terminal to ask in" % (role.name, q["ask"])); return 2
+    k = admin_key(app, user, pw)
+    c = role.first_configuration(answers)
+    c["admin"] = {"user": user, "salt": admin_salt(app, user).hex(), "n": ADMIN_N, "key": k.hex(), "check": admin_check(k)}
+    try:
+        c["roles"], c["categories"] = categorize(c.get("roles") or {}, c.get("categories") or [])
+        c["select"] = fdf_select.check(c.get("select") or {})
+        c["hosts"] = hosts_ok(c.get("hosts") or {}, c["rams"])
+    except ValueError as e:
+        print("fdf-app: %s: %s: nothing installed" % (role.path, e)); return 2
+    if not c["hosts"]:
+        c.pop("hosts")
+    rc = first_install(app, c, rm)
+    return rc or restart_service(app)
+
+
+def status(app):
+    """[A_ROLE_SAYS_WHAT_IT_IS_V1] `fdf-app status APP`: this machine's builds, the app's service, where each of its RAMs
+    is served, and what each RAM host says of itself (its stats cell)"""
+    role = fdf_role.Role.found(app)
+    mine = installed().get(app)
+    print("%s; %s%s; %s" % (BUILD_TAG, fdf_role.BUILD_TAG, "; %s %s" % (role.name, role.build) if role else "", os.uname().machine))
+    if not mine:
+        print("%s is not installed on this machine%s" % (app, " (its files are here: fdf-app install %s)" % app if role else "")); return 1
+    print("configuration seq %s, admin %s; RAMs %s" % (mine.get("seq"), (mine.get("admin") or {}).get("user") or "none",
+          ", ".join("%s on port %s%s" % (r, (mine.get("ports") or {}).get(r), " (%s)" % mine["hosts"][r] if r in (mine.get("hosts") or {}) else "") for r in mine.get("rams") or [])))
+    if not os.environ.get("FDF_APP_RESTART"):
+        r = systemctl("is-active", "fdf-app@%s.service" % app)
+        print("fdf-app@%s.service: %s" % (app, r.stdout.strip() or r.stderr.strip()))
+    for r in mine.get("rams") or []:
+        at = where(app, r)
+        print("%s is served at: %s" % (r, at or "nowhere yet (no machine is named for it)"))
+        if at:
+            try:
+                for c in fdfram.Ram(at).read(app, "stats"):
+                    if not c.get("gone") and isinstance(c.get("bag"), dict):
+                        print("  " + json.dumps(c["bag"], sort_keys=True))
+            except Exception as e:   # the RAM host did not answer: said, and the rest is still shown
+                print("  its stats were not read (%s)" % e)
+    return 0
+
+
+def pack(argv):
+    """[ONE_TARBALL_FOR_EACH_MACHINE_TYPE_V1] `fdf-app pack DIR ARCH [--out DIR]`: the tarball of the Role whose own
+    files are in DIR (its role.json there), for one machine type"""
+    import tempfile
+    d, arch = os.path.abspath(argv[2]), argv[3]
+    out = ([argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--out"] or [os.path.join(d, "dist")])[-1]
+    if arch not in ("aarch64", "x86_64"):
+        print("fdf-app pack DIR aarch64|x86_64 [--out DIR]"); return 2
+    src = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))   # .../fdf-source
+    stage = tempfile.mkdtemp(prefix="fdf-pack-")
+    try:
+        role = fdf_role.Role.at(os.path.join(d, "role.json"))
+        role.home = d
+        word = "%s-%s" % ((role.build.split() + ["", ""])[1] or "0", BUILD_TAG.replace("fdf-app-", ""))
+        word += (role.d.get("pack") or {}).get("rev", "")
+        o = fdf_role.Pack(role, d, src).make(arch, out, stage, word)
+        n = subprocess.run("tar tzf '%s' | grep -vc '/$'" % o, shell=True, capture_output=True, text=True).stdout.strip()
+        print("TARBALL OK: %s (%d KB, %s files) for %s nodes" % (o, os.path.getsize(o) // 1024, n, arch))
+        return 0
+    except (fdf_role.RoleError, OSError, ValueError) as e:
+        print("fdf-app pack: %s" % e); return 1
+    finally:
+        import shutil
+        shutil.rmtree(stage, ignore_errors=True)
+
+
 def first_install(app, c, rm, old=None):
     """[APP_SERVICES_V1] the app's first installation, by its Admin: a port picked for every RAM (one it had kept), the
     one configuration tuple signed and written into databasehost-control, this machine's copy saved"""
@@ -917,6 +1037,23 @@ def install(argv):
     given_admin = ([args[i + 1] for i, a in enumerate(args[:-1]) if a == "--admin"] or [None])[-1]
     rest = args
     mine0 = installed().get(app)
+    # [A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1] a Role that says what it is (FDF_ROLES/<role>/role.json): its
+    # files are placed and its own install step run before anything of it is written anywhere; then it is installed as
+    # any app is, and its first install asks for its admin and for nothing else
+    try:
+        role = fdf_role.Role.found(app)
+        if role is not None:
+            new_build = not role.is_on_this_machine(VAR)
+            if not shared_service_separated(app):
+                return 1
+            rc = role.put_on_this_machine(VAR, BIN, lambda m: print("fdf-app: " + m))
+            if rc:
+                return rc
+            if new_build and mine0 and mine0.get("signed") and not rest:
+                print("fdf-app: %s %s is on this machine now; its service is restarted on it" % (role.name, role.build))
+                return restart_service(app)
+    except (fdf_role.RoleError, OSError) as e:
+        print("fdf-app: %s: nothing installed" % e); return 1
     if mine0 and mine0.get("signed") and not rest:
         print("fdf-app: %s is installed on this machine already (%s); its configuration is changed in the admin app"
               % (app, os.path.join(APPS, app + ".json"))); return 0
@@ -935,7 +1072,7 @@ def install(argv):
         # with the admin key it keeps
         if bag is None:
             print("fdf-app: %s: this machine's configuration from before r47 becomes the app's one configuration tuple" % app)
-            c = {k: mine0[k] for k in ("rams", "partition", "login", "roles", "categories", "users", "join", "admin", "select", "serve", "places", "hosts") if k in mine0}
+            c = {k: mine0[k] for k in ("rams", "partition", "login", "roles", "categories", "users", "join", "admin", "select", "serve", "places", "hosts", "role") if k in mine0}
             c["app"] = app
             return first_install(app, c, rm, mine0) or restart_service(app)   # its ports kept
         pub = bag.get("admin") or {}
@@ -950,6 +1087,8 @@ def install(argv):
         save_installed(app, adopted(app, mine0, cfg, bag))
         print("fdf-app: %s: the one configuration tuple (seq %s) adopted with this machine's admin key" % (app, bag.get("seq")))
         return restart_service(app)
+    if bag is None and role is not None:
+        return first_install_of_a_role(app, role, given_admin, rm, tty)
     if bag is None:
         if rest and not rest[0].startswith("--"):
             print("fdf-app: %s: its first install, from the arguments" % app)
@@ -1066,6 +1205,10 @@ def main(argv):
         return install(argv)
     if len(argv) == 6 and argv[1] == "rename" and argv[4] == "--admin":
         return rename(argv[2], argv[3], argv[5], argv[0])
+    if len(argv) == 3 and argv[1] == "status":
+        return status(argv[2])
+    if len(argv) >= 4 and argv[1] == "pack":
+        return pack(argv)
     if len(argv) == 4 and argv[1] == "where":
         print(where(argv[2], argv[3])); return 0
     if len(argv) == 2 and argv[1] == "serve":      # the unit from before r56: it separates the apps and ends
