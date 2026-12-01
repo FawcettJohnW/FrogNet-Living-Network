@@ -45,6 +45,7 @@
 //
 // Needs only the machine's libcrypto (OpenSSL), as core/channel_protection.py does.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -59,7 +60,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v9-20261129a (the frame of channel-frame-v16-20261129a)";
+constexpr const char* BUILD = "channel-frame-cpp-v10-20261201a (the frame of channel-frame-v16-20261129a)";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -183,6 +184,16 @@ private:
         long step = -1;                             // the step of the Role's secret this side's key was computed at
         Bytes key;
         DriverState state;
+        // [A_REJECTED_MESSAGE_IS_SEALED_AND_SENT_AGAIN_V1] receiving:
+        bool lost = false;                          // a plain message was rejected; nothing is taken until the sender starts again
+        uint64_t got = 0;                           // messages taken, in order
+        uint64_t skip = 0;                          // messages the sender is sending again that this end already took
+        uint64_t since = 0;                         // messages taken since this end last said how many it has
+    };
+    struct KeptOne { uint64_t pid; bool reply; Bytes message; };
+    struct Kept {                                   // sending, one sequence: the messages not yet said to be received
+        std::deque<KeptOne> kept;
+        uint64_t base = 0;                          // how many messages came before kept[0]
     };
     struct Item { int kind; int stream; uint64_t n; std::string role; };   // what the reader (or anyone) hands the writer
     struct Out {                                    // everything the writer changes: copied whole for undo()
@@ -202,6 +213,8 @@ private:
     void key_now(Side& s, const std::optional<Setting>& held);
     std::pair<int, Side*> out_side(Bytes& unit, const std::string& role, int stream);
     void call(Bytes& unit, int stream, Side& s, const Bytes& data);
+    void message(Bytes& unit, Side& s, uint64_t pid, const Bytes& m);
+    void send_again(Bytes& unit, int stream, uint64_t first);
     void catch_up(Bytes& unit, int stream, Side& s);
     bool one(Bytes& unit, const std::string& role, int stream, uint64_t counter, bool reply, const Bytes& m);
     bool owed_into(Bytes& unit);
@@ -210,7 +223,9 @@ private:
     bool take(Bytes& body);
     void frame(const Bytes& body, std::vector<Message>& out);
     bool try_open(const Bytes& key, const std::string& protection, const Bytes& body, Bytes& inner);
-    bool search(const std::string& role, const Bytes& body, Bytes& inner, Side& found, int& ahead);
+    bool search(const std::string& role, const Bytes& body, Bytes& inner, Side& found, int& ahead, const std::atomic<bool>* opened = nullptr);
+    bool search_every_role(const std::vector<std::string>& roles, const Bytes& body, Bytes& inner, Side& found, int& ahead, std::string& role);
+    void learn(const std::string& role, const Side& f, int ahead);
     void found(const std::string& role, Side* side, const Side& f, int ahead);
 
     const bool opener_;
@@ -224,6 +239,8 @@ private:
     std::deque<Item> handed_;
     Out o_, before_;
     bool can_undo_ = false;
+    std::map<int, Kept> kept_;                      // the writer's; not in Out, so a message is not copied at every unit
+    int undo_kept_ = -1;                            // the sequence the unit that undo() takes back added a kept message to
     uint8_t nonce_head_[8];
     uint32_t nonce_n_ = 0;
     // the reader's
@@ -238,7 +255,7 @@ private:
     std::string ended_;                             // why this connection is ended, once the HERE calls owed have gone
     Bytes buf_;
     size_t at_ = 0;
-    uint64_t received_ = 0, rejected_ = 0, protocol_in_ = 0, encryption_in_ = 0, rejected_calls_in_ = 0;
+    uint64_t received_ = 0, rejected_ = 0, protocol_in_ = 0, encryption_in_ = 0, rejected_calls_in_ = 0, again_in_ = 0, received_calls_in_ = 0;
 };
 
 }  // namespace channel_frame

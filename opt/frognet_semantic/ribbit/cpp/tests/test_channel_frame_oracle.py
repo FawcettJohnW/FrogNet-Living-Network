@@ -105,15 +105,38 @@ for cpp_opens in (True, False):
         if i == 0: first, second = snd, rcv      # sealing: the end that asks is told first (the other way round its plain request is rejected: checked below)
         first.set(dict(s)); ok &= rt(b"after %d a" % i); second.set(dict(s)); ok &= rt(b"after %d b" % i)
     check(ok and C.ended is None and P.ended is None, "%s: sealed, a cipher change, two new keys, a protocol change, one end told before the other each time: every round trip arrives (%s)" % (who, C.c.running().get(R)))
-    # a plain request for a sealed Role, each way
+# RECEIVED: each end says how many messages it has every 64, and the other keeps no copy of those
 a, b = socket.socketpair(); d1, d2 = secdir(), secdir()
-C = Cpp(a, True, d1, dict(plain)); P = Py(b, False, d2, seal(0)); rej = []
-C.send(b"plain into sealed"); m = get(P.got, 1.0); time.sleep(0.3)
-check(m is None and P.link.rejected == 1 and any("REJECTED" in t for t in C.c.said()), "the Python end holds the Role sealed: the C++ end's plain request is rejected and the C++ end is told")
-a, b = socket.socketpair(); d1, d2 = secdir(), secdir()
-C = Cpp(a, False, d1, seal(0)); P = Py(b, True, d2, dict(plain)); P.link.on_rejected = lambda pid, why: rej.append(why)
-P.link.submit(R, b"plain into sealed"); m = get(C.got, 1.0); time.sleep(0.3)
-check(m is None and rej and "sealed" in rej[0], "the C++ end holds the Role sealed: the Python end's plain request is rejected and the Python end is told (%s)" % rej[:1])
+C = Cpp(a, True, d1, seal(0)); P = Py(b, False, d2, seal(0)); ok = True
+for i in range(200):
+    C.send(b"c %d" % i); m = get(P.got); ok &= bool(m) and m[4] == b"c %d" % i
+    if m: P.link.submit_reply(R, m[1], m[2], b"p %d" % i); r = get(C.got); ok &= bool(r) and r[4] == b"p %d" % i
+time.sleep(0.3); k = C.c.counts()
+check(ok and k["calls"]["received"] == [3, 3] and P.link.calls["received"] == [3, 3] and C.ended is None and P.ended is None,
+      "200 round trips on a sealed Role: every one arrives, and each end said RECEIVED 3 times and was told 3 times (C++ %s, Python %s)" % (k["calls"]["received"], P.link.calls["received"]))
+# [A_REJECTED_MESSAGE_IS_SEALED_AND_SENT_AGAIN_V1] plain messages for a sealed Role, each way: rejected, their sender told
+# under the key, sealed and sent again in order on the same connection (a sealing raises the step: the sealed end is at step 1)
+WANT = [b"asked while behind %d" % i for i in range(5)]
+a, b = socket.socketpair(); d1, d2 = secdir(), secdir(1)
+C = Cpp(a, True, d1, dict(plain)); P = Py(b, False, d2, seal(1))
+for w in WANT: C.send(w)
+got = [get(P.got, 3.0) for _ in WANT]; k = C.c.counts()
+check(all(got) and [g[4] for g in got] == WANT and P.link.rejected >= 1 and k["sent_again"] >= 1 and C.ended is None and P.ended is None and get(P.got, 0.3) is None,
+      "the Python end holds the Role sealed: the C++ end's plain messages are rejected (%d), it is told under the key, seals and sends %d again: each arrives once, in order, and the connection stays (%s %s)"
+      % (P.link.rejected, k["sent_again"], C.ended, P.ended))
+if all(got):
+    P.link.submit_reply(R, got[0][1], got[0][2], b"answer"); r = get(C.got)
+    check(bool(r) and r[4] == b"answer" and r[3], "and the reply to one of them comes back to the C++ end")
+a, b = socket.socketpair(); d1, d2 = secdir(1), secdir()
+C = Cpp(a, False, d1, seal(1)); P = Py(b, True, d2, dict(plain))
+for w in WANT: P.link.submit(R, w)
+got = [get(C.got, 3.0) for _ in WANT]; k = C.c.counts()
+check(all(got) and [g[4] for g in got] == WANT and k["not_opened"] >= 1 and P.link.sent_again >= 1 and C.ended is None and P.ended is None and get(C.got, 0.3) is None,
+      "the C++ end holds the Role sealed: the Python end's plain messages are rejected (%d), it is told under the key, seals and sends %d again: each arrives once, in order, and the connection stays (%s %s)"
+      % (k["not_opened"], P.link.sent_again, C.ended, P.ended))
+if all(got):
+    C.reply(got[0], b"answer"); r = get(P.got)
+    check(bool(r) and r[4] == b"answer" and r[3], "and the reply to one of them comes back to the Python end")
 # an end that is behind, each way
 a, b = socket.socketpair(); d1, d2 = secdir(0), secdir(3)
 C = Cpp(a, True, d1, seal(0)); P = Py(b, False, d2, seal(3))
