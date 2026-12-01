@@ -567,3 +567,25 @@ Measured here, one machine with 2 cores, 7 claimants, 160,000 tickets (`results/
 Not shown here: what `[A_SESSION_HANDS_THE_THREAD_BACK_V1]` does for claimants at different distances; every claimant
 here is on the RAM host's machine. Not found: why Seattle7's replies were lost on its path, and why four claimants
 ended with "Segmentation fault".
+
+## 0.17 (2026-12-01): what the first races on r57 showed
+
+John's nodes on 0.16 / r57 (4,000, 8,000 and 40,000 tickets, five claimants: every ticket won once each time):
+
+| tag | what was seen | what changed |
+|---|---|---|
+| `[THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1]` | Seattle7's session was ended and opened again on the same RAM host, and its claimant then ran every race from before it had started | a memory's number is which memory it is, not which session: a reader's place in a family stands |
+| `[A_CALL_NOT_ANSWERED_IS_MADE_AGAIN_V1]` | a held read not answered within its time on a session that had not ended: the claimant waited for another session until stopped by hand; on another node 1,254 claims ended "no reply within the timeout" | a call not answered in its time on the memory this participant is still on is made again there |
+| `[MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1]` | the Seattle machines finished 40,000 claims in 7 s, BAMacBook in 24 s and New-York-2 in 49 s ("That indicates sequential operations again"): each claim was a call a thread waited on | `kr_call_many` / `Memory.call_many` / `RibbitClaimStore.claim_many`: the claims the ticket must answer are in flight 1,000 at once on the SARA's one session, no thread for each. `--threads N` is the old way |
+
+Here, two claimants beside the RAM host and two 100 ms away (a relay that holds every chunk 50 ms each way), 40,000
+tickets: on 64 threads the far ones took 7.8 s and won 3,782 and 3,888; in flight at once they took 6.2 and 6.6 s and
+won 6,444 and 6,700. Every ticket won once both ways.
+
+Seattle7's sessions: with `net.netfilter.nf_conntrack_tcp_be_liberal=1` on the nodes its claimant ran races of 8,000
+and 40,000 tickets without a session ended (1.95 s and 7.1 s); it was still ended in two races between those. Its
+requests go to the RAM host through Seattle5 and the replies come back to it directly: Seattle5's connection
+tracking sees half of each connection. Not proven beyond that.
+
+Not known: why the machines in New York are slower by the amounts seen. Every claimant is sent every ticket and every
+win as cells (about 300 bytes a ticket); on a slow path the answers to its claims are behind that.

@@ -10,12 +10,19 @@
 //                                                     trigger: held until something is written past `after`.
 //                                                     Returns a JSON array of {id, variable, instance, bag}
 //   kr_call(h, method, path, body, &err)              any request on the session (FD&F's op=rina); returns its JSON
+//   kr_call_many(h, method, path, bodies, &err)       many calls in flight at once; returns when all are answered
 //   kr_call_text(h, method, path, body, timeout_s, &err)  the same, answered as text (FD&F's held op=rina_block wait)
 //   kr_refused(h)                                     how many posted writes the region refused so far
 //   kr_close(h); kr_free(s)
 // A failure returns NULL / -1 and sets *err (free it with kr_free). Nothing is retried here: the caller says it.
 #include "frogram.hpp"
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
 #include <cstring>
+#include <memory>
+#include <mutex>
+#include <vector>
 #include <string>
 #ifdef _WIN32
 #  define KR_API extern "C" __declspec(dllexport)
@@ -79,6 +86,39 @@ KR_API char* kr_call(void* h, const char* method, const char* path, const char* 
     KR* k = static_cast<KR*>(h);
     try { std::string out; dump(k->s.call(method, path, body ? body : ""), out); return dupe(out); }
     catch (const std::exception& e) { fail(err, e.what()); return nullptr; }
+}
+// [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] (John's nodes, 1 Dec 2026: in a race the machines in Seattle finished in 7 s and the
+// ones in New York in 24 and 49 s -- "That indicates sequential operations again". Each claim was a call a thread
+// waited on, so a machine 100 ms from the RAM host made as many claims a second as it had threads.) Every body is sent
+// at once on the session (Session::call_async: any number in flight, [NOBODY_WAITS_V1]) and this returns when each
+// has been answered. bodies: one request body a line. Returns one line for each, in the same order:
+// "<milliseconds it took>\t<the reply's JSON>". A call that could not be made or whose session went fails the whole:
+// NULL and *err, and the caller makes them again (each carries its own number).
+KR_API char* kr_call_many(void* h, const char* method, const char* path, const char* bodies, char** err) {
+    KR* k = static_cast<KR*>(h);
+    try {
+        std::vector<std::string> in; { std::string all(bodies ? bodies : ""); size_t a = 0;
+            while (a <= all.size()) { size_t b = all.find('\n', a); if (b == std::string::npos) b = all.size();
+                if (b > a) in.push_back(all.substr(a, b - a)); a = b + 1; } }
+        struct Wait { std::mutex m; std::condition_variable cv; size_t left; std::string bad; std::vector<std::string> out; };
+        auto w = std::make_shared<Wait>(); w->left = in.size(); w->out.resize(in.size());
+        for (size_t i = 0; i < in.size(); ++i) {
+            const auto t0 = std::chrono::steady_clock::now();
+            k->s.call_async(method, path, in[i], [w, i, t0](int status, std::string body, std::string e) {
+                const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                for (char& c : body) if (c == '\n') c = ' ';
+                std::lock_guard<std::mutex> g(w->m);
+                if (!e.empty()) { if (w->bad.empty()) w->bad = e; }
+                else if (status != 200) { if (w->bad.empty()) w->bad = "HTTP " + std::to_string(status) + ": " + body.substr(0, 300); }
+                else { char t[32]; snprintf(t, sizeof t, "%.3f\t", ms); w->out[i] = t + body; }
+                if (--w->left == 0) w->cv.notify_all();
+            });
+        }
+        std::unique_lock<std::mutex> l(w->m); w->cv.wait(l, [&] { return w->left == 0; });
+        if (!w->bad.empty()) { fail(err, w->bad); return nullptr; }
+        std::string all; for (auto& o : w->out) { all += o; all += '\n'; }
+        return dupe(all);
+    } catch (const std::exception& e) { fail(err, e.what()); return nullptr; }
 }
 KR_API char* kr_call_text(void* h, const char* method, const char* path, const char* body, double timeout_s, char** err) {
     KR* k = static_cast<KR*>(h);

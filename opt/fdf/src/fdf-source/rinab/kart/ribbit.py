@@ -46,6 +46,7 @@ def _load():
     lib.kr_write.restype = ctypes.c_int; lib.kr_write.argtypes = [p, c, c, c, c, ctypes.c_int, e]
     lib.kr_read.restype = p;  lib.kr_read.argtypes = [p, c, c, c, ctypes.c_longlong, ctypes.c_double, e]
     lib.kr_call.restype = p;  lib.kr_call.argtypes = [p, c, c, c, e]
+    lib.kr_call_many.restype = p; lib.kr_call_many.argtypes = [p, c, c, c, e]
     lib.kr_call_text.restype = p; lib.kr_call_text.argtypes = [p, c, c, c, ctypes.c_double, e]
     lib.kr_refused.restype = ctypes.c_longlong; lib.kr_refused.argtypes = [p]
     return lib
@@ -101,6 +102,21 @@ class Memory:
         if not r:
             raise self._err(f"{method} {path}", err)
         return json.loads(_text(_lib, r))
+
+    def call_many(self, method, path, bodies):
+        """[MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] every body sent at once on this session, returned when each is answered:
+        [(milliseconds it took, the reply)] in the bodies' order. No thread waits on any one of them."""
+        if not bodies:
+            return []
+        err = ctypes.c_void_p()
+        r = _lib.kr_call_many(self.h, method.encode(), path.encode(), "\n".join(b.replace("\n", " ") for b in bodies).encode(), ctypes.byref(err))
+        if not r:
+            raise self._err(f"{method} {path} ({len(bodies)} at once)", err)
+        out = []
+        for line in _text(_lib, r).split("\n"):
+            if line:
+                ms, _, body = line.partition("\t"); out.append((float(ms), json.loads(body)))
+        return out
 
     def call_text(self, method, path, body="", timeout_s=15.0):
         """a request whose answer is text, not JSON (FD&F's held op=rina_block wait)"""

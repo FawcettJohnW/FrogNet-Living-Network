@@ -56,6 +56,9 @@ try:
     with contextlib.redirect_stderr(said):
         direct = RibbitClaimStore("127.0.0.1:%d" % HP, "issuer")
         sara = RibbitClaimStore("127.0.0.1:%d" % RP, "seattle7")
+        for i in range(3): direct.keep("ws.test", "go", "old%d" % i, {"i": i})        # cells from before
+        assert len(direct.in_the_memory(lambda m: m.read("ws.test", "go"))) == 3   # on the writer's own session, after its writes: they are in the memory
+        marks = {sara.memory.number: max([c["id"] for c in sara.in_the_memory(lambda m: m.read("ws.test", "go"))] + [0])}
         T = ["F%04d" % i for i in range(600)]
         for t in T: direct.register(ticket_id=t, ticket_sha256="s" + t, expires_at=time.time() + 600)
         out = {}
@@ -65,6 +68,9 @@ try:
         for w in ws: w.start()
         time.sleep(0.05); the_path_stops()
         for w in ws: w.join(60)
+        direct.keep("ws.test", "go", "new", {"i": 9})
+        direct.in_the_memory(lambda m: m.read("ws.test", "go"))
+        after = [c["instance"] for c in sara.cells_after("ws.test", "go", marks, wait_s=5)]
         again = {t: direct.claim(ticket_id=t, ticket_sha256="s" + t, now=time.time()) for t in T}   # another SARA claims every ticket after
         stands = {t: direct.status(t) for t in T}
     text = said.getvalue(); ev = re.findall(r"THE NETWORK EVENT: ([^;]*)", text)
@@ -77,6 +83,7 @@ try:
     check(not any(a.ok for t, a in again.items() if t in won) and all(stands[t].get("consumed") for t in won) and len(won) + sum(1 for a in again.values() if a.ok) <= len(T),
           "3 %d tickets it won stand won by it and are refused to another SARA after; %d it did not win were answered %s; no ticket has two winners"
           % (len(won), len(T) - len(won), reasons))
+    check(after == ["new"], "4 a family it was reading is read on from where it was: of 3 cells from before its session ended and 1 written after, it was given %s" % after)
 finally:
     host.terminate()
 print("RESULT", "PASS" if not FAILS else "FAIL: %d" % len(FAILS))

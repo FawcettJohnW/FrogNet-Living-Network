@@ -202,7 +202,14 @@ def claimant(a):
                 c = store.claim(ticket_id=t, ticket_sha256=hashlib.sha256(t.encode()).hexdigest(), now=g["now"])
                 return t, c.ok, c.reason, time.perf_counter() - t1
             t0 = time.perf_counter()
-            answers = run_each(tickets, claim_one, int(g.get("threads", 0)), "claimant %s's claims" % who)
+            if hasattr(store, "claim_many") and not int(g.get("threads", 0)):
+                # [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] the memory's own store: every claim the ticket must answer is in
+                # flight at once on this SARA's one session; no thread waits on any one (--threads N: N threads, as before)
+                got = store.claim_many([(t, hashlib.sha256(t.encode()).hexdigest(), g["now"]) for t in tickets])
+                answers = [(t, c.ok, c.reason, ms / 1000.0) for t, (c, ms) in zip(tickets, got)]
+                print("[race] claimant %s's claims: %d, those the ticket had to answer in flight 1000 at once on one session, no thread for each" % (who, len(tickets)), flush=True)
+            else:
+                answers = run_each(tickets, claim_one, int(g.get("threads", 0)), "claimant %s's claims" % who)
             dt = time.perf_counter() - t0
             won, reasons, each = [t for t, ok, _, _ in answers if ok], {}, [d for _, _, _, d in answers]
             for _, ok, why, _ in answers:

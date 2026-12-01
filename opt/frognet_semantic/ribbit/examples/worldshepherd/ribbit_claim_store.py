@@ -72,7 +72,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.16 2026-12-01b [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.17 2026-12-01c [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -188,14 +188,23 @@ class RibbitClaimStore:
             if memory is not None:
                 break
         self._refused = memory.refused()
-        self.memories += 1; memory.number = self.memories
+        self.memories += 1
         try:                                                  # the RAM host's own stats cell: when this one started
-            started = next((c["bag"].get("started") for c in memory.read(APP, "stats") if isinstance(c.get("bag"), dict)), None)
+            # (a RAM host writes its stats cell within a second of a change, and this session opening is one: a host
+            # that has only just started may not have written it yet, so the read is held until it is there)
+            cells = memory.read(APP, "stats") or memory.read(APP, "stats", "", after=0, wait_s=3.0)
+            started = next((c["bag"].get("started") for c in cells if isinstance(c.get("bag"), dict)), None)
         except ribbit.RibbitError:
             started = None
         # a memory that replaced another: not the first, and not the same RAM host found again after only the session ended
         memory.after_another = self.memories > 1 and not (self._where == where and started is not None and started == self._host_started)
         self.replaced += 1 if memory.after_another else 0
+        # [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] (Seattle7, 1 Dec 2026: its session was ended and
+        # opened again on the same RAM host, and its claimant then ran three races from before it had started -- their
+        # go cells were still in that memory, and it read the family from its beginning.) A memory's number is which
+        # memory it is, not which session: the same memory found again has the same number, and a reader's place in a
+        # family of it (cells_after's marks) stands.
+        memory.number = self.replaced + 1
         event = self._what_happened(self._where, where, self._host_started, started); self._where, self._host_started = where, started
         was, self.memory = self.memory, memory                # one store, replaced whole, by this thread only
         print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: %s, %s's RAM at %s (%s)%s; %d of its own issue(s) and won claim(s) and %d other cell(s) of its own made again in this memory; nobody is waited for"
@@ -282,7 +291,17 @@ class RibbitClaimStore:
             memory = self.memory
             try:
                 return call(memory)
-            except ribbit.RibbitError:
+            except ribbit.RibbitError as e:
+                # [A_CALL_NOT_ANSWERED_IS_MADE_AGAIN_V1] (Seattle7, 1 Dec 2026: a read held on the go was not answered within its
+                # time on a session that had not ended; this store took the session for ended and waited for another,
+                # which only its ending brings, and the claimant stood there until it was stopped by hand.) A call that
+                # was not answered in its time, on the memory this participant is still on, is made again there: it
+                # carries its own number, and the memory answers a call made again as it answered before. If the
+                # session has ended meanwhile, the call made again says so and goes to the next memory as below.
+                if "no reply within the timeout" in str(e) and memory is self.memory:
+                    print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: a call was not answered within its time by the RAM host at %s, and the session has not ended; made again"
+                          % (self.who, memory.where.split("/")[0]), file=sys.stderr, flush=True)
+                    continue
                 if "ESTALE" not in str(sys.exc_info()[1]) and memory is self.memory and not self._session_ended(memory):
                     raise                                     # the memory is there and refused this call: the caller's to know
                 memory.replaced.wait()
@@ -408,6 +427,46 @@ class RibbitClaimStore:
 
     def claim(self, *, ticket_id, ticket_sha256, now):
         return self.claim_as_it_stands(ticket_id, ticket_sha256, now)[0]
+
+    def claim_many(self, claims, at_once=1000):
+        """[MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] (John's nodes, 1 Dec 2026: a machine 100 ms from the RAM host finished a race
+        seven times later than one beside it -- "That indicates sequential operations again": each claim was a call a
+        thread waited on.) claims: [(ticket_id, ticket_sha256, now)]. Each is the same claim `claim` makes, with the same
+        answer; those the ticket itself must answer are sent `at_once` at a time, all in flight together on this
+        SARA's one session, and no thread waits on any one. Returns [(TicketClaim, milliseconds it took)] in order.
+        Between one lot and the next, what this SARA has seen won meanwhile is answered here with no call."""
+        out = [None] * len(claims)
+        for a in range(0, len(claims), at_once):
+            lot, ask = list(enumerate(claims[a:a + at_once], a)), []
+            for i, (ticket_id, sha, now) in lot:
+                t0 = time.perf_counter()
+                seen = self._as_seen(ticket_id, sha, float(now))
+                if seen:
+                    self.answered_here += 1
+                    out[i] = (TicketClaim(False, ticket_id, self.REASON[seen[0]]), 1000 * (time.perf_counter() - t0))
+                else:
+                    ask.append((i, ticket_id, sha, float(now), next(self._n)))
+            if not ask:
+                continue
+            made, began = [], time.monotonic()
+            def call(memory):
+                made.append(memory)
+                older = time.monotonic() - began if len(made) > 1 else 0.0          # [A_HELD_CLAIM_AGES_V1]
+                bodies = [{"who": self.who, "ticket": t, "sha": sha, "n": n, "at": now + older} for _, t, sha, now, n in ask]
+                return bodies, memory.call_many("POST", memory.api + "?op=claim", [json.dumps(b) for b in bodies])
+            bodies, answers = self._in_the_memory(call)
+            for (i, ticket_id, sha, now, n), body, (ms, r) in zip(ask, bodies, answers):
+                if not r.get("ok"):
+                    raise RuntimeError("%s refused claim of %s: %s" % (made[-1].where, ticket_id, r.get("error", r)))
+                state, outcome = r["state"], r["outcome"]
+                if outcome == "absent" and made[-1].after_another:
+                    outcome = "unknown"                       # [A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1]
+                if outcome == "claimed":
+                    self._mine[("claim", ticket_id)] = dict(body, at=float(state["at"]), held=1)
+                    out[i] = (TicketClaim(True, ticket_id, "ticket claimed for one-time host execution", float(state["at"])), ms)
+                else:
+                    out[i] = (TicketClaim(False, ticket_id, self.REASON[outcome]), ms)
+        return out
 
     def status(self, ticket_id):
         def read(memory):                                     # [EACH_FACT_ITS_OWN_CELL_V1] two reads of one cell each: its issue, then its win
