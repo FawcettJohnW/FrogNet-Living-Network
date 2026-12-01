@@ -12,6 +12,8 @@ what is left. It stands on its own: read it before touching the frame.
 - "Key progression requires a valid key." "Advance the current secret. Not hunt around for another matching role."
   The walk of up to 100 steps exists only for a machine that missed a key change (ruling of 28 November).
 - "Add an explicit thread yield at the end of each iteration. That lets cores run." (1 December, of a Role's walk.)
+- "Look for any other opportunities for explicit thread management like that. We do not dominate cores any more than
+  we do the wire." (1 December.)
 - "It would be faster and more stable if the daemon python code called the C++ library."
 - "Crypto is also more secure in c++."
 - "Having one library gets rid of that kind of drift."
@@ -86,18 +88,78 @@ Sealing and sending at one end, opening and taking at the other, over a socket p
 
 These are on one machine with the caller in Python. They are not yet a run of the daemon in the simulator.
 
+## The daemon and proxy on the library (1 December)
+
+`core/channel_carrier.py` builds `core/channel_frame_lib.Link` where it built `core/channel_frame.Link`
+(`[THE_DAEMON_CALLS_THE_FRAME_LIBRARY_V1]`, carrier build `channel-carrier-v10-20261201a`, library
+`channel-frame-cpp-v11-20261201e`). Python keeps the socket or the wire session's pipe, the one thread that writes and
+the one that reads. Every byte goes through the library. The library gained four calls for it: `pack_on` (a message
+on a sequence the far end named), `last` (the packet ID of the message just packed), `named`, and `take_learned` (what
+a frame proved for a Role, for the process's other connections).
+
+`[THE_SECRET_IS_AT_THE_LATER_STEP_V1]` came out of the first simulator run. A node has one secret file and each process
+is told of a new setting by its own held read, so for a moment the file is a step past the setting a connection was
+given. The library read the secret at the setting's step and could not go back: 3 of 418 round trips ended at a key
+change (89 of 92). It now starts from the later of the two steps. The Python frame did not meet this because the
+process kept the secret in memory beside its setting.
+
+| Run on the same 2-core machine | Channel test | Round trips | Slowest |
+|---|---|---|---|
+| Python frame | 92 of 92 | 406, 0 failed | 591 ms |
+| The library, first run | 89 of 92 | 418, 3 failed | 401 ms |
+| The library, with the later-step rule | 92 of 92 | 406, 0 failed | 447 ms |
+
+The other steps of `simulation/roles_exercise_tier.py` on the library, each RESULT PASS: `chat`, `chat-again`,
+`admin-restart`, `test-while-sealed` (`docs/results-v16-20261201/daemon-on-the-library-step-*.txt`).
+
+The channel test is a test of correctness at light load: both processes spend it waiting. The time for a new setting
+to reach every end is 690 to 1,040 ms with either frame, and is the held reads, not the frame. The speed of the frame
+is in the measurements above.
+
+`libchannel_frame.so` is built by hand into `ribbit/cpp/bin` (the command is at the top of
+`ribbit/cpp/tests/test_channel_frame_oracle.py`). The nodes' build of it, aarch64 first, is not written.
+
+## Cores: where a thread holds one, and where it does not (survey of 1 December)
+
+The rule: a thread gives its core up when others have work, as an end gives the wire up.
+
+Done:
+- `Codec::search`: a Role's walk yields after each step (above).
+
+Found, not yet changed:
+1. `ribbit/cpp/src/ram_host.cpp`, the two drain loops (a session's tasks near line 812, the ordered tasks near line
+   856): `while (popped != pushed) { if ((n = pop())) ... }` spins without giving the core up while a task has been
+   counted and not yet linked. A yield belongs where `pop()` returns nothing.
+2. The same two loops run every task a session has queued before the worker takes another session's. A busy session
+   holds a worker for as long as it has work. Giving the worker back after each task, or each few, is the same rule.
+   It changes the RAM host's scheduling, so it is measured with the Ribbit benches before it is kept.
+3. `daemon/engine/session.py`: two `ThreadPoolExecutor`s of fixed size (256, and four for each database connection).
+   Python's pool starts a thread when one is needed and never ends it. The rule for pools here is up when one is
+   needed and down after a minute idle.
+4. Already right: `frogram.cpp` (line 756) and the work ring (`ram_host.cpp` line 443) yield when they must wait; the
+   session queues wait on a futex; the lock-free retry loops finish in a try or two, and a yield there would slow them.
+
+Python cannot be given this by a yield: the interpreter runs one thread at a time and takes it away every 5 ms. A
+Python thread stops holding the others up when its work is in the library, which runs with the interpreter released.
+
+## The proxy, the daemon and the tunnel daemon: what a profile shows (1 December)
+
+`py-spy record` for 150 seconds on one node's daemon and proxy during the channel test
+(`/home/claude/audit/profile-20261201/`, not in the tree). Every frame at the top of both is a wait: held reads
+(`frognet_held.Holder.wait_until`, 27% and 35% of samples), the worker pool waiting for work, sockets waiting for bytes.
+Nothing in either process is busy at that load, so this profile names no hot path. Finding one needs a run that loads
+the proxy, profiled the same way.
+
+The tunnel daemon (`internet_tunnels_v3`) waits on events (held sessions, inotify) and polls in one place, the 100 ms
+handshake wait. It starts other programs (`wg`, `ip`) in 35 places across `poll.py`, `region.py`, `wg.py`, `graph_apply.py`
+and `config.py`. Each is a process started and waited for. It is not profiled: the simulator here does not run it
+with WireGuard, and it needs a profile on a node.
+
 ## Left to do, in this order
 
-1. **The daemon on the codec.** `core/channel_carrier.py` builds `F.Link` in four places and uses these members of it:
-   `submit`, `submit_on`, `submit_reply`, `named_to_this_end`, `setting_changed`, `running`, `pump`, `close`, and the
-   attributes `_deliver`, `on_broken`, `on_sent`, `on_running`, `far`, `sock`, `received`, `wire_failed`, `gone`,
-   `_in`, `_answered`. The connection is a socket or a pipe (chorus, openqasm). The replacement is a Link with the same
-   members that keeps the socket or pipe and the one writer in Python and gives every byte to the codec.
-   Two things the codec does not hand to Python today and the daemon needs:
-   - what a frame proved for a Role (`channel_setting.learned`), so the process's other connections run it. The codec
-     keeps it for its own connection only. It needs one call in `channel_frame_c.cpp` that returns it.
-   - the Role's setting, pushed into the codec with `cf_setting` whenever the held read fires (`setting_changed`).
-   `core/channel_setting.py`, `channel_admin.py`, `channel_test.py`, `channel_chat.py`, `chorus.py` and `openqasm.py`
+1. **Finish the daemon on the library.** The connections are on it (above). Left: the wire tiers and the full gate
+   (`simulation/run_all.py`) on it; the nodes' build of the library;
+   and the rest of the Python frame's callers. `core/channel_setting.py`, `channel_admin.py`, `channel_test.py`, `channel_chat.py`, `chorus.py` and `openqasm.py`
    also import the Python frame, for the secret store, the key tag, the setting's check and the protocol registry.
    The library has `cf_secret`, `cf_key_tag`, `cf_check_of` and `cf_take_setting` for those.
    Proof: every step of `simulation/roles_exercise_tier.py` (the channel test is 92 checks), then the wire tiers.
