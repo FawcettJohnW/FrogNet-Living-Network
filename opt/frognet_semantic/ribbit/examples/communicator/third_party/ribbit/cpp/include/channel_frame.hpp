@@ -60,7 +60,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v10-20261201a (the frame of channel-frame-v16-20261129a)";
+constexpr const char* BUILD = "channel-frame-cpp-v10-20261201b (the frame of channel-frame-v16-20261129a)";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -223,7 +223,7 @@ private:
     bool take(Bytes& body);
     void frame(const Bytes& body, std::vector<Message>& out);
     bool try_open(const Bytes& key, const std::string& protection, const Bytes& body, Bytes& inner);
-    bool search(const std::string& role, const Bytes& body, Bytes& inner, Side& found, int& ahead, const std::atomic<bool>* opened = nullptr);
+    bool search(const std::string& role, const Bytes& body, Bytes& inner, Side& found, int& ahead, const std::atomic<bool>* opened = nullptr, int first_step = 0, int last_step = MAX_STEPS_AHEAD);
     bool search_every_role(const std::vector<std::string>& roles, const Bytes& body, Bytes& inner, Side& found, int& ahead, std::string& role);
     void learn(const std::string& role, const Side& f, int ahead);
     void found(const std::string& role, Side* side, const Side& f, int ahead);

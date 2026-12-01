@@ -826,7 +826,8 @@ bool Codec::try_open(const Bytes& key, const std::string& protection, const Byte
 // a time, in memory, and at each step its key is tried on this frame under each registered algorithm. Nothing is
 // written to the secret's file here.
 // `opened` is set when another Role's key has opened the frame: this Role's walk ends at its next step.
-bool Codec::search(const std::string& role, const Bytes& body, Bytes& inner, Side& found, int& ahead_out, const std::atomic<bool>* opened) {
+// The steps tried are first_step to last_step ahead of the step this machine is at.
+bool Codec::search(const std::string& role, const Bytes& body, Bytes& inner, Side& found, int& ahead_out, const std::atomic<bool>* opened, int first_step, int last_step) {
     Secret at;
     long base = 0;
     try {
@@ -835,9 +836,10 @@ bool Codec::search(const std::string& role, const Bytes& body, Bytes& inner, Sid
         base = held && held->number && held->step >= 0 ? held->step : at.step;
     } catch (const DoesNotOpen&) { return false; }
     Bytes secret = at.value;
-    for (int ahead = 0; ahead <= MAX_STEPS_AHEAD; ++ahead) {
+    for (int ahead = 0; ahead <= last_step; ++ahead) {
         if (opened && opened->load(std::memory_order_relaxed)) return false;
         if (ahead) secret = next_secret(secret, lower(role), base + ahead);
+        if (ahead < first_step) continue;
         const Bytes key = key_for(secret, lower(role));
         for (auto& kv : protections()) {
             if (!try_open(key, kv.first, body, inner)) continue;
@@ -891,7 +893,8 @@ KeySearchThreads& key_search_threads() { static auto* t = new KeySearchThreads; 
 // [EVERY_ROLES_KEYS_ARE_TRIED_AT_ONCE_V1] John, 30 Nov 2026: "Just hand the whole thing over to multiple threads. Only
 // one will work." "Each thread tries its current key, then advances through 100 iterations. It doesn't have to reset
 // the current key to do that. If it hits, it does the advance." "The winning thread sets the tuples."
-// A frame no key in use opens is given to one thread for each Role this machine holds a secret for, all at once. Each
+// A frame no key in use opens is tried under every Role's current key, and when none opens it, it is given to one
+// thread for each Role this machine holds a secret for, all at once. Each
 // walks its own Role's secret forward in memory ([THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1]). At most one Role's
 // key opens the frame, since every Role has a secret of its own. The thread whose key opens it records what the frame
 // proved for the Role (learn) and the other walks end at their next step. A cipher checks its tag after the whole
@@ -900,6 +903,16 @@ KeySearchThreads& key_search_threads() { static auto* t = new KeySearchThreads; 
 bool Codec::search_every_role(const std::vector<std::string>& roles, const Bytes& body, Bytes& inner, Side& found, int& ahead, std::string& role) {
     if (roles.empty()) return false;
     const auto began = std::chrono::steady_clock::now();
+    // Every Role's current key first, on this thread: one try a Role, and in a network where nobody missed a key change
+    // one of them opens the frame. Measured 1 Dec 2026 on 2 cores with a thread a Role from the first try: about half a
+    // millisecond for each Role held, because the wrong Roles' walks of 100 steps held the cores before the right
+    // Role's thread ran. The walks go to the threads only when no current key opens the frame.
+    for (const auto& r : roles) {
+        bool ok = false;
+        try { ok = search(r, body, inner, found, ahead, nullptr, 0, 0); }
+        catch (const std::exception& e) { say("from " + far_ + ": the key search for '" + r + "' stopped: " + e.what()); }
+        if (ok) { role = r; learn(r, found, 0); return true; }
+    }
     struct All {
         std::mutex m; std::condition_variable done; size_t left = 0; std::atomic<bool> opened{false};
         bool got = false; std::string role; Bytes inner; Side f; int ahead = 0;
@@ -909,7 +922,7 @@ bool Codec::search_every_role(const std::vector<std::string>& roles, const Bytes
     for (const auto& r : roles) {
         key_search_threads().run([this, all, r, &body] {
             Bytes in; Side f; int a = 0; bool ok = false;
-            try { ok = search(r, body, in, f, a, &all->opened); }
+            try { ok = search(r, body, in, f, a, &all->opened, 1, MAX_STEPS_AHEAD); }
             catch (const std::exception& e) { say("from " + far_ + ": the key search for '" + r + "' stopped: " + e.what()); }
             bool won = false;
             {
@@ -928,7 +941,7 @@ bool Codec::search_every_role(const std::vector<std::string>& roles, const Bytes
     all->done.wait(g, [&] { return all->left == 0; });
     const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
     char t[32]; std::snprintf(t, sizeof t, "%.6f", took);
-    say("[EVERY_ROLES_KEYS_ARE_TRIED_AT_ONCE_V1] from " + far_ + ": a sealed frame of " + std::to_string(body.size()) + " bytes that no key in use opens was tried under "
+    say("[EVERY_ROLES_KEYS_ARE_TRIED_AT_ONCE_V1] from " + far_ + ": a sealed frame of " + std::to_string(body.size()) + " bytes that no Role's current key opens was tried under "
         + std::to_string(roles.size()) + " Role(s) at once, a thread each, in " + t + " s (" + std::to_string(key_search_threads().started()) + " key-search thread(s) started so far): "
         + (all->got ? "opened by '" + all->role + "', " + std::to_string(all->ahead) + " step(s) ahead, " + all->f.protection : std::string("opened by none")));
     if (!all->got) return false;
