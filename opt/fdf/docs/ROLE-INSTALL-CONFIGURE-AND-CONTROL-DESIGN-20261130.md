@@ -1,6 +1,6 @@
 # A Role, installed, configured and controlled: the base, worked out from WorldShepherd
 
-John W. Fawcett · 30 November 2026 · design, revision f
+John W. Fawcett · 30 November 2026 · design, revision g
 
 John, 30 November 2026: "We need to treat this as an opportunity to work out [what] the generic, base class, role
 installation and configuration processes are, including an Android and a Windows configuration and control app, that
@@ -98,6 +98,8 @@ Every setting below has a default, so that a Role nobody has customized runs. "T
 | **A new key** | only when the Admin asks for one | **by itself, on the events the Role names** (below), and when the Admin asks |
 | **The Role's secret** | a file made on a machine by the Admin's tool; carried to other machines by hand | made at the first install; carried by the QR code or the inherited admission |
 | **Port taken, handler, delivery target** | fixed in code for the web path | the three settings of the 30 November ruling |
+| **The graphical installer** | none: a Role is installed from a node's console, and the Windows app is a zip with a launcher | **on or off**, the Role's setting (below) |
+| **The splash screen** | OpenEOC's app has one, shown by the base, with OpenEOC's logo fixed in the page (`ui/index.html`, `ui/base.js`) | **the Role's own:** its picture, its name, a line of text, its colours; shown by the installer and by the Role's apps |
 | **Stats** | none common | which of the Role's own are shown; never more than one write a second |
 | **Tests** | each Role's own | the Role's named tests |
 
@@ -117,6 +119,24 @@ wanted.
 
 The write is made by the machine serving the Role's memory, which holds the Role's secret. Today the setting's only
 writer is the Admin's tool. This adds one writer, and only for this one field.
+
+### The graphical installer and its splash screen
+
+John, 30 November 2026: "it should probably offer a customizable splash screen if the GUI installer is enabled."
+
+There is no graphical installer in the tree today. With the setting on, the Role's Admin app is the installer: opened
+the first time on Windows or Android, it shows the Role's splash screen, asks the two questions, runs the install on
+the node the device is attached to, and shows each step as it is done. With the setting off, the install is the
+console command and nothing else changes.
+
+The splash screen is the base's, and what it shows is the Role's. The base already puts a splash up and takes it down
+when the app is connected; the picture is fixed in the page. The Role names its own in `role.json`:
+
+    "installer": { "gui": true,
+                   "splash": { "picture": "admin/splash.svg", "name": "WorldShepherd",
+                               "line": "Execution authorization on FrogNet", "background": "#ffffff" } }
+
+The Admin changes it afterward like any other setting. A Role that names none gets the base's, with the Role's name.
 
 ### The Admin's two acts
 
@@ -151,6 +171,7 @@ and protocol are local to the role."
 | Adopting a changed configuration | automatic, by held read | automatic |
 | Separating a node's shared service | `worldshepherd setup`, by hand | asked once, then done by the install |
 | Making the tarballs | each Role's script | `fdf-app pack` |
+| Installing with no console | not possible | the graphical installer, if the Role turns it on |
 | Placing the API and handler modules | by hand | the install |
 | Making the Role's secret | the Admin's tool, by hand | the first install |
 | Carrying the secret to a machine | by hand | admission |
