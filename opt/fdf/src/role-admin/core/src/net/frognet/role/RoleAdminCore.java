@@ -227,11 +227,18 @@ public class RoleAdminCore {
                 stats.remove(ram).stop(); statsAt.remove(ram); unfollowed(ram);
                 out("ev", "stats", "ram", ram, "at", "", "cells", Json.o());
             }
+        // [EVENTS_NOT_TIMERS_V1] a follower whose RAM host was not answering opens its session again now: what the door
+        // just said (a machine's answer, a RAM served, a RAM host started) is the event. Nothing retries on a timer.
+        for (Follower f : stats.values()) if (!f.up()) f.again();
         for (Map.Entry<String, Object> e : served.entrySet()) {
             final String ram = e.getKey(), at = Json.str(e.getValue());
             if (at.isEmpty() || stats.containsKey(ram)) continue;
             final String h = at.substring(0, at.lastIndexOf(':')); final int pt = Integer.parseInt(at.substring(at.lastIndexOf(':') + 1));
-            final Follower.Log lg = new Follower.Log() { public void say(String l) { if (l.contains("FAIL")) out("ev", "error", "text", ram + "'s stats: " + l); } };
+            // a RAM host that stops answering is said once, as what is so; where the RAM is served next comes from the door
+            final Follower.Log lg = new Follower.Log() { public void say(String l) {
+                boolean mine; synchronized (RoleAdminCore.this) { mine = at.equals(statsAt.get(ram)); }
+                if (mine && l.contains("FAIL")) RoleAdminCore.this.say(ram + "'s RAM host at " + at + " is not answering");
+            } };
             statsAt.put(ram, at);
             stats.put(ram, new Follower("role-admin-stats", h, pt, API, role, "stats", lg, null, new Runnable() { public void run() {
                 Follower f; synchronized (RoleAdminCore.this) { f = stats.get(ram); }

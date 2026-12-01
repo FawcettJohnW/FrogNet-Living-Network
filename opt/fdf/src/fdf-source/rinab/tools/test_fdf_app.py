@@ -446,7 +446,7 @@ try:
         # WorldShepherd's own calls, made by a SARA's store on its own session (SARA=DIR: Brandon Ray Davis's Sara_pro
         # checkout, which the store's results are; it is not in this tree)
         SARA = os.environ.get("SARA", "")
-        q = subprocess.run([sys.executable, "-c", "import sys, time\nfrom ribbit_claim_store import RibbitClaimStore\ns = RibbitClaimStore(sys.argv[1], 'sara')\n"
+        q = subprocess.run([os.environ.get("SARA_PYTHON") or sys.executable, "-c", "import sys, time\nfrom ribbit_claim_store import RibbitClaimStore\ns = RibbitClaimStore(sys.argv[1], 'sara')\n"
                             "won = 0\nfor i in range(5):\n    s.register(ticket_id='A%d' % i, ticket_sha256='s%d' % i, expires_at=time.time() + 600)\n"
                             "    won += s.claim(ticket_id='A%d' % i, ticket_sha256='s%d' % i, now=time.time()).ok\nprint('WON', won)", first],
                            env=dict(os.environ, PYTHONPATH=os.pathsep.join([SARA, WS, os.path.join(WS, "lib"), os.path.join(WS, "harness"), os.environ["FDF_PY"]]),
@@ -475,7 +475,48 @@ try:
               "20 Change RAM host in the Admin app: named a, served on a %d ms after (%s), every machine adopted it, the stats followed to the new host and the RAM "
               "host program kept in the configuration; given back, on c again (%s); a setting of the master configuration and one of the Role's own changed (%s, %s)"
               % (took, on_a, on_c, (setd or {}).get("partition"), (setd or {}).get("role"))
-              + "".join("; the core said: " + e["text"][:300] for e in evs[n0:] if e.get("ev") == "error"))
+              + "".join("; the core said: " + e["text"][:300] for e in evs[n0:] if e.get("ev") == "error")
+              + ("" if s2 and ok3 else "; NOT SEEN: %s%s; stats events since: %s" % ("" if s2 else "the stats at the new host ", "" if ok3 else "three machines' answers ",
+                 [(e.get("at"), len(e.get("cells") or {})) for e in evs[n0:] if e.get("ev") == "stats"])))
+
+        # [ROLE_ADMIN_BASE_V1] the Admin app's real page in a browser, with WorldShepherd's own splash and layer, on the
+        # same core (RoleDevHost): what the admin sees and clicks
+        from playwright.sync_api import sync_playwright
+        UI = T + "/ui"; shutil.copytree(os.path.join(SRC2, "role-admin", "ui"), UI)
+        for f_ in ("role.js", "splash.svg"): shutil.copy(os.path.join(WS, "admin", f_), UI)
+        HP = free(); SHOTS = os.environ.get("SHOTS", "")
+        init = {"door": DOOR, "role": "worldshepherd", "name": "WorldShepherd", "lockRole": True, "build": "role-admin", "user": "brandon",
+                "splash": dict(rj["installer"]["splash"], picture="splash.svg")}
+        procs.append(subprocess.Popen(["java", "-cp", CP, "RoleDevHost", UI, str(HP), json.dumps(init)], stdout=open(T + "/devhost.log", "w"), stderr=subprocess.STDOUT))
+        time.sleep(1.5)
+        with sync_playwright() as pw:
+            br = pw.chromium.launch(); pg = br.new_context(viewport={"width": 1280, "height": 1000}).new_page()
+            pg.goto("http://127.0.0.1:%d/" % HP)
+            splash = pg.evaluate("document.querySelector('#splash img') && document.querySelector('#splash img').getAttribute('src')")
+            if SHOTS: pg.evaluate("document.querySelector('#splash').classList.remove('gone')"); pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-1-splash.png")); pg.evaluate("document.querySelector('#splash').classList.add('gone')")
+            pg.wait_for_selector("#connect:not([hidden])", timeout=8000)
+            title0 = pg.title(); role_asked = pg.is_visible("#roleRow")
+            pg.fill("[name=password]", "nope"); pg.click("#connect button")
+            pg.wait_for_function("/not worldshepherd's admin/.test(document.querySelector('#cstatus').textContent)", timeout=15000)
+            pg.fill("[name=password]", "ws-2026"); pg.click("#connect button")
+            pg.wait_for_selector("#app:not([hidden])", timeout=15000)
+            pg.wait_for_function("document.querySelectorAll('#machines tr').length === 4 && document.querySelector('[data-stat=tickets_issued]')", timeout=20000)
+            issued = pg.inner_text("[data-stat=tickets_issued]"); heads = pg.evaluate("[...document.querySelectorAll('section h2')].map(h => h.textContent)")
+            tickets = pg.inner_text("#tickets")
+            if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-2-connected.png"), full_page=True)
+            pg.select_option("#host-general", "guid-b"); pg.click("[data-act=host]")
+            pg.wait_for_function("/the admin: node-b/.test(document.querySelector('#ramhost').textContent) && /node-b 127\\.0\\.2\\.1/.test(document.querySelector('#ramhost').textContent)", timeout=25000)
+            pg.wait_for_function("document.querySelector('[data-stat=tickets_issued]') && document.querySelector('[data-stat=tickets_issued]').textContent === '0'", timeout=20000)
+            moved_txt = pg.inner_text("#ramhost")
+            if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-3-ram-host-changed.png"), full_page=True)
+            pg.select_option("#host-general", ""); pg.click("[data-act=host]")
+            pg.wait_for_function("/the calculation/.test(document.querySelector('#ramhost td:nth-child(3)').textContent) && /node-c/.test(document.querySelector('#ramhost').textContent)", timeout=25000)
+            br.close()
+        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Stats", "Tickets"]
+              and "Authorized (consumed), once each" in tickets and "node-b" in moved_txt,
+              "21 the Admin app's page: WorldShepherd's own splash, the window named %s, opened on its Role with no Role asked; a wrong password refused; connected: "
+              "the panels %s, tickets issued shown as %s from the held stats; Change RAM host to node-b on the screen, the memory there is a new one (tickets "
+              "issued 0), then back to the calculation (node-c)" % (title0, heads, issued))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()

@@ -1,10 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 260" role="img" aria-label="WorldShepherd on FrogNet">
- <rect width="640" height="260" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 230" role="img" aria-label="WorldShepherd on FrogNet">
+ <rect width="640" height="230" fill="#ffffff"/>
  <g transform="translate(48 70)">
   <path d="M0 14a14 14 0 0 1 14-14h92a14 14 0 0 1 14 14v22a12 12 0 0 0 0 24v22a14 14 0 0 1-14 14H14a14 14 0 0 1-14-14V60a12 12 0 0 0 0-24z" fill="#1f6f4a"/>
   <path d="M34 62l18 18 36-40" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
  </g>
  <text x="196" y="122" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="54" font-weight="700" fill="#14261d">WorldShepherd</text>
  <text x="198" y="160" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="20" fill="#4c6157">One execution authorization for each ticket</text>
- <text x="198" y="212" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#7b8c83">Powered by the FrogNet Living Network</text>
 </svg>
