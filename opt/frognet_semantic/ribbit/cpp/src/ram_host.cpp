@@ -117,23 +117,33 @@ bool recv_frame(int fd, std::string& f) { std::string l; if (!recv_n(fd, 4, l)) 
 // were an eighth of the memory host's CPU at 20k writes/s
 struct FrameReader {
     int fd; std::string b; size_t p = 0;
+    // [A_SESSION_SAYS_WHY_IT_ENDED_V1] (John's nodes, 2026-12-01: one claimant's session was closed by its RAM host in two
+    // 400,000-ticket races the other six finished, and nothing said why.) What ended the reading of this socket:
+    // the far end closed it, the kernel gave it up (its error; ETIMEDOUT is the 5 s without an answer of
+    // [KEEPALIVE_5S_V1]), or a frame that is not one (its length, or its first four bytes).
+    std::string why;
     explicit FrameReader(int f) : fd(f) { b.reserve(256 * 1024); }
     bool fill(size_t need) {                            // at least `need` bytes after p
         while (b.size() - p < need) {
             if (p > 0 && p == b.size()) { b.clear(); p = 0; } else if (p > 128 * 1024) { b.erase(0, p); p = 0; }
             const size_t at = b.size(); const size_t want = std::max<size_t>(64 * 1024, need - (b.size() - p));
             b.resize(at + want); ssize_t r = ::recv(fd, &b[at], want, 0);
-            if (r <= 0) { b.resize(at); return false; }
+            if (r <= 0) { const int e = errno; b.resize(at);
+                why = r == 0 ? "the far end closed it" : std::string("the kernel gave it up: ") + strerror(e) +
+                      (e == ETIMEDOUT ? " (nothing from the far end for 5 s: its keepalive and user timeout)" : "");
+                return false; }
             b.resize(at + size_t(r));
         }
         return true;
     }
     bool frame(std::string& f) {
         if (!fill(4)) return false;
-        const uint32_t n = rd32(b, p); if (n < 5 || n > MAX_FRAME) return false;
+        const uint32_t n = rd32(b, p);
+        if (n < 5 || n > MAX_FRAME) { why = "a frame that is not one: its length says " + std::to_string(n) + " bytes"; return false; }
         if (!fill(4 + size_t(n))) return false;
         f.assign(b, p + 4, n); p += 4 + size_t(n);
-        return !f.compare(0, 4, MAGIC);
+        if (f.compare(0, 4, MAGIC)) { why = "a frame that is not one: " + std::to_string(n) + " bytes that do not begin as a frame does"; return false; }
+        return true;
     }
 };
 bool send_frame(int fd, const std::string& f) { return send_all(fd, be32(uint32_t(f.size())) + f); }
@@ -190,7 +200,7 @@ std::string ok_rows(const std::vector<Cell>& rows) { std::string o = "{\"ok\":tr
              ",\"instance\":" + Json::quote(c.instance) + ",\"bag\":" + (c.gone ? std::string("null,\"gone\":true") : c.text()) + ",\"updated_epoch\":" + u + "}"; }
     return o + "]}"; }
 }  // (anonymous) -- the platform's public functions are outside it
-#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.75"   // 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
+#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.76"   // 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
 namespace ribbit {
 Reply error_reply(int status, const std::string& msg) { return Reply{status, "{\"ok\":false,\"error\":" + Json::quote(msg) + "}"}; }
 const char* platform_version() { return RIBBIT_PLATFORM_VERSION; }
@@ -1324,10 +1334,12 @@ void serve(int fd, std::string peer) {
     // [RECEIVES_GATHERED_V1] A request's sequence number is its place among the session's requests. A cell write is not
     // a request -- its writer sends it on the request socket itself, outside the session's numbering, and nothing answers
     // it -- so it takes none; its refusal, if any, carries CELL_SEQ. [WRITER_SENDS_ITS_OWN_V1]
+    std::string why_down; uint64_t cell_writes = 0;
     { FrameReader rd(fd); while (rd.frame(f)) {
-          if (f.size() > 5 && uint8_t(f[4]) == cellwire::OP_CELL_WRITE) cell_write_frame(s, CELL_SEQ, f);
-          else handle_frame(s, seq++, f); } }
-    logline("session down " + peer + " " + token + " after " + std::to_string(seq) + " requests" +
+          if (f.size() > 5 && uint8_t(f[4]) == cellwire::OP_CELL_WRITE) { cell_write_frame(s, CELL_SEQ, f); ++cell_writes; }
+          else handle_frame(s, seq++, f); }
+      why_down = rd.why; }
+    logline("session down " + peer + " " + token + ": " + why_down + "; after " + std::to_string(seq) + " requests and " + std::to_string(cell_writes) + " cell writes" +
             (s->eng ? ", " + std::to_string(s->data_frames) + " replies (" + std::to_string(s->data_bytes) + " B) on the data socket" : "") +
             // [SOCKET_SAYS_WHAT_HELD_IT_V1] the replies leave on the return socket: what held it back
             " [DIAG-SOCK] req: " + tcpdiag::line(fd) + " | ret: " + tcpdiag::line(s->ret));

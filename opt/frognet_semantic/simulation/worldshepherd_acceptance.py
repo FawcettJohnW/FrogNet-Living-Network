@@ -109,7 +109,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 import slowlink as SL                         # noqa: E402
 
-BUILD = "worldshepherd-acceptance 2026-11-30d [WS_ACCEPTANCE_V1] [WS_BOUNDARY_V1] [WS_BOUNDARY_TRACE_V1] for worldshepherd-ribbit 0.12"
+BUILD = "worldshepherd-acceptance 2026-11-30d [WS_ACCEPTANCE_V1] [WS_BOUNDARY_V1] [WS_BOUNDARY_TRACE_V1] for worldshepherd-ribbit 0.15"
 EXAMPLE = os.path.normpath(os.path.join(_HERE, "..", "ribbit", "examples", "worldshepherd"))
 FDF_PY = os.path.normpath(os.path.join(_HERE, "..", "..", "fdf", "src", "fdf-source", "fdf", "lib", "python"))
 os.environ.setdefault("FDF_PY", FDF_PY)

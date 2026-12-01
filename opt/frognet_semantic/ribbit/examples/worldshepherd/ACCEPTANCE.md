@@ -518,3 +518,23 @@ general RAM host before them, which is also built with another allocator). On th
   sides of a real partition is not run.
 - **The SQL adapter.** The study runs `RibbitClaimStore`. His `PostgresClaimStore` on the same cells is covered by
   his 31 tests and the race, not by the injections.
+
+## 0.15 (2026-12-01): a session ended is not a memory replaced, and a RAM host says why a session ended
+
+On John's seven nodes, in two 400,000-ticket races on 0.13, Seattle7's claimant ended with "the far end closed the
+connection" while writing its win cells. The RAM host (on Seattle3B) was never stopped and the other six claimants
+finished on it. Nothing on any node said why: a RAM host's "session down" line goes to its stdout, and `fdf-app`
+kept only its stderr.
+
+| tag | what changed |
+|---|---|
+| `[A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1]` (fdf-app r60) | a RAM host's stdout and stderr are both in `/opt/fdf/var/app-<role>-<ram>.log` |
+| `[A_SESSION_SAYS_WHY_IT_ENDED_V1]` (platform 0.76) | the host's `session down` line says what ended the session: the far end closed it; the kernel gave it up (with its error; ETIMEDOUT is the 5 s of `[KEEPALIVE_5S_V1]`); or a frame that is not one (its length, or how it begins). It also carries the requests and cell writes taken and the socket's `[DIAG-SOCK]` counters |
+| `[A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1]` (0.15) | a participant whose session is ended opens it again and reads its RAM host's stats cell: the same `started` at the same address is the same memory, said so in THE NETWORK EVENT, not counted as a memory replaced (`store.replaced`), and "absent" on it is absent, not unknown |
+
+`harness/test_a_session_ended_by_the_far_end.py`: a SARA claims 600 tickets through a relay that stands for the path;
+the path stops under it; the RAM host is never stopped. All 600 claims are answered, the event is said, no ticket has
+two winners. Results: `results/session-ended-0.15-20261201/`.
+
+Not known: what ended Seattle7's session on the real nodes. The next 400,000-ticket race on r60 says it, in the RAM
+host's log on the node that serves the RAM.

@@ -71,7 +71,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.14 2026-11-30d [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.15 2026-12-01a [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -95,8 +95,10 @@ class RibbitClaimStore:
         # Assume a network event has happened. What was it?") Any other cell of this participant's own (keep): here,
         # outside the RAM, and written again in whatever memory this participant is on next, after its tickets.
         self._cells = {}                                      # (service, variable, instance) -> (bag, goes with the session)
-        self.memories = 0                                     # how many memories this participant has been on
+        self.memories = 0                                     # how many sessions this participant has had on a memory
+        self.replaced = 0                                     # of those, how many were on a memory that replaced the one before
         self._where = None                                    # where the one before this was
+        self._host_started = None                             # and when its RAM host said it started (its stats cell)
         self.memory = None
         self._attach("opened")
         threading.Thread(target=self._hold_the_saras, daemon=True, name="worldshepherd-attach-" + self.who).start()
@@ -177,7 +179,14 @@ class RibbitClaimStore:
                 break
         self._refused = memory.refused()
         self.memories += 1; memory.number = self.memories
-        event = self._what_happened(self._where, where); self._where = where
+        try:                                                  # the RAM host's own stats cell: when this one started
+            started = next((c["bag"].get("started") for c in memory.read(APP, "stats") if isinstance(c.get("bag"), dict)), None)
+        except ribbit.RibbitError:
+            started = None
+        # a memory that replaced another: not the first, and not the same RAM host found again after only the session ended
+        memory.after_another = self.memories > 1 and not (self._where == where and started is not None and started == self._host_started)
+        self.replaced += 1 if memory.after_another else 0
+        event = self._what_happened(self._where, where, self._host_started, started); self._where, self._host_started = where, started
         was, self.memory = self.memory, memory                # one store, replaced whole, by this thread only
         print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: %s, %s's RAM at %s (%s)%s; %d of its own issue(s) and won claim(s) and %d other cell(s) of its own made again in this memory; nobody is waited for"
               % (self.who, BUILD, APP, where, why, event, len(mine), len(self._cells)), file=sys.stderr, flush=True)
@@ -185,12 +194,21 @@ class RibbitClaimStore:
             was.replaced.set()                                # this SARA's calls proceed
 
     @staticmethod
-    def _what_happened(was, now):
+    def _what_happened(was, now, started_was=None, started=None):
         """[A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] "Assume a network event has happened. What was it?" Said from what
         this machine can read: where the RAM was, where it is, whether the machine it was on is still named in the
         hosts file, and whether the Role's configuration names a machine for it (its admin's Change RAM host)."""
         if was is None:
             return ""
+        if was == now and started is not None and started == started_was:
+            # (Seattle7, 2026-11-30 and 2026-12-01: its session alone was closed by the far end in two 400,000-ticket races
+            # that the other six claimants finished on the same RAM host.) Both ends of a session give up on it when the
+            # other has not answered for 5 s ([KEEPALIVE_5S_V1]): the far end closing this one, with its RAM host still
+            # the same one, is that, or a frame it could not read.
+            return (". THE NETWORK EVENT: this machine's session to the RAM host at %s was ended by the far end, and the RAM host is the same one "
+                    "(started %s), its memory with it: nothing from this machine reached it for 5 s (the path between them stopped carrying, "
+                    "or this machine stopped), or it could not read what this machine sent. The RAM host's log says which (session down)"
+                    % (now, time.strftime("%H:%M:%S", time.localtime(started))))
         if was == now:
             return ". THE NETWORK EVENT: the RAM host at %s ended and one is serving at the same address again (it was restarted); this is a new, empty memory" % now
         ip = was.rsplit(":", 1)[0]
@@ -320,7 +338,7 @@ class RibbitClaimStore:
         # call that is made again -- its session ended under it -- has been held, and is that much older: what it says
         # then says so. A call made once is `now`, exactly.
         def call(memory):
-            made.append(memory.number)
+            made.append(memory)
             body = {"who": self.who, "ticket": ticket_id, "sha": ticket_sha256, "n": n,
                     "at": float(now) + (time.monotonic() - began if len(made) > 1 else 0.0)}
             return self._ticket(memory, "claim", body), body
@@ -332,9 +350,10 @@ class RibbitClaimStore:
         # tickets were consumed there, as their issuer had seen them won, while the winner had been answered "not
         # registered": its claim was in flight when the memory went.) In a memory that replaced another, a ticket that
         # is not there is not known to be absent: its issuer may not be back yet, and this claim's first making may
-        # have won it. A participant that has been on an earlier memory says its outcome is unknown, and abstains.
-        # Nobody is waited for. A participant on its first memory is answered as the contract says: absent.
-        if outcome == "absent" and (len(made) > 1 or made[-1] > 1):
+        # have won it. A participant on a memory that replaced the one it was on says its outcome is unknown, and
+        # abstains. Nobody is waited for. On its first memory, or on the same memory again after only its session ended,
+        # it is answered as the contract says: absent.
+        if outcome == "absent" and made[-1].after_another:
             outcome = "unknown"
         if outcome == "claimed":
             self._mine[("claim", ticket_id)] = dict(body, at=float(state["at"]), held=1)   # a claim I won: mine to write again

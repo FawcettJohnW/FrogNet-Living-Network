@@ -133,7 +133,7 @@ def claimant(a):
                 print("[race] claimant %s: told to end" % who, flush=True); return
             if not g or g["run"] in done:
                 continue                               # its controller wrote it again in a new memory: this run is run
-            done.add(g["run"]); on = p.memories
+            done.add(g["run"]); on = p.replaced
             if g["store"] == "memory" and not a.store_ram:
                 store = p                              # this SARA: its tickets and its race cells on its one session
             else:
@@ -163,10 +163,10 @@ def claimant(a):
             each.sort()
             for t in won:                                      # each win is its own cell, in the winner's own space, and kept
                 p.keep(S, "won." + g["run"], t + "|" + who, {"t": t})
-            p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": len(tickets), "s": dt, "memories": p.memories - on,
+            p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": len(tickets), "s": dt, "memories": p.replaced - on,
                    "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
             print("[race] claimant %s: run %s (%s): %d claims in %.3f s, won %d%s" % (who, g["run"], g["store"], len(tickets), dt, len(won),
-                  "; the memory was replaced %d time(s) during it" % (p.memories - on) if p.memories > on else ""), flush=True)
+                  "; the memory was replaced %d time(s) during it" % (p.replaced - on) if p.replaced > on else ""), flush=True)
 
 
 def fdf_where():
@@ -204,7 +204,7 @@ def controller(a):
         print("[race] controller: NOT RUN: the RAM host, the claimants and this controller are not all one build.\n  the RAM host at %s: %s\n  this controller: %s\n%s"
               % (p.memory.where.split("/")[0], host, BUILD.split(" [")[0], "\n".join("  %s: %s" % (w, str(cans[w].get("build")).split(" [")[0]) for w in sorted(cans))), flush=True)
         return 2
-    run = secrets.token_hex(4); now = time.time(); on = p.memories
+    run = secrets.token_hex(4); now = time.time(); on = p.replaced
     store = p if a.store == "memory" else make_store(a.store, a.ram or fdf_where(), "issuer")   # the issuer: this participant
     if a.store == "postgres": store.initialize()
     tickets = ticket_ids(run, a.tickets)
@@ -263,7 +263,7 @@ def controller(a):
     total = sum(r["claims"] for r in results.values()); slowest = max(r["s"] for r in results.values())
     # [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] a memory replaced during the race: a ticket nobody had won is granted to
     # nobody after (its outcome is unknown there). That is the rule kept, not a ticket lost: the verdict says how many.
-    replaced = max([p.memories - on] + [int(r.get("memories") or 0) for r in results.values()])
+    replaced = max([p.replaced - on] + [int(r.get("memories") or 0) for r in results.values()])
     unknown = sum(int((r.get("lost") or {}).get("ticket outcome unknown after recovery", 0)) for r in results.values())
     lost = {}
     for r in results.values():

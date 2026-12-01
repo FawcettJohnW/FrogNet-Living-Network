@@ -197,3 +197,7 @@ phone (`opt/fdf/src/openeoc-app/android/teamram`), which passes OpenEOC's own ap
 The roles (`databasehost.frognet`, `databasehost_control.frognet`) are not RAM hosts: each is one host's `api.php` on
 port 80, with held reads in api.php (`[ROLES_ON_API_V1]`, `AI_READ_FIRST.md` section 10a). This contract is for
 services: the region's RAM manager and the AppRams.
+
+0.76 (2026-12-01) `[A_SESSION_SAYS_WHY_IT_ENDED_V1]`: a host's `session down` line says what ended the reading of the
+session's request socket (`FrameReader::why`): the far end closed it, the kernel gave it up (its error), or a frame
+that is not one; and how many requests and cell writes the session had made.

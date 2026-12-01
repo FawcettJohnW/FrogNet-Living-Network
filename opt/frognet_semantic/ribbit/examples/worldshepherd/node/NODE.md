@@ -90,3 +90,10 @@ Build 0.12 has not run on nodes; its failure injections, Brandon's eight cases a
 (`ACCEPTANCE.md`, "The study on 0.12"). Build 2026-11-26j ran on John's seven nodes on 2026-11-26 (`RESULTS.md`, "On real nodes"): `W his-tests` on two Pis,
 and five 4,000-ticket races across all seven, four of them in a row on the same claimants. What has not run on
 nodes is the acceptance study's failure injections.
+
+## Why a session ended
+
+A RAM host writes one line for every session that ends, in `/opt/fdf/var/app-worldshepherd-general.log` on the node
+that serves the RAM (`fdf-app status worldshepherd` says which):
+
+    session down <address> <session>: <what ended it>; after N requests and M cell writes ... [DIAG-SOCK] ...

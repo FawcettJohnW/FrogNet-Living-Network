@@ -96,7 +96,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-11-30-r59"   # [A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-01-r60"   # [A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -649,8 +649,12 @@ class Server:
             log("%s's AppRam %s is served by %s, which is not on this machine (%s); nothing is served; the next event tries again"
                 % (app, r, prog, os.path.join(BIN, prog)))
             return
+        # [A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1] (John's nodes, 2026-12-01: one claimant's session was closed by the far end, and
+        # the RAM host's own line for it -- "session down", with the socket's retransmits and losses -- had gone to
+        # /dev/null: only its stderr was kept.) Everything a RAM host says, stdout and stderr, is in its one log.
+        hostlog = open(os.path.join(VAR, "app-%s-%s.log" % (app, r)), "a")
         proc = subprocess.Popen([os.path.join(BIN, prog), "--listen", "%s:%d" % (self.addr, port), "--api", fdfram.API],
-                                env=env, stdout=subprocess.DEVNULL, pass_fds=(ls.fileno(),), stderr=open(os.path.join(VAR, "app-%s-%s.log" % (app, r)), "a"))
+                                env=env, stdout=hostlog, pass_fds=(ls.fileno(),), stderr=hostlog)
         self.procs[(app, r)] = (proc, port)
         log("serving %s's AppRam %s (%s) on %s:%d (%s, pid %d)" % (app, r, host_name(app, r), self.addr, port, prog, proc.pid))
         def exited():                              # [EVENTS_NOT_TIMERS_V1] its exit is the event it is started again on
