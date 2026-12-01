@@ -309,7 +309,7 @@ static inline void futex_wake_all(std::atomic<uint32_t>& w) {
 // a far end that is working through what this session sent it is not silent, and a call it has not reached yet is
 // not late. A far end that says nothing at all for the limit ends every call waiting on it, as before.
 static double mono_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-struct Session::Pending { std::atomic<uint32_t> done{0}; std::atomic<double> sent{0}; fnwp::Answer answer; std::string err;   // [CLIENT_LOCKLESS_V1]
+struct Session::Pending { std::atomic<uint32_t> done{0}; std::atomic<uint32_t> taken{0}; std::atomic<double> sent{0}; fnwp::Answer answer; std::string err;   // [CLIENT_LOCKLESS_V1]
                           Session::Done cb;                                       // [NOBODY_WAITS_V1] instead of a waiter
                           // [NOBODY_WAITS_V1] [CLIENT_COALESCE_LOCKLESS_V1] async callers that joined this request in flight:
                           // a lock-free stack, sealed when the answer is handed out (a join after that is its own request)
@@ -453,10 +453,17 @@ struct Session::Impl {
     static Pending::Joined* sealed_joins() { return reinterpret_cast<Pending::Joined*>(uintptr_t(1)); }
     static void finish(const std::shared_ptr<Pending>& p, const fnwp::Answer* a, const std::string& err) {
         if (!p) return;
+        // [A_CALL_IS_FINISHED_ONCE_V1] (John's nodes, 1 Dec 2026: claimants ended with "Segmentation fault" and "free():
+        // invalid pointer" when a session went while its calls were being answered.) Two threads finish a call when
+        // its session goes as its answer arrives: the reader with the answer, and whoever ends what the dead
+        // connection held. "Once" was a test of `done` followed, later, by setting it: both threads passed the test,
+        // both wrote the answer's strings, both ran the callback, and both retired the call's entry in the table of
+        // calls in flight, which was then freed twice. Now one of them takes the call, in one step, and the other
+        // returns having touched nothing.
+        if (p->taken.exchange(1, std::memory_order_acq_rel)) return;
         if (p->co) {   // out of the table first: a request made after this answer is its own request
             p->co->co_remove(p.get());                    // [CLIENT_COALESCE_LOCKLESS_V1]
         }
-        if (p->done.load(std::memory_order_acquire)) return;   // [CLIENT_LOCKLESS_V1] once
         if (a) { p->answer = *a; }
         p->err = err; p->done.store(1, std::memory_order_release); futex_wake_all(p->done);
         Pending::Joined* list = p->joined.exchange(sealed_joins(), std::memory_order_acq_rel);   // [NOBODY_WAITS_V1]
