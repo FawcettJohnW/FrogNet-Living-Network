@@ -1,0 +1,324 @@
+// Copyright (C) 2016-2026 Fawcett Innovations LLC
+// SPDX-License-Identifier: GPL-2.0-only
+package net.frognet.role;
+
+import net.frognet.ram.Follower;
+import net.frognet.ram.Json;
+import javax.crypto.Mac;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import javax.crypto.spec.SecretKeySpec;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * [ROLE_ADMIN_BASE_V1] The core of the Admin app of any Role: the base. John, 30 November 2026: "work out what the
+ * generic, base class, role installation and configuration processes are, including an Android and a Windows
+ * configuration and control app, that includes whatever stats you got"; "Think of this as the master config for the
+ * service"; "The admin should have a 'new key now' and 'change ram host' too."
+ * The design is opt/fdf/docs/ROLE-INSTALL-CONFIGURE-AND-CONTROL-DESIGN-20261130.md.
+ *
+ * It does for a Role what `fdf-app` does on a node's console, through the door of any node (/dc/ram.php), on a desktop
+ * or a phone. Its plumbing is the apps': JSON lines in (handle), JSON lines out (Ui.deliver).
+ *
+ *   The Role's one configuration is read at the door (op=admin) with every machine's answer to it. The admin's
+ *   password is checked on this device: PBKDF2-SHA256 over the salt gives the admin key, and HMAC(key,
+ *   "fdf-admin-check") must be the check value. The key never leaves this device and is in no line this core says.
+ *   A change is the WHOLE configuration as text with what the Admin changed in it, a seq, and HMAC(key, text + "\n" +
+ *   seq). Everything the Admin did not change is sent back as it was read, whatever it is: the Role's RAMs, their RAM
+ *   hosts, its own settings. This core does not know a Role's keys and drops none.
+ *   The stats are each RAM host's own cell, (<role>, stats, <its address>), in the Role's own RAM: this core holds a
+ *   read on it (a Follower) and says what it holds when it changes. Nothing asks the host.
+ *
+ * Ops:    connect {door, role, user, password}
+ *         set {partition?, login?, select?, ports?, settings?}     the Admin's changes to the master configuration
+ *         changeRamHost {ram, guid}                                guid "": given back to the calculation
+ *         refresh
+ * Events: status {text}, error {text}, connected {role, user, door, build},
+ *         state {current, machines, applied, served, sent}, stats {ram, at, cells}
+ *
+ * A Role's own Admin derives from this class: it adds its own ops (own) and what it follows in the Role's RAM
+ * (followed). OpenEOC's admin core (net.frognet.openeoc.admin.AdminCore) is from before this base and is not yet
+ * derived from it.
+ */
+public class RoleAdminCore {
+    public interface Ui { void deliver(String json); }
+    public static final String BUILD = "role-admin-2026-11-30-r1";
+    /** the RAM hosts' API on a node (fdfram.API) */
+    public static final String API = "/FawcettInnovations.RINA.ram_interface.php";
+    /** what `fdf-app` ranks by when a Role has no selection (fdf_select.DEFAULT) */
+    private static final String[] DEFAULT_RANK = { "mem_total_kb", "cores" };
+    private static final String PLACED_HERE = "placed_here";
+
+    private final Ui ui;
+    protected volatile String door = "", role = "", user = "";
+    private volatile byte[] key;
+    private volatile long last = -1, sent = 0;
+    private volatile Thread watcher;
+    protected volatile Map<String, Object> current = Json.o();
+    private final Map<String, Follower> stats = new HashMap<String, Follower>();   // RAM -> its follower
+    private final Map<String, String> statsAt = new HashMap<String, String>();     // RAM -> where it is followed
+
+    public RoleAdminCore(Ui ui) { this.ui = ui; }
+    protected final void out(Object... kv) { ui.deliver(Json.write(Json.o(kv))); }
+    protected final void say(String t) { out("ev", "status", "text", t); }
+    protected final boolean isAdmin() { return key != null; }
+
+    // ------------------------------------------------------------------ what a Role's own Admin overrides
+    /** a Role's own op; true when it was this Role's */
+    protected boolean own(String op, Map<String, Object> m) throws Exception { return false; }
+    /** the Role's RAM is followed at host:port for the first time, or somewhere new: a Role's own followers start here */
+    protected void followed(String ram, String host, int port) { }
+    protected void unfollowed(String ram) { }
+
+    public final synchronized void handle(String line) {
+        Map<String, Object> m;
+        try { m = Json.obj(Json.parse(line)); } catch (IllegalArgumentException e) { out("ev", "error", "text", "bad request"); return; }
+        String op = Json.str(m.get("op"));
+        try {
+            if (op.equals("connect")) connect(m);
+            else if (op.equals("refresh")) read(false);
+            else if (op.equals("set")) set(m);
+            else if (op.equals("changeRamHost")) changeRamHost(Json.str(m.get("ram")), Json.str(m.get("guid")));
+            else if (!own(op, m)) throw new Exception("unknown op " + op);
+        } catch (Exception e) {
+            out("ev", "error", "text", op + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+        }
+    }
+
+    // ------------------------------------------------------------------ the door
+    private static final ThreadLocal<Integer> lastStatus = new ThreadLocal<Integer>();
+    static String http(String method, String url, String body, int readMs) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(5000); c.setReadTimeout(readMs); c.setRequestMethod(method);
+        if (body != null) {
+            c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
+            OutputStream o = c.getOutputStream(); o.write(body.getBytes(StandardCharsets.UTF_8)); o.close();
+        }
+        lastStatus.set(c.getResponseCode());
+        InputStream in = c.getResponseCode() >= 400 ? c.getErrorStream() : c.getInputStream();
+        ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] k = new byte[8192]; int n;
+        while (in != null && (n = in.read(k)) > 0) b.write(k, 0, n);
+        return new String(b.toByteArray(), StandardCharsets.UTF_8);
+    }
+    protected final Map<String, Object> door(String q, String body, int readMs) throws Exception {
+        String r = http(body == null ? "GET" : "POST", "http://" + door + "/dc/ram.php?" + q, body, readMs);
+        Map<String, Object> o;
+        try { o = Json.obj(Json.parse(r)); }
+        catch (IllegalArgumentException e) {
+            if (r.contains("404")) throw new Exception("the node at " + door + " has no door (/dc/ram.php)");
+            throw new Exception("the node at " + door + " did not answer as a door");
+        }
+        if (!Json.bool(o.get("ok"))) {
+            String why = Json.str(o.get("why")); if (why.isEmpty()) why = Json.str(o.get("error"));
+            throw new Exception(why.isEmpty() ? "the door at " + door + " refused " + q.replaceAll("&.*", "") + " with no reason (HTTP " + lastStatus.get() + "): "
+                    + (r.length() > 300 ? r.substring(0, 300) + "…" : r) : why);
+        }
+        return o;
+    }
+
+    // ------------------------------------------------------------------ the admin key
+    static byte[] pbkdf2(String pw, byte[] salt, int n) throws Exception {
+        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(new PBEKeySpec(pw.toCharArray(), salt, n, 256)).getEncoded();
+    }
+    static String hmac(byte[] key, String text) throws Exception {
+        Mac h = Mac.getInstance("HmacSHA256"); h.init(new SecretKeySpec(key, "HmacSHA256"));
+        return hex(h.doFinal(text.getBytes(StandardCharsets.UTF_8)));
+    }
+    static String hex(byte[] b) { StringBuilder s = new StringBuilder(); for (byte x : b) s.append(String.format("%02x", x & 255)); return s.toString(); }
+    static byte[] unhex(String h) { byte[] b = new byte[h.length() / 2]; for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16); return b; }
+
+    // ------------------------------------------------------------------ connect and read
+    private void connect(Map<String, Object> m) throws Exception {
+        stopWatch(); stopStats();
+        door = Json.str(m.get("door")).trim(); role = Json.str(m.get("role")).trim(); user = Json.str(m.get("user")).trim();
+        key = null;
+        if (door.isEmpty() || role.isEmpty()) throw new Exception("the node and the Role are needed");
+        say("reading " + role + "'s configuration through the node at " + door + " (" + BUILD + ")");
+        Map<String, Object> st = read(false);
+        Map<String, Object> adm = Json.obj(current.get("admin"));
+        if (Json.str(adm.get("check")).isEmpty())
+            throw new Exception(role + " has no admin on this network: on a node, fdf-app install " + role + " --admin USER:PASSWORD");
+        if (!Json.str(adm.get("user")).equals(user)) throw new Exception("that user and password are not " + role + "'s admin");
+        byte[] k = pbkdf2(Json.str(m.get("password")), unhex(Json.str(adm.get("salt"))), (int) Json.num(adm.get("n")));
+        if (!MessageDigest.isEqual(hmac(k, "fdf-admin-check").getBytes(StandardCharsets.UTF_8), Json.str(adm.get("check")).getBytes(StandardCharsets.UTF_8)))
+            throw new Exception("that user and password are not " + role + "'s admin");
+        key = k;
+        out("ev", "connected", "role", role, "user", user, "door", door, "build", BUILD);
+        deliverState(st);
+        startWatch();
+    }
+
+    /** every machine that has the Role, its answer, where each RAM is served; the current configuration is the newest */
+    private Map<String, Object> read(boolean held) throws Exception {
+        String q = "op=admin&app=" + URLEncoder.encode(role, "UTF-8") + (held ? "&after=" + last + "&wait=20" : "");
+        Map<String, Object> st = door(q, null, held ? 35000 : 10000);
+        if (!st.containsKey("configs"))
+            throw new Exception("the door at " + door + " (" + Json.str(st.get("door")) + ") has no admin op");
+        if (!held) say("the door at " + door + " is " + Json.str(st.get("door")));
+        last = (long) Json.num(st.get("last"));
+        Map<String, Object> best = null;
+        for (Object c0 : Json.arr(st.get("configs"))) {
+            Map<String, Object> c = Json.obj(c0);
+            if (best == null || Json.num(c.get("seq")) > Json.num(best.get("seq"))) best = c;
+        }
+        if (best == null) throw new Exception("the door at " + door + " found no configuration of " + role);
+        current = best;
+        if (!held && key != null) deliverState(st);
+        return st;
+    }
+
+    private void deliverState(Map<String, Object> st) {
+        // a machine's row is what the door said of it, without the admin's salt and check value repeated on each
+        List<Object> machines = new ArrayList<Object>();
+        for (Object c0 : Json.arr(st.get("configs"))) {
+            Map<String, Object> c = Json.obj(c0);
+            machines.add(Json.o("guid", Json.str(c.get("guid")), "member", Json.str(c.get("member")), "addr", Json.str(c.get("addr")), "seq", c.get("seq")));
+        }
+        Map<String, Object> served = st.get("served") == null ? Json.o() : Json.obj(st.get("served"));
+        out("ev", "state", "current", shown(current), "machines", machines, "applied", st.get("applied"), "served", served, "sent", sent);
+        followStats(served);
+    }
+
+    /** the configuration as the page is given it: all of it but the users' verifiers */
+    private static Map<String, Object> shown(Map<String, Object> c) {
+        Map<String, Object> o = new LinkedHashMap<String, Object>(c);
+        Map<String, Object> users = new LinkedHashMap<String, Object>();
+        for (Map.Entry<String, Object> e : Json.obj(c.get("users")).entrySet())
+            users.put(e.getKey(), Json.o("role", Json.obj(e.getValue()).get("role"), "lead", Json.bool(Json.obj(e.getValue()).get("lead"))));
+        o.put("users", users);
+        Map<String, Object> a = Json.obj(c.get("admin"));
+        o.put("admin", Json.o("user", Json.str(a.get("user"))));
+        return o;
+    }
+
+    private void startWatch() {
+        final Thread t = new Thread(new Runnable() { public void run() {
+            while (watcher == Thread.currentThread()) {
+                try { Map<String, Object> st = read(true); if (watcher == Thread.currentThread()) deliverState(st); }
+                catch (Exception e) {
+                    if (watcher != Thread.currentThread()) return;
+                    out("ev", "error", "text", "reading the machines' answers: " + e.getMessage());
+                    try { read(false); } catch (Exception again) { return; }     // the door is gone: the Admin connects again
+                }
+            }
+        } }, "role-admin-watch");
+        watcher = t; t.setDaemon(true); t.start();
+    }
+    private void stopWatch() { Thread t = watcher; watcher = null; if (t != null) t.interrupt(); }
+    public void close() { stopWatch(); stopStats(); }
+
+    // ------------------------------------------------------------------ [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] the stats
+    /** a read held on each RAM host's own stats cell, where the door says the RAM is served now */
+    private synchronized void followStats(Map<String, Object> served) {
+        for (String ram : new ArrayList<String>(stats.keySet()))
+            if (!Json.str(served.get(ram)).equals(statsAt.get(ram))) {
+                stats.remove(ram).stop(); statsAt.remove(ram); unfollowed(ram);
+                out("ev", "stats", "ram", ram, "at", "", "cells", Json.o());
+            }
+        for (Map.Entry<String, Object> e : served.entrySet()) {
+            final String ram = e.getKey(), at = Json.str(e.getValue());
+            if (at.isEmpty() || stats.containsKey(ram)) continue;
+            final String h = at.substring(0, at.lastIndexOf(':')); final int pt = Integer.parseInt(at.substring(at.lastIndexOf(':') + 1));
+            final Follower.Log lg = new Follower.Log() { public void say(String l) { if (l.contains("FAIL")) out("ev", "error", "text", ram + "'s stats: " + l); } };
+            statsAt.put(ram, at);
+            stats.put(ram, new Follower("role-admin-stats", h, pt, API, role, "stats", lg, null, new Runnable() { public void run() {
+                Follower f; synchronized (RoleAdminCore.this) { f = stats.get(ram); }
+                if (f != null) out("ev", "stats", "ram", ram, "at", at, "cells", new HashMap<String, Object>(f.family("stats")));
+            } }));
+            followed(ram, h, pt);
+        }
+    }
+    private synchronized void stopStats() {
+        for (Follower f : stats.values()) f.stop();
+        for (String ram : stats.keySet()) unfollowed(ram);
+        stats.clear(); statsAt.clear();
+    }
+
+    // ------------------------------------------------------------------ the Admin's changes
+    /** the configuration's own keys as they were read: everything but what the door added to it */
+    private Map<String, Object> text() {
+        Map<String, Object> c = new LinkedHashMap<String, Object>(current);
+        for (String k : new String[] { "seq", "admin", "places", "guid", "member", "addr", "_bag" }) c.remove(k);
+        return c;
+    }
+
+    protected final void send(Map<String, Object> cfg) throws Exception {
+        if (key == null) throw new Exception("not connected as the admin");
+        for (String k : new ArrayList<String>(cfg.keySet())) {        // an empty part is absent, as fdf-app signs it
+            Object v = cfg.get(k);
+            if (v == null || ((k.equals("hosts") || k.equals("role") || k.equals("placed")) && Json.obj(v).isEmpty())) cfg.remove(k);
+        }
+        String t = Json.write(cfg);
+        long seq = Math.max(System.currentTimeMillis(), (long) Json.num(current.get("seq")) + 1);
+        door("op=admin&app=" + URLEncoder.encode(role, "UTF-8"),
+             Json.write(Json.o("config", t, "seq", seq, "user", user, "mac", hmac(key, t + "\n" + seq))), 10000);
+        sent = seq;
+        say("sent to the machines (configuration " + seq + "): each checks it with its own copy of the admin key and says so");
+    }
+
+    private void set(Map<String, Object> m) throws Exception {
+        Map<String, Object> c = text();
+        if (m.containsKey("partition")) { String p = Json.str(m.get("partition")); if (!p.equals("relocate") && !p.equals("fail")) throw new Exception("when the serving machine is unreachable: relocate or fail"); c.put("partition", p); }
+        if (m.containsKey("login")) c.put("login", Json.bool(m.get("login")));
+        if (m.containsKey("select")) c.put("select", Json.obj(m.get("select")));
+        if (m.containsKey("ports")) {
+            Map<String, Object> ports = new LinkedHashMap<String, Object>(Json.obj(c.get("ports")));
+            for (Map.Entry<String, Object> e : Json.obj(m.get("ports")).entrySet()) {
+                long p = (long) Json.num(e.getValue());
+                if (!ports.containsKey(e.getKey())) throw new Exception(e.getKey() + " is not one of " + role + "'s RAMs");
+                if (p < 20000 || p > 65535) throw new Exception("a RAM's port is 20000 to 65535");
+                ports.put(e.getKey(), p);
+            }
+            if (new java.util.HashSet<Object>(ports.values()).size() != ports.size()) throw new Exception("two RAMs have one port");
+            c.put("ports", ports);
+        }
+        if (m.containsKey("settings")) {                               // the Role's own settings: read only by the Role
+            Map<String, Object> own = new LinkedHashMap<String, Object>(Json.obj(c.get("role")));
+            own.putAll(Json.obj(m.get("settings")));
+            c.put("role", own);
+        }
+        send(c);
+    }
+
+    /**
+     * [THE_ADMIN_CHANGES_THE_RAM_HOST_V1] the Admin names the machine that serves a RAM, or gives it back to the
+     * calculation (guid ""). The machine named says so in its own capability tuple (placed_here, fdf-app r57), and
+     * the selection ranks that first: the election is what it was. The machine named gone, the rest of the selection
+     * decides.
+     */
+    private void changeRamHost(String ram, String guid) throws Exception {
+        Map<String, Object> c = text();
+        if (!Json.arr(c.get("rams")).contains(ram)) throw new Exception(ram + " is not one of " + role + "'s RAMs");
+        Map<String, Object> placed = new LinkedHashMap<String, Object>(Json.obj(c.get("placed")));
+        Map<String, Object> select = new LinkedHashMap<String, Object>(Json.obj(c.get("select")));
+        Map<String, Object> spec = Json.obj(select.get(ram));
+        if (spec.isEmpty()) spec = Json.obj(select.get("*"));
+        List<Object> rank = new ArrayList<Object>(), need = new ArrayList<Object>(Json.arr(spec.get("need")));
+        for (Object k : Json.arr(spec.get("rank"))) if (!PLACED_HERE.equals(k)) rank.add(k);
+        if (guid.isEmpty()) {
+            placed.remove(ram);
+            if (rank.isEmpty() && need.isEmpty()) select.remove(ram); else select.put(ram, Json.o("need", need, "rank", rank));
+            // a selection that only repeats the default is no selection
+            if (need.isEmpty() && rank.equals(java.util.Arrays.asList((Object[]) DEFAULT_RANK)) && Json.obj(Json.obj(c.get("select")).get("*")).isEmpty()) select.remove(ram);
+        } else {
+            if (rank.isEmpty()) for (String k : DEFAULT_RANK) rank.add(k);
+            rank.add(0, PLACED_HERE);
+            placed.put(ram, guid);
+            select.put(ram, Json.o("need", need, "rank", rank));
+        }
+        c.put("placed", placed); c.put("select", select);
+        send(c);
+    }
+}

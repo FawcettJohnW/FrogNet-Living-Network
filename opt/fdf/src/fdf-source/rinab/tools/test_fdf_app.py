@@ -382,6 +382,100 @@ try:
     check(bool(before) and bool(moved) and bool(back) and kept.get("role") == {"colour": "green", "limit": 7} and "placed" not in third_now()[0],
           "17 the Admin changed the RAM host: the Role's RAM was on b by the calculation (%s); the Admin named a and it is served on a %d ms after (%s), "
           "the Role's own settings kept; given back to the calculation it is on b again (%s)" % (before, took, moved, back))
+
+    # [ROLE_ADMIN_BASE_V1] the Admin app's real core (RoleAdminCore, through RoleDriver) at the real door (/dc/ram.php),
+    # with WorldShepherd as the Role: its own role.json, its own RAM host (worldshepherd-ram, platform 0.75)
+    SRC2 = os.path.normpath(os.path.join(H, "..", ".."))                     # opt/fdf/src
+    WS = os.path.normpath(os.path.join(SRC2, "..", "..", "frognet_semantic", "ribbit", "examples", "worldshepherd"))
+    CP = os.pathsep.join([os.path.join(SRC2, "frognet-ram-java", "build", "frognet-ram.jar"), os.path.join(SRC2, "role-admin", "build", "core"), os.path.join(SRC2, "role-admin", "build", "test")])
+    if not (os.path.isfile(os.path.join(WS, "bin", "worldshepherd-ram")) and os.path.isdir(os.path.join(SRC2, "role-admin", "build", "test"))):
+        check(False, "18 the Admin app's core: worldshepherd-ram or role-admin/build is not built (role-admin/build.sh; make in examples/worldshepherd)")
+    else:
+        shutil.copy(os.path.join(WS, "bin", "worldshepherd-ram"), T + "/bin/")
+        rj = json.load(open(os.path.join(WS, "role.json"))); rj.pop("install"); rj.pop("pack"); rj["home"] = WS
+        os.makedirs(T + "/roles/worldshepherd"); json.dump(rj, open(T + "/roles/worldshepherd/role.json", "w"))
+        def wenv(n): return dict(env_of(n), FDF_ROLES=T + "/roles", FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n)
+        outs = []
+        for n in "abc":
+            q = subprocess.run([sys.executable, fa, "install", "worldshepherd", "--admin", "brandon:ws-2026"], env=wenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            outs.append(q.returncode)
+            members[n + "/ws"] = subprocess.Popen([sys.executable, fa, "serve", "worldshepherd"], env=wenv(n), stdout=open(T + "/%s/ws.log" % n, "a"), stderr=subprocess.STDOUT)
+        def ws_at(n):
+            def f():
+                b = [c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"]
+                if not b: return None
+                at = "%s:%s" % (hosts().get(app_hosts.host_name("worldshepherd", "general"), ""), json.loads(b[0]["config"])["ports"]["general"])
+                if not at.startswith("127.0.%d.1:" % IDX[n]): return None
+                try: socket.create_connection((at.split(":")[0], int(at.split(":")[1])), 1).close(); return at
+                except OSError: return None
+            return f
+        first, _ = wait_for(ws_at("c"), 20)
+        os.makedirs(T + "/door/www/dc"); shutil.copy(os.path.join(F, "www", "dc", "ram.php"), T + "/door/www/dc/ram.php")
+        json.dump({"apps": []}, open(T + "/door/www/dc/apps.json", "w"))
+        open(T + "/door/fdf.env", "w").write("export RINA_RAM=127.0.0.1:1 FDF_BIN=%s FDF_VAR=%s FDF_HOSTS=%s FDF_FACTS=%s FROGNET_CORE=%s FDF_PY=%s\n"
+                                             % (T + "/bin", T + "/a", HOSTS, T + "/door/facts.json", os.environ.get("FROGNET_CORE", ""), os.environ["FDF_PY"]))
+        # the door's node, as fdf-facts says it: its own FrogNet address is this machine's (where its writes come from)
+        json.dump({"name": "node-a", "guid": "guid-a", "role": "node", "addrs": [{"ip": frognet_tuples.my_ip(), "kind": "own"}]}, open(T + "/door/facts.json", "w"))
+        DOOR = "127.0.0.1:%d" % free()
+        procs.append(subprocess.Popen(["php", "-S", DOOR, "-t", T + "/door/www"], stdout=open(T + "/door.log", "w"), stderr=subprocess.STDOUT, env=dict(os.environ, PHP_CLI_SERVER_WORKERS="8")))
+        time.sleep(0.7)
+        drv = subprocess.Popen(["java", "-cp", CP, "RoleDriver"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(T + "/driver.log", "w"), text=True)
+        procs.append(drv); evs = []
+        def pump():
+            for l in drv.stdout:
+                try: evs.append(json.loads(l))
+                except ValueError: pass
+        threading.Thread(target=pump, daemon=True).start()
+        def tell(**m): drv.stdin.write(json.dumps(m) + "\n"); drv.stdin.flush()
+        def ev(kind, pred=lambda e: True, since=0): return next((e for e in evs[since:] if e.get("ev") == kind and pred(e)), None)
+        tell(op="connect", door=DOOR, role="worldshepherd", user="brandon", password="wrong")
+        refused, _ = wait_for(lambda: ev("error", lambda e: "not worldshepherd's admin" in e["text"]), 15)
+        tell(op="connect", door=DOOR, role="worldshepherd", user="brandon", password="ws-2026")
+        st, _ = wait_for(lambda: ev("state"), 20)
+        said = json.dumps(evs)
+        check(outs == [0, 0, 0] and bool(first) and bool(refused) and bool(st) and ev("connected") and len(st["machines"]) == 3
+              and st["current"].get("hosts") == {"general": "worldshepherd-ram"} and st["current"]["admin"] == {"user": "brandon"}
+              and "ws-2026" not in said and '"key"' not in said and '"salt"' not in said and '"check"' not in said,
+              "18 the Admin app's core at the door, WorldShepherd installed on a, b, c by the one command (%s), served on c (%s): a wrong password is refused on this "
+              "device; the admin is connected and shown the configuration (RAM host %s) and %d machines; no password, key, salt or check value in any line it says"
+              % (outs, first, (st or {}).get("current", {}).get("hosts"), len((st or {}).get("machines", []))))
+
+        # the stats: the RAM host's own cell, held, with WorldShepherd's own numbers; then tickets issued
+        s0, _ = wait_for(lambda: ev("stats", lambda e: e.get("cells")), 20)
+        cell0 = list((s0 or {}).get("cells", {}).values())[:1]
+        # WorldShepherd's own calls, made by a SARA's store on its own session (SARA=DIR: Brandon Ray Davis's Sara_pro
+        # checkout, which the store's results are; it is not in this tree)
+        SARA = os.environ.get("SARA", "")
+        q = subprocess.run([sys.executable, "-c", "import sys, time\nfrom ribbit_claim_store import RibbitClaimStore\ns = RibbitClaimStore(sys.argv[1], 'sara')\n"
+                            "won = 0\nfor i in range(5):\n    s.register(ticket_id='A%d' % i, ticket_sha256='s%d' % i, expires_at=time.time() + 600)\n"
+                            "    won += s.claim(ticket_id='A%d' % i, ticket_sha256='s%d' % i, now=time.time()).ok\nprint('WON', won)", first],
+                           env=dict(os.environ, PYTHONPATH=os.pathsep.join([SARA, WS, os.path.join(WS, "lib"), os.path.join(WS, "harness"), os.environ["FDF_PY"]]),
+                                    KARTRAM_LIB=os.path.join(WS, "lib")), capture_output=True, text=True, timeout=60)
+        won = 5 if "WON 5" in q.stdout else (q.stdout + q.stderr).strip().splitlines()[-1:]
+        s1, _ = wait_for(lambda: ev("stats", lambda e: any(c.get("tickets_consumed") == 5 for c in e.get("cells", {}).values())), 20)
+        check(won == 5 and bool(cell0) and cell0[0].get("platform") == "ribbit-platform 0.75" and cell0[0].get("tickets_issued") == 0 and bool(s1) and s1["at"] == first,
+              "19 the stats the Admin is shown are the RAM host's own cell, held: at connect %s; after 5 tickets issued and claimed, with nothing asked of the host: %s"
+              % ({k: cell0[0].get(k) for k in ("platform", "sessions", "tickets_issued")} if cell0 else None,
+                 {k: v for c in (s1 or {}).get("cells", {}).values() for k, v in c.items() if k in ("operations", "tickets_issued", "tickets_consumed", "sessions")}))
+
+        # Change RAM host from the Admin app: c serves it by the calculation; the Admin names a; then gives it back
+        n0 = len(evs); t0 = time.time(); tell(op="changeRamHost", ram="general", guid="guid-a")
+        on_a, _ = wait_for(ws_at("a"), 25); took = (time.time() - t0) * 1000
+        s2, _ = wait_for(lambda: ev("stats", lambda e: e.get("at") == on_a and e.get("cells"), n0), 25)
+        cfg_a = json.loads([c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"][0]["config"])
+        ok3, _ = wait_for(lambda: len([x for x in live(sysr(), "applied", "worldshepherd.") if x["bag"].get("ok")]) == 3 or None, 15)
+        tell(op="changeRamHost", ram="general", guid="")
+        on_c, _ = wait_for(ws_at("c"), 25)
+        cfg_c = json.loads([c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"][0]["config"])
+        tell(op="set", partition="fail", settings={"note": "set by the Admin"})
+        setd, _ = wait_for(lambda: (lambda c: c if c.get("partition") == "fail" and c.get("role") == {"note": "set by the Admin"} else None)(
+            json.loads([c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"][0]["config"])), 15)
+        check(bool(on_a) and bool(s2) and cfg_a.get("placed") == {"general": "guid-a"} and cfg_a.get("hosts") == {"general": "worldshepherd-ram"} and bool(ok3)
+              and bool(on_c) and "placed" not in cfg_c and not cfg_c.get("select") and bool(setd) and setd.get("hosts") == {"general": "worldshepherd-ram"},
+              "20 Change RAM host in the Admin app: named a, served on a %d ms after (%s), every machine adopted it, the stats followed to the new host and the RAM "
+              "host program kept in the configuration; given back, on c again (%s); a setting of the master configuration and one of the Role's own changed (%s, %s)"
+              % (took, on_a, on_c, (setd or {}).get("partition"), (setd or {}).get("role"))
+              + "".join("; the core said: " + e["text"][:300] for e in evs[n0:] if e.get("ev") == "error"))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()
