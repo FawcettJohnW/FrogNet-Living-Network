@@ -337,6 +337,7 @@ class MsgDaemonServer:
         self._wire = WireManager("daemon-homa-wire", self._put_reply)     # [THE_WIRE_MANAGER_SENDS_V1]
         self.liveness = None
         self.n_peers_gone = self.n_network_events = 0
+        self.n_replies_nowhere = self.n_messages_failed = 0
         self._opened_before = False
 
     def _peer_liveness(self):
@@ -459,51 +460,75 @@ class MsgDaemonServer:
                         x.end(str(e))
                     print("[DAEMON-HOMA] %s: %d session(s) on it ended; %d sessions remain" % (e, len(hit), len(self._sessions)), flush=True)
                     continue
-                if not m.is_request:
-                    print("[DAEMON-HOMA] a RESPONSE (rpc %d, cookie %d) arrived on the daemon's server socket; the "
-                          "daemon sends no requests: dropped" % (m.id, m.cookie), flush=True)
-                    continue
-                is_spare = m.payload[:4] == SPARE_MAGIC and len(m.payload) >= SPARE_HDR.size
-                if not is_spare and (len(m.payload) < REQ_HDR.size or m.payload[:4] not in (DRV_MAGIC, PIECE_MAGIC, MORE_MAGIC)):
-                    print("[DAEMON-HOMA] a request from %s:%d without the driver's header (%r): the far end is not "
-                          "this driver; answered ERROR 400 outside any session" % (m.peer[0], m.peer[1], m.payload[:16]), flush=True)
-                    self._carrier.send_reply(m.peer, m.id, wrap_error(400, "not the FNW1-on-Homa driver's message"))
-                    continue
-                magic = m.payload[:4]
-                index = count = -1
-                if magic == PIECE_MAGIC and len(m.payload) >= REQ_PIECE.size:
-                    _magic, sid, seq, index, count = REQ_PIECE.unpack_from(m.payload)
-                elif magic == MORE_MAGIC and len(m.payload) >= MORE_HDR.size:
-                    _magic, sid, seq, index = MORE_HDR.unpack_from(m.payload)
-                elif is_spare:
-                    _magic, sid = SPARE_HDR.unpack_from(m.payload); seq = -1
-                else:
-                    _magic, sid, seq = REQ_HDR.unpack_from(m.payload)
-                key = (m.peer[0], sid)
-                with self._lock:
-                    s = self._sessions.get(key)
-                    was = self._ended.get(key) if s is None else None
-                    if s is None and was is None:
-                        s = _MsgSession(m.peer, sid, self.resolver, self._http_client, self._carrier, fast_exec, db_exec)
-                        s.on_named = self._named
-                        s.wire_out = self._wire
-                        self._sessions[key] = s
-                        print("[DAEMON-HOMA] session %s from %s opened (%d sessions)" % (sid.hex(), m.peer[0], len(self._sessions)), flush=True)
-                        new = s
-                if s is None:
-                    self._carrier.send_reply(m.peer, m.id, _ended_msg(sid, was))
-                    continue
-                if new is s:
-                    self.liveness.watch(s.node)
-                    new = None
-                if magic == PIECE_MAGIC:
-                    s.piece(seq, index, count, m.id, m.peer, m.payload[REQ_PIECE.size:])
-                elif magic == MORE_MAGIC:
-                    s.more(seq, index, m.id, m.peer)
-                elif magic == SPARE_MAGIC:
-                    s.spare(m.id, m.peer)
-                else:
-                    s.arrive(seq, m.id, m.peer, m.payload[REQ_HDR.size:])
+                # [A_REPLY_WITH_NOWHERE_TO_GO_DOES_NOT_END_THE_LOOP_V1] John's network, 1 Dec 2026, BAMacBook 16:09:17:
+                # "receive loop ended: exception ConnectionGone: the reply to request 356864 from 10.170.170.1:43791 has
+                # nowhere to go: its connection has ended". Seattle7's connection had closed with one answer still to
+                # send; that answer's failure ended this loop, which is the only one this daemon has, for every peer.
+                # For the next 21 minutes the daemon took connections, opened their frames and answered nobody. A
+                # connection that is gone is gone: the answer it was owed is said and dropped, and the loop takes the
+                # next message.
+                try:
+                    if not m.is_request:
+                        print("[DAEMON-HOMA] a RESPONSE (rpc %d, cookie %d) arrived on the daemon's server socket; the "
+                              "daemon sends no requests: dropped" % (m.id, m.cookie), flush=True)
+                        continue
+                    is_spare = m.payload[:4] == SPARE_MAGIC and len(m.payload) >= SPARE_HDR.size
+                    if not is_spare and (len(m.payload) < REQ_HDR.size or m.payload[:4] not in (DRV_MAGIC, PIECE_MAGIC, MORE_MAGIC)):
+                        print("[DAEMON-HOMA] a request from %s:%d without the driver's header (%r): the far end is not "
+                              "this driver; answered ERROR 400 outside any session" % (m.peer[0], m.peer[1], m.payload[:16]), flush=True)
+                        self._carrier.send_reply(m.peer, m.id, wrap_error(400, "not the FNW1-on-Homa driver's message"))
+                        continue
+                    magic = m.payload[:4]
+                    index = count = -1
+                    if magic == PIECE_MAGIC and len(m.payload) >= REQ_PIECE.size:
+                        _magic, sid, seq, index, count = REQ_PIECE.unpack_from(m.payload)
+                    elif magic == MORE_MAGIC and len(m.payload) >= MORE_HDR.size:
+                        _magic, sid, seq, index = MORE_HDR.unpack_from(m.payload)
+                    elif is_spare:
+                        _magic, sid = SPARE_HDR.unpack_from(m.payload); seq = -1
+                    else:
+                        _magic, sid, seq = REQ_HDR.unpack_from(m.payload)
+                    key = (m.peer[0], sid)
+                    with self._lock:
+                        s = self._sessions.get(key)
+                        was = self._ended.get(key) if s is None else None
+                        if s is None and was is None:
+                            s = _MsgSession(m.peer, sid, self.resolver, self._http_client, self._carrier, fast_exec, db_exec)
+                            s.on_named = self._named
+                            s.wire_out = self._wire
+                            self._sessions[key] = s
+                            print("[DAEMON-HOMA] session %s from %s opened (%d sessions)" % (sid.hex(), m.peer[0], len(self._sessions)), flush=True)
+                            new = s
+                    if s is None:
+                        self._carrier.send_reply(m.peer, m.id, _ended_msg(sid, was))
+                        continue
+                    if new is s:
+                        self.liveness.watch(s.node)
+                        new = None
+                    if magic == PIECE_MAGIC:
+                        s.piece(seq, index, count, m.id, m.peer, m.payload[REQ_PIECE.size:])
+                    elif magic == MORE_MAGIC:
+                        s.more(seq, index, m.id, m.peer)
+                    elif magic == SPARE_MAGIC:
+                        s.spare(m.id, m.peer)
+                    else:
+                        s.arrive(seq, m.id, m.peer, m.payload[REQ_HDR.size:])
+                except ConnectionError as e:
+                    self.n_replies_nowhere += 1
+                    print("[DAEMON-HOMA] an answer to %s:%d (request %d) had nowhere to go: %s: %s. It is dropped (%d so "
+                          "far); the receive loop goes on" % (m.peer[0], m.peer[1], m.id, type(e).__name__, e, self.n_replies_nowhere), flush=True)
+                except homa_socket.CarrierClosed:
+                    raise
+                except Exception as e:
+                    # One message this loop could not take is that message's failure. It is said, with where it was
+                    # raised, and the loop takes the next: a loop that has ended leaves a daemon that accepts every
+                    # connection and answers none, and says nothing more about it.
+                    import traceback
+                    self.n_messages_failed += 1
+                    print("[DAEMON-HOMA] the message from %s:%d (request %d, %dB) was NOT TAKEN: %s: %r (%d so far). Its "
+                          "sender gets no answer to it; the receive loop goes on.\n%s"
+                          % (m.peer[0], m.peer[1], m.id, len(m.payload), type(e).__name__, e, self.n_messages_failed,
+                             traceback.format_exc()), flush=True)
         except homa_socket.CarrierClosed as e:
             why = "socket closed (%s)" % e
         except Exception as e:
