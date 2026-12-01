@@ -357,6 +357,31 @@ try:
     check(bool(upt) and rcs == 0 and "Third Role 1.0" in outs.replace("thirdrole", "Third Role") and "general is served at: 127.0." in outs and "fdf-app-2026-11-30-r57" in outs,
           "16 the Role is served (%s) and fdf-app status says this machine's builds, its configuration and where its RAM is: %s"
           % (sorted((upt or {}).values(), key=str)[:1], outs.splitlines()[:3]))
+
+    # [THE_ADMIN_CHANGES_THE_RAM_HOST_V1] the Admin names the machine that serves the Role's RAM, then gives it back
+    def third_now():
+        b = [c["bag"] for c in live(ctl(), "config") if c["instance"] == "third"]
+        return json.loads(b[0]["config"]), b[0]
+    def third_send(change):
+        cfg, bag = third_now(); cfg.update(change); cfg = {k: v for k, v in cfg.items() if v not in ({}, None)}
+        k = hashlib.pbkdf2_hmac("sha256", b"adm-2026", hashlib.sha256(b"fdf-app-admin:third:boss").digest()[:16], 200000)
+        text = json.dumps(cfg, sort_keys=True); seq = int(time.time() * 1000)
+        ctl().write("fdf-app", "config", "third", {"config": text, "seq": seq, "user": "boss", "admin": bag["admin"], "at": int(time.time()),
+                                                  "mac": hmac.new(k, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest()})
+    def third_at(n):
+        def f():
+            c, _ = third_now(); at = "%s:%s" % (hosts().get(app_hosts.host_name("third", "general"), ""), c["ports"]["general"])
+            return at if at.startswith("127.0.%d.1:" % IDX[n]) and answers(at) else None
+        return f
+    before, _ = wait_for(third_at("b"), 15)
+    t0 = time.time(); third_send({"placed": {"general": "guid-a"}, "select": {"general": {"need": [], "rank": ["placed_here", "mem_total_kb", "cores"]}}})
+    moved, _ = wait_for(third_at("a"), 20); took = (time.time() - t0) * 1000
+    kept = third_now()[0]
+    third_send({"placed": {}, "select": {}})
+    back, _ = wait_for(third_at("b"), 20)
+    check(bool(before) and bool(moved) and bool(back) and kept.get("role") == {"colour": "green", "limit": 7} and "placed" not in third_now()[0],
+          "17 the Admin changed the RAM host: the Role's RAM was on b by the calculation (%s); the Admin named a and it is served on a %d ms after (%s), "
+          "the Role's own settings kept; given back to the calculation it is on b again (%s)" % (before, took, moved, back))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()

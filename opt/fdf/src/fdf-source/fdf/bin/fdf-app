@@ -96,7 +96,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-11-30-r57"   # [A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-11-30-r57"   # [A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -379,7 +379,7 @@ def parse_text(text):
 
 def sign(app, c, seq):
     """the app's one configuration tuple, as its Admin writes it: the text, its seq, the HMAC under the admin key"""
-    text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ()) + (("role",) if c.get("role") else ())}, sort_keys=True)   # [A_ROLE_SAYS_WHAT_IT_IS_V1] "role": the Role's own settings   # an app with none: its text as before
+    text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ()) + (("role",) if c.get("role") else ()) + (("placed",) if c.get("placed") else ())}, sort_keys=True)   # [A_ROLE_SAYS_WHAT_IT_IS_V1] "role": the Role's own settings   # an app with none: its text as before
     a = c.get("admin") or {}
     key = bytes.fromhex(a.get("key") or "")
     mac = hmac.new(key, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest() if key else ""
@@ -428,10 +428,13 @@ def checked(app, bag, mine):
         own = n.get("role") or {}                     # [A_ROLE_SAYS_WHAT_IT_IS_V1] the Role's own settings: read only by the Role
         if not isinstance(own, dict):
             raise ValueError("role is the Role's own settings: NAME: VALUE")
+        placed = n.get("placed") or {}                # [THE_ADMIN_CHANGES_THE_RAM_HOST_V1] {RAM: the machine's guid}
+        if not isinstance(placed, dict) or not all(r in rams and isinstance(g, str) and g for r, g in placed.items()):
+            raise ValueError("placed is RAM: the guid of the machine its Admin named")
     except (ValueError, TypeError, AttributeError) as e:
         return None, "not adopted: %s" % e
     return {"rams": rams, "ports": {r: ports[r] for r in rams}, "partition": part, "login": bool(n.get("login")),
-            "roles": roles, "categories": cats, "users": users, "select": sel, **({"hosts": hosts} if hosts else {}), **({"role": own} if own else {})}, ""
+            "roles": roles, "categories": cats, "users": users, "select": sel, **({"hosts": hosts} if hosts else {}), **({"role": own} if own else {}), **({"placed": placed} if placed else {})}, ""
 
 
 def hosts_ok(hosts, rams):
@@ -554,6 +557,12 @@ class Server:
                 if c.get("serve") and r not in c["serve"]:
                     continue
                 want["%s.%s.%s" % (a, r, self.me)] = dict(cap, guid=self.me, addr=self.addr, member=self.f.get("name") or "", serve=[r])
+                # [THE_ADMIN_CHANGES_THE_RAM_HOST_V1] (John, 30 Nov 2026: the admin should have "change ram host".) The Admin
+                # names a machine for a RAM in the Role's configuration ("placed"); that machine says so in its own
+                # capability tuple, and the Admin's selection ranks it first. The election is what it was: it reads
+                # the tuples and the selection. The named machine gone, the rest of the selection decides.
+                if (c.get("placed") or {}).get(r) == self.me:
+                    want["%s.%s.%s" % (a, r, self.me)]["placed_here"] = 1
         try:
             have = {c["instance"]: c for c in rm.read(SVC, "can") if of_this_service(c["instance"], self.me)}   # another app's are its own service's
             for inst, bag in want.items():
@@ -1072,7 +1081,7 @@ def install(argv):
         # with the admin key it keeps
         if bag is None:
             print("fdf-app: %s: this machine's configuration from before r47 becomes the app's one configuration tuple" % app)
-            c = {k: mine0[k] for k in ("rams", "partition", "login", "roles", "categories", "users", "join", "admin", "select", "serve", "places", "hosts", "role") if k in mine0}
+            c = {k: mine0[k] for k in ("rams", "partition", "login", "roles", "categories", "users", "join", "admin", "select", "serve", "places", "hosts", "role", "placed") if k in mine0}
             c["app"] = app
             return first_install(app, c, rm, mine0) or restart_service(app)   # its ports kept
         pub = bag.get("admin") or {}
