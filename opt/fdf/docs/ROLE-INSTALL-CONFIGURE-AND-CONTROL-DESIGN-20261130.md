@@ -246,7 +246,7 @@ configuration, show every machine's answer, and take a layer's own panel by `RTA
 in it is the name, the picture, the colours, and the Teams, roles and users panels.
 
 So the Admin app for any Role is grown from the admin app, not from the client base: its three files become the
-base's, OpenEOC's Teams, roles and users become OpenEOC's panels in it, and the screens in section 4 below are the
+base's, OpenEOC's Teams, roles and users become OpenEOC's panels in it, and the screens listed under "One Admin app for any Role" are the
 base's panels. An earlier revision of this document said the client base; that was wrong.
 
 **Three values are written twice,** once in `fdf-app` and once in `AdminCore.java`: the port range, the API's path and
