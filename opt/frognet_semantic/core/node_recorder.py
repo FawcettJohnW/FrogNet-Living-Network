@@ -34,7 +34,7 @@ running for more than 3 s: the machine was stopped, not only its network.
 At its start it says, in the journal and in the file, the last lines the boot before left: what the machine was doing
 when it stopped. Nobody has to run a command to learn that.
 
-The file: /var/log/frognet/recorder.log (FROGNET_RECORDER_DIR), 20 MB, then recorder.log.1; the boot before's last
+The file: /var/lib/frognet/recorder/recorder.log (FROGNET_RECORDER_DIR), 20 MB, then recorder.log.1; the boot before's last
 lines are also kept whole in recorder.before-this-boot.log.
 """
 import os
@@ -42,8 +42,11 @@ import subprocess
 import sys
 import time
 
-BUILD = "node-recorder-v1-20261201b [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1]"
-DIR = os.environ.get("FROGNET_RECORDER_DIR", "/var/log/frognet")
+BUILD = "node-recorder-v2-20261201c [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1]"
+# (Seattle5, 1 Dec 2026: the first lock-up the recorder ran through left nothing after the restart. That node keeps no
+# journal across a restart either: its /var/log does not outlive one.) The record is kept under /var/lib, which does,
+# and the recorder says at its start what kind of filesystem it is writing to.
+DIR = os.environ.get("FROGNET_RECORDER_DIR", "/var/lib/frognet/recorder")
 LOG, MOST = os.path.join(DIR, "recorder.log"), 20 * 1024 * 1024
 HZ = os.sysconf("SC_CLK_TCK")
 PAGE_MB = os.sysconf("SC_PAGE_SIZE") / 1048576.0
@@ -55,6 +58,17 @@ def read(path, default=""):
             return f.read()
     except OSError:
         return default
+
+
+def filesystem(path):
+    """(mount point, type) of the filesystem `path` is on"""
+    best = ("/", "?")
+    real = os.path.realpath(path)
+    for line in read("/proc/mounts").split("\n"):
+        v = line.split()
+        if len(v) >= 3 and (real == v[1] or real.startswith(v[1].rstrip("/") + "/")) and len(v[1]) >= len(best[0]):
+            best = (v[1], v[2])
+    return best
 
 
 def cpu():
@@ -206,7 +220,13 @@ class Recorder:
             self.kmsg = os.open("/dev/kmsg", os.O_RDONLY | os.O_NONBLOCK); os.lseek(self.kmsg, 0, os.SEEK_END)
         except OSError:
             self.kmsg = None
-        self.say("START %s on %s, boot %s; a line a second, each on the disk before the next" % (BUILD, os.uname().nodename, read("/proc/sys/kernel/random/boot_id").strip()[:8]))
+        mount, kind = filesystem(DIR)
+        kept = kind not in ("tmpfs", "ramfs", "overlay", "zram")
+        self.say("START %s on %s, boot %s; a line a second, each on the disk before the next; %s is on %s (%s)%s"
+                 % (BUILD, os.uname().nodename, read("/proc/sys/kernel/random/boot_id").strip()[:8], DIR, mount, kind,
+                    "" if kept else ": THAT DOES NOT OUTLIVE A RESTART -- this record will be gone after one"))
+        print("[RECORDER] %s is on %s (%s)%s" % (DIR, mount, kind, ": kept across a restart" if kept else
+              ": THAT DOES NOT OUTLIVE A RESTART; set FROGNET_RECORDER_DIR to a folder that does"), flush=True)
 
     def before(self):
         """what the boot before left: its last lines, said in the journal and kept whole"""
