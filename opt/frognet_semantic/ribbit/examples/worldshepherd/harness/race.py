@@ -7,14 +7,14 @@
 #   on every machine that takes part (any number of times per machine):
 #       python3 race.py claimant  RAM_HOST:PORT
 #   on one machine, once the claimants are up:
-#       python3 race.py controller RAM_HOST:PORT --claimants N --tickets K --store memory|sql|postgres [--threads T] [--label TEXT]
+#       python3 race.py controller RAM_HOST:PORT [--claimants N] --tickets K --store memory|sql|postgres [--threads T] [--label TEXT]
 #
 #   a claimant   writes (ws.race, can, <who>) = what it is, then holds a read on (ws.race, go): the controller's
 #                instruction. When one is written it claims every ticket named, in its own random order (on T threads
 #                when the go says so: a SARA serving T requests at once, on its one session), through the
 #                store named, and writes (ws.race, result.<run>, <who>) = what it won and how long it took. Then it
 #                holds the read again. It ends when a go says {"end": true}.
-#   the controller  holds a read on (ws.race, can) until N claimants are there, registers K tickets (it is the
+#   the controller  reads (ws.race, can): the claimants that are there (with --claimants N it holds a read until N are), registers K tickets (it is the
 #                issuer), writes the go, holds a read on (ws.race, result.<run>) until N results are there, and says
 #                whether every ticket was won exactly once, and the claims per second.
 #
@@ -134,12 +134,16 @@ def controller(a):
     for c in memory.read(S, "can"):
         last = max(last, c["id"])
         if c["bag"]: cans[c["instance"]] = c["bag"]
-    # [THE_CONTROLLER_SAYS_WHO_IT_WAITS_FOR_V1] it holds a read until that many claimants are in this RAM, and says so
-    said = lambda: print("[race] controller: %s; RAM at %s; %d of %d claimant(s) present%s%s" % (BUILD.split(" [")[0], a.ram, len(cans), a.claimants,
-                         ": " + " ".join(sorted(cans)) if cans else "", "" if len(cans) >= a.claimants else
-                         "; holding a read for %d more (a claimant started before this RAM was started is not in it: start it again)" % (a.claimants - len(cans))), flush=True)
+    # [THE_CLAIMANTS_ARE_THE_ONES_THAT_ARE_THERE_V1] (John, 2026-11-30: "Why do I have to say how many claimants there
+    # are?") Each claimant announces itself in this RAM, so the controller reads who is there and runs with them.
+    # --claimants N is only for a controller started before its claimants: it then holds a read until N are there.
+    want = a.claimants or max(1, len(cans))
+    # [THE_CONTROLLER_SAYS_WHO_IT_WAITS_FOR_V1] it says who is in this RAM, and when it holds a read for more, how many
+    said = lambda: print("[race] controller: %s; RAM at %s; %d claimant(s) present%s%s" % (BUILD.split(" [")[0], a.ram, len(cans),
+                         ": " + " ".join(sorted(cans)) if cans else "", "" if len(cans) >= want else
+                         "; holding a read for %d more (a claimant started before this RAM was started is not in it: start it again)" % (want - len(cans))), flush=True)
     said()
-    while len(cans) < a.claimants:
+    while len(cans) < want:
         for c in held(memory, "can", last):
             last = max(last, c["id"])
             if c["bag"]: cans[c["instance"]] = c["bag"]
@@ -219,7 +223,7 @@ def controller(a):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("role", choices=["claimant", "controller"]); p.add_argument("ram")
-    p.add_argument("--name", default="sara"); p.add_argument("--claimants", type=int, default=2)
+    p.add_argument("--name", default="sara"); p.add_argument("--claimants", type=int, default=0)
     p.add_argument("--tickets", type=int, default=200); p.add_argument("--store", default="memory")
     p.add_argument("--label", default=""); p.add_argument("--store-ram", default=""); p.add_argument("--threads", type=int, default=0, help="claims a SARA makes at once; 0: all of them"); p.add_argument("--end", action="store_true")
     a = p.parse_args()

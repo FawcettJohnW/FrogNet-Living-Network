@@ -3,48 +3,50 @@
 One tarball a machine type: `worldshepherd-node-<build>-aarch64.tgz` for the Pi nodes, `-x86_64.tgz` for the others.
 A node needs no compiler and no git. Everything below is run on the node, as root.
 
-`W` below is `/opt/frognet_semantic/ribbit/examples/worldshepherd/node/worldshepherd`.
-
 ## What the tarball puts on a node
 
 | path | |
 |---|---|
-| `/opt/fdf/bin/fdf-app` | fdf-app r56: each app its own service (`fdf-app@APP.service`). **This replaces the node's fdf-app** |
-| `/opt/fdf/bin/worldshepherd-ram` | the app's RAM host, static, for this machine type |
-| `/opt/frognet_semantic/ribbit/examples/worldshepherd/` | the store, the harness, the session library for this machine type, the documents, `Sara_pro/` (Brandon Ray Davis's `worldshepherd_sara` package and tests at the pinned commit; `Sara_pro/SOURCE.txt`), and `pydeps/` (the Python packages his code imports, pure Python, `pydeps/VERSIONS.txt`) |
+| `/opt/fdf/bin/fdf-app` | fdf-app r57: a Role says what it is (`role.json`), and installing, status and packing are the base's. **This replaces the node's fdf-app** |
+| `/opt/fdf/lib/python/fdf_role.py` | what fdf-app r57 reads a Role's own file with |
+| `/opt/fdf/roles/worldshepherd/role.json` | what WorldShepherd says of itself: its RAM, its RAM host, its install step, its splash |
+| `/opt/fdf/bin/worldshepherd-ram` | its RAM host, static, for this machine type |
+| `/opt/frognet_semantic/ribbit/examples/worldshepherd/` | the store, the harness, the session library for this machine type, the documents, `Sara_pro/` (Brandon Ray Davis's `worldshepherd_sara` package and tests) and `pydeps/` (what his code imports) |
 
-Nothing else on the node is written, nothing is installed with apt or pip, and a node needs no Internet: `pydeps/` is
-on the path of the `worldshepherd` command only. `node/BUILD` says what the tarball is.
+Nothing is installed with apt or pip, and a node needs no Internet. `node/BUILD` says what the tarball is.
 
-## Each app its own service: what happens to the apps already on the node
-
-Before r56 one `fdf-app.service` served every app on a node. `W setup` asks, then restarts that service once: it
-gives each installed app its own service, removes its own unit and ends. The RAMs that node was serving at that
-moment are replaced with empty ones, and their programs write their own data into them again. After that, installing,
-restarting or updating one app touches no other.
-
-If `W setup` is not run, the same separation happens by itself the next time `fdf-app.service` starts (a reboot, an
-update), because the node's fdf-app is now r56.
-
-## Install
+## Install: one command, the same on every node
 
 On every node, with the tarball for its machine type in `/tmp`:
 
     cd / && tar xvzf - < /tmp/worldshepherd-node-<build>-<arch>.tgz
-    W setup
+    /opt/fdf/bin/fdf-app install worldshepherd --admin USER:PASSWORD
 
-On ONE node, once (it writes the app's one configuration and picks its port):
+- **The first node of a network** writes WorldShepherd's one configuration. The admin's name and password are all it
+  is given; with no `--admin` it asks for them. Its RAM, its RAM host and its port are the Role's own and the base's.
+- **Every other node** adopts that configuration with the same name and password.
+- **A node that already has WorldShepherd** (an earlier build): the same command, and `--admin` is not needed. Its
+  service is restarted on this build. The RAM that node was serving is replaced with an empty one, and each SARA
+  writes its own into it again. Stop a running claimant first (Ctrl-C) and start it again after.
 
-    W config USER:PASSWORD
+Each time, the install runs WorldShepherd's own step once for this build (`node/install.sh`: it proves this node's
+python3 loads what the tarball carries and that the RAM host runs) and says what it found. A node whose apps still
+share the one service from before r56 is asked, then separated.
 
-On every other node that may serve the RAM:
+    /opt/fdf/bin/fdf-app status worldshepherd
 
-    W install USER:PASSWORD
+prints this node's builds, its service, where the RAM is served, and what the RAM host says of itself: its sessions,
+operations and writes, and WorldShepherd's ticket counts.
 
-Which nodes serve the RAM and which run SARAs is whatever you install and run where. `W where` prints where the RAM
-is served now. `W status` prints this node's builds, its service's state and what its logs last said. The service is
-`fdf-app@worldshepherd.service`; the RAM host's own log is `/opt/fdf/var/app-worldshepherd-general.log`, and it
-begins with its build.
+## The Admin app
+
+`WorldShepherd -- Admin` for Windows (a zip: unzip, double-click `WorldShepherd-Admin.cmd`) and for Android (an
+Android Studio project). It connects to any node that has WorldShepherd and the door (`/dc/ram.php`), with the admin's
+name and password, which are checked on the device. It shows the configuration, every machine and its answer, where
+the RAM is served, and the RAM host's stats as they change; **Change RAM host** names the machine that serves the
+RAM, or gives it back to the calculation.
+
+`W` below is `/opt/frognet_semantic/ribbit/examples/worldshepherd/node/worldshepherd`.
 
 ## Run
 
@@ -58,7 +60,9 @@ The race across nodes. On every node that takes part (leave it running; `--name 
 
 Then on one node:
 
-    W race --claimants N --tickets 400
+    W race --tickets 400
+
+It runs with the claimants that are there. `--claimants N` is for a controller started before its claimants.
 
 It prints one JSON line: `verdict`, tickets won once, twice and never, claims a second, the claim's median and worst
 p99. `--store sql` runs Brandon's own `PostgresClaimStore` on the same memory. `W end` stops the claimants.
@@ -71,20 +75,6 @@ and follows it when it moves.
 The acceptance study's failure injections (the memory replaced, a link split, two memories) run in the simulator
 (`ACCEPTANCE.md`). On nodes they are not automated yet: the race above keeps its own instructions in the app's RAM,
 so it does not survive that RAM being moved or killed. A node study needs its instructions in the SystemRam.
-
-## A node that already has an earlier build
-
-    cd / && tar xvzf - < /tmp/worldshepherd-node-<build>-<arch>.tgz
-    W setup
-
-A claimant or SARA still running from the earlier build must be stopped first (`W end`, or Ctrl-C): from build
-2026-11-26j the ticket's cells are different ones and `status` reads them.
-
-`W setup` sees a RAM host that was started before the tarball was unpacked, says so, asks, and restarts
-`fdf-app@worldshepherd.service` on that node. The RAM is replaced with an empty one and each SARA writes its own
-into it again. On a node that is not serving the RAM there is nothing to restart. `config` and `install` are not
-run again. Stop the claimants of an earlier race first (`W end`, or Ctrl-C): a claimant is a program of the earlier
-build until it is started again.
 
 ## Build 0.12 (2026-11-30b): a ticket brought into a new memory is not granted again
 

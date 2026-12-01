@@ -1,6 +1,6 @@
 # A Role, installed, configured and controlled: the base, worked out from WorldShepherd
 
-John W. Fawcett · 30 November 2026 · design, revision h
+John W. Fawcett · 30 November 2026 · design, revision i; the first part is built
 
 John, 30 November 2026: "We need to treat this as an opportunity to work out [what] the generic, base class, role
 installation and configuration processes are, including an Android and a Windows configuration and control app, that
@@ -10,6 +10,38 @@ This is a design. It says what every Role needs in order to be installed, config
 that the system already does for every Role; what each Role still does for itself; and what the base is once that is
 moved down into it. WorldShepherd is the worked example because it is the first Role that was brought in from outside,
 by somebody else's contract, and so it shows what a Role's author actually had to write.
+
+## What is built, 30 November 2026
+
+John, 30 November 2026: "Create this for Brandon's app." Built on `worldshepherd-ribbit-20261124`, for WorldShepherd:
+
+| Part of this design | Built | Where |
+|---|---|---|
+| A Role says what it is | yes | `fdf/lib/python/fdf_role.py`; WorldShepherd's `role.json` |
+| Install: one command on every node; the first asks only for the admin; the Role's API, handler modules and programs placed; its own install step | yes | `fdf-app` r57 `install` |
+| `fdf-app status`, `fdf-app pack` | yes | `fdf-app` r57. WorldShepherd's `package.sh` is gone and its node command keeps only its own commands |
+| The Role's own settings in the signed configuration | yes | the configuration's `role` |
+| Every RAM host says how it is doing | yes | platform 0.75, `RamHost::stats()`; WorldShepherd 0.13 adds its ticket counts |
+| Change RAM host | yes | the configuration's `placed`; the machine named says `placed_here` in its own capability tuple; the election's code is untouched |
+| The Admin app's core, page and the Role's own layer | yes | `opt/fdf/src/role-admin` (`RoleAdminCore`, `ui/`); WorldShepherd's `admin/role.js`, `admin/splash.svg` |
+| The Admin app for Windows | packed; not run on Windows here | `role-admin/package_windows.sh ROLE_DIR OUT` |
+| The Admin app for Android | an Android Studio project whose sources type-check against Android 14; no APK is built here (this machine has no Android SDK) | `role-admin/android/studio_project.sh ROLE_DIR OUT` |
+| The Role's own splash | yes, in the Admin app | `role.json` `installer.splash` |
+| The graphical installer (the Admin app running the install on a node) | no | |
+| New key now, sealing, ciphers, a new key by itself (the Security screen) | no: the channel is on `communicator-keys-20261124`, not on this branch | |
+| The Port screen | no | |
+| A Role's tests on real nodes through the SystemRam (`fdf-app test`) | no | |
+| Admission by QR code or inherited; a node installing itself | no | |
+| OpenEOC's admin app derived from the base | no: it is as it was, untouched | |
+
+The proof is `rinab/tools/test_fdf_app.py`, 21 steps: the 14 it had, and 7 new (a Role's install and its failures;
+status; Change RAM host; the Admin app's core at the real door with WorldShepherd and its real RAM host; the stats
+held; the Admin app's page in a browser). 21 of 21 from the tree and from the node tarball unpacked at `/`.
+Two faults it found in the Admin app were fixed: a redraw replaced what the admin had chosen before it was sent, and a
+stats follower that failed once never opened its session again (3 of 14 runs before, 0 of 9 after). WorldShepherd's
+own tests pass on 0.13: his 31 on both stores, the race 400 of 400 on both, the AppHost move test 6 of 6, and the
+nine boundary cases on the LAN and the 100 ms link.
+`ribbit/examples/worldshepherd/results/role-base-0.13-20261130/` holds the logs and three pictures of the Admin app.
 
 ## Words
 

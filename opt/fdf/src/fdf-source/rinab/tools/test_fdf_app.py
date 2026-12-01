@@ -391,15 +391,26 @@ try:
     if not (os.path.isfile(os.path.join(WS, "bin", "worldshepherd-ram")) and os.path.isdir(os.path.join(SRC2, "role-admin", "build", "test"))):
         check(False, "18 the Admin app's core: worldshepherd-ram or role-admin/build is not built (role-admin/build.sh; make in examples/worldshepherd)")
     else:
-        shutil.copy(os.path.join(WS, "bin", "worldshepherd-ram"), T + "/bin/")
-        rj = json.load(open(os.path.join(WS, "role.json"))); rj.pop("install"); rj.pop("pack"); rj["home"] = WS
-        os.makedirs(T + "/roles/worldshepherd"); json.dump(rj, open(T + "/roles/worldshepherd/role.json", "w"))
-        def wenv(n): return dict(env_of(n), FDF_ROLES=T + "/roles", FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n)
-        outs = []
+        rj = json.load(open(os.path.join(WS, "role.json"))); rj.pop("pack")
+        if os.environ.get("WS_AS_UNPACKED"):
+            # WS_AS_UNPACKED=1: the node tarball unpacked at / on this machine (cd / && tar xzf ...): its fdf-app, its
+            # role.json, its RAM host and its own install step, as a node has them. Each "machine" keeps its own FDF_VAR.
+            wfa, wbin, wroles = "/opt/fdf/bin/fdf-app", "/opt/fdf/bin", "/opt/fdf/roles"
+            wpy = {"FDF_PY": "/opt/fdf/lib/python"}
+            from_what = "the node tarball unpacked at /, its own install step run on each machine"
+        else:
+            shutil.copy(os.path.join(WS, "bin", "worldshepherd-ram"), T + "/bin/")
+            rj.pop("install"); rj["home"] = WS
+            os.makedirs(T + "/roles/worldshepherd"); json.dump(rj, open(T + "/roles/worldshepherd/role.json", "w"))
+            wfa, wbin, wroles, wpy = fa, T + "/bin", T + "/roles", {}
+            from_what = "this tree"
+        def wenv(n): return dict(env_of(n), FDF_ROLES=wroles, FDF_BIN=wbin, FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n, **wpy)
+        outs = []; stepped = 0
         for n in "abc":
-            q = subprocess.run([sys.executable, fa, "install", "worldshepherd", "--admin", "brandon:ws-2026"], env=wenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
-            outs.append(q.returncode)
-            members[n + "/ws"] = subprocess.Popen([sys.executable, fa, "serve", "worldshepherd"], env=wenv(n), stdout=open(T + "/%s/ws.log" % n, "a"), stderr=subprocess.STDOUT)
+            q = subprocess.run([sys.executable, wfa, "install", "worldshepherd", "--admin", "brandon:ws-2026"], env=wenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            outs.append(q.returncode); stepped += "SARA and the session library load" in q.stdout
+            members[n + "/ws"] = subprocess.Popen([sys.executable, wfa, "serve", "worldshepherd"], env=wenv(n), stdout=open(T + "/%s/ws.log" % n, "a"), stderr=subprocess.STDOUT)
+        if os.environ.get("WS_AS_UNPACKED"): outs.append("install step run on %d of 3" % stepped)
         def ws_at(n):
             def f():
                 b = [c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"]
@@ -433,10 +444,10 @@ try:
         tell(op="connect", door=DOOR, role="worldshepherd", user="brandon", password="ws-2026")
         st, _ = wait_for(lambda: ev("state"), 20)
         said = json.dumps(evs)
-        check(outs == [0, 0, 0] and bool(first) and bool(refused) and bool(st) and ev("connected") and len(st["machines"]) == 3
+        check(outs[:3] == [0, 0, 0] and (len(outs) == 3 or outs[3].startswith("install step run on 3")) and bool(first) and bool(refused) and bool(st) and ev("connected") and len(st["machines"]) == 3
               and st["current"].get("hosts") == {"general": "worldshepherd-ram"} and st["current"]["admin"] == {"user": "brandon"}
               and "ws-2026" not in said and '"key"' not in said and '"salt"' not in said and '"check"' not in said,
-              "18 the Admin app's core at the door, WorldShepherd installed on a, b, c by the one command (%s), served on c (%s): a wrong password is refused on this "
+              "18 the Admin app's core at the door, WorldShepherd (" + from_what + ") installed on a, b, c by the one command (%s), served on c (%s): a wrong password is refused on this "
               "device; the admin is connected and shown the configuration (RAM host %s) and %d machines; no password, key, salt or check value in any line it says"
               % (outs, first, (st or {}).get("current", {}).get("hosts"), len((st or {}).get("machines", []))))
 

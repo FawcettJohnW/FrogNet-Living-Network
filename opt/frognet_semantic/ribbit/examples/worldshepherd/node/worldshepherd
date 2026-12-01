@@ -10,7 +10,7 @@
 #       /opt/fdf/bin/fdf-app status worldshepherd
 #   What is left here is WorldShepherd's own:
 #   worldshepherd claimant [--name NAME]   this node takes part in the race (it holds a read; leave it running)
-#   worldshepherd race --claimants N [--tickets 400] [--store memory|sql]     on one node: run the race; one JSON line
+#   worldshepherd race [--tickets 400] [--store memory|sql]    on one node: the race among the claimants that are there; one JSON line
 #   worldshepherd end                      tell every claimant to stop
 #   worldshepherd his-tests                SARA's own 31 tests and the race, on this node alone (no network)
 #   worldshepherd python ARGS...           python3 with a SARA's paths set: RibbitClaimStore() finds the RAM by itself

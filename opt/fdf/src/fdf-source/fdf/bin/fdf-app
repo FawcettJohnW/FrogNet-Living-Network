@@ -772,6 +772,8 @@ def _yes(q, default=True):
             return default
         if a in ("y", "yes", "n", "no"):
             return a[0] == "y"
+        # (BAMacBook, 2026-11-30: a command pasted while a question waited was read as its answer, and counted as no.)
+        print("  that is not an answer (%r): y or n" % a[:40])
 
 
 def _new_password(q):
