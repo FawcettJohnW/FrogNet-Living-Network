@@ -1,0 +1,28 @@
+== the RAM host before the change (three runs)
+busy sessions 4, 1500000 writes each: all done in 10.08 s, 595174 writes a second; first done 5.62 s, last 10.08 s
+quiet sessions 4: 48797 round trips, 1210 a second each; median 0.13 ms, 99th 10.62 ms, slowest 32.45 ms
+busy sessions 4, 1500000 writes each: all done in 9.53 s, 629582 writes a second; first done 6.64 s, last 9.53 s
+quiet sessions 4: 36667 round trips, 962 a second each; median 0.16 ms, 99th 11.89 ms, slowest 65.46 ms
+busy sessions 4, 1500000 writes each: all done in 9.10 s, 659145 writes a second; first done 6.66 s, last 9.10 s
+quiet sessions 4: 22953 round trips, 630 a second each; median 0.15 ms, 99th 12.83 ms, slowest 35.94 ms
+== a yield after every 1 task(s)
+busy sessions 4, 1500000 writes each: all done in 8.98 s, 667828 writes a second; first done 4.52 s, last 8.98 s
+quiet sessions 4: 42397 round trips, 1180 a second each; median 0.07 ms, 99th 11.24 ms, slowest 40.26 ms
+busy sessions 4, 1500000 writes each: all done in 8.69 s, 690570 writes a second; first done 7.83 s, last 8.69 s
+quiet sessions 4: 24445 round trips, 703 a second each; median 0.06 ms, 99th 14.89 ms, slowest 32.05 ms
+busy sessions 4, 1500000 writes each: all done in 8.74 s, 686589 writes a second; first done 8.44 s, last 8.74 s
+quiet sessions 4: 33485 round trips, 958 a second each; median 0.06 ms, 99th 12.75 ms, slowest 40.98 ms
+== a yield after every 16 task(s)
+busy sessions 4, 1500000 writes each: all done in 8.79 s, 682637 writes a second; first done 5.58 s, last 8.79 s
+quiet sessions 4: 40017 round trips, 1138 a second each; median 0.08 ms, 99th 11.41 ms, slowest 25.52 ms
+busy sessions 4, 1500000 writes each: all done in 9.76 s, 614798 writes a second; first done 5.15 s, last 9.76 s
+quiet sessions 4: 68476 round trips, 1754 a second each; median 0.14 ms, 99th 8.50 ms, slowest 34.31 ms
+busy sessions 4, 1500000 writes each: all done in 9.40 s, 638635 writes a second; first done 5.66 s, last 9.40 s
+quiet sessions 4: 19362 round trips, 515 a second each; median 0.17 ms, 99th 13.00 ms, slowest 26.16 ms
+== a yield after every 256 task(s)
+busy sessions 4, 1500000 writes each: all done in 9.38 s, 639760 writes a second; first done 5.13 s, last 9.38 s
+quiet sessions 4: 34762 round trips, 927 a second each; median 0.15 ms, 99th 10.36 ms, slowest 31.75 ms
+busy sessions 4, 1500000 writes each: all done in 10.18 s, 589120 writes a second; first done 6.87 s, last 10.18 s
+quiet sessions 4: 63618 round trips, 1562 a second each; median 0.11 ms, 99th 10.52 ms, slowest 29.43 ms
+busy sessions 4, 1500000 writes each: all done in 9.25 s, 648441 writes a second; first done 7.63 s, last 9.25 s
+quiet sessions 4: 11409 round trips, 308 a second each; median 0.71 ms, 99th 16.24 ms, slowest 35.92 ms

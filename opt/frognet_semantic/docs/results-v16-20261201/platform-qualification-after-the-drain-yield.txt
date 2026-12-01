@@ -1,0 +1,28 @@
+== build
+== FNWP engines end to end on the RAM wire (ClientEngine <-> ServerEngine over the host's api())
+RESULT FAIL fnwp e2e (seed 1, 1 fail)
+RESULT FAIL fnwp e2e (seed 1, 1 fail)
+RESULT FAIL fnwp e2e (seed 2, 1 fail)
+RESULT FAIL fnwp e2e (seed 2, 1 fail)
+RESULT FAIL fnwp e2e (seed 3, 1 fail)
+RESULT FAIL fnwp e2e (seed 3, 1 fail)
+== [ENGINES_IN_THE_SESSION_V1] + [HIGH_SPEED_DATA_SOCKET_V1]: frogram::Session <-> the RAM host over real TCP, then fan-in over a shaped wire
+PASS fan-in: the slowest small operation took 40 ms (mean 25 ms; idle 21 ms): no waiting behind the large transfers
+PASS interleave: both answers exact
+PASS interleave: B (250000 B) completed at 243 ms while A (6000000 B) took 1606 ms: B was not queued behind A
+RESULT PASS fan-in over the shaped wire, endpoint /lisper-api, 2000000 B payloads (0 fail)
+== [ROW_LOCKS_V1] the RAM host's memory: row locks only, triggers on envelopes and on the space
+RAM-MEMORY PASS: 0 fail
+WRITE-WINDOW PASS: 20 of 20 runs
+ROW-SCAN-BOUND PASS: 5 of 5 runs
+FAMILY-HOOKS PASS: 10 of 10 runs
+== runtime lock-freedom and reclamation
+== lock-free primitives under contention (lf/primitives.hpp) [LF_PRIMITIVES_V1]
+RESULT PASS: 0 failed
+== API++ through real sessions: publish/subscribe, capabilities, last value, ask/answer [API_PLUS_PLUS_V2]
+RESULT PASS API++ (0 failed)
+== named capability operations through local memory and real sessions [CAPABILITY_METHODS_V1]
+RESULT PASS capability API (0 failed)
+== the RAM-answer handler (ramrows.hpp) against ribbit-ram's real answers
+RESULT FAIL ramrows (seed 1, 300 steps, 1196 pairs)
+QUALIFY: FAIL

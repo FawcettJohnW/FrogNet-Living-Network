@@ -803,6 +803,13 @@ std::string wire_reply(const std::string& h, const std::string& http_req, const 
 // in the order the reply is put on the return socket. [DATA_MARKER_V1] A request that arrived as a marker executes on
 // its own thread once its body has landed on the data socket; nothing else on the session waits for it.
 // [SESSION_ORDER_V1] push the task; if the session was idle, schedule one drain of it on the pool
+// [A_DRAIN_GIVES_ITS_CORE_UP_V1] John, 1 Dec 2026: "We do not dominate cores any more than we do the wire." "Add an
+// explicit thread yield at the end of each iteration. That lets cores run." A session with a great deal queued keeps
+// its thread, and its order, and gives its core up after each task, so the other sessions' threads run between its
+// tasks; a drain that finds a task counted and not yet linked gives the core to the thread that is linking it and
+// does not spin. Measured on 2 cores with tests/measure_session_fairness.cpp (4 sessions of 1,500,000 writes, 4
+// sessions reading one cell): 668,000 to 691,000 writes a second with the yield and 595,000 to 659,000 without; the
+// quiet sessions' median round trip 0.06 to 0.07 ms with it and 0.13 to 0.16 ms without.
 void run_in_order(const std::shared_ptr<Session>& s, std::function<void()> f) {
     Session::Task* t = new Session::Task; t->f = std::move(f); s->tpush(t);
     s->tpushed.fetch_add(1, std::memory_order_seq_cst);       // counted BEFORE trying to schedule (see the drain's check)
@@ -812,7 +819,8 @@ void run_in_order(const std::shared_ptr<Session>& s, std::function<void()> f) {
             for (;;) {
                 Session::Task* n = nullptr;
                 while (s->tpopped != s->tpushed.load(std::memory_order_seq_cst)) {   // every counted task is (being) linked
-                    if ((n = s->tpop())) { n->f(); delete n; ++s->tpopped; }
+                    if ((n = s->tpop())) { n->f(); delete n; ++s->tpopped; std::this_thread::yield(); }
+                    else std::this_thread::yield();              // counted, not yet linked: its pusher needs the core, not this loop
                 }
                 s->scheduled.store(false, std::memory_order_seq_cst);
                 // a task counted after the last check: its pusher's schedule attempt may have failed while we held the
@@ -859,7 +867,8 @@ void Ordered::run(std::function<void()> f) {
                 if ((n = d->pop())) {
                     try { n->f(); } catch (const std::exception& e) { logline(std::string("ordered task: ") + e.what()); }
                     delete n; ++d->popped;
-                }
+                    std::this_thread::yield();                  // [A_DRAIN_GIVES_ITS_CORE_UP_V1]
+                } else std::this_thread::yield();              // counted, not yet linked: its pusher needs the core, not this loop
             }
             d->scheduled.store(false, std::memory_order_seq_cst);
             if (d->pushed.load(std::memory_order_seq_cst) == d->popped) return;
