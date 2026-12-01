@@ -44,20 +44,28 @@ threading.stack_size(256 * 1024)   # a call in flight has its own thread; a call
 # new thread, it should wait until it can. The other threads will exit sooner or later.") A thread the machine
 # cannot start now is started when one already started has ended: that ending is the event. Nothing is counted in
 # advance and nothing polls; how many are in flight at once is what the machine gives.
-def start_all(workers, what):
-    started, said = [], False
-    for w in workers:
+def start_all(jobs, what, thread=threading.Thread):
+    """a thread for each (function, arguments) of `jobs`, each started when the machine can start it; the threads"""
+    started, said, reaped = [], False, 0
+    for fn, args in jobs:
         while True:
+            w = thread(target=fn, args=args)           # a thread whose start failed cannot be started again: a new one
             try:
                 w.start(); started.append(w); break
             except RuntimeError as e:
-                alive = next((x for x in started if x.is_alive()), None)
+                # a thread that has ended still holds its place until it is joined (Python 3.13): those are given back first
+                ended = [x for x in started[reaped:] if not x.is_alive()]
+                if ended:
+                    for x in ended: x.join()
+                    while reaped < len(started) and not started[reaped].is_alive(): reaped += 1
+                    continue
+                alive = next((x for x in started[reaped:] if x.is_alive()), None)
                 if alive is None:
                     raise RuntimeError("race: this machine starts no thread at all for %s (%s)" % (what, e))
                 if not said:
                     said = True
                     print("[race] %s: this machine starts no more threads now (%d in flight): each further one starts when one in flight has ended"
-                          % (what, sum(1 for x in started if x.is_alive())), flush=True)
+                          % (what, sum(1 for x in started[reaped:] if x.is_alive())), flush=True)
                 alive.join()
     return started
 
@@ -143,9 +151,8 @@ def claimant(a):
                     else: reasons[c.reason] = reasons.get(c.reason, 0) + 1
                 out.append((won, reasons, each))
             slots = [[] for _ in range(threads)]
-            workers = [threading.Thread(target=claim_these, args=(tickets[k::threads], slots[k])) for k in range(threads)]
             t0 = time.perf_counter()
-            for w in start_all(workers, "claimant %s's claims" % who): w.join()
+            for w in start_all([(claim_these, (tickets[k::threads], slots[k])) for k in range(threads)], "claimant %s's claims" % who): w.join()
             dt = time.perf_counter() - t0
             if any(not s_ for s_ in slots):
                 raise RuntimeError("race: a claiming thread ended without a result (its error is above)")
@@ -221,8 +228,7 @@ def controller(a):
         except Exception as e:
             failed.append(e); raise
     n = at_once(0, len(tickets))
-    workers = [threading.Thread(target=register_these, args=(tickets[k::n],)) for k in range(n)]
-    for w in start_all(workers, "the controller's registering"): w.join()
+    for w in start_all([(register_these, (tickets[k::n],)) for k in range(n)], "the controller's registering"): w.join()
     if failed:
         raise RuntimeError("race: %d registering thread(s) failed; the first: %r" % (len(failed), failed[0]))
     reg_s = time.perf_counter() - t0
@@ -251,8 +257,7 @@ def controller(a):
     def ask_these(mine):
         for t in mine: ask(t)
     k_ = at_once(0, len(tickets))
-    askers = [threading.Thread(target=ask_these, args=(tickets[j::k_],)) for j in range(k_)]
-    for w in start_all(askers, "the controller's asking"): w.join()
+    for w in start_all([(ask_these, (tickets[j::k_],)) for j in range(k_)], "the controller's asking"): w.join()
     consumed = len(says)
     print("[race] controller: the store says %d of %d consumed, asked in %.1f s" % (consumed, len(tickets), time.perf_counter() - asked), flush=True)
     total = sum(r["claims"] for r in results.values()); slowest = max(r["s"] for r in results.values())
