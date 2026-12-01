@@ -1,6 +1,6 @@
 # A Role, installed, configured and controlled: the base, worked out from WorldShepherd
 
-John W. Fawcett · 30 November 2026 · design, revision c
+John W. Fawcett · 30 November 2026 · design, revision d
 
 John, 30 November 2026: "We need to treat this as an opportunity to work out [what] the generic, base class, role
 installation and configuration processes are, including an Android and a Windows configuration and control app, that
@@ -48,9 +48,13 @@ So a Role has three states, and installing is only the first.
 3. **Running.** Each installed node announces what it can serve; the calculation names one; that one serves the Role's
    memory. Nothing more is asked of anyone.
 
-Today `fdf-app config` is run before `fdf-app install` and both start the service at once, so a Role cannot be put on
-every node first and customized after. The order above changes that: an installed Role's service is up and holds a read
-on the Role's configuration, and it serves when there is one.
+The code does this order today (`fdf-app` r56, read 30 November 2026). The first `fdf-app install ROLE` on a network
+writes the Role's one configuration tuple, and that needs only the Role's RAM names and its admin. Every other node's
+`fdf-app install ROLE` adopts that tuple. Each node's service holds a read on it (`watch_config`), and when the Admin
+changes it every installed node adopts the newer one (`adopt`) with no command run on any node. So a Role is put on
+every node first and customized after. What the base adds is that the RAM names come from `role.json`, so the first
+install asks only for the admin, and that install also places the API and the handler modules and runs the Role's own
+install step.
 
 ## What a Role needs, and who does it today
 
