@@ -122,6 +122,12 @@ class Role:
             return ""
 
     @property
+    def version(self):
+        """the build as people read it: its version word ("0.14" of "worldshepherd-ribbit 0.14 [...]"), or all of it"""
+        w = self.build.split()
+        return w[1] if len(w) > 1 else self.build
+
+    @property
     def settings(self):
         return dict(self.d.get("settings") or {})
 
@@ -184,7 +190,7 @@ class Role:
         into FDF_BIN, then its own install step. Returns 0, or the install step's status: then the Role is not
         installed here, and what was placed stays placed (it serves nothing with no service)."""
         if self.is_on_this_machine(var):
-            say("%s %s is on this machine already" % (self.name, self.build))
+            say("%s %s is on this machine already" % (self.name, self.version))
             return 0
         self._place(self.d.get("api"), WWW, 0o644, say)
         self._place(self.d.get("handlers"), HANDLERS, 0o644, say)

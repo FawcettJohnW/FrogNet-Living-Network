@@ -258,6 +258,51 @@ try:
           "%d raised, one winner %d, two %d, none %d (those were refused: %s); T1 and T3 still consumed (%s), T2 still granted to nobody (%s) %s"
           % (",".join(pids), dt * 1000, 2 * K, len(got2), len(raised2), wins.count(1), wins.count(2), wins.count(0), none,
              sorted({r.reason for r in r1}), sorted({r.reason for r in r2}), raised2[:2]))
+
+    # [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] (John, 2026-11-30, of a 400,000-ticket race on his nodes that lost its
+    # verdict when he changed the RAM host: "Keep track of your own memory outside the RAM. On failover, reassert your
+    # memory, then look for the others. Assume a network event has happened. What was it?") The race itself, as a node
+    # runs it (no address: the RAM found and followed), with the memory replaced while the claims are in flight.
+    race = os.path.join(HERE, "harness", "race.py")
+    renv = dict(os.environ, PYTHONPATH=os.pathsep.join([HERE, os.path.join(HERE, "lib"), os.path.join(HERE, "harness"), A.sara, os.environ.get("PYTHONPATH", "")]),
+                KARTRAM_LIB=os.path.join(HERE, "lib"))
+    def a_race(tag, tickets, break_it):
+        cl = [subprocess.Popen([sys.executable, race, "claimant", "--name", "%s%d" % (tag, i)], env=renv, stdout=subprocess.DEVNULL, stderr=open(T + "/race-%s-claimant-%d.log" % (tag, i), "w"))
+              for i in range(3)]
+        procs.extend(cl)
+        co = subprocess.Popen([sys.executable, race, "controller", "--claimants", "3", "--tickets", str(tickets), "--threads", "8"], env=renv,
+                              stdout=subprocess.PIPE, stderr=open(T + "/race-%s-controller.log" % tag, "w"), text=True)
+        procs.append(co); out, broke = None, None
+        for line in co.stdout:
+            if "go written" in line and broke is None:
+                time.sleep(0.15); broke = break_it()            # the claims are in flight
+            if line.startswith("{"): out = json.loads(line)
+        co.wait(180)
+        for c in cl: c.terminate()
+        events = sorted({l.split("THE NETWORK EVENT: ", 1)[1].split(";")[0].split(". This")[0][:150] for f in ["controller"] + ["claimant-%d" % i for i in range(3)]
+                         for l in open(T + "/race-%s-%s.log" % (tag, f)) if "THE NETWORK EVENT" in l})
+        return co.returncode, out or {}, broke, events
+    def kill_the_ram_host():
+        at = hosts().get("worldshepherdHost.frognet", "") + ":" + str(cfg()["ports"]["general"])
+        ps = subprocess.run(["pgrep", "-f", "worldshepherd-ram.*%s" % at.rsplit(":", 1)[1]], capture_output=True, text=True).stdout.split()
+        for q in ps: os.kill(int(q), signal.SIGKILL)
+        return "worldshepherd-ram at %s killed (pid %s)" % (at, ",".join(ps))
+    rc7, o7, b7, e7 = a_race("k", 6000, kill_the_ram_host)
+    check(rc7 == 0 and o7.get("won_twice") == 0 and str(o7.get("verdict", "")).startswith("PASS") and o7.get("memory_replaced_during_the_race", 0) >= 1
+          and o7.get("won_once", 0) + o7.get("never_won", 0) == 6000 and o7.get("store_says_consumed") == o7.get("won_once") and any("restarted" in e for e in e7),
+          "7 the race across a RAM host that is killed while the claims are in flight (%s): it finishes with a verdict: %s; %d claims, won once %s, twice %s, "
+          "granted to nobody %s (claims answered unknown: %s), the store says consumed %s. Each program said the event: %s"
+          % (b7, str(o7.get("verdict"))[:60], o7.get("claims", 0), o7.get("won_once"), o7.get("won_twice"), o7.get("never_won"), o7.get("claims_answered_outcome_unknown"),
+             o7.get("store_says_consumed"), e7[:1]))
+    def move_the_ram():
+        now_on = next(n for n in "abc" if hosts().get("worldshepherdHost.frognet") == "127.0.%d.1" % IDX[n])
+        stop(now_on); return "fdf-app on %s stopped: the RAM is served from another machine" % now_on
+    rc8, o8, b8, e8 = a_race("m", 6000, move_the_ram)
+    check(rc8 == 0 and o8.get("won_twice") == 0 and str(o8.get("verdict", "")).startswith("PASS") and o8.get("memory_replaced_during_the_race", 0) >= 1
+          and o8.get("won_once", 0) + o8.get("never_won", 0) == 6000 and o8.get("store_says_consumed") == o8.get("won_once") and any("is served at" in e for e in e8),
+          "8 the race across the RAM moving to another machine while the claims are in flight (%s): it finishes with a verdict: %s; won once %s, twice %s, "
+          "granted to nobody %s, the store says consumed %s. Each program said the event: %s"
+          % (b8, str(o8.get("verdict"))[:60], o8.get("won_once"), o8.get("won_twice"), o8.get("never_won"), o8.get("store_says_consumed"), e8[:1]))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()

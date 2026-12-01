@@ -28,9 +28,9 @@ app() { python3 "$FDF/bin/fdf-app" "$@"; }
 where() { app where $APP $RAMNAME; }
 need_ram() { W=$(where); [ -n "$W" ] || { echo "worldshepherd: the RAM is served nowhere yet: no node is named for it (fdf-app status worldshepherd says what this node knows)" >&2; exit 1; }; }
 case "${1:-}" in
-claimant) shift; need_ram; exec python3 "$H/harness/race.py" claimant "$W" "$@" ;;
-race)     shift; need_ram; exec python3 "$H/harness/race.py" controller "$W" "$@" ;;
-end)      need_ram; exec python3 "$H/harness/race.py" controller "$W" --end ;;
+claimant) shift; exec python3 "$H/harness/race.py" claimant "$@" ;;
+race)     shift; exec python3 "$H/harness/race.py" controller "$@" ;;
+end)      exec python3 "$H/harness/race.py" controller --end ;;
 his-tests) exec python3 "$H/harness/run_his_tests.py" --sara "$H/Sara_pro" ;;
 python)   shift; exec python3 "$@" ;;
 *) sed -n '5,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;

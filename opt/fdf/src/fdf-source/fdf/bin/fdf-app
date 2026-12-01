@@ -933,7 +933,7 @@ def status(app):
     is served, and what each RAM host says of itself (its stats cell)"""
     role = fdf_role.Role.found(app)
     mine = installed().get(app)
-    print("%s; %s%s; %s" % (BUILD_TAG, fdf_role.BUILD_TAG, "; %s %s" % (role.name, role.build) if role else "", os.uname().machine))
+    print("%s; %s%s; %s" % (BUILD_TAG, fdf_role.BUILD_TAG, "; %s %s" % (role.name, role.version) if role else "", os.uname().machine))
     if not mine:
         print("%s is not installed on this machine%s" % (app, " (its files are here: fdf-app install %s)" % app if role else "")); return 1
     print("configuration seq %s, admin %s; RAMs %s" % (mine.get("seq"), (mine.get("admin") or {}).get("user") or "none",
@@ -1067,7 +1067,7 @@ def install(argv):
             if rc:
                 return rc
             if new_build and mine0 and mine0.get("signed") and not rest:
-                print("fdf-app: %s %s is on this machine now; its service is restarted on it" % (role.name, role.build))
+                print("fdf-app: %s %s is on this machine now; its service is restarted on it" % (role.name, role.version))
                 return restart_service(app)
     except (fdf_role.RoleError, OSError) as e:
         print("fdf-app: %s: nothing installed" % e); return 1

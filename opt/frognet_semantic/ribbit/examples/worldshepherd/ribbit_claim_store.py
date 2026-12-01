@@ -71,7 +71,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.13 2026-11-30c [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.14 2026-11-30d [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -90,6 +90,13 @@ class RibbitClaimStore:
         self._n = itertools.count(1)                          # its own cells' numbers; shared with nobody
         self._mine = {}                                       # the truth this SARA owns: ("issue" | "claim", ticket_id) -> the call that wrote it
         self._watching = threading.Lock()                     # taken once: this SARA holds a read on its own tickets
+        # [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] (John, 2026-11-30, of a race whose RAM host was changed under it:
+        # "Keep track of your own memory outside the RAM. On failover, reassert your memory, then look for the others.
+        # Assume a network event has happened. What was it?") Any other cell of this participant's own (keep): here,
+        # outside the RAM, and written again in whatever memory this participant is on next, after its tickets.
+        self._cells = {}                                      # (service, variable, instance) -> (bag, goes with the session)
+        self.memories = 0                                     # how many memories this participant has been on
+        self._where = None                                    # where the one before this was
         self.memory = None
         self._attach("opened")
         threading.Thread(target=self._hold_the_saras, daemon=True, name="worldshepherd-attach-" + self.who).start()
@@ -132,6 +139,8 @@ class RibbitClaimStore:
                     + [json.dumps(b) for (op, _), b in mine if op == "claim"]))
                 if not r.get("ok"):
                     raise RuntimeError("%s refused this SARA's own issues and claims: %s" % (memory.where, r.get("error", r)))
+            for (sv, va, inst), (bag, own) in list(self._cells.items()):     # [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1]
+                memory.write(sv, va, inst, bag, own=own)
             memory.write(SERVICE, "sara", self.who, {"build": BUILD, "own": len(mine)}, own=True)   # after them, on the same session: where
             #                                                   this cell is, this SARA's own cells are. It goes with the session.
             self._last = max([c["id"] for c in memory.read(SERVICE, "sara")] or [0])   # where this SARA's one held read begins
@@ -167,11 +176,60 @@ class RibbitClaimStore:
             if memory is not None:
                 break
         self._refused = memory.refused()
+        self.memories += 1; memory.number = self.memories
+        event = self._what_happened(self._where, where); self._where = where
         was, self.memory = self.memory, memory                # one store, replaced whole, by this thread only
-        print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: %s, %s's RAM at %s (%s); %d of its own issue(s) and won claim(s) made again in this memory; nobody is waited for"
-              % (self.who, BUILD, APP, where, why, len(mine)), file=sys.stderr, flush=True)
+        print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: %s, %s's RAM at %s (%s)%s; %d of its own issue(s) and won claim(s) and %d other cell(s) of its own made again in this memory; nobody is waited for"
+              % (self.who, BUILD, APP, where, why, event, len(mine), len(self._cells)), file=sys.stderr, flush=True)
         if was is not None:
             was.replaced.set()                                # this SARA's calls proceed
+
+    @staticmethod
+    def _what_happened(was, now):
+        """[A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] "Assume a network event has happened. What was it?" Said from what
+        this machine can read: where the RAM was, where it is, whether the machine it was on is still named in the
+        hosts file, and whether the Role's configuration names a machine for it (its admin's Change RAM host)."""
+        if was is None:
+            return ""
+        if was == now:
+            return ". THE NETWORK EVENT: the RAM host at %s ended and one is serving at the same address again (it was restarted); this is a new, empty memory" % now
+        ip = was.rsplit(":", 1)[0]
+        try:
+            still = any(l.split()[:1] == [ip] and "FrogNetHost" in l for l in open(fdf_appram.HOSTS))
+        except OSError:
+            still = None
+        try:
+            placed = bool(((fdf_appram.config_of(APP) or {}).get("placed") or {}).get(RAM))
+        except Exception:
+            placed = False
+        return (". THE NETWORK EVENT: %s's RAM is served at %s now; it was at %s. %s; %s. This is a new, empty memory"
+                % (APP, now, was, "The machine at %s is still on the network" % ip if still else "The machine at %s is no longer named in %s: it left the network" % (ip, fdf_appram.HOSTS)
+                   if still is not None else "%s was not read" % fdf_appram.HOSTS,
+                   "the Role's configuration names a machine for this RAM (its admin's Change RAM host)" if placed else "no machine is named for this RAM: the calculation chose"))
+
+    def keep(self, service, variable, instance, bag, own=False):
+        """one more cell of this participant's own: kept here, outside the RAM, and written in the memory it is on now
+        and in every memory it is on after"""
+        self._cells[(service, variable, instance)] = (bag, own)
+        self._in_the_memory(lambda m: m.write(service, variable, instance, bag, own=own))
+
+    def cells_after(self, service, variable, marks, wait_s=None):
+        """the family's cells this participant has not been given yet, held until there are some (wait_s 0: what is
+        there now). `marks` is the caller's: how far it has read in each memory this participant has been on. In a
+        memory it has not read it begins at the beginning: what the others wrote again there is what it looks for."""
+        def read(m):
+            cells = m.read(service, variable, "", after=marks.get(m.number, 0), wait_s=ribbit.HOLD_S if wait_s is None else wait_s)
+            if cells:
+                marks[m.number] = max(c["id"] for c in cells)
+            return cells
+        while True:
+            cells = self._in_the_memory(read)
+            if cells or wait_s == 0:
+                return cells
+
+    def in_the_memory(self, call):
+        """`call(memory)` in the memory this participant is on; if that memory goes under it, in the next one"""
+        return self._in_the_memory(call)
 
     def _hold_the_saras(self):
         """the one read this SARA holds: the SARAs' family, where its own cell is. It ends when the memory is gone: that is the event."""

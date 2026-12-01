@@ -373,7 +373,7 @@ try:
         members[n + "/third"] = subprocess.Popen([sys.executable, fa, "serve", "third"], env=dict(renv(n), FDF_BIN=T + "/bin"), stdout=open(T + "/%s/third.log" % n, "a"), stderr=subprocess.STDOUT)
     upt, _ = wait_for(lambda: of("third", "serving") or None, 15)
     rcs, outs = rrun("a", "status", "third")
-    check(bool(upt) and rcs == 0 and "Third Role 1.0" in outs.replace("thirdrole", "Third Role") and "general is served at: 127.0." in outs and "fdf-app-2026-11-30-r58" in outs,
+    check(bool(upt) and rcs == 0 and "Third Role 1.0;" in outs and "general is served at: 127.0." in outs and "fdf-app-2026-11-30-r58" in outs,
           "16 the Role is served (%s) and fdf-app status says this machine's builds, its configuration and where its RAM is: %s"
           % (sorted((upt or {}).values(), key=str)[:1], outs.splitlines()[:3]))
 
