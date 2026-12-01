@@ -1,5 +1,24 @@
 # Simulator status (last full run 2026-11-28)
 
+## 30 November 2026: two steps changed so the gate runs on any checkout
+
+John, 30 Nov 2026: "Either take the fucking test out or fix it. I don't care which."
+
+- `lisp_slow_tier.py` (Ribbit-LISP against lispers.net) is out of `run_all.py`: lispers.net is not in this tree. The
+  file stays and is run by hand where lispers.net is unpacked (`[RIBBIT_LISP_IS_OUT_OF_THE_GATE_V1]`).
+- `door_semantic_tier.py` runs this tree, which must pass. It no longer exports the tree before eebacd6 from git
+  history, which a shallow clone does not have (`[THE_DOOR_TIER_RUNS_THIS_TREE_V1]`).
+
+`run_all.py` with both changes, on a two-core workspace and a shallow clone: 37 steps pass, 1 does not. The door tier
+passes. The one: `wire_between_machines_tier --transport chorus --topology all`, 19 of 20, on
+`topo_multilan_shared_wg_transit` (188 pairs). Five checks failed there. Three were MariaDB refusing connections at
+its default limit of 151 (`Max_used_connections` 152); `setup.sh` now sets 2000
+(`[THE_GATE_NEEDS_MORE_THAN_151_CONNECTIONS_V1]`) and those three pass. Two remain in the whole-tier run: one request
+of 22 in two door scenarios answered `500 dispatch failed: InterfaceError: 2013: Lost connection to MySQL server
+during query` by the proxy (`proxy/proxy_main.py`, `proxy_dispatch`). Run alone the topology passes, 240 checks, as it
+did on 28 November. The tier removes its machines' logs at the end, so the proxy's traceback for that request was not
+kept; the cause is not found.
+
 ## The run of 2026-11-28 (evening), r56 with the admin-state work: 37 steps pass, 2 do not
 
 `run_all.py` on branch `communicator-keys-20261124` after the merge of the admin-state work (one write by a Role's

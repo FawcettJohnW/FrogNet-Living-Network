@@ -41,8 +41,8 @@ two stores must agree, and this tier is where they are made to disagree the ways
 Substituted: only the socket hop (the frame handed to the session's _process_frame_inner) and the door.
 Every answer must equal the door's (status, and the JSON as values); the door must be given exactly what the app sent.
 
-  CODE_ROOT  run that frognet_semantic tree only. Without it: the tree as the nodes ran it on 2026-11-02 (before
-             eebacd6 [OP_SELECTS_THE_TEMPLATE_V1] and 68bb965 [REPLY_EXTRACTION_PROVEN_V1]) must FAIL, this tree PASS.
+  CODE_ROOT  run that frognet_semantic tree. Without it: this tree, which must PASS
+             ([THE_DOOR_TIER_RUNS_THIS_TREE_V1]; the tree before eebacd6 and 68bb965 was shown to fail on 2026-11-02).
 """
 import copy
 import io
@@ -285,42 +285,20 @@ def run_one(root, seq):
     return fails
 
 
-def export(rev, into):
-    """the frognet_semantic tree at git REV, into a directory of its own"""
-    top = subprocess.check_output(["git", "-C", HERE, "rev-parse", "--show-toplevel"], text=True).strip()
-    os.makedirs(into, exist_ok=True)
-    tar = subprocess.Popen(["git", "-C", top, "archive", rev] + ["opt/frognet_semantic/" + p for p in
-                           ("proxy", "daemon", "core", "frognet_trace.py", "frognet_log.py", "frognet_route")], stdout=subprocess.PIPE)
-    subprocess.check_call(["tar", "x", "--strip-components=2", "-C", into], stdin=tar.stdout); tar.wait()
-    # [MAPINTERFACES_IN_BIN_ROOT_V1] an older tree reads /usr/local/bin/mapInterfaces, a node's path, which a checkout
-    # does not have; it is given this tree's line, so it reads the checkout's (FROGNET_BIN_ROOT). Nothing the tier
-    # tests (the templates, the reply extraction) is in that line.
-    nu = os.path.join(into, "proxy", "netutil.py")
-    src = open(nu).read()
-    old = 'MAP_INTERFACES_PATH = "/usr/local/bin/mapInterfaces"'
-    if old in src:
-        open(nu, "w").write(src.replace(old, 'MAP_INTERFACES_PATH = os.path.join(os.environ.get("FROGNET_BIN_ROOT", '
-                                                 '"/usr/local/bin"), "mapInterfaces")'))
-    return into
-
-
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     here = os.path.dirname(HERE)
     if argv:
         f = run(os.path.abspath(argv[0]))
         print("RESULT", "PASS" if not f else "FAIL: %d wrong" % len(f)); return 1 if f else 0
-    tmp = tempfile.mkdtemp(prefix="door-semantic-")
-    print("== the nodes' tree on 2026-11-02 (before eebacd6 and 68bb965): must FAIL")
-    before = run(export("eebacd6~1", os.path.join(tmp, "before")))
-    print("== this tree: must PASS")
+    # [THE_DOOR_TIER_RUNS_THIS_TREE_V1] John, 30 Nov 2026: "Either take the fucking test out or fix it." Until then this
+    # also exported the tree as it was before eebacd6 and 68bb965 from git history and required it to FAIL. That needs
+    # the whole history, which a shallow clone does not have, so the tier could not run there. The old tree was shown
+    # to fail on 2 Nov 2026; the tier now runs this tree, which must PASS.
     now = run(here)
-    good = bool(before) and not now
-    print("RESULT", "PASS" if good else "FAIL: the tree before %s; this tree %s" % (
-        "caught" if before else "NOT caught (the tier misses the fault)", "%d wrong" % len(now) if now else "right"))
+    print("RESULT", "PASS" if not now else "FAIL: %d wrong" % len(now))
     for f in now: print("   " + f[:300])
-    return 0 if good else 1
-
+    return 1 if now else 0
 
 if __name__ == "__main__":
     sys.exit(main())

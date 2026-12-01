@@ -8,7 +8,7 @@ records (`T*.md`) and their logs.
 If a claim you care about is not in this file, treat it as **argued** until you
 find the test that shows it.
 
-Revision 2026-11-15.
+Revision 2026-11-30.
 
 ---
 
@@ -29,6 +29,9 @@ Revision 2026-11-15.
 | The shipped runtime has no rendezvous-service code and no second mechanism behind a failed one | `docs/cleanup-2026-10/static-no-broker.sh` and `static-no-fallback.sh`, 0 violations (`t5b-logs/static-*.txt`) |
 | The simulator's offline engine reproduces 20 route-table baselines recorded on hardware | the 20 files in `opt/frognet_semantic/simulation/baselines/` are stamped `"source": "hardware"`; `simulation/run_all.py` TIER R passes (`docs/cleanup-2026-10/t5-logs/runall.txt`) |
 | The real planner and committer converge on the simulator's topologies | `simulation/run_all.py` TIER 2, "real-engine 23 topologies" PASS (`t5-logs/runall.txt`) |
+| Each transport driver (tcp, chorus) carries the semantic wire between machines on all 20 hardware topologies | `opt/frognet_semantic/simulation/wire_between_machines_tier.py --topology all` (`simulation/SIM_STATUS.md`) |
+| A Role's protocol, key and cipher are switched under a running exercise between machines; the channel's full test passes, and fails naming the machine that holds another secret | `opt/frognet_semantic/simulation/roles_exercise_tier.py --run all` and `--step test`, in `simulation/run_all.py` |
+| One invitation admits six clean installs, each with its own key, edge address and tunnel (246 of 246 checks) | `docs/inherited-admission-2026-11-28/INHERITED-ADMISSION-2026-11-28.md` and its logs; oracle `opt/frognet_semantic/discovery/test_inherited_admission_oracle.py` |
 | The discovery and election logic meets its oracles | `python3 -m discovery selfcheck` 14/14 and `discovery/run_discovery_oracles.py` 84/84 (`docs/cleanup-2026-10/t5b-logs/selfcheck.txt`, `oracles.txt`) |
 
 ## Recorded in this tree from runs on John's hardware
@@ -37,6 +40,7 @@ The run's own output is in the tree; the run itself needs the machines named.
 
 | Claim | Recorded in |
 |---|---|
+| The channel's full test on a seven-node network, 29 November 2026: 23 reporting ends, each refusing a forged, an altered and a passed setting; a memory's host moved in 1.7 s with no request failed; 2,423 round trips, none failed; 65 of 69 checks | `docs/CroakOS-End-to-End-Architecture-2026-11-29k.md`, section 8; the test is `opt/frognet_semantic/core/channel_test.py` |
 | Ribbit-LISP v0.75 against lispers.net 0.643 over the Internet (New York load, Seattle map-servers, San Francisco RAM host): 78 behaviour tests, 0 failures against lispers.net's 14; peak lookups 1,468 against 87 a second (17X), peak registrations 1,474 against 186 (7.9X); lispers.net answered nothing from 256 clients up; about 140X less CPU per lookup | `opt/frognet_semantic/ribbit/examples/lispers.net/evidence/2026-11-14/RESULTS.md` and the run's whole output beside it |
 | The same job takes 68% fewer lines and 41% less total cyclomatic complexity in Ribbit-LISP v0.75 than in lispers.net 0.643 (application against application; with the whole FrogNet platform charged, Ribbit-LISP is larger) | `evidence/2026-11-14/MATCHED-AUDIT.md`, reproducible with `tools/matched_audit.py` |
 | PyTorch training on a five-node Seattle–New York mesh, same model and same held-out loss: meshfeed 329× faster than stock DDP (gloo) at batch 64 over 40 steps, 5.5× at batch 4096 over 10 steps; every single-machine run matches a one-thread oracle | `opt/frognet_semantic/agent_workload/PSYCHEDELIC-MESH-RESULTS-20261113.md`, sections 1 and 9 |
@@ -78,7 +82,7 @@ experimental results.
 
 | | |
 |---|---|
-| **Raspberry Pi after the cleanup** | John's Pi nodes ran FrogNet in the field before October 2026. The cleaned tree has not been installed on a Pi; the aarch64 `.run` was built, not run |
+| **Raspberry Pi** | John's nodes in Seattle and New York are Raspberry Pis and run the current build. The install records in this tree (`docs/clean-join-2026-11-28`, `docs/inherited-admission-2026-11-28`) are Ubuntu 24.04 containers on x86-64 |
 | **Size** | On hardware, the largest region in the gates had three members and the largest LAN-only pond two nodes. The simulator's S tier discovers 200 members from memory (`simulation/s_scale_tier.py`); that is a simulation, not a measurement on 200 machines |
 | **Prediction** | The simulator reproduces what hardware did. No run has yet predicted something a real machine then confirmed |
 | **Concurrency** | The simulator runs merges one at a time in a single process, so a green suite is not evidence about races |

@@ -1379,6 +1379,28 @@ node' that has to happen."
   (`core/channel_setting.py`); the reading side already follows what the wire says (`core/channel_frame.py`).
 
 
+### 10c.6 A program's own port is a Role (ruled 30 Nov 2026; the first Role runs, its three values are still fixed in code)
+`opt/frognet_semantic/docs/A-PROGRAMS-PORT-IS-A-ROLE-RULINGS-20261130.md` has John's words, the design, a table of what
+the code does today, and the build list. Read it before touching `etc/setup_iptables`, `proxy/proxy_main.py`'s front
+door, or the daemon's delivery.
+
+- The design: a special-purpose program that talks on its own port is brought in as a Role, unchanged. The Role's
+  setting names the port, the handler and what the far end delivers to (kept with its protocol, cipher and key, in
+  the Role's own RAM; two Roles naming one port on a machine is a configuration error, with no rule to pick one). The
+  program's connection to that port is diverted; "the hijacked socket calls the handler, which prepares the packet,
+  and so on": SAME/DIFF, sealed under the Role's key, on the permanent socket, and the far end's handler unpacks it
+  and calls whatever deals with its content.
+- "The existing is the first role": port 80, the handler that reads HTTP, delivery to the web server on 8080. It is
+  not a special case and must not be treated as the system's one path.
+- It is NOT "divert every port" and NOT raw bytes on the wire. FrogNet's own ports are never diverted.
+- What it gives, in his words: "Can't tell traffic apart by port anymore" and "Optimal use of the wire."
+- John: "this is simple polymorphism and configuration, mostly complete, but it needs a good test network." The
+  mechanism is there: the diversion, the dialed address and port read off the socket, a Role's own driver, cipher
+  and key, the one sealed connection. The first Role's three values (port 80, the HTTP reader, the web server on
+  8080) are fixed in the code. What is left is reading them from the Role's setting, the handler as a derivation
+  the proxy calls by the dialed port, and a test network with a second program. Describe it that way: not as
+  missing, and not as a second Role already running.
+
 ## The frame is also a library, and the Communicator's calls are under it (2026-11-24)
 
 `opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp` is `core/channel_frame.py`'s frame with no socket in it, in

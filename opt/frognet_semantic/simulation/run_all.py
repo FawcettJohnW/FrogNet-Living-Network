@@ -462,15 +462,12 @@ def main():
     results.append(_run_proc("topologies: 20 hardware + generated, events, slow links, bearers",
                              ["simulation/s_topo_tier.py", "--bin", _sbin or "(fdf-ram/fdf-client/fdf-events not found)",
                               "--links", "mixed", "--out", _tout, "--work", _tout], retry=False))
-    # [LISP_SLOW_TIER_V1] Ribbit-LISP against lispers.net over simulated links (central, edge, slow-edge). Needs the
-    # Ribbit-LISP package built (make front ram), lispers.net unpacked (LISP_PKG, LISPERS_DIR), tcsh, a Python 3.12 with
-    # lispers.net's modules (LISP_PYTHON_BIN; setup.sh --lisp) and IPv6. Without them it FAILS, naming each one missing.
-    _lpkg = os.environ.get("LISP_PKG", os.path.join(_PARENT, "ribbit/examples/lispers.net"))
-    _ldir = os.environ.get("LISPERS_DIR", "/opt/lispers.net-0.643")
-    _lout = _tmpf.mkdtemp(prefix="frogsim_lisp_")
-    results.append(_run_proc("Ribbit-LISP vs lispers.net over slow links (central, edge, slow-edge)",
-                             ["simulation/lisp_slow_tier.py", "--pkg", _lpkg, "--lispers", _ldir, "--clients", "1", "16", "64", "256",
-                              "--duration", "6", "--out", _lout], retry=False))
+    # [RIBBIT_LISP_IS_OUT_OF_THE_GATE_V1] John, 30 Nov 2026: "Either take the fucking test out or fix it. I don't care
+    # which." simulation/lisp_slow_tier.py compares Ribbit-LISP with lispers.net, which is not in this tree, so on a
+    # checkout it could only fail naming what was missing. It is no longer run here. The file stays; where lispers.net
+    # 0.643 is unpacked and the Ribbit-LISP package is built (setup.sh --lisp) it is run by hand:
+    #   python3 simulation/lisp_slow_tier.py --pkg ribbit/examples/lispers.net --lispers /opt/lispers.net-0.643 \
+    #       --clients 1 16 64 256 --duration 6 --out /tmp/lisp
 
     print("\nTIER 4 - real kernel in netns (M2)")
     if os.environ.get("FROGNET_SIM_BACKEND") == "real":
