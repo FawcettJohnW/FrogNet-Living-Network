@@ -349,12 +349,31 @@ try:
           "API, handler module and program (%s); the same command on b adopted it and ran the step once in two installs (%d); a wrong admin "
           "password on c installed nothing" % (out0.splitlines()[-1:], rcf, text.get("rams"), text.get("partition"), text.get("role"), placed_a, steps_b))
 
+    # [A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1] c is installed under another admin password (its own copy made by hand, as a
+    # node installed before the password was changed): its service says it refused. Given the admin's password with
+    # `fdf-app install`, its service starts again and its answer in the SystemRam is the adoption, not the old refusal.
+    cmine = json.load(open(T + "/b/apps/third.json")); cmine["seq"] = 0
+    cmine["admin"] = dict(cmine["admin"], key=hashlib.pbkdf2_hmac("sha256", b"another", hashlib.sha256(b"fdf-app-admin:third:boss").digest()[:16], 200000).hex())
+    cmine.pop("signed", None); json.dump(cmine, open(T + "/c/apps/third.json", "w"))
+    def c_answer():
+        return next((x["bag"] for x in live(sysr(), "applied", "third.") if x["bag"].get("guid") == "guid-c"), None)
+    members["c/third"] = subprocess.Popen([sys.executable, fa, "serve", "third"], env=dict(renv("c"), FDF_BIN=T + "/bin"), stdout=open(T + "/c/third.log", "a"), stderr=subprocess.STDOUT)
+    refused_c, _ = wait_for(lambda: (lambda b: b if b and not b["ok"] else None)(c_answer()), 15)
+    stop("c/third")
+    rcc, outc = rrun("c", "install", "third", "--admin", "boss:adm-2026")
+    members["c/third"] = subprocess.Popen([sys.executable, fa, "serve", "third"], env=dict(renv("c"), FDF_BIN=T + "/bin"), stdout=open(T + "/c/third.log", "a"), stderr=subprocess.STDOUT)
+    adopted_c, _ = wait_for(lambda: (lambda b: b if b and b["ok"] else None)(c_answer()), 15)
+    stop("c/third"); os.remove(T + "/c/apps/third.json")
+    check(bool(refused_c) and "different admin key" in refused_c["why"] and rcc == 0 and bool(adopted_c) and adopted_c["seq"] == refused_c["seq"],
+          "15b a machine that refused a configuration (%s...) and is then given the admin's password says it adopted that same configuration: its "
+          "refusal is not what the Admin app is shown any more" % (refused_c or {}).get("why", "")[:60])
+
     # the Role served, and what `fdf-app status` says of it
     for n in "ab":
         members[n + "/third"] = subprocess.Popen([sys.executable, fa, "serve", "third"], env=dict(renv(n), FDF_BIN=T + "/bin"), stdout=open(T + "/%s/third.log" % n, "a"), stderr=subprocess.STDOUT)
     upt, _ = wait_for(lambda: of("third", "serving") or None, 15)
     rcs, outs = rrun("a", "status", "third")
-    check(bool(upt) and rcs == 0 and "Third Role 1.0" in outs.replace("thirdrole", "Third Role") and "general is served at: 127.0." in outs and "fdf-app-2026-11-30-r57" in outs,
+    check(bool(upt) and rcs == 0 and "Third Role 1.0" in outs.replace("thirdrole", "Third Role") and "general is served at: 127.0." in outs and "fdf-app-2026-11-30-r58" in outs,
           "16 the Role is served (%s) and fdf-app status says this machine's builds, its configuration and where its RAM is: %s"
           % (sorted((upt or {}).values(), key=str)[:1], outs.splitlines()[:3]))
 

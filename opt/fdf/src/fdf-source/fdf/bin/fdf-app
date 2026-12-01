@@ -96,7 +96,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-11-30-r57"   # [A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-11-30-r58"   # [A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -505,10 +505,16 @@ class Server:
             bag = cells.get(a)
             if bag:
                 seq = int(bag.get("seq") or 0)
-                if seq > int(mine.get("seq") or 0) and seq != self.answered.get(a):
+                # [A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1] (John's nodes, 2026-11-30: BABox had refused a configuration, was given
+                # the admin's password with `fdf-app install`, adopted it there -- and the Admin app went on showing its
+                # refusal, because the install's adoption was never said.) This service's first answer says what the
+                # machine holds now, the configuration it already has included.
+                if seq >= int(mine.get("seq") or 0) and seq != self.answered.get(a):
                     self.answered[a] = seq
                     cfg, why = checked(a, bag, mine)
-                    if cfg is not None:
+                    if cfg is not None and seq == int(mine.get("seq") or 0):
+                        pass                              # held already (adopted by the install): only said, below
+                    elif cfg is not None:
                         mine = adopted(a, mine, cfg, bag)
                         save_installed(a, mine)
                         changed = True
