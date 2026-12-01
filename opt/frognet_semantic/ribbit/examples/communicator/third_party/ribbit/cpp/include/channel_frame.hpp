@@ -60,7 +60,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v11-20261201e (the frame of channel-frame-v16-20261129a)";
+constexpr const char* BUILD = "channel-frame-cpp-v12-20261201f (the frame of channel-frame-v16-20261129a)";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -265,6 +265,7 @@ private:
     std::string ended_;                             // why this connection is ended, once the HERE calls owed have gone
     Bytes buf_;
     size_t at_ = 0;
+    uint64_t here_in_ = 0;                          // HERE calls read on this connection
     int last_sequence_ = -1;
     uint64_t last_counter_ = 0;
     std::map<int, std::string> named_in_;           // under guard_

@@ -1097,6 +1097,7 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
     if (counter == 0 && reply && first4 == HERE) {              // [AN_END_THAT_IS_BEHIND_IS_TOLD_WHERE_THE_ROLE_IS_V1]
         if (!sealed || std::string(data.begin() + 4, data.end()) != role) throw Gone("a HERE call from " + far_ + " that is not sealed under its Role's key: refused");
         if (searched) found(role, nullptr, f, ahead);
+        here_in_++;                                             // [A_HERE_ENDS_THE_CONNECTION_AT_BOTH_ENDS_V1]: feed() ends it
         return;
     }
     if (counter == 0 && !reply) {                               // the first frame of a sequence, this direction: its Role
@@ -1182,6 +1183,19 @@ void Codec::feed(const uint8_t* p, size_t n, std::vector<Message>& out) {
     buf_.insert(buf_.end(), p, p + n);
     Bytes body;
     while (ended_.empty() && take(body)) frame(body, out);
+    // [A_HERE_ENDS_THE_CONNECTION_AT_BOTH_ENDS_V1] HERE is said by an end that could not open what this end sent, before
+    // it ends the connection. On a socket this end then reads the close. On a wire session's pipe nothing closes: the
+    // session goes on carrying other traffic, and this end went on sending into a connection the far end had dropped
+    // (simulator, 1 Dec 2026, machines told only auto: New-York-1 named a Role under the step its secret file was at
+    // 1.3 ms before the file moved; Seattle3B, a step on, could not open it, said HERE and ended; every request from
+    // New-York-1 on that connection timed out for 60 s). So the end that is told HERE ends the connection too, once it
+    // has taken what the HERE calls it has in hand prove. It is in step, and what it sends next opens a new one.
+    if (here_in_ && ended_.empty()) {
+        ended_ = far_ + " said HERE for " + std::to_string(here_in_) + " Role(s): it could not open what this end sent and has ended this connection. "
+                 "This end has taken where those Roles are, and the next message opens a connection again";
+        say(ended_);
+        throw Gone(ended_);
+    }
     if (at_ > 0 && (at_ == buf_.size() || at_ > (1u << 16))) { buf_.erase(buf_.begin(), buf_.begin() + long(at_)); at_ = 0; }
 }
 

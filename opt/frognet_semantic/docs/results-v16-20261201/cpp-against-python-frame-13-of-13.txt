@@ -8,6 +8,7 @@ PASS  and the reply to one of them comes back to the C++ end
 PASS  the C++ end holds the Role sealed: the Python end's plain messages are rejected (5), it is told under the key, seals and sends 5 again: each arrives once, in order, and the connection stays (None None)
 PASS  and the reply to one of them comes back to the Python end
 PASS  the C++ end is 3 steps behind: the Python end says HERE and the C++ end moves its secret forward
+PASS  and the C++ end, told HERE, ends the connection itself, as it must on a pipe that nothing closes (far said HERE for 1 Role(s): it could not open what this end)
 PASS  and with the Role's setting at that step its next connection's message opens
 PASS  the Python end is 4 steps behind: the C++ end says HERE and the Python end moves its secret forward
 RESULT PASS channel-frame-v16-20261129a

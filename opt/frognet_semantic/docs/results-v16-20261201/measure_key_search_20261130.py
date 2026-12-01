@@ -1,3 +1,5 @@
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
 """Measure the search for the Role of a sealed frame that no key in use opens: one Role after another (v16 of 29 Nov)
 against every Role at once on its own thread (v16 of 30 Nov, first build), and against one thread that tries
 every Role's current key, then every Role's next step. Run: python3 measure_key_search_20261130.py <core dir's parent>"""

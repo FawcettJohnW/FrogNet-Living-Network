@@ -92,7 +92,7 @@ These are on one machine with the caller in Python. They are not yet a run of th
 
 `core/channel_carrier.py` builds `core/channel_frame_lib.Link` where it built `core/channel_frame.Link`
 (`[THE_DAEMON_CALLS_THE_FRAME_LIBRARY_V1]`, carrier build `channel-carrier-v10-20261201a`, library
-`channel-frame-cpp-v11-20261201e`). Python keeps the socket or the wire session's pipe, the one thread that writes and
+`channel-frame-cpp-v11-20261201e`, since v12). Python keeps the socket or the wire session's pipe, the one thread that writes and
 the one that reads. Every byte goes through the library. The library gained four calls for it: `pack_on` (a message
 on a sequence the far end named), `last` (the packet ID of the message just packed), `named`, and `take_learned` (what
 a frame proved for a Role, for the process's other connections).
@@ -109,12 +109,31 @@ process kept the secret in memory beside its setting.
 | The library, first run | 89 of 92 | 418, 3 failed | 401 ms |
 | The library, with the later-step rule | 92 of 92 | 406, 0 failed | 447 ms |
 
+`[A_HERE_ENDS_THE_CONNECTION_AT_BOTH_ENDS_V1]` came out of the full gate (library `channel-frame-cpp-v12-20261201f`).
+With machines told only `auto`, a framed connection rides a wire session's pipe. In 2 of 22 runs of
+`roles_exercise_tier.py --run 1 --told auto`, New-York-1 named a Role's sequence under the step its secret file was at
+1.3 ms before the file moved a step. Seattle3B, already a step on, could not open it, said HERE and ended the
+connection. A socket would have closed and New-York-1 would have read the close. The pipe did not: the wire session
+went on carrying other traffic, New-York-1 went on sending into a connection the far end had dropped, and every
+request on it timed out for 60 s. The end that is told HERE now ends the connection too, after taking what the HERE
+calls prove, and its next message opens a new one. The Python frame has the same gap on a pipe; whether it showed there
+was not measured.
+
 The other steps of `simulation/roles_exercise_tier.py` on the library, each RESULT PASS: `chat`, `chat-again`,
 `admin-restart`, `test-while-sealed` (`docs/results-v16-20261201/daemon-on-the-library-step-*.txt`).
 
 The channel test is a test of correctness at light load: both processes spend it waiting. The time for a new setting
 to reach every end is 690 to 1,040 ms with either frame, and is the held reads, not the frame. The speed of the frame
 is in the measurements above.
+
+The full gate (`simulation/run_all.py`) on the library, before the HERE rule: 32 tiers pass, 7 do not.
+`docs/results-v16-20261201/run_all-on-the-library-32-pass-7-fail.txt`.
+- the four Roles runs told only `auto`: the HERE gap above.
+- the discovery suite, 86 of 87: the license check named a results script added that day with no notice. Added.
+- S scale, topologies, DAF discovery: `fdf-ram`, `fdf-client` and `fdf-events` were not built in that checkout. Not run.
+- the wire tier: 19 of 20 hardware topologies. `topo_multilan_shared_wg_transit` lost a MySQL connection in 2 of 240
+  checks, as that 2-core machine did on the Python frame.
+- the lispers.net tier.
 
 `libchannel_frame.so` is built by hand into `ribbit/cpp/bin` (the command is at the top of
 `ribbit/cpp/tests/test_channel_frame_oracle.py`). The nodes' build of it, aarch64 first, is not written.
