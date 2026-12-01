@@ -37,6 +37,7 @@
 #include "frogram.hpp"
 #include "ram_memory.hpp"
 #include "ram_host.hpp"
+#include "socket_under.hpp"
 #include "ebr.hpp"
 #include "tcpdiag.hpp"
 // [SESSION_IS_LIVENESS_V1] the session a request arrived on (a number unique for the life of the process,
@@ -54,7 +55,7 @@ static thread_local uint64_t tl_session_id = 0;
 #  endif
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
-#  define FR_CLOSE(fd) closesocket(fd)
+#  define FR_CLOSE_RAW(fd) closesocket(fd)
 #  define FR_SHUT_RDWR SD_BOTH
 #  define MSG_NOSIGNAL 0
    typedef char fr_optval_t;
@@ -64,7 +65,7 @@ static thread_local uint64_t tl_session_id = 0;
 #  include <netinet/tcp.h>
 #  include <sys/socket.h>
 #  include <unistd.h>
-#  define FR_CLOSE(fd) ::close(fd)
+#  define FR_CLOSE_RAW(fd) ::close(fd)
 #  define FR_SHUT_RDWR SHUT_RDWR
    typedef int fr_optval_t;
 #endif
@@ -107,8 +108,13 @@ std::string LOG_TAG = "ram-host";                     // "<vendor>-ram", set by 
 void logline(const std::string& m) { if (g_quiet) return; std::time_t t = std::time(nullptr); char b[32]; std::strftime(b, sizeof b, "%F %T", std::localtime(&t)); std::cout << "[" << LOG_TAG << "] " << b << " " << m << std::endl; }
 
 // ---- wire helpers
-bool send_all(int fd, const std::string& b) { size_t o = 0; while (o < b.size()) { ssize_t n = ::send(fd, b.data() + o, b.size() - o, MSG_NOSIGNAL); if (n <= 0) return false; o += size_t(n); } return true; }
-bool recv_n(int fd, size_t n, std::string& d) { d.assign(n, '\0'); size_t o = 0; while (o < n) { ssize_t r = ::recv(fd, &d[o], n - o, 0); if (r <= 0) return false; o += size_t(r); } return true; }
+// [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] (29 Nov 2026) A host whose subclass names a Role
+// (RamHost::channel_under) puts every connection it accepts under the frame. A socket with a stream is read and
+// written through it; a host with no Role has no streams and its sockets are read and written as before.
+std::string UNDER;                                    // the Role; set by RamHost::start
+void FR_CLOSE(int fd) { socket_under::detach(fd); FR_CLOSE_RAW(fd); }
+bool send_all(int fd, const std::string& b) { if (auto ss = socket_under::of(fd)) return ss->send_all(b.data(), b.size()); size_t o = 0; while (o < b.size()) { ssize_t n = ::send(fd, b.data() + o, b.size() - o, MSG_NOSIGNAL); if (n <= 0) return false; o += size_t(n); } return true; }
+bool recv_n(int fd, size_t n, std::string& d) { d.assign(n, '\0'); if (auto ss = socket_under::of(fd)) return n == 0 || ss->recv_n(&d[0], n); size_t o = 0; while (o < n) { ssize_t r = ::recv(fd, &d[o], n - o, 0); if (r <= 0) return false; o += size_t(r); } return true; }
 std::string be32(uint32_t v) { uint32_t n = htonl(v); return std::string(reinterpret_cast<char*>(&n), 4); }
 std::string be16(uint16_t v) { uint16_t n = htons(v); return std::string(reinterpret_cast<char*>(&n), 2); }
 uint32_t rd32(const std::string& s, size_t o) { uint32_t n; std::memcpy(&n, s.data() + o, 4); return ntohl(n); }
@@ -116,20 +122,22 @@ bool recv_frame(int fd, std::string& f) { std::string l; if (!recv_n(fd, 4, l)) 
 // [RECEIVES_GATHERED_V1] the request socket read in large pieces, frames cut out of them: measured, two recv() per frame
 // were an eighth of the memory host's CPU at 20k writes/s
 struct FrameReader {
-    int fd; std::string b; size_t p = 0;
+    int fd; std::string b; size_t p = 0; std::shared_ptr<socket_under::Io> ss;
     // [A_SESSION_SAYS_WHY_IT_ENDED_V1] (John's nodes, 2026-12-01: one claimant's session was closed by its RAM host in two
     // 400,000-ticket races the other six finished, and nothing said why.) What ended the reading of this socket:
     // the far end closed it, the kernel gave it up (its error; ETIMEDOUT is the 5 s without an answer of
-    // [KEEPALIVE_5S_V1]), or a frame that is not one (its length, or its first four bytes).
+    // [KEEPALIVE_5S_V1]), a frame that is not one (its length, or its first four bytes), or, under the Role's frame,
+    // what the sealed stream says ended it.
     std::string why;
-    explicit FrameReader(int f) : fd(f) { b.reserve(256 * 1024); }
+    explicit FrameReader(int f) : fd(f), ss(socket_under::of(f)) { b.reserve(256 * 1024); }
     bool fill(size_t need) {                            // at least `need` bytes after p
         while (b.size() - p < need) {
             if (p > 0 && p == b.size()) { b.clear(); p = 0; } else if (p > 128 * 1024) { b.erase(0, p); p = 0; }
             const size_t at = b.size(); const size_t want = std::max<size_t>(64 * 1024, need - (b.size() - p));
-            b.resize(at + want); ssize_t r = ::recv(fd, &b[at], want, 0);
+            b.resize(at + want); errno = 0; ssize_t r = ss ? ssize_t(ss->recv(&b[at], want)) : ::recv(fd, &b[at], want, 0);
             if (r <= 0) { const int e = errno; b.resize(at);
-                why = r == 0 ? "the far end closed it" : std::string("the kernel gave it up: ") + strerror(e) +
+                why = ss ? "the connection under the frame ended: " + ss->why()
+                    : r == 0 ? "the far end closed it" : std::string("the kernel gave it up: ") + strerror(e) +
                       (e == ETIMEDOUT ? " (nothing from the far end for 5 s: its keepalive and user timeout)" : "");
                 return false; }
             b.resize(at + size_t(r));
@@ -200,7 +208,7 @@ std::string ok_rows(const std::vector<Cell>& rows) { std::string o = "{\"ok\":tr
              ",\"instance\":" + Json::quote(c.instance) + ",\"bag\":" + (c.gone ? std::string("null,\"gone\":true") : c.text()) + ",\"updated_epoch\":" + u + "}"; }
     return o + "]}"; }
 }  // (anonymous) -- the platform's public functions are outside it
-#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.76"   // 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
+#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.77"   // 0.77: [A_SESSION_HANDS_THE_THREAD_BACK_V1] (a session's drain runs 32 tasks, then goes behind the other sessions'). 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
 namespace ribbit {
 Reply error_reply(int status, const std::string& msg) { return Reply{status, "{\"ok\":false,\"error\":" + Json::quote(msg) + "}"}; }
 const char* platform_version() { return RIBBIT_PLATFORM_VERSION; }
@@ -841,26 +849,41 @@ std::string wire_reply(const std::string& h, const std::string& http_req, const 
 // order); execute (a held read parks on its own thread); encode and send in one step, so the response reference moves
 // in the order the reply is put on the return socket. [DATA_MARKER_V1] A request that arrived as a marker executes on
 // its own thread once its body has landed on the data socket; nothing else on the session waits for it.
+// [A_SESSION_HANDS_THE_THREAD_BACK_V1] (John's nodes, 2026-12-01: in a 400,000-ticket race the claimant nearest the RAM
+// host finished in 80 s and the others in 187 to 479 s, one after another -- "that is sequential processing"; John:
+// "You probably need some thread_yield calls in the parts that are doing the claims, too. That's probably why the
+// other systems are stalling".) A drain ran every task its session had queued before it gave its thread up, and a
+// near claimant's queue never emptied: on a machine with fewer cores than sessions, the far sessions' tasks waited
+// for it. Now a drain runs at most DRAIN_TASKS tasks, then puts itself at the back of the pool's ring behind the
+// other sessions' drains, still holding its session's order. While a task is counted and not yet linked it yields.
+constexpr int DRAIN_TASKS = 32;
+void drain_in_order(const std::shared_ptr<Session>& s) {
+    for (;;) {
+        Session::Task* n = nullptr; int ran = 0;
+        while (s->tpopped != s->tpushed.load(std::memory_order_seq_cst)) {   // every counted task is (being) linked
+            if ((n = s->tpop())) {
+                n->f(); delete n; ++s->tpopped;
+                if (++ran >= DRAIN_TASKS && s->tpopped != s->tpushed.load(std::memory_order_seq_cst)) {
+                    work_ring().push([s] { drain_in_order(s); });   // the flag stays taken: this drain goes on, after the others
+                    return;
+                }
+            } else std::this_thread::yield();
+        }
+        s->scheduled.store(false, std::memory_order_seq_cst);
+        // a task counted after the last check: its pusher's schedule attempt may have failed while we held the
+        // flag -- take the flag back and drain it (if someone else took it, they will)
+        if (s->tpushed.load(std::memory_order_seq_cst) == s->tpopped) return;
+        bool idle2 = false;
+        if (!s->scheduled.compare_exchange_strong(idle2, true, std::memory_order_seq_cst)) return;
+    }
+}
 // [SESSION_ORDER_V1] push the task; if the session was idle, schedule one drain of it on the pool
 void run_in_order(const std::shared_ptr<Session>& s, std::function<void()> f) {
     Session::Task* t = new Session::Task; t->f = std::move(f); s->tpush(t);
     s->tpushed.fetch_add(1, std::memory_order_seq_cst);       // counted BEFORE trying to schedule (see the drain's check)
     bool idle = false;
     if (s->scheduled.compare_exchange_strong(idle, true, std::memory_order_seq_cst)) {
-        work_ring().push([s] {
-            for (;;) {
-                Session::Task* n = nullptr;
-                while (s->tpopped != s->tpushed.load(std::memory_order_seq_cst)) {   // every counted task is (being) linked
-                    if ((n = s->tpop())) { n->f(); delete n; ++s->tpopped; }
-                }
-                s->scheduled.store(false, std::memory_order_seq_cst);
-                // a task counted after the last check: its pusher's schedule attempt may have failed while we held the
-                // flag -- take the flag back and drain it (if someone else took it, they will)
-                if (s->tpushed.load(std::memory_order_seq_cst) == s->tpopped) return;
-                bool idle2 = false;
-                if (!s->scheduled.compare_exchange_strong(idle2, true, std::memory_order_seq_cst)) return;
-            }
-        });
+        work_ring().push([s] { drain_in_order(s); });
     }
 }
 }  // namespace
@@ -881,6 +904,22 @@ struct Ordered::Impl {
         next = t->next.load(std::memory_order_acquire); if (next) { tail = next; return t; }
         return nullptr;
     }
+    static void drain(Impl* d) {                 // [A_SESSION_HANDS_THE_THREAD_BACK_V1] the same, for a vendor's order
+        for (;;) {
+            Task* n = nullptr; int ran = 0;
+            while (d->popped != d->pushed.load(std::memory_order_seq_cst)) {
+                if ((n = d->pop())) {
+                    try { n->f(); } catch (const std::exception& e) { logline(std::string("ordered task: ") + e.what()); }
+                    delete n; ++d->popped;
+                    if (++ran >= 32 && d->popped != d->pushed.load(std::memory_order_seq_cst)) { work_ring().push([d] { drain(d); }); return; }
+                } else std::this_thread::yield();
+            }
+            d->scheduled.store(false, std::memory_order_seq_cst);
+            if (d->pushed.load(std::memory_order_seq_cst) == d->popped) return;
+            bool idle2 = false;
+            if (!d->scheduled.compare_exchange_strong(idle2, true, std::memory_order_seq_cst)) return;
+        }
+    }
 };
 void pool_run(std::function<void()> f) { work_ring().push(std::move(f)); }   // [ADAPTIVE_POOL_V1]
 Ordered::Ordered() : d_(new Impl) {}
@@ -891,21 +930,7 @@ void Ordered::run(std::function<void()> f) {
     d->pushed.fetch_add(1, std::memory_order_seq_cst);
     bool idle = false;
     if (!d->scheduled.compare_exchange_strong(idle, true, std::memory_order_seq_cst)) return;
-    work_ring().push([d] {
-        for (;;) {
-            Impl::Task* n = nullptr;
-            while (d->popped != d->pushed.load(std::memory_order_seq_cst)) {
-                if ((n = d->pop())) {
-                    try { n->f(); } catch (const std::exception& e) { logline(std::string("ordered task: ") + e.what()); }
-                    delete n; ++d->popped;
-                }
-            }
-            d->scheduled.store(false, std::memory_order_seq_cst);
-            if (d->pushed.load(std::memory_order_seq_cst) == d->popped) return;
-            bool idle2 = false;
-            if (!d->scheduled.compare_exchange_strong(idle2, true, std::memory_order_seq_cst)) return;
-        }
-    });
+    work_ring().push([d] { Impl::drain(d); });
 }
 }  // namespace ribbit
 namespace {
@@ -1284,7 +1309,13 @@ void serve(int fd, std::string peer) {
 #endif
     }   // [KEEPALIVE_5S_V1] (was [KEEPALIVE_20S_V1])
     int one = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const fr_optval_t*>(&one), sizeof one); setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const fr_optval_t*>(&one), sizeof one);
-    { char pk[4]; if (::recv(fd, pk, 4, MSG_PEEK | MSG_WAITALL) == 4 && (!memcmp(pk, "GET ", 4) || !memcmp(pk, "POST", 4) || !memcmp(pk, "DELE", 4))) { serve_http(fd); return; } }   // [HTTP_FRONT_V1][HTTP_FRONT_DELETE_V1] fdfram.remove
+    // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] a host with a Role: the connection is under the frame from its
+    // first byte. What does not arrive as the frame is not taken (the frame's reader says why), the HTTP front included.
+    if (!UNDER.empty()) {
+        auto& h = socket_under::hooks();
+        if (!h.accepted || !h.accepted(fd, UNDER, peer)) { logline("[A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] this host names the Role '" + UNDER + "' and nothing in this program puts a connection under the frame: a connection from " + peer + " is not taken"); FR_CLOSE(fd); return; }
+    }
+    else { char pk[4]; if (::recv(fd, pk, 4, MSG_PEEK | MSG_WAITALL) == 4 && (!memcmp(pk, "GET ", 4) || !memcmp(pk, "POST", 4) || !memcmp(pk, "DELE", 4))) { serve_http(fd); return; } }   // [HTTP_FRONT_V1][HTTP_FRONT_DELETE_V1] fdfram.remove
     std::string f; if (!recv_frame(fd, f) || uint8_t(f[4]) != OP_HELLO || f.size() < 6) { FR_CLOSE(fd); return; }
     std::string token = f.substr(6, uint8_t(f[5]));
     if (!token.compare(0, 7, "RETURN:")) { token = token.substr(7); std::shared_ptr<Session> s;
@@ -1454,6 +1485,7 @@ static void end_on_term_signals() {
 }
 namespace ribbit {
 int RamHost::start(const std::string& listen_on, bool quiet) {
+    UNDER = channel_role();
     HOST = this; API_PATH = api_path(); REGION_SERVICE = region_service(); LOG_TAG = vendor_id() + "-ram";
     const size_t c = listen_on.rfind(':');
     LISTEN_PORT = atoi(listen_on.c_str() + c + 1);

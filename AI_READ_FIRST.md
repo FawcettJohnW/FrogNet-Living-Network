@@ -737,7 +737,8 @@ reconciled. The procedure is in `opt/fdf/docs/APP-SETUP-AND-OPERATION.md`.
    `api.php`. There is no separate RAM manager for them, no RAM port (`ram_port`, 8841, `--ram-port`,
    `FDF_LAN_RAM_PORT`, `ensure_lan_ram`, `lan-rams.json` are gone) and no LAN fallback list.
    Two kinds (John, 2026-11-10): **independent**, where every node holds its own and nothing is selected (the
-   FrogNetHost role, installed by `setup_lillypad` and kept by `frognet-host serve`), and **floating**, where one host
+   FrogNetHost role, kept by `frognet-host serve`: the program is in `/opt/fdf`, which the FD&F node installer lays on
+   every node, invited or not, `[FROGNETHOST_ON_EVERY_NODE_V1]`), and **floating**, where one host
    among the machines that can see each other holds it and selection moves it on a split or merge (the SystemRam,
    the ControlRam, and the app roles `<app>Host.frognet` / `<team>Host.<app>`). Magnum Croakus §17a.
 2. **Port 80 only**, except services (an AppRam, the region's RAM manager on 8840: each keeps its own port). A role
@@ -746,11 +747,22 @@ reconciled. The procedure is in `opt/fdf/docs/APP-SETUP-AND-OPERATION.md`.
    node's own .1, `frognet_tuples.my_ip()`), jsonData = the bag. Python reaches it through `fdfram.RoleRam`
    (`role_ram`, `system_ram`, `control_ram`); the door through `role_*` in `dc/ram.php`.
 4. **Held reads are in api.php** (`[HELD_READ_IN_API_V1]`). A held read is a request to the role's IP:80
-   (`entity=held&action=hold`, which answers with the current rows). The host completes each write first (the writer
-   has its reply), then runs down the holds that match and fires each through the holder's own port 80
-   (`held_fire.php` -> the holder's datagram socket in `/run/frognet/held`). Holds are one-shot: the holder reads and
-   holds again. A fire carries key, version and value. No polling anywhere: the 50 ms wait loop and `wait_s` in
-   api.php are gone. One thread per process waits on every fire and on `/etc/hosts` (`core/frognet_held.py`).
+   (`entity=held&action=hold`, which answers with the current rows). The host completes each write, then runs down the
+   holds that match and fires each. Holds are one-shot: the holder reads and holds again. A fire carries key, version
+   and value. No polling anywhere. One thread per process waits on every fire and on `/etc/hosts`
+   (`core/frognet_held.py`).
+   **A fire rides the connection the holder's node opened. Nothing is ever dialled toward a holder.** (John,
+   2026-11-22: "You cannot make a connection down; only up. That was a basic rule." `[THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1]`,
+   `core/held_fire.py`.) api.php hands each fire to its own node's daemon (a datagram to `role-host-fires.sock` in
+   `/run/frognet/held`; nothing waited for, no time limit). The daemon hands it to the writer of a connection from the
+   holder's node: the TCP driver's return channel (a frame numbered `TCP_FIRE_SEQ`) or the node's framed connection
+   (a message beginning `FRAME_MARK`, on a sequence that node has named). That node's proxy hands it to the holder's
+   socket. No connection from that node: the daemon says the fire has nowhere to go, and the hold has ended. From
+   7 to 22 Nov a fire was an HTTP POST from the role host to `http://<holder>/held_fire.php` with a 5 s limit; do not
+   bring that back, and do not make any other request from a role host toward a node.
+   **A node never has zero sessions to a daemon while it changes carrier**
+   (`[THE_NEW_SESSION_IS_UP_BEFORE_THE_OLD_ONE_ENDS_V1]`, `proxy/transport_semantic._get_worker`): a daemon whose last
+   session from a node ends removes that node's tuples and its holds (`[WRITER_GONE_V1]`).
 5. **Holds end on a split or a merge.** The merge rewriting `/etc/hosts` is the event: every wait returns to its
    caller, which reads the role at the address now named and holds again. No fallback, nothing chased.
 6. **The FrogNetHost holds one read**: its own "new thing here" tuple, `(frognethost, config, <guid>)`, at the
@@ -768,6 +780,44 @@ reconciled. The procedure is in `opt/fdf/docs/APP-SETUP-AND-OPERATION.md`.
 
 Passwords are never stored or logged, only their verifiers. A machine with no FrogNet 10/8 address cannot hold (it
 has nowhere to be fired at); it says so.
+
+## 10a.2 Admission to a region is inherited (`[INHERITED_ADMISSION_V1]`, John 2026-11-28)
+
+John: "the invitation can be inherited ... only one machine on a LAN is required to have an original invitation ...
+if you connect to another machine that has a network RAM, then you inherit that invitation"; "This is probably a per
+ram setting"; and "If a machine joins the net and gets a route, then splits, it has no wg tunnel of its own. This is
+probably wrong."
+
+1. **Every node holds its own admission.** A node is never in a region by a route through a neighbour. It has its
+   own WireGuard key (made on the node, the private half never leaves), its own edge address and its own tunnel to
+   the hub. What is inherited is the *asking*: a member the node is connected to asks the region for it.
+2. **Connected means on one link**: the node holds a lease on the /24 the member serves, or the member holds an
+   address on the /24 the node serves. Both directions. A member vouches only for a node on a link with it
+   (`fdf-inherit` `Member.place`).
+3. **`/opt/fdf/bin/fdf-inherit serve`, `fdf-inherit.service`, on every node.** In a region (its `join.env`) it
+   *offers*; in none it *asks*. The tuples are in the member's own `api.php`, each written only by its owner:
+   `(inherit, offer, <member>)`, `(inherit, want, <asker's guid>)` {name, guid, subnet, link, pubkey, asked},
+   `(inherit, admitted, <asker's guid>)` {ok, edge, inv, site_key_sealed, why}. The member gets the row from the
+   region with `fdf-identity NAME --pubkey KEY --vouched-by MEMBER --row` (the existing `fdf-identity` exchange in
+   the region's RAM); the site key in it is sealed to the asker's key (`fdf_seal`). The asker then runs
+   `fdf-region-join`, exactly as an invited node does, and offers in its turn: it recurses.
+4. **The setting is the RAM's.** `(inherit, setting, <area>)` {allow, by}, permanent, in the region's RAM; no row
+   means allow. `fdf-identity --serve` on the region host enforces it, so no member can admit past it.
+   `fdf-inherit setting [allow|deny]` on any member. The same name with the same key asked again gets the same edge
+   (after a reboot, a split, a power loss); the same name with another key is refused.
+5. **Nothing polls.** The asker acts on its node's events (a merge ending, its proxy starting, its `join.env`
+   written) and on a held read on a neighbour's offer. The member holds one read on its own `(inherit, want)`, one on
+   the setting while it says deny, and waits on its member session's word (`fdf_watch`) when its RAM manager is not
+   reached. A failed step is logged with what it waits for; nothing is tried in its place.
+6. **One route, for the bootstrap only.** A region member does not walk, so it has no route to a neighbour that is
+   in no region, and a held read's fire rides a connection made from the asker's `.1`. The member installs the
+   asker's /24 via its link address at metric 23 (the region's plan is metric 22) and removes it when the asker has
+   joined; the region's graph carries that /24 from then on.
+7. **Every install lays `/opt/fdf`.** `frognet_install.sh` runs `opt/fdf/dist/fdf-install-<arch>.run` in phase R on
+   every install: with `--invite` it joins; without, it lays the programs and joins nothing (`header.sh` with no
+   argument). A node without `/opt/fdf` cannot inherit.
+
+Oracle: `discovery/test_inherited_admission_oracle.py`. On real installs: `docs/inherited-admission-2026-11-28/`.
 
 ## 10b. FrogTorch: one RAM; PyTorch's tensors are cells in it; every session is a transport driver's connection
 
@@ -827,15 +877,36 @@ whether to change it is John's call.
 ## 10c. A Role's channel: its protocol and its encryption, set by its owner and switched under way
 
 **Read these two documents before touching any of this**:
-`opt/frognet_semantic/docs/PROTOCOL-LAYER-DEMONSTRATION-WALKTHROUGH-AND-DESIGN-v0.4.md` (how a channel is set up and
+`opt/frognet_semantic/docs/PROTOCOL-LAYER-DEMONSTRATION-WALKTHROUGH-AND-DESIGN-v0.5.md` (how a channel is set up and
 switched, the design as built, and in its section 11.3 what is built and what is not) and
 `opt/frognet_semantic/docs/PROTOCOL-LAYER-DEMONSTRATION-REQUIREMENTS-AND-DESIGN-v0.2.md` (the exercise's rules).
 
 - **A Role is a service; how a Role is reached is a separate thing.** A Role's memory is an application memory
   (`core/app_hosts.py`: `<app>Host.frognet`, `<team>Host.<app>`), elected as every application memory is. How it is
-  reached is its channel setting, the tuple (channel, setting, `<Role>`) in the ControlRam
-  (`core/channel_setting.py`): `{driver, seed, protection, switches, check}`. Its owner is the Role, and the Role's
-  admin tool is its only writer. (channel, setting, semantic) is the setting of traffic that belongs to no Role.
+  reached is its channel setting, the tuple (channel, setting, `<Role>`) **in the Role's own memory**
+  (`core/channel_setting.py` v11, 2026-11-28; `docs/ROLE-SETTING-IS-IN-THE-ROLES-RAM.md`):
+  `{driver, number, protection, step, check}`. Its owner is the Role, and the Role's admin tool is its only writer.
+  Each end's report for a Role, (channel, at, `<Role>~<ip>:<process>.<pid>`), is in that memory too. The ControlRam
+  holds only (channel, setting, semantic), the setting of traffic that belongs to no Role, and each end's
+  (channel, at, `<end>`) naming no Role. John: "Ciphers, key, and protocol are local to the role."
+  The setting is read through the Role's own sealed channel. That works because (`core/channel_frame.py` v14):
+  a sender states its number in the clear on a sequence's first frame AND at every switch of encryption; a receiver
+  computes the key from that number and the secret it holds, advancing the secret a step at a time in memory and
+  trying both algorithms until a frame opens (limit 100 steps, then it says to take the secret again from the QR
+  code); an end that has just started is refused with `[SEALED_AT_NUMBER n]` and seals from there; a setting whose
+  cell disappears (its writer's machine left: WRITER_GONE) stays in force.
+  A Role is unsealed only by its owner writing a setting that says so.
+  **The Admin makes one write, and each memory host keeps it** (`[A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1]`, v12,
+  John's statement of work of 28 Nov 2026): the write goes into one memory of the Role; nothing is sent to any
+  machine. Each machine that hosts a memory of the Role keeps its own cell of the setting there at the newest
+  among the Role's memories, written when a read its ends already hold returns, and nothing else is done there. The
+  stamp is the envelope's database timestamp, the cell's id and the memory's name, made by the store the Admin wrote
+  into and carried in a host's copy (`"stamp"`), so a copy never outranks what it copies and equal timestamps pick
+  the same cell everywhere. A machine that comes to host a memory writes its own first, then takes what is newer.
+  No machine removes another machine's cell. A hold on a memory whose machine does not answer waits for the merge or
+  for a connection with that machine to open; it is not retried by the channel's own traffic.
+  An end's report refused because the Role has just been sealed (403 `[SEALED_AT_NUMBER n]`) is written again at once,
+  three times at most, as the hold is. The record: `docs/admin-state-2026-11-28/ADMIN-STATE-PROPAGATION-2026-11-28.md`.
   None of this is site-wide, and nothing in a Role's service names a protocol or a key.
 - **Protocol and encryption are different things and are switched separately** (John, 2026-11-21). The encryption is
   the outside of a frame; the protocol is the data inside it, beginning with the protocol's 4-byte word. One layer,
@@ -847,24 +918,143 @@ switched, the design as built, and in its section 11.3 what is built and what is
   Role a frame is for: each Role has its own sequence of IDs on the connection. Do not add a field to the frame for
   what the packet ID already says.
 - **A switch is one write by the owner and one call in the stream.** The owner writes the setting: a new `driver`, or
-  `switches` raised by one (with a new `seed` or `protection` when that is what changes). Each end's held read wakes
+  a new `number` (with a new `protection` when that is what changes). Each end's held read wakes
   it, and each connection's writer puts a call in its stream that says only "switch protocol" or "switch
   encryption", never what from or to. Everything after the call is the new way. No connection is closed, no session
   is moved, nothing is negotiated. A protocol and an encryption are never switched in one write.
-- **There is only the current key.** It is one of a set placed offline, `/etc/frognet/channel_keys/<role>/`, 32 bytes
-  a file, picked by a fixed rule on `seed` and `switches` (`channel_frame.key_number`). No key, key name or key number
-  crosses a link. When a frame does not open under what an end holds, the end runs through every key of the set
-  under every registered algorithm and takes the pair that opens (John, 2026-11-21 13:17). A receiver never reads
-  the setting on the thread that reads the connection.
+- **There is only the current key, and it is computed** (John, 2026-11-21 16:49 to 17:00). For a Role, in one
+  direction of a connection: the first 32 bytes of `HMAC-SHA384(the Role's secret on the machine, the SENDING node's FNID, the Role's name,
+  the number in the Role's setting)` (`channel_frame.key_for`). One file is staged for a Role, offline:
+  `/etc/frognet/channel_secrets/<role>`. No key is stored and none crosses a link. The number is random and the
+  Admin sets it; a switch of key is "the number changed", never "one more". No number: not sealed. Do not bring
+  back a stored set of keys, a count, or any second key to try.
+- **A frame that does not open goes back for a retry.** It is not tried under any other key. The receiver takes
+  nothing more of that sequence and says NOT OPENED when its own setting changes or the sender's marker after a
+  switch opens; the sender starts again from the first message the receiver lacks (AGAIN), under its current key.
+  A sender keeps each message until the receiver says RECEIVED. A receiver cannot work out a new key from the
+  call alone: it needs the number from its own copy of the setting, so after a switch whose setting has not reached
+  it yet, frames go back until it has. It never reads the setting over the connection it is reading.
+- **The full test for a real network** is `core/channel_test.py` (John, 2026-11-23: "a test that proves it works,
+  both positive and negative"; "Make this a full test. I should be able to change the protocol and force a change
+  of encryption during the run"). One command on any node holding the test Role's own secret. It is a distributed
+  test done the required way: the ends advertise themselves (their report tuples), the instructions are the Role's
+  setting tuple, results come back in the reports on a held read; nothing is dialled and nothing polled. It asks the
+  application election for a memory of the Role on every other node (applications `protocoltest-<address>`, removed
+  at the end), runs traffic to all of them throughout, makes the scripted changes and the three refusals, then takes
+  John's keys (p, k, a, s, q) and any change made elsewhere, and ends with a SUMMARY table. It is proven between
+  machines by `simulation/roles_exercise_tier.py --step test` (in `run_all.py`), which also runs it with one machine
+  holding another secret and requires FAIL with that machine named.
+- **A Role with a setting of its own travels in the frame, on every node** (`[A_ROLE_WITH_A_SETTING_TRAVELS_IN_THE_FRAME_V1]`,
+  `core/homa_transport.py` carrier_for). John's nodes' transport files say `auto`. Until 2026-11-23 the frame carrier
+  was had only by a process told chorus, so on his network a sealed Role went out UNSEALED on the plain TCP wire and
+  a Role on chorus failed every request, while every simulator tier passed, because every simulated machine was told
+  chorus. A daemon refuses a sealed Role's request that arrives outside the frame
+  (`[A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]`, `daemon/engine/session.py`). **Any tier of this layer is run twice:
+  machines told chorus and machines told only `auto` (`roles_exercise_tier.py --told auto`).** A tier that passes
+  only with machines told chorus has not been run as his network runs.
+- **The frame rides the wire socket** (`[THE_FRAME_RIDES_THE_WIRE_SOCKET_V1]`, John 2026-11-23: "What goes on the
+  physical wire is a TCP data packet. What is in that packet is mine ... the sniffer says this is a Chorus packet and
+  ships the frame to the Chorus handler"). The sniff is on EACH PACKET of the one wire session, never on a
+  connection's first word alone: `daemon/engine/session.py` TcpDaemonEnd.receive hands a packet that begins `FRM\x02`
+  to the frame handler; the return channel carries the frame's packets numbered 0xFFFFFFFD
+  (`core/channel_carrier.py` WirePipe). Do not open a connection for a protocol; put its packets on the wire socket.
+- **A hold that ended is held again** (`[A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1]`): the node's proxy tells every holder
+  on the node when a wire session ends or the proxy starts (`core/held_fire.py` holds_ended,
+  `core/frognet_held.py`). A sequence's naming always says the sender's FNID
+  (`[A_SEQUENCE_NAMED_UNSEALED_SAYS_WHO_SENDS_IT_V1]`). **Start a simulated network where his is:** machines told
+  `auto`, a Role that already has an unsealed setting, a restart in the middle. Three defects reached his nodes on
+  2026-11-23 because the simulator started from a state his network is never in.
+- **/run/frognet/held is never wiped** (`[HELD_SOCKETS_SURVIVE_THE_WIPE_V1]`, `usr/local/bin/runMerge.bash`). It
+  holds the socket of every process that holds a read and the daemon's `role-host-fires.sock`. Until 2026-11-23 every
+  merge removed it and every running holder went deaf until restarted. Holds end when a merge changes /etc/hosts,
+  and the holder does that itself (John: "A merge should delete the held reads only if it changes /etc/hosts").
+  Anything that cleans /run/frognet keeps `held`; `core/test_held_sockets_survive_the_merge_oracle.py` runs the
+  merge's own loop to check.
+- **`core/channel_chat.py`** (John 2026-11-23): two clients talking through a Role's memory on a third node while the
+  Role's protocol and key are changed; a line is a tuple, each client holds a read on the family. Proven by
+  `roles_exercise_tier.py --step chat`. `core/channel_test.py` part L also moves a memory between nodes (key h) and
+  cycles tcp, chorus, openqasm (key p). All of the test's and the chat's memories on one node share that node's one
+  store: give each its own value name.
+  v3 (2026-11-26, [A_CONVERSATION_HAS_A_NAME_V1]): the starter names the conversation and the other says it is here
+  FOR that name, again whenever a new one is named, so the chat can be ended and started again in either order. A
+  request in the first moment after a memory is elected can be refused (the proxy's 400 "Missing/invalid Host
+  header"); a caller says so and tries again. `simulation/roles_exercise_tier.py --step chat-again` is the test.
+- **Rules the full test taught, do not undo them.** (1) `[THE_NEWEST_CELL_IS_THE_SETTING_V1]`: a tuple is one cell
+  per writing machine, and the store returns cells in no promised order; anything that reads "the" setting must go
+  through `channel_setting.oldest_first` and let the last stand, and `channel_setting.write` removes the cells it
+  supersedes. (2) `[A_HOSTS_EVENT_IS_NOT_THE_ANSWER_V1]`: `frognet_held.wait_until` also returns when the hosts file
+  is rewritten; a caller waiting for a condition holds again until the condition or its bound. (3)
+  `[A_SECRET_IS_NOT_READ_WHILE_IT_IS_BEING_REPLACED_V1]`: a secret file is read only through
+  `channel_frame.read_secret`, which holds the directory shared. (4) Every report carries `build`
+  (`[AN_END_SAYS_ITS_BUILD_V1]`).
+- **The owner's command** until the Channel panel is built: `core/channel_admin.py` (`secret`, `show`, `set`). One
+  write, then a held read on the ends' reports. The tier writes every setting through it. What a node needs and how
+  a build is delivered to nodes: `opt/frognet_semantic/PROTOCOL-LAYER-BUILD.txt`.
+- **A Role's own secret moves forward at every key switch; the network's default secret never moves** (John,
+  2026-11-22 23:48, `[A_ROLES_OWN_SECRET_MOVES_FORWARD_V1]`; `core/channel_frame.py` read_secret, secret_at,
+  next_secret, keep_secret; `core/channel_setting._proved`; `core/channel_admin.with_step`;
+  `core/test_secret_moves_forward_oracle.py`). `/etc/frognet/channel_secrets/<role>` is a Role's own secret,
+  `/etc/frognet/channel_secrets/default` is the network's, used by every Role with no file of its own
+  (`[A_DEFAULT_SECRET_AND_A_ROLES_OWN_V1]`). A Role's setting has `step`, a count. At a key switch the owner's page
+  draws a new number and raises step by one, in one write. On seeing step s a machine works out, IN MEMORY,
+  `secret(s) = HMAC-SHA384(secret(s-1), "next\n" + role + "\n" + s)`, once for each step it missed; verifies the
+  setting's check under secret(s) and, if it fails, ignores the setting and WRITES NOTHING; then writes secret(s)
+  with its step over the Role's file (new file, rename) and erases secret(s-1). A setting whose step is lower than
+  the file's is ignored. Keys are computed from the secret that goes with the setting THE PROCESS holds
+  (`channel_setting.secret_in_use`), never from "whatever the file says now": another process of the machine can
+  be a step ahead. Each end's report carries its step. Never keep an earlier secret, never write the file before the
+  check verifies, never let a setting take a secret back. A machine that cannot verify a Role's setting (it does not
+  hold that Role's own secret) ignores it and says which setting it ignored in its report
+  (`[AN_END_SAYS_WHAT_IT_IGNORED_V1]`); the owner's page does not wait for such an end.
+- **A setting is not written from a node that is behind** (John's network, 2026-11-25,
+  `[A_SETTING_IS_NOT_WRITTEN_FROM_BEHIND_V1]`; `core/channel_admin.py` v6 `ahead_of_here`, `steps_reported`,
+  `write_and_wait`; `core/test_setting_not_written_from_behind_oracle.py`). The step is in two places: the setting's
+  tuple and each machine's own secret file. A writer stamps `max(the tuple's step, its own file's step)`, so a node
+  whose file is behind writes a step the nodes ahead of it must refuse. That happened: Seattle7's secret for units
+  was at step 110, a setting arrived at step 107 and was refused, every end kept the last setting it could verify,
+  and a daemon refused traffic for the sealed Role from an end that held an unsealed setting (HTTP 403, "its
+  traffic is taken only inside the frame"). So `write_and_wait`, the one write behind `set` and `core/channel_test.py`,
+  writes NOTHING when any end reports a step above this node's own file, and names the nodes that are ahead. Nothing
+  is tried in its place. The owner places `/etc/frognet/channel_secrets/<role>` from a node at the highest step on
+  the nodes below it. `show <role>` says which node that is: it prints each node's step by name, this node's own
+  step and hash, the setting each end holds when it is not the ControlRam's, and the setting each end ignored.
+  Do NOT run `channel_admin.py secret <role>` to look at a node: on a node with no file it makes a new secret.
+  Not caught by `set`: a node that holds a different secret at a step that is not higher. `show` shows it as an end
+  that IGNORED the setting. A 403 from a daemon for a sealed Role is this symptom until `show` says otherwise.
+- **The transport file says what a node SENDS, and nothing else** (John, 2026-11-22: "I should never have to tell the
+  system what protocol a distant node is using"). A daemon takes what arrives: its TCP listener reads each
+  connection's first word, and starts the frame carrier's receiving end at the first framed arrival whatever the
+  file says (`core/homa_transport.frame_end_for`); a chorus node also listens for TCP. Never refuse on the receiving
+  side because of the node's own file. Line 1 of the file is the machine's default; `<role> <word>` lines override it
+  for a Role; a Role's Admin setting overrides both. A connection the far end said nothing on is NOT an event: do not
+  read anything because it ended (that loop dialled Seattle3B ten times a second). Wanted next, not built: a machine
+  default secret (`channel_secrets/default`) with a Role's own secret overriding it.
+- **The node's transport file is watched** (John, 2026-11-22). A daemon or proxy reads
+  `/etc/frognet/semantic_transport` once, at start, and writes what it read to `/run/frognet/semantic_transport.read`.
+  `frognet-transport-watch.path` (wanted by the daemon's unit) runs `core/transport_file_watch.py` when the file
+  changes; it restarts the daemon and the proxy when the file no longer says what they read, and not onto a file
+  they could not start on. `frognet_monitor` shows what they read, and a hash of each Role's secret on the node
+  (`usr/local/bin/frognet_monitor_py/channel.py`).
 - **A setting proves itself** (John, 2026-11-21 13:05): `check` is an HMAC over the Role's name and the setting's
-  other fields, keyed from the Role's whole set. An end that holds the set ignores a setting whose check does not
-  verify, and one whose `switches` is lower than the count it is running. No identity, no signature, no access list.
+  other fields, HMAC-SHA384 keyed with the Role's secret (96 hex characters; John, 2026-11-22 13:58). An end that holds the secret ignores a
+  setting whose check does not verify. No identity, no signature, no access list. (The rule about a lower count
+  went with the count.)
 - **A connection's wire has one owner** (John, 2026-11-21 13:23): one writer for each connection alone gives packet
   IDs, sends calls, packs, seals and writes; one reader reads. There is no lock on sending, in the frame layer or in
-  chorus's own connections. Do not add one; hand the writer the work. (Still to do: the daemon's and the proxy's
-  reference handling, `_encode_lock`, `_ref_lock` and the proxy's gate, which John has said go the same way.)
+  chorus's own connections. Do not add one; hand the writer the work. The daemon's reply references move the
+  same way: the part of a reply that reads and moves a response reference is a function the session's writer runs
+  when it takes the reply off its queue (`daemon/engine/session._Deferred`, `emit.defer`); there is no `_encode_lock`
+  and no `_ref_lock` there. The proxy's references move the same way (`proxy/transport_semantic.py`): a request
+  thread hands the session `build()` and `on_reply()`; the session's writer runs `build()` as the frame leaves (read
+  the request reference, encode, commit) and its reader runs `on_reply()` as the reply arrives (decode, move the
+  response reference); the request thread only writes the result to its client. There is no `_ref_lock` and no gate.
+  Another thread that needs a request reference gone puts it on `_request_clears`; the writer takes that first. A
+  RESP_SAME naming an answer the proxy no longer holds is fetched by the reader, which holds later replies to that
+  instance, in order, until it is in (`_ReplyOrder`; `proxy/test_reply_order_oracle.py`). A stand-in session in an
+  oracle is built on `_InLine`. To run the proxy's oracles off a node, set `FROGNET_BIN_ROOT` to the checkout's
+  `usr/local/bin`.
 - **Each end reports what it runs**: (channel, at, `<address>:<process>.<pid>`), written by that process's one
-  reporter: for each Role, what it holds and what it is sending under. Never a seed, never a key. A switch is
+  reporter: for each Role, what it holds and what it is sending under. Never a secret, never a key. A switch is
   complete when every end's report shows it.
 - A tuple is its writer's: the memory keeps each writer's tuple of a name as that writer's own (service, name, and the
   address it was written from). Two programs writing one name are two rows, and a reader must say which it means.
@@ -883,6 +1073,47 @@ switched, the design as built, and in its section 11.3 what is built and what is
 
 
 ---
+
+### 10c.1 The frame since 28 Nov 2026 (Python v15, C++ v8, Java v2: one frame, three implementations)
+
+John, 28 Nov 2026: "all we have to do is advance the existing secret until it has a key that matches the current one,
+and we're done. If we go too many generations (100?), it fails and must be reset by hand." "Reset means using the qr
+code again." "the item reads the value from sealed memory, but it is its own sealed memory, not somebody else."
+
+- `[A_SWITCH_STATES_THE_SENDERS_NUMBER_V1]` A sender states its number, its node's FNID and the Role in the clear when it
+  names a sequence and again at each switch of encryption. The step of the secret is never on the wire.
+- `[THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1]` A receiver whose frame does not open moves the secret it holds
+  forward in memory, a step at a time, up to 100 steps, trying each algorithm. Nothing is sent to catch up. Past 100
+  nothing opens and the secret is taken again from the FrogNet QR code. A secret moves forward only.
+- `[AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1]` An end given no setting runs what the far end stated until it
+  is given the Role's own setting.
+- `[NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1]` once for each number a sender states, never each time.
+- `[A_NODE_STORES_ITS_SECRETS_ENCODED_V1]` A machine keeps each secret encoded with its own random value
+  (`<secrets>/../channel_node_value`; on a phone the app's private `files/channel_node_value`). A plain secret is
+  encoded where it lies at its first read. A copy of a machine's secret file does not decode on another machine:
+  a secret reaches another machine by QR code, never by copying the file.
+- `[A_ROLES_SETTING_IS_IN_THE_ROLES_OWN_RAM_V1]` A Role's setting and each end's report are in the Role's own memory;
+  the ControlRam holds the semantic default and nothing that names a Role
+  (`opt/frognet_semantic/docs/ROLE-SETTING-IS-IN-THE-ROLES-RAM.md`).
+- The Communicator's A/V planes are under the frame. Its RAM connection is not yet
+  (`ribbit/examples/communicator/docs/THE-RAM-CONNECTION-UNDER-THE-FRAME.md`: steps 1, 2 and 4's frame are built;
+  3, 5 and 6 are not).
+- Tests: `core/test_channel_frame_oracle.py`, `core/test_secret_moves_forward_oracle.py`,
+  `ribbit/cpp/tests/test_channel_frame_oracle.py`, `ribbit/cpp/tests/test_sealed_stream.cpp`, and for the phone
+  `opt/fdf/src/frognet-android/communicator-test/run_tests.sh` (seven steps).
+
+### 10c.2 One working branch, one node file per machine type (28 Nov 2026)
+
+John: "hand me a set of changes for both this and the invitation inheritence threads. You should have both been
+checking into the same branch." `communicator-keys-20261124` holds the protocol layer, the Communicator and the
+inherited-admission work together. The node's file is the installer `fdf-install-<arch>.run`
+(`opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh`); since r56 it also carries the Communicator's servers
+(`/opt/fdf/comms`, built by `tools/build_comms_static.sh arm64|x86_64`). `simulation/run_all.py` keeps what every step
+said in `/tmp/run_all.<step>.last.txt` and a FAIL line names the file.
+
+A change of text files only, on top of the installed r-build, is one plain script for every machine type (John, 26
+and 27 Nov 2026: no full install when no binary changed). `frognet-update-admin-state-on-r56-20261128e.sh` is that
+for the admin-state work: four files, all or none, each checked against r56's own file before it is replaced.
 
 # WHAT AN APPLICATION CANNOT DO
 
@@ -1079,3 +1310,91 @@ or as belonging to any one application domain.
 If something in this tree contradicts this file, this file is newer. If the
 **source code** contradicts this file, the source is the better evidence of what
 the implementation does — say so rather than guessing.
+
+### 10c.3 An end that is behind on a Role's key (channel_setting v13, 29 Nov 2026)
+
+Found on the real network, 29 Nov 2026, in New-York-1's journal. Its daemon and proxy held the setting of `units` at
+step 249 after the other nodes had moved to later steps. A receiver opens a frame from a later step by moving its
+secret forward (up to 100 steps), so New-York-1 read everything sent to it. It went on SENDING under step 249, and a
+secret moves forward only, so no other node could open what it sent: every hold it asked for timed out and every
+request to a memory it hosts went unanswered. `learned()` refused to take anything over a setting the end held.
+
+The rule now (`core/channel_setting.py`, `_is_ahead_of`, tag `[AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1]`): a
+frame that opened only with this machine's secret moved forward proves the Role is at that later step. The end runs
+the number and step it learned from that frame, over a held setting at a lower step, until it reads a setting at that
+step or later. A cell at the lower step, read again from a memory, does not take it back, and a learned setting is
+never written into a memory (`_keep_local` skips it). The journal line carries the tag, the step held and the step
+taken. Oracle: `core/test_an_end_that_is_behind_oracle.py` (9 checks).
+
+v13 is the merge of that change with the admin-state thread's v12 (each memory host keeps its own cell at the newest
+setting; a hold not taken is held again when its machine answers). Both threads are on `communicator-keys-20261124`.
+
+What is on a node: build fdf-2026-11-28-r56 plus four text files (`core/channel_carrier.py`, `core/channel_setting.py`,
+`core/frognet_tuples.py`, `proxy/transport_semantic.py`), put there by the script `channel-v13-20261129a.sh`, which
+checks each file is r56's before writing and restarts frognet-daemon, frognet-proxy and frogtorch-ram.
+
+Simulator on v13: `roles_exercise_tier.py --step test|chat|chat-again|admin-restart --told auto` and
+`admin_state_tier.py --run all` pass. `--step test-while-sealed` (a node's daemon and proxy restarted while the Role is
+sealed, then the test started) fails one check, "the test's new memories come up", with and without the behind-end
+change; it is not in the gate and its cause is not found. The behind-end case itself is proved by the oracle, not yet
+by a simulator step that puts a real end behind.
+
+Not in v13: r56 was built without the WorldShepherd thread (branch `worldshepherd-ribbit-20261124`), so r56 nodes run
+an older fdf-app and fdf-ram and a duplicate fdf-app.service; the next node build must be made from all three threads.
+
+### 10c.4 The call's diagnostic build (29 Nov 2026)
+
+The phone left every call a few seconds after its camera started: its own video sender found the socket taking no
+bytes for 500 ms and closed the connection. Why the socket took nothing was not known. comms-media r9-diag and the
+Android app r15-diag count every path and say it: `opt/frognet_semantic/ribbit/examples/communicator/docs/
+CALL-DIAGNOSTICS-2026-11-29.md` lists the lines and how to read them. No behaviour is changed except the phone's
+message when its own sender gives up.
+
+Also found that day and NOT yet fixed: `mediahost` is not a Role in the network's sense. No election places it and no
+hosts file names it. `fdf-comms` starts the Communicator's servers on the SystemRam's node and the clients find them
+from the pond's where cell or from `databasehost.frognet:8994` in a call's offer. John, 29 Nov 2026: "I do not have
+MediaServer in any of the hosts files. It is a role."
+
+### 10c.5 A message is not looked up in /etc/hosts (29 Nov 2026, build no-hosts-lookup-for-a-message-v1-20261129a)
+
+John, 29 Nov 2026: "The only time the proxy or daemon care about hosts AT ALL is when they are updating it. There is
+no other legitimate reason for that. ALL comms go from the node to the RAM server, so there is no 'this node or that
+node' that has to happen."
+
+* The proxy (`proxy/proxy_main.py`, `proxy/dialed.py`): a connection the firewall redirected into the proxy goes to
+  the address its sender dialed (the kernel's SO_ORIGINAL_DST). A connection made to the proxy itself is for this
+  node. The name in the request is not looked up.
+* The daemon (`daemon/engine/resolver.py`): a request that reaches a daemon runs on that node's store. It is not
+  looked up and it is not handed back to the proxy to be sent on.
+* What this removed: until this build both looked the request's name up in the node's hosts file for every request.
+  The file is rewritten at every election, and a Role's memory name that was not in it at that moment was answered
+  400 "Missing/invalid Host header" (seen on John's network at 09:00:19, and 60 to 64 times in each simulator run).
+  After the change the simulator shows none.
+* Oracle: `proxy/test_dialed_destination_oracle.py` (the kernel's real redirect in a namespace).
+* Still reading hosts and NOT changed here: the reflect handler in `proxy_main.py` and `proxy/transport_real.py`
+  (discovery and routing code), and the metrics threads, which read the node's own address once.
+* NOT fixed by this: `roles_exercise_tier.py --step test-while-sealed` fails as it did before. A node restarted while
+  a Role is sealed ignores the Role's setting ("its check does not verify", "step 5 is lower than ... (8)") and sends
+  unsealed, which the memory's host refuses. The fault is in how an end gets the setting it SENDS with
+  (`core/channel_setting.py`); the reading side already follows what the wire says (`core/channel_frame.py`).
+
+
+## The frame is also a library, and the Communicator's calls are under it (2026-11-24)
+
+`opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp` is `core/channel_frame.py`'s frame with no socket in it, in
+C++ with a C interface and a Python binding, proven byte for byte against the nodes' `Link`
+(`ribbit/cpp/tests/test_channel_frame_oracle.py`). Use it to put any permanently open connection under a Role's
+protocol and key. The Communicator's audio and video planes are its first user: read
+`opt/frognet_semantic/ribbit/examples/communicator/docs/CHANNEL.md` before touching either. Two findings about
+`core/channel_frame.py` v13 came out of that work and are not fixed there: it takes unsealed messages for a sealed
+Role from a sender that names its sequence unsealed, and it ends the connection when a receiver reads two settings
+(sealed, then not sealed) before the sender's switch to sealed arrives.
+
+**2026-11-25.** The frame is also in Java, for the phone
+(`opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java`), proven against the
+C++ library. All three Communicators (C++, Python, Android) are under the frame, have a Security tab (cipher, key,
+protocol, Change RAM host), and follow the Communicator's memory when its owner moves it to another comms-ram: the
+memory's address is two fields of the Role's setting ([THE_MEMORY_MOVES_V1]; `src/comms/ram_at.hpp`). Read
+`opt/frognet_semantic/ribbit/examples/communicator/docs/CHANNEL-DESIGN-AND-IMPLEMENTATION.md` first; the phone's part
+is `opt/fdf/src/frognet-android/docs/COMMUNICATOR-ANDROID-r6.md`. The Android APK was not built or run for this.
+

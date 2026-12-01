@@ -27,7 +27,10 @@
  * GET /getSnapshot.php -> {"snapshot":1, "at", "node":{name,dot1,guid,echo}, "build":{build,commit?,installed?},
  *                          "mode", "mode_why", "ponds":[{area,ram,forward,source,config,members?,me?,reach?,refused?,error?}],
  *                          "hub":[{iface,edge,handshake_age_s,source,error?}], "members":[{name,guid,ip,role,alive,source,
- *                          echo,self?}], "elections":{role: ip}, "sources":{...}, "errors":[...]}
+ *                          echo,self?}], "elections":{role: ip},
+ *                          "roles":{hosting:{memory: ip}, supports:{ip: [memory]}, source, error?},
+ *                          "sources":{...}, "errors":[...]}   ([THE_DASHBOARD_SHOWS_ROLES_V1]; nothing of how any
+ *                          connection is protected: [A_VIEWER_IS_NOT_TOLD_HOW_A_CONNECTION_IS_PROTECTED_V1])
  */
 header('Content-Type: application/json');
 header('Cache-Control: no-store');

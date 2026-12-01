@@ -1,4 +1,32 @@
-# Simulator status (last full run 2026-11-15)
+# Simulator status (last full run 2026-11-28)
+
+## The run of 2026-11-28 (evening), r56 with the admin-state work: 37 steps pass, 2 do not
+
+`run_all.py` on branch `communicator-keys-20261124` after the merge of the admin-state work (one write by a Role's
+Admin, kept by each machine that hosts the Role's memory: `core/channel_setting.py` v12e). The two: Ribbit-LISP, which
+names what is missing (lispers.net is not in the tree), and `door_semantic_tier`, which could not read its starting
+commit in a shallow clone and passes alone once the commit is fetched. New steps:
+`test_memory_host_keeps_newest_setting_oracle` (25 checks) and `admin_state_tier --run all` (28 checks). The harness
+writes a machine's hosts file over and then cuts it, so no reader sees it empty (`[A_HOSTS_FILE_IS_NEVER_SEEN_EMPTY_V1]`).
+Outputs and the record: `docs/admin-state-2026-11-28/`.
+
+## The run of 2026-11-28, r55, on a two-core workspace: 34 tiers pass, 4 do not
+
+`run_all.py` on branch `inherited-admission-20261128` (r55: inherited admission; no file of the proxy, the daemon, the
+core or discovery's engine changed; the tunnel daemon's `region.py` only in its build tag). It ran to its end, in
+about an hour. The four, none in code r55 touches:
+
+- Ribbit-LISP: this workspace was set up without `--lisp`; the tier stops before it starts.
+- `door_semantic_tier`: fails the same on the commit r55 started from (42830a6), in this workspace.
+- `proxy/test_homa_ordering_oracle.py`: made no progress for 15 minutes and was ended by hand (rc -15). It failed on
+  42830a6 here too. `run_all.py` gives a tier no time limit, so the gate waits on it for ever.
+- `wire_between_machines_tier --transport chorus --topology all`: 19 of 20 topologies pass. On
+  `topo_multilan_shared_wg_transit` one request of 3,000,000 characters was answered `500 ... Lost connection to MySQL
+  server during query` (this workspace's MariaDB, under the gate's load); 145 of its 146 checks passed. Run alone
+  afterwards the topology passes, 240 checks.
+
+Outputs: `docs/inherited-admission-2026-11-28/logs/run_all-r55.out`, `wire_between_machines_tier.chorus.all.last.txt`,
+`wire-multilan-alone.txt`. The last run on a machine that carries the gate is the one of 2026-11-15, below.
 
 ## WorldShepherd acceptance study, 2026-11-26 (`worldshepherd_acceptance.py`, not in the gate)
 **On worldshepherd-ribbit 0.11 2026-11-26j with ribbit-platform 0.73 (a ticket is one record in `worldshepherd-ram`

@@ -86,7 +86,12 @@ if subprocess.run(["ip", "-o", "addr", "show", "fnt0"], capture_output=True, tex
 serve_www("127.0.0.2", ["api.php", "config.php"], db="wstest_a")       # the role hosts
 serve_www("127.0.0.3", ["api.php", "config.php"], db="wstest_b")
 import frognet_tuples  # noqa: E402
-serve_www(frognet_tuples.my_ip(), ["held_fire.php"])                   # this node's own .1: where its holds fire
+# [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1] (22 Nov 2026) a role host's api.php hands each fire to its node's daemon, which
+# puts it on the holder's connection. Every holder here is on this one machine, so this process is that daemon's
+# intake: a fire is handed straight to the holder's socket (held_fire.deliver_here). Before the merge of 1 Dec 2026
+# this scaffolding served held_fire.php, which api.php no longer calls.
+import held_fire
+held_fire.start_intake(lambda: {frognet_tuples.my_ip()})
 R = {ip: fdfram.RoleRam(ip) for ip in ("127.0.0.2", "127.0.0.3")}
 
 # ---- the hosts file every node's election writes, and the election (the tunnel daemon's two app-tuple reads)

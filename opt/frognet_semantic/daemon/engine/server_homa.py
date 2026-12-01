@@ -81,6 +81,8 @@ class _MsgSession(S.EngineSession):
 
     def __init__(self, peer: Tuple[str, int], sid: bytes, resolver, http_client, carrier, fast_exec, db_exec):
         S.EngineSession.__init__(self, peer[0], resolver, http_client)      # the engine's side; no socket is its
+        from core import channel_carrier                  # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1] (daemon/engine/session.py)
+        self.in_frame = isinstance(carrier, channel_carrier.FrameCarrier)
         self.established = True
         self._reply_q: "queue.Queue[Tuple[int, bytes, int]]" = _StampedQueue()
         self._tr_seq: Dict[int, object] = {}              # [WHERE_THE_TIME_GOES_V1] request seq -> its trail, until it goes to the engine
@@ -256,6 +258,8 @@ class _MsgSession(S.EngineSession):
         try:
             while True:
                 seq, reply, wire_in = self._reply_q.get()
+                if isinstance(reply, S._Deferred):       # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] the reference moves here, in wire order
+                    reply = reply.resolve()
                 tr = self._tr.pop(seq, None)
                 put_at = self._reply_q.put_ns.pop(seq, None)
                 if tr is not None:
@@ -416,6 +420,13 @@ class MsgDaemonServer:
 
     def _listen(self) -> None:
         self._carrier = self._server_carrier()
+        # [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1] this node's api.php hands its held reads' fires to this daemon
+        # (core/held_fire.py); the carrier registered how it puts one on a node's connection. Started once a process.
+        from core import held_fire
+        from daemon.util.ip import local_ips
+        held_fire.start_intake(local_ips)
+        from core import channel_setting             # [AN_END_HOLDS_THE_SETTINGS_FROM_ITS_START_V1] (daemon/engine/server.py)
+        channel_setting.start()
         if self.liveness is None:
             self.liveness = self._peer_liveness()
         print("[DAEMON-HOMA] [HOMA_TRANSPORT_V1] semantic wire on Homa at %s:%d. [LIVENESS_IS_A_HELD_READ_V1] a peer "

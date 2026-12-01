@@ -97,7 +97,12 @@ if subprocess.run(["ip", "-o", "addr", "show", "fnt0"], capture_output=True, tex
 serve_www("127.0.0.2", ["api.php", "config.php"], db="fatest_a")       # the role hosts
 serve_www("127.0.0.3", ["api.php", "config.php"], db="fatest_b")
 import frognet_tuples  # noqa: E402
-serve_www(frognet_tuples.my_ip(), ["held_fire.php"])                   # this node's own .1: where its holds fire
+# [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1] (22 Nov 2026) a role host's api.php hands each fire to its node's daemon, which
+# puts it on the holder's connection. Every holder here is on this one machine, so this process is that daemon's
+# intake: a fire is handed straight to the holder's socket (held_fire.deliver_here). Before the merge of 1 Dec 2026
+# this scaffolding served held_fire.php, which api.php no longer calls.
+import held_fire
+held_fire.start_intake(lambda: {frognet_tuples.my_ip()})
 R = {ip: fdfram.RoleRam(ip) for ip in ("127.0.0.2", "127.0.0.3")}
 
 # ---- the hosts file every node's election writes, and the election (the tunnel daemon's two app-tuple reads)
@@ -373,7 +378,7 @@ try:
         members[n + "/third"] = subprocess.Popen([sys.executable, fa, "serve", "third"], env=dict(renv(n), FDF_BIN=T + "/bin"), stdout=open(T + "/%s/third.log" % n, "a"), stderr=subprocess.STDOUT)
     upt, _ = wait_for(lambda: of("third", "serving") or None, 15)
     rcs, outs = rrun("a", "status", "third")
-    check(bool(upt) and rcs == 0 and "Third Role 1.0;" in outs and "general is served at: 127.0." in outs and "fdf-app-2026-12-01-r60" in outs,
+    check(bool(upt) and rcs == 0 and "Third Role 1.0;" in outs and "general is served at: 127.0." in outs and "fdf-app-2026-12-01-r61" in outs,
           "16 the Role is served (%s) and fdf-app status says this machine's builds, its configuration and where its RAM is: %s"
           % (sorted((upt or {}).values(), key=str)[:1], outs.splitlines()[:3]))
 
@@ -483,7 +488,7 @@ try:
                                     KARTRAM_LIB=os.path.join(WS, "lib")), capture_output=True, text=True, timeout=60)
         won = 5 if "WON 5" in q.stdout else (q.stdout + q.stderr).strip().splitlines()[-1:]
         s1, _ = wait_for(lambda: ev("stats", lambda e: any(c.get("tickets_consumed") == 5 for c in e.get("cells", {}).values())), 20)
-        check(won == 5 and bool(cell0) and cell0[0].get("platform") == "ribbit-platform 0.76" and cell0[0].get("tickets_issued") == 0 and bool(s1) and s1["at"] == first,
+        check(won == 5 and bool(cell0) and cell0[0].get("platform") == "ribbit-platform 0.77" and cell0[0].get("tickets_issued") == 0 and bool(s1) and s1["at"] == first,
               "19 the stats the Admin is shown are the RAM host's own cell, held: at connect %s; after 5 tickets issued and claimed, with nothing asked of the host: %s"
               % ({k: cell0[0].get(k) for k in ("platform", "sessions", "tickets_issued")} if cell0 else None,
                  {k: v for c in (s1 or {}).get("cells", {}).values() for k, v in c.items() if k in ("operations", "tickets_issued", "tickets_consumed", "sessions")}))

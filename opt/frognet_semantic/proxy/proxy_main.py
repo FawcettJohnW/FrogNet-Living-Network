@@ -63,6 +63,7 @@ from proxy.constants import (
     decide_semantic_mode,
 )
 
+from proxy.dialed import dialed_destination
 from proxy.netutil import (
     DEFAULT_UPSTREAM_IFACES,
     target_host_and_ip,
@@ -614,8 +615,18 @@ class FrogNetProxyHandler(BaseHTTPRequestHandler):
         # This is not a recovery path. Nothing is substituted and nothing
         # continues: the request fails with the real cause named, at the one
         # place in the process that still has a client to tell.
+        # [THE_ADDRESS_DIALED_IS_THE_DESTINATION_V1] a connection the firewall redirected here already has its
+        # destination: the address the client dialed. It is used as it is; the name in the request is the memory's
+        # name and is not looked up (proxy/dialed.py). A connection made to this proxy itself (the daemon handing
+        # over what came off the wire) was sent to this node, so this node is its destination. Neither reads
+        # /etc/hosts: "The only time the proxy or daemon care about hosts AT ALL is when they are updating it."
         try:
-            target_host, target_ip = target_host_and_ip(host_header)
+            dialed = dialed_destination(self.connection)
+            if dialed is not None:
+                target_host, target_ip = (host_header.split(":", 1)[0].strip() or dialed[0]), dialed[0]
+            else:
+                here = self.connection.getsockname()[0]
+                target_host, target_ip = (host_header.split(":", 1)[0].strip() or here), here
         except NetutilFailure as e:
             return send_error_reply(
                 self, 503, f"Node environment unreadable: {e}",
@@ -853,6 +864,15 @@ def _serve_then(srv, boot_step):
     global _SERVE_THREAD
     _SERVE_THREAD = threading.Thread(target=srv.serve_forever, name="proxy-serve")
     _SERVE_THREAD.start()
+    # [AN_END_HOLDS_THE_SETTINGS_FROM_ITS_START_V1] this proxy holds its read on the channel settings, and reports what
+    # it runs, from its start and not from its first session (daemon/engine/server.py says what was found)
+    from core import channel_setting as _channel_setting
+    _channel_setting.start()
+    try:                                      # [A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1] the sessions fires rode ended with the last proxy
+        from core import held_fire as _hf
+        _hf.holds_ended("this node's proxy has started")
+    except Exception as _e:
+        print("[PROXY] the node's holders were not told the proxy started: %r" % (_e,), flush=True)
     try:
         boot_step()
     except BaseException as e:

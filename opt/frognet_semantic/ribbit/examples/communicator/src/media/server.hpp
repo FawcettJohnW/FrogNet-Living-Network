@@ -75,6 +75,19 @@ struct Conn {
     std::condition_variable txcv;
     std::deque<Bytes> txq;
     bool txstop = false;
+    // [DIAG-MEDIA] 29 Nov 2026: every path this connection's traffic takes through the server, counted. Cumulative,
+    // except *_max, which each diagnostic line gives and starts again.
+    Clock::time_point born = Clock::now();
+    std::atomic<uint64_t> in_audio{0}, in_video{0}, in_vseg{0}, in_vseg_whole{0}, in_keys{0}, in_other{0}, in_bad{0}, in_aborted{0}, in_video_bytes{0};
+    std::atomic<uint64_t> fan_us_total{0}, fan_us_max{0};          // the reader's thread, from a body read to its fan-out done
+    std::atomic<uint64_t> to_viewers{0}, to_worker{0}, no_viewers{0};   // video bodies: passed through at once, queued for transcoding, nobody to send to
+    std::atomic<uint64_t> lock_us_total{0}, lock_us_max{0};        // waiting for a viewer's lock or the server's list
+    std::atomic<uint64_t> txq_max{0}, tx_skipped{0}, tx_decoded{0}, tx_made{0};
+    std::atomic<uint64_t> tx_decode_us_total{0}, tx_decode_us_max{0}, tx_encode_us_total{0}, tx_encode_us_max{0};
+    std::atomic<uint64_t> keyreq_sent{0}, keyreq_held_back{0};
+    // this connection as a receiver: time the senders' threads spent in its plane's send
+    std::atomic<uint64_t> v_send_us_total{0}, v_send_us_max{0}, a_send_us_total{0}, a_send_us_max{0}, send_broken{0};
+    std::atomic<bool> last_said{false};                            // its last diagnostic line (after it ended) has been written
 };
 
 class Server {
@@ -106,6 +119,8 @@ public:
                             RATE_SETTLE_S = 15.0, HOLD_BASE_S = 15.0, HOLD_MAX_S = 300.0;
     static constexpr int BAD_WINDOWS = 2, HAPPY_WINDOWS = 3;
     void control_tick();                      // one window for every viewer (run on its own thread by run())
+    void diag_tick();                         // [DIAG-MEDIA] one line for every connection, once a second
+    std::string diag_line(const std::shared_ptr<Conn>& c);
 
 private:
     void pump(std::shared_ptr<Conn> c);

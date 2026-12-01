@@ -8,7 +8,7 @@ import java.util.Map;
 /** The bearer: John's rule, 2026-08-03 ([LADDER_RATE_V2]) -- frogcomms/fnav.py Bearer, line for line. */
 public final class Bearer {
     static final int BAD_READS = 3, FPS_DOWN_READS = 3, SEC_DROPS = 5, CLEAN_SECS = 3, BACKLOG_DIRTY = 8;
-    static final double FPS_DOWN = 10.0, FPS_DOWN_FRAC = 0.75, FULL_RATE_FRAC = 0.98;
+    static final double FPS_DOWN = 10.0, FPS_DOWN_FRAC = 0.75, FULL_RATE_FRAC = 0.98, FULL_RATE_FPS = 20.0;   // John, 29 Nov 2026: "anything over 20 is good"
     static final double HOLD_BASE_S = 15.0, HOLD_MAX_S = 300.0, HOLD_CLEAR_S = 60.0;
 
     public int idx, ceiling, floor;
@@ -36,7 +36,7 @@ public final class Bearer {
         Integer secClosed = null; Boolean secFullRate = null;
         if (now - secT0 >= 1.0) {
             secClosed = secDrops; secFullRate = true;
-            if (secFpsMin != null && fpsTarget > 0) secFullRate = secFpsMin >= fpsTarget * FULL_RATE_FRAC;
+            if (secFpsMin != null && fpsTarget > 0) secFullRate = secFpsMin > FULL_RATE_FPS || secFpsMin >= Math.floor(fpsTarget * FULL_RATE_FRAC);   // [A_SECOND_AT_THE_CAMERAS_RATE_IS_A_FULL_SECOND_V1] (python/frogcomms/fnav.py says why)
             cleanSecs = (secClosed == 0 && secFullRate) ? cleanSecs + 1 : 0;
             secDrops = 0; secFpsMin = null; secT0 = now;
         }

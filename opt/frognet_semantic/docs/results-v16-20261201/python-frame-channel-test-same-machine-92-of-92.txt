@@ -1,0 +1,244 @@
+[SIM_ENV] FROGNET_BIN_ROOT=/home/claude/code-wip/usr/local/bin FROGNET_BLOB_ROOT=/tmp/frogsim_blob_cg06n6ks FROGNET_DB_CONFIG=/root/.frogsim/DB_CONFIG.json
+== roles-exercise-tier-v4-20261121d, links none: Seattle5 10.250.250.1, Seattle3B 10.251.251.1, New-York-1 10.123.123.1
+   the merge (the machines found each other; no election yet): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon and proxy are up, told 'auto,databasehost_control.frognet chorus'
+   the merge (the election ran): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon is listening on chorus as well as TCP ({'Seattle5': True, 'Seattle3B': True, 'New-York-1': True})
+  [PASS] Seattle5 wrote its capability tuples into the SystemRam, offering warning, general ({'wrote': 2})
+  [PASS] Seattle3B wrote its capability tuples into the SystemRam, offering assessment, compute, instructor ({'wrote': 3})
+  [PASS] New-York-1 wrote its capability tuples into the SystemRam, offering command, units ({'wrote': 2})
+  [PASS] the application's configuration tuple is in the ControlRam: one application, 'exercise', with 7 memories ({'wrote': True})
+  [PASS] the application election, run on each machine, elected the seven Roles' memories, the same on every machine: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] every site's hosts file names the seven memories where the site table puts them: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] units has a setting, unsealed, before the test starts, as a network that has run it before does (every end holds it (6) and every end that carries units is sending that way (0), 431 ms after the write)
+   (from Seattle5: {'rc': 0, 'out': '[CHANNEL-ADMIN] channel-admin-v9-20261129b\n[CHANNEL-SETTING] 1796132700.705584 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.protocoltest-10-250-250-1, stamped [1796132700, 36, \'unitshost.protocoltest-10-250-250-1\']; each machine that hosts a memory of the Role takes it into its own\nunits: {"driver": "chorus", "number": 2337800951239675512, "protection": "aes-256-gcm", "step": 8}\nevery end holds it (6) and every end that carries units is sending that way (6), 1077 ms after the write\n'})
+   | [CHANNEL-TEST] channel-test-v13-20261129b on 10.123.123.1; this node's build: channel-setting-kept-by-each-memory-host-v14-20261129c channel-frame-v16-20261129a held-fire-v2-20261123g
+   | 
+   | A. Who is there
+   |   [PASS] 6 end(s) report, on 3 node(s): 10.123.123.1 (daemon_main.py+proxy_main.py), 10.250.250.1 (daemon_main.py+proxy_main.py), 10.251.251.1 (daemon_main.py+proxy_main.py)
+   |   [PASS] every node has both its daemon and its proxy reporting
+   |   [PASS] every node's daemon and proxy run this node's build
+   | 
+   | M. A memory for units on every other node, placed by the network's own application election
+   |   [PASS] this node's hosts file names 3 memories for units, one on each other node and one that part L moves, 0.4 s after they were asked for
+   | 
+   | T. Traffic: a value written into each memory and read back, about five times a second each, until the end
+   |   [PASS] every memory is up at the node that serves it (a value written reads back, three times running), 3.0 s after traffic began
+   |          (before that, 1 request(s) were answered wrongly or not at all, by nodes that had not yet elected the memory: 05:44:30 unitsHost.protocoltest-10-251-251-1: wrote 2 and read back [1])
+   |   [PASS] every memory answers: 10.250.250.1 3, 10.251.251.1 3, 10.250.250.1 4
+   | 
+   | B, C. Positive: one write reaches every end by its held read, traffic goes on, a key switch moves the secret
+   | [CHANNEL-SETTING] 1796132673.773391 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132673, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] sealing on (aes-256-gcm): one write, and every end holds it 854 ms after it (6 hold it)
+   |   [PASS] the key switch moved the secret: every end that holds units's secret is at step 1 (6 end(s))
+   |   [PASS] sealing on (aes-256-gcm): no end that holds units's secret ignored this valid setting
+   |   [PASS] sealing on (aes-256-gcm): traffic to all 3 memories went on under it: 24 round trips, 0 failed
+   |   [PASS] sealing on (aes-256-gcm): the 6 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on tcp
+   | [CHANNEL-SETTING] 1796132675.780804 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132675, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] a new key: one write, and every end holds it 899 ms after it (6 hold it)
+   |   [PASS] the key switch moved the secret: every end that holds units's secret is at step 2 (6 end(s))
+   |   [PASS] a new key: no end that holds units's secret ignored this valid setting
+   |   [PASS] a new key: traffic to all 3 memories went on under it: 24 round trips, 0 failed
+   |   [PASS] a new key: the 6 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on tcp
+   | [CHANNEL-SETTING] 1796132677.950391 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132677, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] a new key again: one write, and every end holds it 1004 ms after it (6 hold it)
+   |   [PASS] the key switch moved the secret: every end that holds units's secret is at step 3 (6 end(s))
+   |   [PASS] a new key again: no end that holds units's secret ignored this valid setting
+   |   [PASS] a new key again: traffic to all 3 memories went on under it: 24 round trips, 0 failed
+   |   [PASS] a new key again: the 6 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on tcp
+   | [CHANNEL-SETTING] 1796132680.142843 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132680, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] another algorithm (chacha20-poly1305): one write, and every end holds it 891 ms after it (6 hold it)
+   |   [PASS] the key switch moved the secret: every end that holds units's secret is at step 4 (6 end(s))
+   |   [PASS] another algorithm (chacha20-poly1305): no end that holds units's secret ignored this valid setting
+   |   [PASS] another algorithm (chacha20-poly1305): traffic to all 3 memories went on under it: 24 round trips, 0 failed
+   |   [PASS] another algorithm (chacha20-poly1305): the 6 ends carrying units's traffic say they are sending it SEALED, chacha20-poly1305, on tcp
+   | [CHANNEL-SETTING] 1796132682.270867 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132682, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] another protocol (tcp to chorus): one write, and every end holds it 785 ms after it (6 hold it)
+   |   [PASS] no key switch, the secret did not move: every end that holds units's secret is at step 4 (6 end(s))
+   |   [PASS] another protocol (tcp to chorus): no end that holds units's secret ignored this valid setting
+   |   [PASS] another protocol (tcp to chorus): traffic to all 3 memories went on under it: 24 round trips, 0 failed
+   |   [PASS] another protocol (tcp to chorus): the 6 ends carrying units's traffic say they are sending it SEALED, chacha20-poly1305, on chorus
+   | [CHANNEL-SETTING] 1796132684.354249 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132684, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] another protocol (chorus to openqasm): one write, and every end holds it 842 ms after it (6 hold it)
+   |   [PASS] no key switch, the secret did not move: every end that holds units's secret is at step 4 (6 end(s))
+   |   [PASS] another protocol (chorus to openqasm): no end that holds units's secret ignored this valid setting
+   |   [PASS] another protocol (chorus to openqasm): traffic to all 3 memories went on under it: 24 round trips, 0 failed
+   |   [PASS] another protocol (chorus to openqasm): the 6 ends carrying units's traffic say they are sending it SEALED, chacha20-poly1305, on openqasm
+   |   [PASS] ends on OTHER nodes hold units's secret, so the refusals below are tested on them (4 end(s) on 2 node(s))
+   | 
+   | D. Negative: a forged setting (a check nobody could have made), with sealed traffic running
+   |   [PASS] forged: every end that holds the secret says it IGNORED it, 119 ms after the write (6 end(s))
+   |   [PASS] forged: no end that holds the secret took it (its check does not verify under the secret at its step)
+   |   [PASS] forged: no end's secret moved
+   |   [PASS] forged: sealed traffic went on under the setting that stands: 15 round trips, 0 failed
+   | 
+   | E. Negative: a valid setting with one field changed and its old check (sealing taken off)
+   |   [PASS] changed: every end that holds the secret says it IGNORED it, 265 ms after the write (6 end(s))
+   |   [PASS] changed: no end that holds the secret took it (the check covers every field)
+   |   [PASS] changed: no end's secret moved
+   |   [PASS] changed: sealed traffic went on under the setting that stands: 18 round trips, 0 failed
+   | 
+   | F. Negative: a setting that WAS valid, at a step the machines have passed, written again with its valid check
+   |   [PASS] taken back: every end that holds the secret says it IGNORED it, 113 ms after the write (6 end(s))
+   |   [PASS] taken back: no end that holds the secret took it (its step, 1, is lower than the step the secret is at)
+   |   [PASS] taken back: no end's secret moved
+   |   [PASS] taken back: sealed traffic went on under the setting that stands: 15 round trips, 0 failed
+   | 
+   | L. Yours. Traffic is running to 3 nodes. Press:
+   |        p  the next protocol (tcp, chorus, openqasm)     k  a new key     a  the other algorithm     s  sealing on / off
+   |        h  move the memory to another RAM host     i  show host, protocol and key     q  finish
+   |    A change made anywhere else (channel_admin.py on another node) is seen here and checked the same way.
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle5 (10.250.250.1) | protocol openqasm | SEALED chacha20-poly1305 | number 3477079481099313472 | step 4 | the Role's key: fingerprint 029dbc27
+   | [CHANNEL-SETTING] 1796132690.838968 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132690, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] another protocol (openqasm to tcp): one write, and every end holds it 940 ms after it (6 hold it)
+   |   [PASS] no key switch, the secret did not move: every end that holds units's secret is at step 5 (6 end(s))
+   |   [PASS] another protocol (openqasm to tcp): no end that holds units's secret ignored this valid setting
+   |   [PASS] another protocol (openqasm to tcp): traffic to all 3 memories went on under it: 24 round trips, 0 failed
+   |   [PASS] another protocol (openqasm to tcp): the 6 ends carrying units's traffic say they are sending it SEALED, chacha20-poly1305, on tcp
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle5 (10.250.250.1) | protocol tcp | SEALED chacha20-poly1305 | number 3477079481099313472 | step 5 | the Role's key: fingerprint 9efad7a7
+   | [CHANNEL-SETTING] 1796132692.952670 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132692, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] a new key: one write, and every end holds it 748 ms after it (6 hold it)
+   |   [PASS] the key switch moved the secret: every end that holds units's secret is at step 6 (6 end(s))
+   |   [PASS] a new key: no end that holds units's secret ignored this valid setting
+   |   [PASS] a new key: traffic to all 3 memories went on under it: 23 round trips, 0 failed
+   |   [PASS] a new key: the 6 ends carrying units's traffic say they are sending it SEALED, chacha20-poly1305, on tcp
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle5 (10.250.250.1) | protocol tcp | SEALED chacha20-poly1305 | number 3095624089788070888 | step 6 | the Role's key: fingerprint 80270bb3
+   | [CHANNEL-SETTING] 1796132694.954995 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132694, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] another protocol (tcp to chorus): one write, and every end holds it 733 ms after it (6 hold it)
+   |   [PASS] no key switch, the secret did not move: every end that holds units's secret is at step 6 (6 end(s))
+   |   [PASS] another protocol (tcp to chorus): no end that holds units's secret ignored this valid setting
+   |   [PASS] another protocol (tcp to chorus): traffic to all 3 memories went on under it: 22 round trips, 0 failed
+   |   [PASS] another protocol (tcp to chorus): the 6 ends carrying units's traffic say they are sending it SEALED, chacha20-poly1305, on chorus
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle5 (10.250.250.1) | protocol chorus | SEALED chacha20-poly1305 | number 3095624089788070888 | step 6 | the Role's key: fingerprint 80270bb3
+   |   [PASS] the election moved unitsHost.protocoltest-moving from Seattle5 (10.250.250.1) to Seattle3B (10.251.251.1), 0.1 s after the offer moved
+   |   [PASS] traffic follows it: written and read back at Seattle3B (10.251.251.1) three times running, 1.4 s after the switch began (1 request(s) failed while it moved)
+   |   [PASS] the new host's daemon says it carries units's traffic SEALED, chacha20-poly1305, on chorus
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle3B (10.251.251.1) | protocol chorus | SEALED chacha20-poly1305 | number 3095624089788070888 | step 6 | the Role's key: fingerprint 80270bb3
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle3B (10.251.251.1) | protocol chorus | SEALED chacha20-poly1305 | number 3095624089788070888 | step 6 | the Role's key: fingerprint 80270bb3
+   | [CHANNEL-SETTING] 1796132698.339529 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132698, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] another algorithm (aes-256-gcm): one write, and every end holds it 936 ms after it (6 hold it)
+   |   [PASS] the key switch moved the secret: every end that holds units's secret is at step 7 (6 end(s))
+   |   [PASS] another algorithm (aes-256-gcm): no end that holds units's secret ignored this valid setting
+   |   [PASS] another algorithm (aes-256-gcm): traffic to all 3 memories went on under it: 24 round trips, 0 failed
+   |   [PASS] another algorithm (aes-256-gcm): the 6 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on chorus
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle3B (10.251.251.1) | protocol chorus | SEALED aes-256-gcm | number 959137181228702847 | step 7 | the Role's key: fingerprint 07f949a7
+   |   [PASS] changed elsewhere (a new key): every end holds it 1028 ms after this node saw it (6 ends)
+   |   [PASS] changed elsewhere: traffic to all 3 memories went on under it: 16 round trips, 0 failed
+   |   [PASS] changed elsewhere: the 6 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on chorus
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle3B (10.251.251.1) | protocol chorus | SEALED aes-256-gcm | number 2337800951239675512 | step 8 | the Role's key: fingerprint 080ffea5
+   | [CHANNEL-SETTING] 1796132702.816278 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132702, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] another protocol (chorus to openqasm): one write, and every end holds it 737 ms after it (6 hold it)
+   |   [PASS] no key switch, the secret did not move: every end that holds units's secret is at step 8 (6 end(s))
+   |   [PASS] another protocol (chorus to openqasm): no end that holds units's secret ignored this valid setting
+   |   [PASS] another protocol (chorus to openqasm): traffic to all 3 memories went on under it: 25 round trips, 0 failed
+   |   [PASS] another protocol (chorus to openqasm): the 6 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on openqasm
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle3B (10.251.251.1) | protocol openqasm | SEALED aes-256-gcm | number 2337800951239675512 | step 8 | the Role's key: fingerprint 080ffea5
+   | [CHANNEL-SETTING] 1796132704.864513 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132704, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] sealing off: one write, and every end holds it 745 ms after it (6 hold it)
+   |   [PASS] no key switch, the secret did not move: every end that holds units's secret is at step 8 (6 end(s))
+   |   [PASS] sealing off: no end that holds units's secret ignored this valid setting
+   |   [PASS] sealing off: traffic to all 3 memories went on under it: 25 round trips, 0 failed
+   |   [PASS] sealing off: the 6 ends carrying units's traffic say they are sending it unsealed, on openqasm
+   |    NOW  RAM host of unitsHost.protocoltest-moving: Seattle3B (10.251.251.1) | protocol openqasm | not sealed | step 8 | no key
+   | 
+   | G. Positive: after everything, one valid write (sealing off) reaches every end, and traffic goes on
+   | [CHANNEL-SETTING] 1796132706.926105 channel-setting-kept-by-each-memory-host-v14-20261129c [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] units: one write, into unitsHost.exercise, stamped [1796132706, 9, 'unitshost.exercise']; each machine that hosts a memory of the Role takes it into its own
+   |   [PASS] sealing off, back on tcp: one write, and every end holds it 765 ms after it (6 hold it)
+   |   [PASS] no key switch, the secret did not move: every end that holds units's secret is at step 8 (6 end(s))
+   |   [PASS] sealing off, back on tcp: no end that holds units's secret ignored this valid setting
+   |   [PASS] sealing off, back on tcp: traffic to all 3 memories went on under it: 22 round trips, 0 failed
+   |   [PASS] sealing off, back on tcp: the 6 ends carrying units's traffic say they are sending it unsealed, on tcp
+   |   [PASS] through the whole run: 406 round trips to 3 nodes, 0 failed, the slowest 591 ms
+   | 
+   | Stopping traffic and giving the test's memories back (this can take half a minute) ...
+   | 
+   | M. The test's memories
+   |   [PASS] the test's 6 tuples are removed and the election has taken its 3 names out of this node's hosts file, 18.0 s after
+   | 
+   | SUMMARY  channel-test-v13-20261129b, the Role 'units'
+   | +------+-------------------------------------------------------------------------------+---------------------------------------------------+--------+
+   | | Part | Test                                                                          | Measured                                          | Result |
+   | +------+-------------------------------------------------------------------------------+---------------------------------------------------+--------+
+   | | A    | Every node reports: daemon, proxy, one build                                  | 6 ends, 3 nodes                                   | PASS   |
+   | | M    | The election places a memory for the Role on every other node                 | 3 memories, 0.4 s                                 | PASS   |
+   | | T    | Traffic to every memory before any change                                     | up after 3.8 s, 1 early; 10 round trips, 0 failed | PASS   |
+   | | B,C  | Sealing on (aes-256-gcm): reaches every end, secret moves a step              | 854 ms, 6 ends; traffic 24 ok, 0 failed           | PASS   |
+   | | B,C  | A new key: reaches every end, secret moves a step                             | 899 ms, 6 ends; traffic 24 ok, 0 failed           | PASS   |
+   | | B,C  | A new key again: reaches every end, secret moves a step                       | 1004 ms, 6 ends; traffic 24 ok, 0 failed          | PASS   |
+   | | B,C  | Another algorithm (chacha20-poly1305): reaches every end, secret moves a step | 891 ms, 6 ends; traffic 24 ok, 0 failed           | PASS   |
+   | | B,C  | Another protocol (tcp to chorus): reaches every end, secret stays             | 785 ms, 6 ends; traffic 24 ok, 0 failed           | PASS   |
+   | | B,C  | Another protocol (chorus to openqasm): reaches every end, secret stays        | 842 ms, 6 ends; traffic 24 ok, 0 failed           | PASS   |
+   | | C    | Other nodes hold the Role's own secret                                        | 4 ends, 2 nodes                                   | PASS   |
+   | | D    | NEGATIVE forged setting: refused by every end                                 | 119 ms, 6 ends; traffic 15 ok, 0 failed           | PASS   |
+   | | E    | NEGATIVE setting with a field changed: refused by every end                   | 265 ms, 6 ends; traffic 18 ok, 0 failed           | PASS   |
+   | | F    | NEGATIVE setting from a step already passed: refused by every end             | 113 ms, 6 ends; traffic 15 ok, 0 failed           | PASS   |
+   | | L    | Another protocol (openqasm to tcp): reaches every end, secret stays           | 940 ms, 6 ends; traffic 24 ok, 0 failed           | PASS   |
+   | | L    | A new key: reaches every end, secret moves a step                             | 748 ms, 6 ends; traffic 23 ok, 0 failed           | PASS   |
+   | | L    | Another protocol (tcp to chorus): reaches every end, secret stays             | 733 ms, 6 ends; traffic 22 ok, 0 failed           | PASS   |
+   | | L    | RAM host switch: 10.250.250.1 to 10.251.251.1, traffic follows                | 1.4 s, 1 failed while moving                      | PASS   |
+   | | L    | Another algorithm (aes-256-gcm): reaches every end, secret moves a step       | 936 ms, 6 ends; traffic 24 ok, 0 failed           | PASS   |
+   | | L    | Changed elsewhere (a new key): reaches every end                              | 1028 ms, 6 ends; traffic 16 ok, 0 failed          | PASS   |
+   | | L    | Another protocol (chorus to openqasm): reaches every end, secret stays        | 737 ms, 6 ends; traffic 25 ok, 0 failed           | PASS   |
+   | | L    | Sealing off: reaches every end, secret stays                                  | 745 ms, 6 ends; traffic 25 ok, 0 failed           | PASS   |
+   | | G    | Sealing off, back on tcp: reaches every end, secret stays                     | 765 ms, 6 ends; traffic 22 ok, 0 failed           | PASS   |
+   | | T    | Traffic through the whole run                                                 | 406 round trips, 0 failed, slowest 591 ms         | PASS   |
+   | | M    | The test's memories are given back                                            | 6 tuples, 18.0 s                                  | PASS   |
+   | +------+-------------------------------------------------------------------------------+---------------------------------------------------+--------+
+   | 24 test(s): 24 passed, 0 failed.  (92 checks: 92 passed, 0 failed.)
+   | 
+   | RESULT PASS  92 passed, 0 failed.  units's setting is left unsealed, at step 8.
+  [PASS] the full test, from New-York-1, every machine holding the secret: RESULT PASS  92 passed, 0 failed.  units's setting is left unsealed, at step 8.
+  [PASS] the RAM host switch of part L (key h) is in the table and passed: the memory moved to the other machine and traffic followed
+  [PASS] the protocols cycle tcp, chorus, openqasm and round again, each in the table and passed with traffic under it
+  [PASS] after each change of part L a line says the memory's RAM host, the protocol and the Role's key
+  [PASS] a new key set from Seattle5 while the test waited is in its table as a change made elsewhere (m", "step": 8}
+every end holds it (6) and every end that carries units is sending that way (6), 1077 ms after the write)
+  [PASS] the test's memories are gone from New-York-1's hosts file when it ends
+   |   [PASS] 6 end(s) report, on 3 node(s): 10.123.123.1 (daemon_main.py+proxy_main.py), 10.250.250.1 (daemon_main.py+proxy_main.py), 10.251.251.1 (daemon_main.py+proxy_main.py)
+   |   [PASS] every memory answers: 10.250.250.1 4, 10.251.251.1 4, 10.250.250.1 3
+   |   [FAIL] the key switch moved the secret: every end that holds units's secret is at step 9 (6 end(s))
+   |          10.250.250.1:daemon_main.py.797 at step 8; 10.250.250.1:proxy_main.py.798 at step 8
+   |   [FAIL] sealing on (aes-256-gcm): no end that holds units's secret ignored this valid setting
+   |          IGNORED A VALID SETTING: 10.250.250.1:daemon_main.py.797, 10.250.250.1:proxy_main.py.798. Its journal says why, on a line with [A_SETTING_PROVES_ITSELF_V1].
+   |   [FAIL] sealing on (aes-256-gcm): the 6 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on tcp
+   |          sending another way: 10.250.250.1:daemon_main.py.797, 10.250.250.1:proxy_main.py.798
+   |   [FAIL] a new key: the 6 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on tcp
+   |          sending another way: 10.250.250.1:daemon_main.py.797, 10.250.250.1:proxy_main.py.798
+   |   [FAIL] a new key again: the 6 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on tcp
+   |          sending another way: 10.250.250.1:daemon_main.py.797, 10.250.250.1:proxy_main.py.798
+   |   [FAIL] another algorithm (chacha20-poly1305): the 6 ends carrying units's traffic say they are sending it SEALED, chacha20-poly1305, on tcp
+   |          sending another way: 10.250.250.1:daemon_main.py.797, 10.250.250.1:proxy_main.py.798
+   |   [FAIL] another protocol (tcp to chorus): the 6 ends carrying units's traffic say they are sending it SEALED, chacha20-poly1305, on chorus
+   |          sending another way: 10.250.250.1:daemon_main.py.797, 10.250.250.1:proxy_main.py.798
+   |   [FAIL] another protocol (chorus to openqasm): the 6 ends carrying units's traffic say they are sending it SEALED, chacha20-poly1305, on openqasm
+   |          sending another way: 10.250.250.1:daemon_main.py.797, 10.250.250.1:proxy_main.py.798
+   |   [FAIL] sealing off, back on tcp: the 6 ends carrying units's traffic say they are sending it unsealed, on tcp
+   |          sending another way: 10.250.250.1:daemon_main.py.797, 10.250.250.1:proxy_main.py.798
+   | SUMMARY  channel-test-v13-20261129b, the Role 'units'
+   | +------+-------------------------------------------------------------------------------+-------------------------------------------+--------+
+   | | Part | Test                                                                          | Measured                                  | Result |
+   | +------+-------------------------------------------------------------------------------+-------------------------------------------+--------+
+   | | A    | Every node reports: daemon, proxy, one build                                  | 6 ends, 3 nodes                           | PASS   |
+   | | M    | The election places a memory for the Role on every other node                 | 3 memories, 0.2 s                         | PASS   |
+   | | T    | Traffic to every memory before any change                                     | up after 2.8 s; 11 round trips, 0 failed  | PASS   |
+   | | B,C  | Sealing on (aes-256-gcm): reaches every end, secret moves a step              | 717 ms, 4 ends; traffic 24 ok, 0 failed   | FAIL   |
+   | | B,C  | A new key: reaches every end, secret moves a step                             | 842 ms, 4 ends; traffic 25 ok, 0 failed   | FAIL   |
+   | | B,C  | A new key again: reaches every end, secret moves a step                       | 1214 ms, 4 ends; traffic 30 ok, 0 failed  | FAIL   |
+   | | B,C  | Another algorithm (chacha20-poly1305): reaches every end, secret moves a step | 1364 ms, 4 ends; traffic 31 ok, 0 failed  | FAIL   |
+   | | B,C  | Another protocol (tcp to chorus): reaches every end, secret stays             | 1101 ms, 4 ends; traffic 27 ok, 0 failed  | FAIL   |
+   | | B,C  | Another protocol (chorus to openqasm): reaches every end, secret stays        | 1059 ms, 4 ends; traffic 28 ok, 0 failed  | FAIL   |
+   | | C    | Other nodes hold the Role's own secret                                        | 4 ends, 2 nodes                           | PASS   |
+   | | D    | NEGATIVE forged setting: refused by every end                                 | 716 ms, 6 ends; traffic 19 ok, 0 failed   | PASS   |
+   | | E    | NEGATIVE setting with a field changed: refused by every end                   | 893 ms, 6 ends; traffic 20 ok, 0 failed   | PASS   |
+   | | F    | NEGATIVE setting from a step already passed: refused by every end             | 851 ms, 6 ends; traffic 19 ok, 0 failed   | PASS   |
+   | | G    | Sealing off, back on tcp: reaches every end, secret stays                     | 1082 ms, 4 ends; traffic 28 ok, 0 failed  | FAIL   |
+   | | T    | Traffic through the whole run                                                 | 528 round trips, 0 failed, slowest 526 ms | PASS   |
+   | | M    | The test's memories are given back                                            | 5 tuples, 13.4 s                          | PASS   |
+   | +------+-------------------------------------------------------------------------------+-------------------------------------------+--------+
+   | 16 test(s): 9 passed, 7 failed.  (56 checks: 47 passed, 9 failed.)
+   | 
+   | RESULT FAIL  47 passed, 9 failed.  units's setting is left unsealed, at step 12.  Each FAIL line above names the ends it is about.
+  [PASS] its summary table says FAIL on the rows that failed and PASS on the rest
+  [PASS] with Seattle5 holding another secret for units the test says FAIL and names its ends: RESULT FAIL  47 passed, 9 failed.  units's setting is left unsealed, at step 12.  Each FAIL line above names the ends it is about.
+RESULT PASS
+rc=0

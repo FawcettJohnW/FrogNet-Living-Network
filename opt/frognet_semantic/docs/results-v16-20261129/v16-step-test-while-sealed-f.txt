@@ -1,0 +1,50 @@
+[SIM_ENV] FROGNET_BIN_ROOT=/home/claude/comms-keys/usr/local/bin FROGNET_BLOB_ROOT=/tmp/frogsim_blob_tfqkv0_g FROGNET_DB_CONFIG=/root/.frogsim/DB_CONFIG.json
+== roles-exercise-tier-v4-20261121d, links none: Seattle5 10.250.250.1, Seattle3B 10.251.251.1, New-York-1 10.123.123.1
+   the merge (the machines found each other; no election yet): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon and proxy are up, told 'auto'
+   the merge (the election ran): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+   machines told 'auto': no daemon listens on chorus until a framed connection arrives
+  [PASS] Seattle5 wrote its capability tuples into the SystemRam, offering warning, general ({'wrote': 2})
+  [PASS] Seattle3B wrote its capability tuples into the SystemRam, offering assessment, compute, instructor ({'wrote': 3})
+  [PASS] New-York-1 wrote its capability tuples into the SystemRam, offering command, units ({'wrote': 2})
+  [PASS] the application's configuration tuple is in the ControlRam: one application, 'exercise', with 7 memories ({'wrote': True})
+  [PASS] the application election, run on each machine, elected the seven Roles' memories, the same on every machine: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] every site's hosts file names the seven memories where the site table puts them: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] units has a setting, unsealed, before anything starts
+   set units --seal: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 590 ms after the write
+   set units --new-key: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 671 ms after the write
+   set units --new-key: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 580 ms after the write
+   set units --protocol openqasm: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 620 ms after the write
+   set units --new-key: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 630 ms after the write
+   the Role sealed, the conversation running |   [PASS] every memory is up at the node that serves it (a value written reads back, three times running), 3.7 s after traffic began
+   the Role sealed, the conversation running | RESULT PASS  56 passed, 0 failed.  units's setting is left unsealed, at step 8.
+  [PASS] with units sealed and a conversation running, the test's new memories on every other node come up
+   set units --seal again: rc=0 every end holds it (8) and every end that carries units is sending that way (6), 603 ms after the write
+   Seattle5's daemon and proxy restarted while units is sealed; its daemon is listening: True
+   after Seattle5's restart |   [FAIL] every node has both its daemon and its proxy reporting
+   after Seattle5's restart |   [FAIL] the test ran to its end
+   after Seattle5's restart |   [FAIL] the test's 5 tuples are removed and the election has taken its 2 names out of this node's hosts file, 29.5 s after
+   after Seattle5's restart | RESULT FAIL  2 passed, 3 failed.  The test did not reach its end.  Each FAIL line above names the ends it is about.
+  [FAIL] after Seattle5's daemon and proxy restarted with units sealed, the test's new memories come up
+   Seattle5 daemon: 14 line(s) about a hold not taken, a refusal or nothing opening
+      [CHANNEL-SETTING] 1796006737.991463 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 8; nothing is written. This end keeps running {"driver": "chorus", "number
+      [CHANNEL-SETTING] 1796006738.037327 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 9; nothing is written. This end keeps running {"driver": "chorus", "number
+      [CHANNEL-SETTING] 1796006738.318617 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 8; nothing is written. This end keeps running {"driver": "chorus", "number
+      [CHANNEL-SETTING] 1796006740.171777 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: step 5 is lower than the step this machine's secret for 'units' is at (8): a setting does not take a Role's secret back. This end keeps running {"dr
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role units's memory unitsHost.protocolchat was not taken: HoldError("hold channel at unitsHost.protocolchat (10.251.251.1): HTTP 502 Bad Gateway; the reply said: DIFF decode failed: ValueEr
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role units's memory unitsHost.protocoltest-moving was not taken: HoldError('hold channel at unitsHost.protocoltest-moving: <urlopen error [Errno -3] Temporary failure in name resolution>');
+   Seattle3B daemon: 40 line(s) about a hold not taken, a refusal or nothing opening
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role units's memory unitsHost.protocolchat was not taken: HoldError('hold channel at unitsHost.protocolchat: <urlopen error [Errno -3] Temporary failure in name resolution>'); holding again
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role units's memory unitsHost.exercise was not taken: HoldError('hold channel at unitsHost.exercise: <urlopen error [Errno -3] Temporary failure in name resolution>'); holding again at the 
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role instructor's memory instructorHost.exercise was not taken: HoldError('hold channel at instructorHost.exercise: <urlopen error [Errno -3] Temporary failure in name resolution>'); holdin
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role compute's memory computeHost.exercise was not taken: HoldError('hold channel at computeHost.exercise: <urlopen error [Errno -3] Temporary failure in name resolution>'); holding again a
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role assessment's memory assessmentHost.exercise was not taken: HoldError('hold channel at assessmentHost.exercise: <urlopen error [Errno -3] Temporary failure in name resolution>'); holdin
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role command's memory commandHost.exercise was not taken: HoldError('hold channel at commandHost.exercise: <urlopen error [Errno -3] Temporary failure in name resolution>'); holding again a
+   New-York-1 daemon: 21 line(s) about a hold not taken, a refusal or nothing opening
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role warning's memory warningHost.exercise was not taken: HoldError("hold channel at warningHost.exercise (10.250.250.1): HTTP 503 Service Unavailable; the reply said: RAW RPC failed: Conne
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role exercise's memory exerciseHost.frognet was not taken: HoldError("hold channel at exerciseHost.frognet (10.250.250.1): HTTP 503 Service Unavailable; the reply said: RAW RPC failed: Conn
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role warning's memory warningHost.exercise was not taken: HoldError('hold channel at warningHost.exercise (10.250.250.1): HTTP 503 Service Unavailable; the reply said: RAW RPC failed: Conne
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role exercise's memory exerciseHost.frognet was not taken: HoldError('hold channel at exerciseHost.frognet (10.250.250.1): HTTP 503 Service Unavailable; the reply said: RAW RPC failed: Conn
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role units's memory unitsHost.protocoltest-10-250-250-1 was not taken: HoldError("hold channel at unitsHost.protocoltest-10-250-250-1 (10.250.250.1): HTTP 503 Service Unavailable; the reply
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role units's memory unitsHost.protocoltest-moving was not taken: HoldError('hold channel at unitsHost.protocoltest-moving: <urlopen error [Errno -3] Temporary failure in name resolution>');
+RESULT FAIL

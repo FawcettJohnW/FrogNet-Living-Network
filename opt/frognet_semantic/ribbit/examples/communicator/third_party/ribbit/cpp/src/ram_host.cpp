@@ -32,6 +32,7 @@
 #include "frogram.hpp"
 #include "ram_memory.hpp"
 #include "ram_host.hpp"
+#include "socket_under.hpp"
 
 #ifdef _WIN32
 #  ifndef _WIN32_WINNT
@@ -39,7 +40,7 @@
 #  endif
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
-#  define FR_CLOSE(fd) closesocket(fd)
+#  define FR_CLOSE_RAW(fd) closesocket(fd)
 #  define FR_SHUT_RDWR SD_BOTH
 #  define MSG_NOSIGNAL 0
    typedef char fr_optval_t;
@@ -49,7 +50,7 @@
 #  include <netinet/tcp.h>
 #  include <sys/socket.h>
 #  include <unistd.h>
-#  define FR_CLOSE(fd) ::close(fd)
+#  define FR_CLOSE_RAW(fd) ::close(fd)
 #  define FR_SHUT_RDWR SHUT_RDWR
    typedef int fr_optval_t;
 #endif
@@ -81,8 +82,13 @@ std::string LOG_TAG = "ram-host";                     // "<vendor>-ram", set by 
 void logline(const std::string& m) { if (g_quiet) return; std::time_t t = std::time(nullptr); char b[32]; std::strftime(b, sizeof b, "%F %T", std::localtime(&t)); std::cout << "[" << LOG_TAG << "] " << b << " " << m << std::endl; }
 
 // ---- wire helpers
-bool send_all(int fd, const std::string& b) { size_t o = 0; while (o < b.size()) { ssize_t n = ::send(fd, b.data() + o, b.size() - o, MSG_NOSIGNAL); if (n <= 0) return false; o += size_t(n); } return true; }
-bool recv_n(int fd, size_t n, std::string& d) { d.assign(n, '\0'); size_t o = 0; while (o < n) { ssize_t r = ::recv(fd, &d[o], n - o, 0); if (r <= 0) return false; o += size_t(r); } return true; }
+// [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] (29 Nov 2026) A host whose subclass names a Role
+// (RamHost::channel_under) puts every connection it accepts under the frame. A socket with a stream is read and
+// written through it; a host with no Role has no streams and its sockets are read and written as before.
+std::string UNDER;                                    // the Role; set by RamHost::start
+void FR_CLOSE(int fd) { socket_under::detach(fd); FR_CLOSE_RAW(fd); }
+bool send_all(int fd, const std::string& b) { if (auto ss = socket_under::of(fd)) return ss->send_all(b.data(), b.size()); size_t o = 0; while (o < b.size()) { ssize_t n = ::send(fd, b.data() + o, b.size() - o, MSG_NOSIGNAL); if (n <= 0) return false; o += size_t(n); } return true; }
+bool recv_n(int fd, size_t n, std::string& d) { d.assign(n, '\0'); if (auto ss = socket_under::of(fd)) return n == 0 || ss->recv_n(&d[0], n); size_t o = 0; while (o < n) { ssize_t r = ::recv(fd, &d[o], n - o, 0); if (r <= 0) return false; o += size_t(r); } return true; }
 std::string be32(uint32_t v) { uint32_t n = htonl(v); return std::string(reinterpret_cast<char*>(&n), 4); }
 std::string be16(uint16_t v) { uint16_t n = htons(v); return std::string(reinterpret_cast<char*>(&n), 2); }
 uint32_t rd32(const std::string& s, size_t o) { uint32_t n; std::memcpy(&n, s.data() + o, 4); return ntohl(n); }
@@ -343,6 +349,12 @@ void handle_frame(std::shared_ptr<Session> s, uint32_t seq, const std::string& f
 }
 void serve(int fd, std::string peer) {
     int one = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const fr_optval_t*>(&one), sizeof one); setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const fr_optval_t*>(&one), sizeof one);
+    // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] a host with a Role: the connection is under the frame from its
+    // first byte. What does not arrive as the frame is not taken (the frame's reader says why).
+    if (!UNDER.empty()) {
+        auto& h = socket_under::hooks();
+        if (!h.accepted || !h.accepted(fd, UNDER, peer)) { logline("[A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] this host names the Role '" + UNDER + "' and nothing in this program puts a connection under the frame: a connection from " + peer + " is not taken"); FR_CLOSE(fd); return; }
+    }
     std::string f; if (!recv_frame(fd, f) || uint8_t(f[4]) != OP_HELLO || f.size() < 6) { FR_CLOSE(fd); return; }
     std::string token = f.substr(6, uint8_t(f[5]));
     if (!token.compare(0, 7, "RETURN:")) { token = token.substr(7); std::shared_ptr<Session> s;
@@ -405,6 +417,7 @@ static int ram_server_start(const std::string& listen_on, bool quiet) {
             + HOST->vendor_id() + " region, answering " + API_PATH + " on " + listen_on);
     std::thread([srv] { for (;;) { sockaddr_in p{}; socklen_t pl = sizeof p; int fd = ::accept(srv, reinterpret_cast<sockaddr*>(&p), &pl); if (fd < 0) continue;
         char ip[64]; inet_ntop(AF_INET, &p.sin_addr, ip, sizeof ip); std::thread(serve, fd, std::string(ip)).detach(); } }).detach();
+    HOST->listening(listen_on);
     return 0;
 }
 
@@ -418,6 +431,7 @@ static void end_on_term_signals() {
 }
 namespace ribbit {
 int RamHost::start(const std::string& listen_on, bool quiet) {
+    UNDER = channel_role();
     HOST = this; API_PATH = api_path(); REGION_SERVICE = region_service(); LOG_TAG = vendor_id() + "-ram";
     const size_t c = listen_on.rfind(':');
     LISTEN_PORT = atoi(listen_on.c_str() + c + 1);

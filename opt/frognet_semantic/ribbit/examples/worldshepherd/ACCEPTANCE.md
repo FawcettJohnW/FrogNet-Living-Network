@@ -538,3 +538,32 @@ two winners. Results: `results/session-ended-0.15-20261201/`.
 
 Not known: what ended Seattle7's session on the real nodes. The next 400,000-ticket race on r60 says it, in the RAM
 host's log on the node that serves the RAM.
+
+## 0.16 (2026-12-01): a ticket seen won is not claimed again; threads when needed; a session hands its thread back
+
+A 400,000-ticket race on John's seven nodes on 0.15 finished with every ticket won once, and its claimants finished
+80, 187, 310, 376, 404 and 479 s after the go. Each claimant called the RAM host for every ticket, won or not, on one
+thread for each ticket; four claimants of another run ended with "Segmentation fault" in the same second.
+
+| tag | what changed |
+|---|---|
+| `[A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1]` (0.16) | every SARA holds one read on WorldShepherd's cells: each ticket as it is issued and as it is won. A claim for a ticket it has seen won is answered there, in the contract's order (another digest, expired, consumed), and no call is made. A ticket not seen won is claimed in the memory as before. What was seen is of one memory |
+| `[A_THREAD_WHEN_ONE_IS_NEEDED_V1]` (race.py) | no thread for each ticket: calls are handed over in batches of 64, one more thread is started when a batch has waited 50 ms, a thread idle for a minute ends. `--threads N` is N threads |
+| `[A_SESSION_HANDS_THE_THREAD_BACK_V1]` (platform 0.77) | a session's drain on the RAM host runs 32 tasks, then goes behind the other sessions' drains on the pool; it yields while a task is counted and not yet linked |
+
+Merged on this date: `communicator-ram-sealed-wip-20261129` at edc2dca5 (the Role's frame under a RAM connection; a
+fire rides the holder's connection). The tests' scaffolding (test_fdf_app.py, test_the_apphost_moves.py) is that
+node's daemon intake for fires now (held_fire.start_intake), since api.php no longer calls held_fire.php.
+
+Measured here, one machine with 2 cores, 7 claimants, 160,000 tickets (`results/merged-0.16-20261201/`):
+
+| build | threads in a claimant | each claimant's time | finished | answered with no call |
+|---|---|---|---|---|
+| 0.15 | one for each ticket | 181-184 s | 5 of 7 (2 killed: memory) | 0 |
+| 0.16 | one for each ticket | 139-143 s | 5 of 7 | 136,000-138,000 of 160,000 |
+| 0.16 | 64 | 37-44 s | 7 of 7, each ticket won once | 126,000-135,000 |
+| 0.16, platform 0.77 | when needed (520-690 at most) | 50-64 s | 7 of 7, each ticket won once | 115,000-126,000 |
+
+Not shown here: what `[A_SESSION_HANDS_THE_THREAD_BACK_V1]` does for claimants at different distances; every claimant
+here is on the RAM host's machine. Not found: why Seattle7's replies were lost on its path, and why four claimants
+ended with "Segmentation fault".
