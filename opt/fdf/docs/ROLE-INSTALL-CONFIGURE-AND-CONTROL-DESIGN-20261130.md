@@ -1,6 +1,6 @@
 # A Role, installed, configured and controlled: the base, worked out from WorldShepherd
 
-John W. Fawcett · 30 November 2026 · design, revision g
+John W. Fawcett · 30 November 2026 · design, revision h
 
 John, 30 November 2026: "We need to treat this as an opportunity to work out [what] the generic, base class, role
 installation and configuration processes are, including an Android and a Windows configuration and control app, that
@@ -180,6 +180,78 @@ and protocol are local to the role."
 | A new key | the Admin's act | on the Role's events, and the Admin's New key now |
 | Moving the RAM host | the calculation; a Team's lead for a Team | the calculation; the Admin's Change RAM host |
 
+## The sweep: everything fixed in the code today
+
+The idea of the master configuration is that a Role's author writes only what is the Role's own, and everything else
+is the base's with a setting and a default. So the code was read for every value that is fixed in it today: `fdf-app`
+r56 and its libraries, the RAM host base class (platform 0.74), the node's door (`ram.php`), OpenEOC's apps, and on
+`communicator-keys-20261124` the channel code. Each is in one of three lists.
+
+### 1. Fixed today, a setting under the base
+
+| What | Where it is fixed | Under the base |
+|---|---|---|
+| The first RAM is named `general`, and no role may be | `fdf-app` `_questions`, `config` | the Role names its RAMs; `general` is the default |
+| The category a Team falls in is `Teams` | `fdf-app` `DEFAULT_CATEGORY` | the Role's; a Role with no categories has none |
+| The keys the signed configuration may hold are a fixed list of nine | `fdf-app` `TEXT_KEYS`; again in the admin app, `AdminCore.java` `KEPT` | one more key, the Role's own settings, signed with the rest and read only by the Role |
+| The port range, 20000 to 65535 | `fdf-app` `PORT_LO`, `PORT_HI`; again in `AdminCore.java` | one place; the Admin may name a port |
+| The API's path | `fdfram.py` `API`; again in `AdminCore.java`; each RAM host's `api_path` | `role.json`, one place |
+| A RAM host's own default address, `0.0.0.0:8800` | `RamHost::default_listen` | none: it is given its socket, as `fdf-app serve` does now |
+| A RAM host's name and version | each one's `vendor_id`, `vendor_version` | `role.json`, said in its log line |
+| Diagnostics: four environment names | `FROGRAM_TRACE`, `FROGRAM_DIAG`, `RINA_DIAG`, `MQTT_DIAG` in `ram_host.cpp` | one setting, off, on, or every write, changed by the Admin while it runs |
+| The protocols the Admin may pick | `channel_admin.py` `PROTOCOLS`, a list of three beside the registry of drivers | the registry |
+| The cipher a Role starts with | `channel_frame.py` `DEFAULT_PROTECTION` | the Role's |
+| Whether a Role has a secret of its own | the network's, named `default`, until the Admin makes one | the Role's choice at install |
+| The largest message, 64 MB | `channel_frame.py` `MAX_FRAME` | the Role's |
+| The app's title, `OpenEOC -- ` and the role | `base.js`, `index.html`, `package_windows.sh` | the Role's name, by the same convention |
+| The picture, the icon, the colours | `ui-admin/index.html`, `brand/` | the Role's (the splash screen's, above) |
+| How long the splash stays, 1.2 seconds | `admin.js` | until the app is connected, as the client app does |
+| The app's own settings folder, `.openeoc` | the desktop launcher | named for the Role |
+| The name of a saved picture, `OpenEOC-...` | `admin.js` | named for the Role |
+| The app the admin app opens on, `openeoc` | `admin.js`, the connect form's default | the Role it was packed for |
+
+### 2. Set when the Role is packed, and fixed after
+
+These are made by `fdf-app pack` from `role.json`. The Admin cannot change them in a running Role, because the
+device's own system holds them.
+
+- the Android app's identity (`net.frognet.openeoc.admin` today), its label, its icon and its version;
+- the Windows launcher's name (`OpenEOC-CommandCenterAdmin.cmd` today), its icon and its read-me;
+- the Java package the app's core is in.
+
+### 3. Fixed, and it stays fixed
+
+| What | Value | Why |
+|---|---|---|
+| Where `fdf-app` keeps things on a node | `/opt/fdf/apps`, `var`, `bin` | one place on every node |
+| The service's unit: restart always, after 2 seconds | `UNIT_TEXT` | a Role's service is never left down |
+| The name the tuples are under | `fdf-app` | every node must agree |
+| The admin key's work factor | 200,000 rounds, kept in the tuple beside the key's check | raised in the base for every Role at once |
+| How long a held read is held | 30 s (`fdfram`), 300 s (the channel) | the base's |
+| The door's path and its wait for a name | `/dc/ram.php`, 40 s | the base's |
+| Where a machine keeps its secrets | `/etc/frognet/channel_secrets` | never in a tuple, never in a setting |
+| The frame's own numbers | 256 streams, a count said every 64 messages, 2^32 frames to a nonce | the wire's |
+| A protocol and an encryption are not changed in one write | `channel_admin.py` | each is proved before the next |
+| The thread pool's wait and idle time | 1 ms and 60 s, with an environment name for each | tuning, not a Role's business |
+
+### 4. What the sweep found that changes this design
+
+**OpenEOC's app base is OpenEOC's.** `ui/base.js` (1,059 lines) and `AppCore.java` (1,022) hold the map, the chat, the
+mission, the radio log, the Teams' colours and the list of OpenEOC's layers. That is the base of OpenEOC's client
+apps. It is not a base for any Role.
+
+**The admin app is nearly general already.** `ui-admin/admin.js` (331 lines), `AdminCore.java` (345) and `AdminMain.java`
+(98) take the app's name on the connect form, log in by the verifier at the door, read and write the one signed
+configuration, show every machine's answer, and take a layer's own panel by `RTA.panel(title, fn)`. What is OpenEOC's
+in it is the name, the picture, the colours, and the Teams, roles and users panels.
+
+So the Admin app for any Role is grown from the admin app, not from the client base: its three files become the
+base's, OpenEOC's Teams, roles and users become OpenEOC's panels in it, and the screens in section 4 below are the
+base's panels. An earlier revision of this document said the client base; that was wrong.
+
+**Three values are written twice,** once in `fdf-app` and once in `AdminCore.java`: the port range, the API's path and
+the list of configuration keys. Under the base each is in one place.
+
 ## What a Role needs, and who does it today
 
 Checked against the tree on `worldshepherd-ribbit-20261124` (fdf-app r56, platform 0.74) on 30 November 2026, except
@@ -256,11 +328,9 @@ own by overriding one method.
 
 ### 4. One Admin app for any Role, on Windows and on Android
 
-It is built from what is there. OpenEOC's app is already a base and layers, each app carrying only its layers, each
-app its own FrogNet member with nothing else to install, on Windows and Android (`[RT_LAYERS_V1]`,
-`[APP_IS_SELF_CONTAINED_V1]`). The Role Admins there have one screen, RAM host, and "Reserved for future
-customization". The base Admin layer is that screen grown to what every Role has, and a Role adds its own layer
-beside it. The app is named by the convention: `WorldShepherd -- Admin`, and its window says so.
+It is built from what is there: OpenEOC's admin app (`ui-admin`, `AdminCore.java`, `AdminMain.java`), which runs on
+Windows and Android as its own FrogNet member with nothing else to install, and which already takes a layer's panel.
+Its three files become the base's. The screens below are the base's panels, and a Role adds its own beside them. The app is named by the convention: `WorldShepherd -- Admin`, and its window says so.
 
 | Screen | Shows | Changes | From |
 |---|---|---|---|
@@ -321,8 +391,8 @@ Each step is proven in the simulator before the next, and WorldShepherd is carri
 ## Choices made here
 
 - The command stays `fdf-app`. It already is the base's installer, and no new name is introduced for it.
-- The Admin app is grown from OpenEOC's base and layers, not from the Communicator's app, because that base is
-  already one code base for Windows and Android with each app carrying only its layers.
+- The Admin app is grown from OpenEOC's admin app, not from its client base and not from the Communicator's app:
+  it is the one that already reads and writes a Role's configuration, on Windows and Android, and takes panels.
 - Stats are a cell the RAM host writes in its own RAM. They are not a call the app makes to the host.
 - The Communicator's own Security tab stays where it is until step 6; after it, the Communicator's is the base's
   screen.
@@ -333,5 +403,6 @@ The channel's code (`channel_setting.py`, `channel_admin.py`, `channel_protectio
 `communicator-keys-20261124` on 30 November 2026 for the master configuration; it is not on this branch. What a sealed
 Role does with traffic that is not sealed was not read. WorldShepherd has no API file in `/var/www/html` today: its participants call its RAM host through its client
 library, and devices would reach it through the door. The `api` line in the example is what it would install, not
-something in the tree. OpenEOC's app code was read only through its README today, not its source. The Communicator's Security tab and the
+something in the tree. OpenEOC's apps were read for the sweep by their fixed values and their structure (`base.js`, `admin.js`,
+`AdminCore.java`, the packaging and the Android admin module), not line by line. The Communicator's Security tab and the
 channel's counts are from the other branch and from the record of that work, not read again for this document.
