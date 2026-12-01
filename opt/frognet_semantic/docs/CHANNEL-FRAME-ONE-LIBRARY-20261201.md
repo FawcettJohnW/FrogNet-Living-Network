@@ -162,6 +162,17 @@ The full gate (`simulation/run_all.py`) on the library, before the HERE rule: 32
   checks, as that 2-core machine did on the Python frame.
 - the lispers.net tier.
 
+The full gate again, on the final build (library v13, Link v3, the drains' yield, the adaptive pools), with
+`fdf-ram`, `fdf-client` and `fdf-events` built so that every tier ran: 36 tiers pass and 3 do not
+(`docs/results-v16-20261201/run_all-final-build-36-pass-3-fail.txt`). S scale, topologies, DAF discovery, the DB
+connection tier, the channel test told `auto` and the four Roles runs told `auto` all pass. The three:
+- the discovery suite, 86 of 87: the license check named four files with no notice (`socket_under.hpp` twice, and
+  the two `test_channel_frame_oracle.py`). The notices are added and the license check passes alone; the suite has
+  not been run again.
+- the wire tier: 19 of 20 hardware topologies; `topo_multilan_shared_wg_transit`, 2 of 240 checks, the MySQL
+  connection lost, as on this machine before.
+- the lispers.net tier.
+
 `libchannel_frame.so` is built by hand into `ribbit/cpp/bin` (the command is at the top of
 `ribbit/cpp/tests/test_channel_frame_oracle.py`). The nodes' build of it, aarch64 first, is not written.
 
@@ -172,18 +183,27 @@ The rule: a thread gives its core up when others have work, as an end gives the 
 Done:
 - `Codec::search`: a Role's walk yields after each step (above).
 
-Found, not yet changed:
-1. `ribbit/cpp/src/ram_host.cpp`, the two drain loops (a session's tasks near line 812, the ordered tasks near line
-   856): `while (popped != pushed) { if ((n = pop())) ... }` spins without giving the core up while a task has been
-   counted and not yet linked. A yield belongs where `pop()` returns nothing.
-2. The same two loops run every task a session has queued before the worker takes another session's. A busy session
-   holds a worker for as long as it has work. Giving the worker back after each task, or each few, is the same rule.
-   It changes the RAM host's scheduling, so it is measured with the Ribbit benches before it is kept.
-3. `daemon/engine/session.py`: two `ThreadPoolExecutor`s of fixed size (256, and four for each database connection).
-   Python's pool starts a thread when one is needed and never ends it. The rule for pools here is up when one is
-   needed and down after a minute idle.
-4. Already right: `frogram.cpp` (line 756) and the work ring (`ram_host.cpp` line 443) yield when they must wait; the
-   session queues wait on a futex; the lock-free retry loops finish in a try or two, and a yield there would slow them.
+- `ribbit/cpp/src/ram_host.cpp`, both drains (`run_in_order`, a session's tasks, and `Ordered::run`):
+  `[A_DRAIN_GIVES_ITS_CORE_UP_V1]`. A drain yields after each task, and yields, where it used to spin, when a task is
+  counted and not yet linked. The session keeps its thread and its order. The host's pool is already adaptive, so each
+  busy session has a thread of its own and the yield is what shares the cores; nothing is handed back to the pool
+  between tasks. `tests/measure_session_fairness.cpp`, 2 cores, four sessions of 1,500,000 writes and four reading
+  one cell, three runs each: 595k to 659k writes a second before and 668k to 691k after; the quiet sessions' median
+  round trip 0.13 to 0.16 ms before and 0.06 to 0.07 ms after; their 99th percentile 10.6 to 12.8 ms before and 11.2
+  to 14.9 ms after (the test's clients share the two cores). A yield every 16 or every 256 tasks measured no better.
+  `fdf-ram`, the nodes' RAM manager, is built on this host.
+- `daemon/engine/session.py`: the two fixed `ThreadPoolExecutor`s (256 threads, and four for each core for the
+  database) are `core/adaptive_pool.AdaptivePool`: a thread when work has waited 2 ms and none is free, ended after a
+  minute idle, and a thread the machine will not start is waited for. It is the FrogTorch pool
+  (`agent_workload/tuplespace/tensor_plane.py`) with one watcher in place of a timer thread for every piece of work.
+  `core/test_adaptive_pool.py`: 7 of 7.
+- Already right and left alone: `frogram.cpp` (line 756) and the work ring (`ram_host.cpp` line 443) yield when they
+  must wait; the session queues wait on a futex; the lock-free retry loops finish in a try or two, and a yield there
+  would slow them.
+
+Not changed: the RAM host on the `worldshepherd-ribbit-20261124` branch (platform 0.76 there, 0.71 here) has the same
+two drains as they were, and the Communicator's vendored `third_party/ribbit/cpp/src/ram_host.cpp` already differed
+from `ribbit/cpp/src/ram_host.cpp` before this and was left as it is.
 
 Python cannot be given this by a yield: the interpreter runs one thread at a time and takes it away every 5 ms. A
 Python thread stops holding the others up when its work is in the library, which runs with the interpreter released.
