@@ -38,7 +38,7 @@ try:
         cs = [c for c in rm.read("worldshepherd", "stats") if not c.get("gone")]
         return (cs[0]["bag"], cs[0]) if cs else ({}, None)
     b, c0 = cell()
-    check(b.get("build", "").startswith("worldshepherd-ram 0.15") and b.get("platform") == "ribbit-platform 0.76" and b.get("at") == at
+    check(b.get("build", "").startswith("worldshepherd-ram 0.16") and b.get("platform") == "ribbit-platform 0.76" and b.get("at") == at
           and abs(b.get("started", 0) - time.time()) < 30 and b.get("tickets_issued") == 0,
           "1 the cell is there before any ticket: %s" % json.dumps(b, sort_keys=True)[:260])
     seen = []

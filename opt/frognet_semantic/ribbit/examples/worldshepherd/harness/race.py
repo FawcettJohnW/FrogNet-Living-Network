@@ -134,6 +134,7 @@ def claimant(a):
             if not g or g["run"] in done:
                 continue                               # its controller wrote it again in a new memory: this run is run
             done.add(g["run"]); on = p.replaced
+            here = getattr(p, "answered_here", 0)      # [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] claims answered with no call
             if g["store"] == "memory" and not a.store_ram:
                 store = p                              # this SARA: its tickets and its race cells on its one session
             else:
@@ -164,8 +165,10 @@ def claimant(a):
             for t in won:                                      # each win is its own cell, in the winner's own space, and kept
                 p.keep(S, "won." + g["run"], t + "|" + who, {"t": t})
             p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": len(tickets), "s": dt, "memories": p.replaced - on,
+                   "answered_here": getattr(store, "answered_here", 0) - (here if store is p else 0),
                    "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
-            print("[race] claimant %s: run %s (%s): %d claims in %.3f s, won %d%s" % (who, g["run"], g["store"], len(tickets), dt, len(won),
+            print("[race] claimant %s: run %s (%s): %d claims in %.3f s, won %d; %d answered here from the ticket as seen, with no call%s" % (who, g["run"], g["store"], len(tickets), dt, len(won),
+                  getattr(store, "answered_here", 0) - (here if store is p else 0),
                   "; the memory was replaced %d time(s) during it" % (p.replaced - on) if p.replaced > on else ""), flush=True)
 
 
