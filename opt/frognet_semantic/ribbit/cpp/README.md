@@ -218,6 +218,7 @@ Its first user is the Communicator (`examples/communicator/docs/CHANNEL.md`). It
 session's request socket (`FrameReader::why`): the far end closed it, the kernel gave it up (its error), or a frame
 that is not one; and how many requests and cell writes the session had made.
 
-0.77 (2026-12-01) `[A_SESSION_HANDS_THE_THREAD_BACK_V1]`: a session's drain (and an `Ordered`'s) runs at most 32 tasks,
-then puts itself at the back of the pool's ring, still holding its order; it yields while a task is counted and not
-yet linked. Before, a session whose queue never emptied kept its thread.
+0.77 (2026-12-01) `[A_DRAIN_GIVES_ITS_CORE_UP_V1]`: a session's drain (and an `Ordered`'s) yields its core after each
+task and while a task is counted and not yet linked; it keeps its thread and its order. (The same day the
+WorldShepherd thread had made it hand its thread back after 32 tasks; one rule is kept, this one, which is measured:
+`tests/measure_session_fairness.cpp`.)

@@ -549,7 +549,7 @@ thread for each ticket; four claimants of another run ended with "Segmentation f
 |---|---|
 | `[A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1]` (0.16) | every SARA holds one read on WorldShepherd's cells: each ticket as it is issued and as it is won. A claim for a ticket it has seen won is answered there, in the contract's order (another digest, expired, consumed), and no call is made. A ticket not seen won is claimed in the memory as before. What was seen is of one memory |
 | `[A_THREAD_WHEN_ONE_IS_NEEDED_V1]` (race.py) | no thread for each ticket: calls are handed over in batches of 64, one more thread is started when a batch has waited 50 ms, a thread idle for a minute ends. `--threads N` is N threads |
-| `[A_SESSION_HANDS_THE_THREAD_BACK_V1]` (platform 0.77) | a session's drain on the RAM host runs 32 tasks, then goes behind the other sessions' drains on the pool; it yields while a task is counted and not yet linked |
+| `[A_DRAIN_GIVES_ITS_CORE_UP_V1]` (platform 0.77) | a session's drain on the RAM host yields its core after each task, and while a task is counted and not yet linked |
 
 Merged on this date: `communicator-ram-sealed-wip-20261129` at edc2dca5 (the Role's frame under a RAM connection; a
 fire rides the holder's connection). The tests' scaffolding (test_fdf_app.py, test_the_apphost_moves.py) is that

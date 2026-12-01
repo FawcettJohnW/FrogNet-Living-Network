@@ -208,7 +208,7 @@ std::string ok_rows(const std::vector<Cell>& rows) { std::string o = "{\"ok\":tr
              ",\"instance\":" + Json::quote(c.instance) + ",\"bag\":" + (c.gone ? std::string("null,\"gone\":true") : c.text()) + ",\"updated_epoch\":" + u + "}"; }
     return o + "]}"; }
 }  // (anonymous) -- the platform's public functions are outside it
-#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.77"   // 0.77: [A_SESSION_HANDS_THE_THREAD_BACK_V1] (a session's drain runs 32 tasks, then goes behind the other sessions'). 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
+#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.77"   // 0.77: [A_DRAIN_GIVES_ITS_CORE_UP_V1] (a session's drain yields after each task). 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
 namespace ribbit {
 Reply error_reply(int status, const std::string& msg) { return Reply{status, "{\"ok\":false,\"error\":" + Json::quote(msg) + "}"}; }
 const char* platform_version() { return RIBBIT_PLATFORM_VERSION; }
@@ -849,24 +849,22 @@ std::string wire_reply(const std::string& h, const std::string& http_req, const 
 // order); execute (a held read parks on its own thread); encode and send in one step, so the response reference moves
 // in the order the reply is put on the return socket. [DATA_MARKER_V1] A request that arrived as a marker executes on
 // its own thread once its body has landed on the data socket; nothing else on the session waits for it.
-// [A_SESSION_HANDS_THE_THREAD_BACK_V1] (John's nodes, 2026-12-01: in a 400,000-ticket race the claimant nearest the RAM
-// host finished in 80 s and the others in 187 to 479 s, one after another -- "that is sequential processing"; John:
-// "You probably need some thread_yield calls in the parts that are doing the claims, too. That's probably why the
-// other systems are stalling".) A drain ran every task its session had queued before it gave its thread up, and a
-// near claimant's queue never emptied: on a machine with fewer cores than sessions, the far sessions' tasks waited
-// for it. Now a drain runs at most DRAIN_TASKS tasks, then puts itself at the back of the pool's ring behind the
-// other sessions' drains, still holding its session's order. While a task is counted and not yet linked it yields.
-constexpr int DRAIN_TASKS = 32;
+// [A_DRAIN_GIVES_ITS_CORE_UP_V1] John, 1 Dec 2026: "We do not dominate cores any more than we do the wire." "Add an
+// explicit thread yield at the end of each iteration. That lets cores run." A session with a great deal queued keeps
+// its thread, and its order, and gives its core up after each task, so the other sessions' threads run between its
+// tasks; a drain that finds a task counted and not yet linked gives the core to the thread that is linking it and
+// does not spin. Measured on 2 cores with tests/measure_session_fairness.cpp (4 sessions of 1,500,000 writes, 4
+// sessions reading one cell): 668,000 to 691,000 writes a second with the yield and 595,000 to 659,000 without; the
+// quiet sessions' median round trip 0.06 to 0.07 ms with it and 0.13 to 0.16 ms without.
+// (1 Dec 2026, the WorldShepherd thread had made the same loop hand its thread back after 32 tasks,
+// [A_SESSION_HANDS_THE_THREAD_BACK_V1]; one rule is kept, this one, which is measured.)
 void drain_in_order(const std::shared_ptr<Session>& s) {
     for (;;) {
-        Session::Task* n = nullptr; int ran = 0;
+        Session::Task* n = nullptr;
         while (s->tpopped != s->tpushed.load(std::memory_order_seq_cst)) {   // every counted task is (being) linked
             if ((n = s->tpop())) {
                 n->f(); delete n; ++s->tpopped;
-                if (++ran >= DRAIN_TASKS && s->tpopped != s->tpushed.load(std::memory_order_seq_cst)) {
-                    work_ring().push([s] { drain_in_order(s); });   // the flag stays taken: this drain goes on, after the others
-                    return;
-                }
+                std::this_thread::yield();                      // [A_DRAIN_GIVES_ITS_CORE_UP_V1]
             } else std::this_thread::yield();
         }
         s->scheduled.store(false, std::memory_order_seq_cst);
@@ -904,14 +902,14 @@ struct Ordered::Impl {
         next = t->next.load(std::memory_order_acquire); if (next) { tail = next; return t; }
         return nullptr;
     }
-    static void drain(Impl* d) {                 // [A_SESSION_HANDS_THE_THREAD_BACK_V1] the same, for a vendor's order
+    static void drain(Impl* d) {                 // [A_DRAIN_GIVES_ITS_CORE_UP_V1] the same, for a vendor's order
         for (;;) {
-            Task* n = nullptr; int ran = 0;
+            Task* n = nullptr;
             while (d->popped != d->pushed.load(std::memory_order_seq_cst)) {
                 if ((n = d->pop())) {
                     try { n->f(); } catch (const std::exception& e) { logline(std::string("ordered task: ") + e.what()); }
                     delete n; ++d->popped;
-                    if (++ran >= 32 && d->popped != d->pushed.load(std::memory_order_seq_cst)) { work_ring().push([d] { drain(d); }); return; }
+                    std::this_thread::yield();                  // [A_DRAIN_GIVES_ITS_CORE_UP_V1]
                 } else std::this_thread::yield();
             }
             d->scheduled.store(false, std::memory_order_seq_cst);

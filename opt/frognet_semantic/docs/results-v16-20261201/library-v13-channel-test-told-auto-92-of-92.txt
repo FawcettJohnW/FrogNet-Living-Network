@@ -193,3 +193,46 @@
   [PASS] a new key set from Seattle5 while the test waited is in its table as a change made elsewhere (cm", "step": 8}
 every end holds it (6) and every end that carries units is sending that way (6), 870 ms after the write)
   [PASS] the test's memories are gone from New-York-1's hosts file when it ends
+   |   [PASS] 6 end(s) report, on 3 node(s): 10.123.123.1 (daemon_main.py+proxy_main.py), 10.250.250.1 (daemon_main.py+proxy_main.py), 10.251.251.1 (daemon_main.py+proxy_main.py)
+   |   [PASS] every memory answers: 10.250.250.1 3, 10.251.251.1 4, 10.250.250.1 3
+   |   [FAIL] sealing on (aes-256-gcm): one write, and every end holds it 3083 ms after it (4 hold it)
+   |          not within 3 s: 10.250.250.1:daemon_main.py.14640 (has not reported for this Role), 10.250.250.1:proxy_main.py.14641 (has not reported for this Role)
+   |   [FAIL] sealing on (aes-256-gcm): traffic to all 3 memories went on under it: 58 round trips, 20 failed
+   |          08:53:51 unitsHost.protocoltest-moving: RamError: POST unitsHost.protocoltest-moving upsert_by_name: HTTP Error 503: Service Unavailable [Semantic RPC failed: PeerGone('peer 10.250.250.1 is gone: its capability tuple is no longer in the memory')]; 08:53:51 unitsHost.protocoltest-moving: RamError: POST unitsHost.protocoltest-moving upsert_by_name: HTTP Error 503: Service Unavailable [Semantic RPC failed: PeerGone('peer 10.250.250.1 is gone: its capability tuple is no longer in the memory')]; 08:53:51 unitsHost.protocoltest-10-250-250-1: RamError: POST unitsHost.protocoltest-10-250-250-1 upsert_
+   |   [FAIL] a new key: one write, and every end holds it 8114 ms after it (0 hold it)
+   |   [FAIL] the key switch moved the secret: every end that holds units's secret is at step 10 (3 end(s))
+   |   [FAIL] a new key: traffic to all 3 memories went on under it: 306 round trips, 28 failed
+   |          08:53:51 unitsHost.protocoltest-moving: RamError: POST unitsHost.protocoltest-moving upsert_by_name: HTTP Error 503: Service Unavailable [Semantic RPC failed: PeerGone('peer 10.250.250.1 is gone: its capability tuple is no longer in the memory')]; 08:53:51 unitsHost.protocoltest-moving: RamError: POST unitsHost.protocoltest-moving upsert_by_name: HTTP Error 503: Service Unavailable [Semantic RPC failed: PeerGone('peer 10.250.250.1 is gone: its capability tuple is no longer in the memory')]; 08:53:51 unitsHost.protocoltest-10-250-250-1: RamError: POST unitsHost.protocoltest-10-250-250-1 upsert_
+   |   [FAIL] a new key: the 4 ends carrying units's traffic say they are sending it SEALED, aes-256-gcm, on tcp
+   |   [FAIL] a new key again: one write, and every end holds it 8063 ms after it (0 hold it)
+   |   [FAIL] the key switch moved the secret: every end that holds units's secret is at step 11 (3 end(s))
+   |   [FAIL] a new key again: traffic to all 3 memories went on under it: 366 round trips, 33 failed
+   |          08:53:51 unitsHost.protocoltest-moving: RamError: POST unitsHost.protocoltest-moving upsert_by_name: HTTP Error 503: Service Unavailable [Semantic RPC failed: PeerGone('peer 10.250.250.1 is gone: its capability tuple is no longer in the memory')]; 08:53:51 unitsHost.protocoltest-moving: RamError: POST unitsHost.protocoltest-moving upsert_by_name: HTTP Error 503: Service Unavailable [Semantic RPC failed: P
+   | SUMMARY  channel-test-v13-20261129b, the Role 'units'
+   | +------+-------------------------------------------------------------------------------+------------------------------------------------+--------+
+   | | Part | Test                                                                          | Measured                                       | Result |
+   | +------+-------------------------------------------------------------------------------+------------------------------------------------+--------+
+   | | A    | Every node reports: daemon, proxy, one build                                  | 6 ends, 3 nodes                                | PASS   |
+   | | M    | The election places a memory for the Role on every other node                 | 3 memories, 0.3 s                              | PASS   |
+   | | T    | Traffic to every memory before any change                                     | up after 2.7 s; 10 round trips, 0 failed       | PASS   |
+   | | B,C  | Sealing on (aes-256-gcm): reaches every end, secret moves a step              | 3083 ms, 4 ends; traffic 58 ok, 20 failed      | FAIL   |
+   | | B,C  | A new key: reaches every end, secret moves a step                             | 8114 ms, 0 ends; traffic 306 ok, 28 failed     | FAIL   |
+   | | B,C  | A new key again: reaches every end, secret moves a step                       | 8063 ms, 0 ends; traffic 366 ok, 33 failed     | FAIL   |
+   | | B,C  | Another algorithm (chacha20-poly1305): reaches every end, secret moves a step | 8118 ms, 0 ends; traffic 368 ok, 35 failed     | FAIL   |
+   | | B,C  | Another protocol (tcp to chorus): reaches every end, secret stays             | 8080 ms, 0 ends; traffic 313 ok, 28 failed     | FAIL   |
+   | | B,C  | Another protocol (chorus to openqasm): reaches every end, secret stays        | 8108 ms, 0 ends; traffic 319 ok, 29 failed     | FAIL   |
+   | | C    | Other nodes hold the Role's own secret                                        | 2 ends, 1 nodes                                | PASS   |
+   | | D    | NEGATIVE forged setting: refused by every end                                 | 3000 ms, 4 ends; traffic 312 ok, 18 failed     | FAIL   |
+   | | E    | NEGATIVE setting with a field changed: refused by every end                   | 3000 ms, 4 ends; traffic 322 ok, 20 failed     | FAIL   |
+   | | F    | NEGATIVE setting from a step already passed: refused by every end             | 3000 ms, 4 ends; traffic 369 ok, 22 failed     | FAIL   |
+   | | G    | Sealing off, back on tcp: reaches every end, secret stays                     | 8097 ms, 0 ends; traffic 692 ok, 35 failed     | FAIL   |
+   | | T    | Traffic through the whole run                                                 | 3461 round trips, 270 failed, slowest 10015 ms | FAIL   |
+   | | M    | The test's memories are given back                                            | 5 tuples, 5.5 s                                | PASS   |
+   | +------+-------------------------------------------------------------------------------+------------------------------------------------+--------+
+   | 16 test(s): 5 passed, 11 failed.  (56 checks: 29 passed, 27 failed.)
+   | 
+   | RESULT FAIL  29 passed, 27 failed.  units's setting is left unsealed, at step 12.  Each FAIL line above names the ends it is about.
+  [PASS] its summary table says FAIL on the rows that failed and PASS on the rest
+  [PASS] with Seattle5 holding another secret for units the test says FAIL and names its ends: RESULT FAIL  29 passed, 27 failed.  units's setting is left unsealed, at step 12.  Each FAIL line above names the ends it is about.
+RESULT PASS
+rc=0
