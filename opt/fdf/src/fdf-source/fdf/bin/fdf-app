@@ -70,6 +70,10 @@ Where things are [APP_SERVICES_V1]:
         this machine's builds, APP's service, where each of its RAMs is served and what each RAM host says (its stats)
   fdf-app pack DIR ARCH [--out DIR]
         the tarball of the Role whose files are in DIR (its role.json), for aarch64 or x86_64, as paths from /
+  fdf-app place APP RAM MACHINE|- --admin USER:PASSWORD
+        [A_COMMAND_NAMES_THE_RAM_HOST_V1] the Admin app's Change RAM host, from a console: MACHINE (its name, its .1
+        address or its guid) serves APP's RAM from now on; "-" gives the RAM back to the calculation. A machine that
+        does not offer the RAM is not named, and the ones that do are listed.
   fdf-app where APP RAM
         host:port of APP's AppRam RAM now: its AppHost (/etc/hosts) and its port (the configuration tuple), or nothing
   fdf-app serve APP
@@ -96,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-01-r62"   # [A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-01-r63"   # [A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -1174,7 +1178,82 @@ def install(argv):
     return restart_service(app)
 
 
+def place(app, ram, machine, given_admin):
+    """[THE_ADMIN_CHANGES_THE_RAM_HOST_V1] [A_COMMAND_NAMES_THE_RAM_HOST_V1] (John, 1 Dec 2026: "I want to move the RAM
+    host to the 170 machine ... What is the command?") The Admin app's Change RAM host, from a console: the machine
+    that serves APP's RAM is named in the app's one configuration ("placed": its guid) and the selection ranks a named
+    machine first ("placed_here"); MACHINE "-" gives the RAM back to the calculation. The configuration is the one in
+    databasehost-control, changed in this and nothing else, signed with the admin's key and written there: every
+    machine's service adopts it from its held read, as it adopts the Admin app's."""
+    try:
+        rm = ctl_ram()
+        bag = newest_config(rm, app)
+    except fdfram.RamError as e:
+        print("fdf-app: databasehost-control did not answer (%s): nothing changed" % e); return 1
+    if bag is None:
+        print("fdf-app: %s is not set up on this network: nothing changed" % app); return 1
+    pub = bag.get("admin") or {}
+    if not pub.get("user"):
+        print("fdf-app: %s has no admin: its configuration cannot be changed" % app); return 2
+    a = _admin_for(app, pub, given_admin)
+    if a is None:
+        print("fdf-app: nothing changed"); return 2
+    cfg, why = checked(app, bag, {"admin": a})
+    if cfg is None:
+        print("fdf-app: the configuration in databasehost-control %s: nothing changed" % why); return 2
+    if ram not in cfg["rams"]:
+        print("fdf-app: %s has no RAM %s (it has %s): nothing changed" % (app, ram, ", ".join(cfg["rams"]))); return 2
+    placed = dict(cfg.get("placed") or {})
+    guid = said = ""
+    if machine != "-":
+        try:
+            offers = [c["bag"] for c in sys_ram().read(SVC, "can") if not c.get("gone") and isinstance(c.get("bag"), dict)
+                      and str(c.get("instance", "")).startswith("%s.%s." % (app, ram)) and c["bag"].get("guid")]
+        except fdfram.RamError as e:
+            print("fdf-app: the SystemRam did not answer (%s), so the machines that offer %s's RAM %s are not known: nothing changed" % (e, app, ram)); return 1
+        hit = [b for b in offers if machine in (b.get("guid"), b.get("addr")) or machine.lower() == str(b.get("member") or "").lower()]
+        if len(hit) != 1:
+            print("fdf-app: %s %s that offers %s's RAM %s; nothing changed. The machines that offer it:" % ("no machine is" if not hit else "more than one machine is", machine, app, ram))
+            for b in sorted(offers, key=lambda b: str(b.get("member") or "")):
+                print("  %-16s %-15s %s%s" % (b.get("member") or "?", b.get("addr") or "?", b.get("guid"), "   (named now)" if placed.get(ram) == b.get("guid") else ""))
+            return 2
+        guid, said = hit[0]["guid"], "%s (%s, %s)" % (hit[0].get("member") or "?", hit[0].get("addr") or "?", hit[0]["guid"])
+    sel = {r: dict(v) for r, v in (cfg.get("select") or {}).items()}
+    spec = fdf_select.spec(sel, ram)
+    rank = [k for k in spec.get("rank") or [] if k != "placed_here"]
+    if guid:
+        if placed.get(ram) == guid and (spec.get("rank") or [None])[0] == "placed_here":
+            print("fdf-app: %s's RAM %s is already named for %s: nothing changed" % (app, ram, said)); return 0
+        placed[ram] = guid
+        sel[ram] = {"need": list(spec.get("need") or []), "rank": ["placed_here"] + rank}
+    else:
+        if ram not in placed:
+            print("fdf-app: no machine is named for %s's RAM %s: the calculation decides already; nothing changed" % (app, ram)); return 0
+        placed.pop(ram)
+        sel[ram] = {"need": list(spec.get("need") or []), "rank": rank}
+    c = dict(cfg, app=app, admin=a, select=sel)
+    c.pop("placed", None)
+    if placed:
+        c["placed"] = placed
+    seq = max(int(time.time() * 1000), int(bag.get("seq") or 0) + 1)
+    new = sign(app, c, seq)
+    back, why = checked(app, new, {"admin": a})          # what every machine will check before it adopts it
+    if back is None:
+        print("fdf-app: the changed configuration would be %s: nothing written" % why); return 2
+    try:
+        rm.write(SVC, "config", app, new)
+    except fdfram.RamError as e:
+        print("fdf-app: the configuration was not written into databasehost-control (%s): nothing changed" % e); return 1
+    print("fdf-app: %s's RAM %s: %s. The configuration (seq %d) is in databasehost-control %s; every machine's service adopts it, and "
+          "`fdf-app where %s %s` says where the RAM is served. It is a new, empty memory there."
+          % (app, ram, ("named for %s" % said) if guid else "given back to the calculation", seq, rm.hostport, app, ram))
+    return 0
+
+
 def main(argv):
+    if len(argv) >= 5 and argv[1] == "place":
+        given = [argv[i + 1] for i, x in enumerate(argv[:-1]) if x == "--admin"]
+        return place(argv[2], argv[3], argv[4], given[0] if given else "")
     if len(argv) >= 3 and argv[1] == "config":
         rams = [r for r in argv[3].split(",") if r] if len(argv) > 3 else []
         opt = lambda k: [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == k]

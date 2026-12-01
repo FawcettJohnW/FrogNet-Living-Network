@@ -378,7 +378,7 @@ try:
         members[n + "/third"] = subprocess.Popen([sys.executable, fa, "serve", "third"], env=dict(renv(n), FDF_BIN=T + "/bin"), stdout=open(T + "/%s/third.log" % n, "a"), stderr=subprocess.STDOUT)
     upt, _ = wait_for(lambda: of("third", "serving") or None, 15)
     rcs, outs = rrun("a", "status", "third")
-    check(bool(upt) and rcs == 0 and "Third Role 1.0;" in outs and "general is served at: 127.0." in outs and "fdf-app-2026-12-01-r62" in outs,
+    check(bool(upt) and rcs == 0 and "Third Role 1.0;" in outs and "general is served at: 127.0." in outs and "fdf-app-2026-12-01-r63" in outs,
           "16 the Role is served (%s) and fdf-app status says this machine's builds, its configuration and where its RAM is: %s"
           % (sorted((upt or {}).values(), key=str)[:1], outs.splitlines()[:3]))
 
@@ -406,6 +406,23 @@ try:
     check(bool(before) and bool(moved) and bool(back) and kept.get("role") == {"colour": "green", "limit": 7} and "placed" not in third_now()[0],
           "17 the Admin changed the RAM host: the Role's RAM was on b by the calculation (%s); the Admin named a and it is served on a %d ms after (%s), "
           "the Role's own settings kept; given back to the calculation it is on b again (%s)" % (before, took, moved, back))
+
+    # [A_COMMAND_NAMES_THE_RAM_HOST_V1] the same from a console: fdf-app place (John, 1 Dec 2026: "What is the command?")
+    rcp0, outp0 = rrun("c", "place", "third", "general", "127.0.%d.1" % IDX["a"], "--admin", "boss:wrong")
+    rcp1, outp1 = rrun("c", "place", "third", "general", "nobody", "--admin", "boss:adm-2026")
+    t0 = time.time(); rcp2, outp2 = rrun("c", "place", "third", "general", "127.0.%d.1" % IDX["a"], "--admin", "boss:adm-2026")
+    moved2, _ = wait_for(third_at("a"), 20); took2 = (time.time() - t0) * 1000
+    kept2 = third_now()[0]
+    rcp3, outp3 = rrun("c", "place", "third", "general", "127.0.%d.1" % IDX["a"], "--admin", "boss:adm-2026")
+    rcp4, outp4 = rrun("b", "place", "third", "general", "-", "--admin", "boss:adm-2026")
+    back2, _ = wait_for(third_at("b"), 20)
+    check(rcp0 == 2 and rcp1 == 2 and "The machines that offer it:" in outp1 and rcp2 == 0 and bool(moved2) and kept2.get("placed") == {"general": "guid-a"}
+          and kept2.get("role") == {"colour": "green", "limit": 7} and kept2["select"]["general"]["rank"][0] == "placed_here"
+          and rcp3 == 0 and "already named" in outp3 and rcp4 == 0 and bool(back2) and "placed" not in third_now()[0]
+          and "placed_here" not in third_now()[0]["select"]["general"]["rank"],
+          "17b the same from a console (fdf-app place): a wrong password and a machine that does not offer the RAM change nothing (the ones that do are "
+          "listed); a named by its address from c, and the RAM is served on a %d ms after (%s), the Role's own settings kept; named again, nothing "
+          "changed; given back to the calculation from b, it is on b again (%s) | %s" % (took2, moved2, back2, (outp2.splitlines() or [""])[-1][:160]))
 
     # [ROLE_ADMIN_BASE_V1] the Admin app's real core (RoleAdminCore, through RoleDriver) at the real door (/dc/ram.php),
     # with WorldShepherd as the Role: its own role.json, its own RAM host (worldshepherd-ram, platform 0.75)
