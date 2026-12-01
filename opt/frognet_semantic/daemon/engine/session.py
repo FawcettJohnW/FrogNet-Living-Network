@@ -45,7 +45,7 @@ import socket
 import struct
 import time
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from core.adaptive_pool import AdaptivePool
 from typing import Tuple, Optional, Dict, Any, List
 from core.transport_driver import TransportDriver
 
@@ -131,36 +131,10 @@ def _get_local_gw() -> str:
 
 _MAX_FRAME = int(os.environ.get("FROGNET_SEM_MAX_FRAME", "4194304"))
 _DEBUG = os.environ.get("FROGNET_DEBUG", "0").strip() == "1"
-_POOL_SIZE = int(os.environ.get("FROGNET_DAEMON_POOL_SIZE", "256"))
-
-# Database-bound executor: sized to what MySQL can sustain on this hardware.
-# Default = 4 x CPU cores. On a 4-core SD card box, 16 concurrent DB queries
-# is the sweet spot -- more just thrashes the disk and starves echo.
-def _default_db_pool():
-    """[NO_FALLBACK_V1] Sized to the hardware. If the hardware cannot be
-    measured, say so - do not invent 16.
-
-    `except Exception: return 16` meant a node that could not read its own CPU
-    count ran a DB executor sized for a 4-core box regardless of what it
-    actually was, and every capacity question asked about that node afterwards
-    got an answer derived from a number nobody measured. On an under-sized box
-    that is disk thrash; on an over-sized one it is idle capacity. Either way
-    the log said nothing.
-
-    FROGNET_DAEMON_DB_POOL_SIZE remains the operator override and is the
-    documented answer when the count genuinely cannot be taken.
-    """
-    try:
-        import multiprocessing
-        n = multiprocessing.cpu_count()
-    except (ImportError, NotImplementedError, OSError) as e:
-        raise RuntimeError(
-            f"cannot determine CPU count ({type(e).__name__}: {e}); the DB "
-            f"executor cannot be sized. Set FROGNET_DAEMON_DB_POOL_SIZE "
-            f"explicitly.") from e
-    return n * 4
-
-_DB_POOL_SIZE = int(os.environ.get("FROGNET_DAEMON_DB_POOL_SIZE", str(_default_db_pool())))
+# [ADAPTIVE_POOL_V1] The two pools have no size (core/adaptive_pool.py): a thread is started when work has waited and
+# none is free, and ends after a minute idle. Until 1 Dec 2026 the fast pool was 256 threads and the database pool four
+# for each core, both started as needed and never ended. What bounds the database is its own connection pool, not a
+# count of threads here.
 _COALESCE_WAIT_SEC = float(os.environ.get("FROGNET_DAEMON_COALESCE_WAIT", "0.0"))
 # [RETURN_ONLY_V1] _PROXY_CALLBACK_PORT removed - daemon no longer dials proxy.
 _RPC_TIMEOUT_SEC = float(os.environ.get("FROGNET_SEM_RPC_TIMEOUT", "45"))
@@ -272,7 +246,7 @@ def _send_frame(conn: socket.socket, payload: bytes) -> None:
 
 
 # Shared executor - one pool for all sessions
-_executor: Optional[ThreadPoolExecutor] = None
+_executor: Optional[AdaptivePool] = None
 _executor_lock = threading.RLock()
 
 _http_client: Optional[HttpClient] = None
@@ -288,20 +262,20 @@ def _get_codec() -> SemanticCodec:
     return _codec
 
 
-def _get_executor() -> ThreadPoolExecutor:
-    """Fast executor for echo/discovery -- essentially unlimited."""
+def _get_executor() -> AdaptivePool:
+    """The pool for echo, discovery and what is answered locally."""
     global _executor
     if _executor is None:
         with _executor_lock:
             if _executor is None:
-                _executor = ThreadPoolExecutor(max_workers=_POOL_SIZE)
-                print(f"[DAEMON-SESSION] FAST executor: {_POOL_SIZE} threads "
-                      f"(echo, discovery, local)", flush=True)
+                _executor = AdaptivePool("daemon-fast")
+                print("[DAEMON-SESSION] [ADAPTIVE_POOL_V1] the fast pool (echo, discovery, local): a thread when work "
+                      "has waited %.0f ms and none is free, ended after %.0f s idle" % (_executor.starve_s * 1000, _executor.idle_s), flush=True)
     return _executor
 
 
 # -- Database executor: limited to what MySQL can handle --
-_db_executor: Optional[ThreadPoolExecutor] = None
+_db_executor: Optional[AdaptivePool] = None
 _db_executor_lock = threading.RLock()
 
 # Opcodes that NEVER hit the database -- instant local responses
@@ -315,15 +289,15 @@ _hash_opcode: Dict[bytes, int] = {}
 _hash_opcode_lock = threading.RLock()
 
 
-def _get_db_executor() -> ThreadPoolExecutor:
-    """Database-bound executor -- sized to MySQL capacity, not thread count."""
+def _get_db_executor() -> AdaptivePool:
+    """The pool for work that goes to the database (sensor data, api.php)."""
     global _db_executor
     if _db_executor is None:
         with _db_executor_lock:
             if _db_executor is None:
-                _db_executor = ThreadPoolExecutor(max_workers=_DB_POOL_SIZE)
-                print(f"[DAEMON-SESSION] DB executor: {_DB_POOL_SIZE} threads "
-                      f"(sensor data, api.php)", flush=True)
+                _db_executor = AdaptivePool("daemon-db")
+                print("[DAEMON-SESSION] [ADAPTIVE_POOL_V1] the database pool (sensor data, api.php): a thread when work "
+                      "has waited %.0f ms and none is free, ended after %.0f s idle" % (_db_executor.starve_s * 1000, _db_executor.idle_s), flush=True)
     return _db_executor
 
 

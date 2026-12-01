@@ -1,0 +1,8 @@
+PASS  40 pieces of work that each wait 0.5 s finish in 0.59 s on 40 threads (one after another: 20 s)
+PASS  2,000 pieces of work that only compute: every result right, on 49 thread(s) at most
+PASS  every thread has ended 1.6 s after the last work (idle limit 1 s): {'threads': 0, 'idle': 0, 'queued': 0, 'started': 40, 'retired': 40, 'peak': 40, 'not_started': 0}
+PASS  work handed in afterwards starts a thread again
+PASS  with no new thread to be had, 50 pieces of work are done by the one running; it is said once (225 refusals)
+PASS  and when threads can be started again, they are (10)
+PASS  a piece of work that raises gives its error to its own future, and the thread goes on
+RESULT PASS adaptive-pool-v1-20261201a

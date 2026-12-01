@@ -26,9 +26,10 @@ The daemon: reads FNWP-1 frames, executes against the origin, replies.
 - **Replies are drained in arrival order by one writer thread.** There is no
   shared send lock and no flush-polling loop. A previous attempt to add
   per-request flushing produced a 400-deep pending queue and was reverted.
-- **`[NO_FALLBACK_V1]`: sizing raises rather than inventing.** If the CPU count
-  cannot be read, `_default_db_pool` raises. `core/sizing.py` used to invent 4
-  for the same condition and no longer does. Do not add a default.
+- **`[ADAPTIVE_POOL_V1]`: the daemon's two worker pools have no size.** `core/adaptive_pool.py` starts a thread when
+  work has waited 2 ms and none is free, and ends one after a minute idle. Do not give either pool a size or a most:
+  the database is bounded by its own connection pool. `core/sizing.py` still raises, and invents nothing, when the
+  CPU count cannot be read (`[NO_FALLBACK_V1]`).
 - **The 45s per-frame read timeout is deliberate** — it covers an HF radio worst
   case, not a hung connection.
 
