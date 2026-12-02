@@ -73,7 +73,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.18 2026-12-02f [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.18 2026-12-02g [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -307,16 +307,10 @@ class RibbitClaimStore:
             try:
                 return call(memory)
             except ribbit.RibbitError as e:
-                # [A_CALL_NOT_ANSWERED_IS_MADE_AGAIN_V1] (Seattle7, 1 Dec 2026: a read held on the go was not answered within its
-                # time on a session that had not ended; this store took the session for ended and waited for another,
-                # which only its ending brings, and the claimant stood there until it was stopped by hand.) A call that
-                # was not answered in its time, on the memory this participant is still on, is made again there: it
-                # carries its own number, and the memory answers a call made again as it answered before. If the
-                # session has ended meanwhile, the call made again says so and goes to the next memory as below.
-                if "no reply within the timeout" in str(e) and memory is self.memory:
-                    print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: a call was not answered within its time by the RAM host at %s, and the session has not ended; made again"
-                          % (self.who, memory.where.split("/")[0]), file=sys.stderr, flush=True)
-                    continue
+                # [A_CALL_IS_MADE_ONCE_V1] (2 Dec 2026, John: "There shouldn't be anymore retries in the system, aside from the
+                # TCP retries.") A call not answered within its time on a session that has not ended is NOT made again
+                # (0.17 made it again, at once and without end: New-York-1 said so 4,507 times in two seconds). It is
+                # the caller's to know, as any refusal is. Only a memory that is gone sends a call to the next memory.
                 if "ESTALE" not in str(sys.exc_info()[1]) and memory is self.memory and not self._session_ended(memory):
                     raise                                     # the memory is there and refused this call: the caller's to know
                 memory.replaced.wait()
