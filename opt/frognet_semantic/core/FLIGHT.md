@@ -110,7 +110,27 @@ record that cannot be written is not written. The tests hold each to that: `core
 `core/test_flight_site_oracle.py`, `core/test_flight_sh_oracle.sh` (a script's output and exit status are identical
 recorded and unrecorded, under `set -eu`, with its own EXIT trap).
 
+## Who writes the file
+
+`[A_LINE_IS_PUT_ON_THE_DISK_BY_ONE_THREAD_OF_ITS_OWN_V1]` (2 Dec 2026). No thread that does a program's work writes the
+record's file: a busy disk must not hold a session's reader or a daemon's loop.
+
+| | where a line goes | who writes it |
+|---|---|---|
+| C++ (`flight.cpp` v2) | a 1 MB ring in memory: one compare-and-swap, no lock, no allocation | the `flight-write` thread, everything there in one `write(2)` |
+| Python (`flight.py` v5) | a queue (at most 20,000 lines) | the `flight-write` thread, up to 1,000 lines in one `write` |
+| the node recorder (v4) | a queue | the `recorder-write` thread: write, then fsync |
+
+A line carries the time it was said. On the disk before the caller goes on: `process.start`, `process.end`, a fatal
+signal, an uncaught exception, a level change -- and everything queued when the process leaves by exit, `_exit` or
+exec. A forked child writes its own lines itself. A full ring or queue makes the thread that has a line wait for room;
+no line is dropped. The recorder says `DISK WAITED n s` when its lines took more than a second to reach the disk, so
+`DID NOT RUN` is the machine and never the recorder's own disk.
+
 ## Limits
+
+- A process killed outright (SIGKILL, the kernel's memory kill) loses the lines its `flight-write` thread had not
+  written yet: usually none, at most what was said in its last moments.
 
 - Native function calls are recorded by address, without their arguments.
 - A bash script that itself uses a RETURN or DEBUG trap (`fixDefaultRoute`) is recorded without functrace: each of its

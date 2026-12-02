@@ -1317,6 +1317,30 @@ mechanism and on a switch (`/etc/frognet/flight`: off | events | io | calls), in
 line to find a fault and do not guess from one host's journal: read the record. A new native build script sources
 `ribbit/cpp/tools/flight_flags.sh`; nothing else needs a line.
 
+`[A_LINE_IS_PUT_ON_THE_DISK_BY_ONE_THREAD_OF_ITS_OWN_V1]` (2 Dec 2026; John: "Logging should be done through a separate
+output thread that takes a queue."). No thread that does the program's work writes the record's file. In C++
+(`ribbit/cpp/src/flight.cpp` v2) a line is copied into a lock-free ring in memory and the `flight-write` thread writes
+what is there; in Python (`core/flight.py` v5) it goes on a queue that a `flight-write` thread empties; the node
+recorder (`core/node_recorder.py` v4) has a `recorder-write` thread that does the write and the fsync, so its
+`DID NOT RUN` line says the machine and a slow disk is said as `DISK WAITED`. A line keeps the time it was said, not the
+time it was written. What is written before its caller goes on: `process.start`, `process.end`, a fatal signal, an
+exception, a level change, and everything queued when a process leaves by exit, `_exit` or exec. A full queue makes the
+thread that has a line wait for room: no line is dropped. A process killed outright (SIGKILL, the kernel's memory
+kill) loses the lines `flight-write` had not written yet. When you read `--only`, the pattern is case-sensitive:
+`process.STALLED`, `process.SIGNAL` and `process.EXCEPTION` are upper case (`--trouble` lists them all).
+
+`[A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1]` and `[A_HELD_READ_IS_READ_AS_FAST_AS_IT_IS_SENT_V1]` (2 Dec 2026,
+`ribbit/cpp/src/ram_host.cpp`): a RAM host answers a read after an id with at most 1,000 rows, oldest first, and reads
+a standing read's next rows only when the last are on its socket. Seattle3B went down twice at 400,000 WorldShepherd
+tickets: participants that were behind or came back each read hundreds of thousands of rows in one answer, and the
+host built every such answer whole (2.9 GB in one second). A reader must hold the last id it was given and read after
+it; it must never take one read after an id for everything there is. A read of a family as it stands (no id) is
+still whole.
+
+No retries above TCP (John, 2 Dec 2026: "There shouldn't be anymore retries in the system, aside from the TCP
+retries."): a call that is not answered in its time is its caller's to know, once. Only a memory that is gone sends a
+participant to the next memory (`[A_CALL_IS_MADE_ONCE_V1]`, WorldShepherd's `ribbit_claim_store.py`).
+
 | You want | Read |
 |---|---|
 | The normative contract | `technicalhome.html` and the twenty `spec-*.html` documents |
