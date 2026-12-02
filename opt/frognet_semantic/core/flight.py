@@ -53,7 +53,7 @@ import sys
 import threading
 import time
 
-BUILD = "flight-v2-20261201b"
+BUILD = "flight-v3-20261201c"
 LEVELS = {"off": 0, "events": 1, "io": 2, "calls": 3}
 SWITCH = os.environ.get("FROGNET_FLIGHT_SWITCH", "/etc/frognet/flight")
 DIR = os.environ.get("FROGNET_FLIGHT_DIR", "/var/lib/frognet/flight")
@@ -474,6 +474,60 @@ def _children() -> None:
     os.system = system
 
 
+class _Said:
+    """sys.stderr (and, for a service, sys.stdout: its journal) with every line the program writes also on the record,
+    at the moment and from the thread it was written. The real stream is written first and is otherwise untouched."""
+
+    def __init__(self, real, event):
+        object.__setattr__(self, "_fl_real", real)
+        object.__setattr__(self, "_fl_event", event)
+
+    def write(self, text):
+        n = self._fl_real.write(text)
+        if _level >= 1 and isinstance(text, str) and text.strip():
+            try:
+                _write(self._fl_event, text.rstrip("\n").replace("\n", " | ")[:700])
+            except Exception:
+                pass
+        return n
+
+    def writelines(self, lines):
+        for ln in lines:
+            self.write(ln)
+
+    def __getattr__(self, name):
+        return getattr(self._fl_real, name)
+
+    def __setattr__(self, name, value):
+        setattr(self._fl_real, name, value)
+
+    def __iter__(self):
+        return iter(self._fl_real)
+
+    def __enter__(self):
+        self._fl_real.__enter__()
+        return self
+
+    def __exit__(self, *a):
+        return self._fl_real.__exit__(*a)
+
+
+def _said() -> None:
+    if sys.stderr is not None and not isinstance(sys.stderr, _Said):
+        sys.stderr = _Said(sys.stderr, "said.err")
+    if os.environ.get("INVOCATION_ID") and sys.stdout is not None and not isinstance(sys.stdout, _Said):
+        sys.stdout = _Said(sys.stdout, "said.out")
+
+
+def _family() -> None:
+    """What this process starts is recorded too: a bash script reads core/flight.sh first (BASH_ENV), and knows it was
+    started by a recorded FrogNet process and which one."""
+    sh = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flight.sh")
+    if os.path.exists(sh):
+        os.environ.setdefault("BASH_ENV", sh)
+    os.environ["FROGNET_FLIGHT_FAMILY"] = "%s[%d]" % (_what, os.getpid())
+
+
 def _forked() -> None:
     """In the child of a fork: its own file under its own pid, its own lock (the parent's may have been held by a
     thread that does not exist here) and its own watch thread."""
@@ -484,6 +538,7 @@ def _forked() -> None:
         _open()
         _write("process.start", "%s FORKED from pid %d, whose record is %s; level=%s argv: %s" % (BUILD, os.getppid(), was, _name(_level), argv(getattr(sys, "orig_argv", None) or sys.argv)),
                force=True)
+        os.environ["FROGNET_FLIGHT_FAMILY"] = "%s[%d]" % (_what, os.getpid())
         threading.Thread(target=_self_watch, name="flight-watch", daemon=True).start()
     except Exception:
         pass
@@ -504,6 +559,8 @@ def start(what: str, say: bool = True) -> None:
         _socket.socket = FlightSocket
         _hooks()
         _children()
+        _said()
+        _family()
         os.register_at_fork(after_in_child=_forked)
         _apply_profile()
         try:

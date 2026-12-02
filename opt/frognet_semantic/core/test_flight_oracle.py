@@ -9,6 +9,7 @@
     python3 -m core.test_flight_oracle
 """
 import os
+import re
 import socket
 import sys
 import tempfile
@@ -86,7 +87,8 @@ def main():
     check(has(L, "oracle.said", "count=3", "name='alpha'") and not any("hunter2" in l for l in L) and has(L, "password=<str 14 ") and has(L, "blob=<bytes 40B "),
           "a caller's own event: plain values written, a secret and bytes as type, length and fingerprint only")
     check(has(L, "process.is", "threads=", "rss_MB="), "what the process is, once a second")
-    check(not any("secret-payload" in l for l in L) and not has(L, "sock.send") and not has(L, " call "), "at events: nothing a socket carried, no send or receive, no call")
+    check(has(L, "said.err", "RuntimeError: it broke here"), "what the program itself wrote to stderr is on the record too, as written")
+    check(not any("secret-payload" in l for l in L) and not has(L, "sock.send") and not any(re.search(r" thr=\S+ call ", l) for l in L), "at events: nothing a socket carried, no send or receive, no call")
     switch("io")
     c2 = socket.socket(); srv2 = socket.socket(); srv2.bind(("127.0.0.1", 0)); srv2.listen(1)
     c2.connect(srv2.getsockname()); a2, _ = srv2.accept(); c2.sendall(b"12345"); a2.recv(10); c2.close(); a2.close()

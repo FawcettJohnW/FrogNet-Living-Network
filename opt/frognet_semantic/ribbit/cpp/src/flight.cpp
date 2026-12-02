@@ -70,7 +70,7 @@
 #include "flight.h"
 
 #define NOI __attribute__((no_instrument_function))
-#define FLIGHT_BUILD "flight-cpp-v1-20261201b"
+#define FLIGHT_BUILD "flight-cpp-v1-20261201c"
 
 extern "C" {
 int __real_socket(int, int, int);
@@ -351,6 +351,15 @@ __attribute__((constructor(101))) NOI void begin() {   // before every other con
   say_always("process.start", "%s level=%s switch=%s file=%s ppid=%d cwd=%s exe=%s exe_B=%ld exe_mtime=%ld unit=%.8s argv: %s", FLIGHT_BUILD, level_name(g_level.load()), g_switch, g_path,
              (int)getppid(), cwd, exe, esize, esize >= 0 ? (long)st.st_mtime : 0L, e ? e : "-", c);
 }
+// What this process starts is recorded too: a bash script reads core/flight.sh first (BASH_ENV) and knows who started it.
+NOI void family() {
+#ifndef FLIGHT_IN_A_LIBRARY
+  char me[120]; snprintf(me, sizeof me, "%s[%d]", g_what, (int)getpid());
+  setenv("FROGNET_FLIGHT_FAMILY", me, 1);
+  const char* sh = getenv("FROGNET_FLIGHT_SH"); if (!sh || !*sh) sh = "/opt/frognet_semantic/core/flight.sh";
+  if (access(sh, R_OK) == 0) setenv("BASH_ENV", sh, 0);
+#endif
+}
 // With the program's other constructors (the C runtime's own are done by then): what needs threads and the unwinder.
 __attribute__((constructor)) NOI void begin_late() {
 #ifndef FLIGHT_IN_A_LIBRARY
@@ -359,6 +368,7 @@ __attribute__((constructor)) NOI void begin_late() {
   atexit(at_end);
 #endif
   pthread_atfork(nullptr, nullptr, in_child);
+  family();
   start_watch();
 }
 
