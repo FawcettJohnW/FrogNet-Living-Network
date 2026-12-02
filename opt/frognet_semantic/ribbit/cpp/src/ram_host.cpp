@@ -102,6 +102,12 @@ const char MAGIC[] = "FNW1";
 enum : uint8_t { REQ_REPEAT = 0x02, REQ_RAW = 0x03, RESP_SAME = 0x13, RESP_RAW = 0x14, REQ_MISS = 0x21, OP_ERROR = 0x30, OP_HELLO = 0x50 };
 const size_t MAX_FRAME = 1 << 20, CACHE_ENTRIES = 4096, CACHE_MAX_REQ = 8192;
 const double WAIT_MAX_S = 30.0;
+// [A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1] (Seattle3B, 2 Dec 2026: participants that came back read 400,000 tickets
+// after the id they held, each in ONE answer: its rows, their text, the text parsed, its reference and the answer kept
+// for the session, all at once for every one of them. The host took 2.9 GB in a second and the node went down.) A read
+// after an id is answered with at most READ_AFTER_ROWS rows, the oldest first; its reader holds the last id it was
+// given and reads after that, as it does anyway. A read of a family as it stands (no id) is whole, as before.
+const size_t READ_AFTER_ROWS = 1000;
 
 double wall() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 bool g_quiet = false;
@@ -450,7 +456,8 @@ bool api(const std::string& method, const std::string& path, const std::string& 
         if (after >= 0 && min_rows == 0) min_rows = 1;                        // "something newer than what I hold"
         const std::string sv = q["service"], vv = q["variable"], iv = q["instance"];
         if (const std::string st = stale(sv, vv, after); !st.empty()) { out = bad(409, st); return true; }   // [NOT_THIS_MEMORY_V1]
-        auto eval = [&] { return MEM.match(sv, vv, iv, after, fresh, wall()); };
+        const size_t most = after >= 0 ? READ_AFTER_ROWS : ~size_t(0);   // [A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1]
+        auto eval = [&] { return MEM.match(sv, vv, iv, after, fresh, wall(), most); };
         std::vector<Cell> rows = eval();
         if (wait > 0 && min_rows > 0 && rows.size() < min_rows) {
             if (!may_wait) return false;
@@ -636,6 +643,7 @@ WorkRing& work_ring() {                                      // [ADAPTIVE_POOL_V
 // [HOST_FANOUT_V1] a session's reply queue: intrusive MPSC, any worker pushes, the session's one writer pops
 struct OutItem { std::atomic<OutItem*> next{nullptr}; uint32_t seq = 0; bool engine = false; std::string frame;
                  uint8_t rows_op = 0; std::vector<Cell> rows;   // [DECODE_ONCE_V1] rows to send: encoded from their arrays
+                 std::atomic<bool>* unsent = nullptr;    // [A_HELD_READ_IS_READ_AS_FAST_AS_IT_IS_SENT_V1] its read's word: cleared when these rows are on the socket
                  int action = 0;                         // [ENGINE_LOCKLESS_V1] 1: reset w.ik's response reference; 2: answer SAME-miss
                  fnwp::ServerEngine::Work w; Reply r; };
 class OutQueue {
@@ -731,6 +739,7 @@ struct Session {
     // in order, every read at the same time as every other; what it reads goes to the session's writer to send
     struct Follow { uint32_t seq; ramm::Memory::Cursor c; ramm::Hook* hook = nullptr; bool first = true; Follow* next = nullptr;
                     ribbit::Ordered ord; std::atomic<bool> busy{false}; std::atomic<uint64_t> seen{~0ull};
+                    std::atomic<bool> unsent{false};   // its last rows are in the out queue, not yet on the socket: nothing more is read for it
                     Follow(uint32_t s, ramm::Memory::Cursor cc) : seq(s), c(std::move(cc)) {} };
     std::weak_ptr<Session> self;
     std::atomic<Follow*> follows{nullptr};
@@ -750,9 +759,9 @@ struct Session {
     std::atomic<uint64_t> tpushed{0}; uint64_t tpopped = 0;   // tpopped: only the drain that holds `scheduled`
 
     // [DECODE_ONCE_V1] rows given to a reader: the writer encodes them from the memory's arrays, in the order it sends
-    void reply_rows(uint32_t seq, uint8_t op, std::vector<Cell> rows) {
+    void reply_rows(uint32_t seq, uint8_t op, std::vector<Cell> rows, std::atomic<bool>* unsent = nullptr) {
         if (closing.load(std::memory_order_acquire)) return;
-        OutItem* o = new OutItem; o->seq = seq; o->rows_op = op; o->rows = std::move(rows); outq.push(o); }
+        OutItem* o = new OutItem; o->seq = seq; o->rows_op = op; o->rows = std::move(rows); o->unsent = unsent; outq.push(o); }
     std::string rows_frame(uint8_t op, std::vector<Cell>& rows) {
         std::vector<rowcodec::Encoder::RowIn> in; in.reserve(rows.size());
         for (auto& c : rows) { if (c.gone) {            // [GONE_WITH_ITS_WRITER_V1] its own record: no bag
@@ -790,7 +799,7 @@ struct Session {
                 if (o->action == 1) eng->reset_response(o->w.ik);
                 else if (o->action == 2) reply_locked(o->seq, eng->same_miss_frame(o->w.same_miss));
                 else if (o->engine) encode_and_send(o->seq, o->w, o->r);
-                else if (o->rows_op) reply_locked(o->seq, rows_frame(o->rows_op, o->rows));
+                else if (o->rows_op) { reply_locked(o->seq, rows_frame(o->rows_op, o->rows)); if (o->unsent) o->unsent->store(false, std::memory_order_seq_cst); }
                 else reply_locked(o->seq, rows_out(std::move(o->frame)));
                 delete o;
             }
@@ -1082,7 +1091,8 @@ void mem_read_frame(std::shared_ptr<Session> s, uint32_t seq, std::string f) {
         if (wait > WAIT_MAX_S) wait = WAIT_MAX_S;
         if (after >= 0 && min_rows == 0) min_rows = 1;
         if (const std::string st = stale(sv, vv, after); !st.empty()) { s->reply(seq, std::string(MAGIC, 4) + char(OP_ERROR) + be16(409) + st); return; }   // [NOT_THIS_MEMORY_V1]
-        auto eval = [&] { return MEM.match(sv, vv, iv, after, fresh, wall()); };
+        const size_t most = after >= 0 ? READ_AFTER_ROWS : ~size_t(0);   // [A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1]
+        auto eval = [&] { return MEM.match(sv, vv, iv, after, fresh, wall(), most); };
         std::vector<Cell> rows = eval();
         if (wait > 0 && min_rows > 0 && rows.size() < min_rows) {
             auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(wait);
@@ -1102,25 +1112,30 @@ std::atomic<int> g_followers{0};
 // else's reads, no list is shared between sessions, and a write that nobody follows wakes nobody.
 // a read's task: what was written since it last read, read and handed to the writer. busy is cleared before the read,
 // so a write that lands after it is either read here or starts the next task.
+// [A_HELD_READ_IS_READ_AS_FAST_AS_IT_IS_SENT_V1] (Seattle3B, 2 Dec 2026: seven participants each held a read on 400,000
+// tickets; this task read every new row for every one of them into its session's out queue as fast as the rows were
+// written, whatever its socket was taking. 100,000 tickets written with six such readers: 395 MB without them, 2,737 MB
+// with them. The host went from 1.8 GB to 4.7 GB in one second and took the node down.) A read is read at most
+// FOLLOW_ROWS rows at a time, and nothing more is read for it until those rows are on its socket: its session's writer
+// clears `unsent` when it has sent them and looks at the read again. What a slow reader has not taken stays in the
+// memory, where it already is, once; the socket's own window is what paces it.
+static const size_t FOLLOW_ROWS = 1000;
 static void follow_task(const std::shared_ptr<Session>& s, Session::Follow* f) {
-    for (;;) {
-        f->busy.store(false, std::memory_order_seq_cst);
-        std::vector<Cell> rows; MEM.read(f->c, rows);
-        // [SEEN_IS_WHAT_WAS_READ_V1] what the read got to, not the head before it: a write whose slot was reserved but
-        // not yet filled stopped the read, and counted as seen it found nothing new when its own wake came -- its row
-        // waited for the next write (examples/redis/tests/run_big_replies.py: red before, green after)
-        f->seen.store(ramm::Memory::read_to(f->c), std::memory_order_release);
-        if (rows.empty() && !f->first) return;
-        f->first = false;                                       // the first answer is the family's state now, rows or none
-        const bool had = !rows.empty();
-        s->reply_rows(f->seq, OP_MEM_FOLLOW, std::move(rows));
-        if (!had) return;
-        bool idle = false;
-        if (!f->busy.compare_exchange_strong(idle, true, std::memory_order_seq_cst)) return;   // another task has it now
-    }
+    f->busy.store(false, std::memory_order_seq_cst);
+    if (f->unsent.load(std::memory_order_seq_cst)) return;      // its writer runs it again when they are sent
+    std::vector<Cell> rows; MEM.read(f->c, rows, FOLLOW_ROWS);
+    // [SEEN_IS_WHAT_WAS_READ_V1] what the read got to, not the head before it: a write whose slot was reserved but
+    // not yet filled stopped the read, and counted as seen it found nothing new when its own wake came -- its row
+    // waited for the next write (examples/redis/tests/run_big_replies.py: red before, green after)
+    f->seen.store(ramm::Memory::read_to(f->c), std::memory_order_release);
+    if (rows.empty() && !f->first) return;
+    f->first = false;                                           // the first answer is the family's state now, rows or none
+    f->unsent.store(true, std::memory_order_seq_cst);
+    s->reply_rows(f->seq, OP_MEM_FOLLOW, std::move(rows), &f->unsent);
 }
 void Session::serve_follows() {                                 // the session's writer: which reads have something new
     for (Follow* f = follows.load(std::memory_order_acquire); f; f = f->next) {
+        if (f->unsent.load(std::memory_order_seq_cst)) continue;   // its last rows are not on the socket yet
         if (!f->first && ramm::Memory::head_of(f->c) == f->seen.load(std::memory_order_acquire)) continue;
         bool idle = false;
         if (!f->busy.compare_exchange_strong(idle, true, std::memory_order_seq_cst)) continue;   // its task is reading

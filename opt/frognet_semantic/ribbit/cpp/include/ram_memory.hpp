@@ -270,7 +270,7 @@ public:
     //   v and i given: that cell (past `after`: only if its id in its variable is past it)
     //   after >= 0: the family's log from `after` -- the variable's when v is given, else the service's (i filters)
     //   after < 0: the family's rows as they are now (the live ones), each id no later than the log's prefix
-    std::vector<Cell> match(const std::string& s, const std::string& v, const std::string& i, long long after, int fresh, double now) const {
+    std::vector<Cell> match(const std::string& s, const std::string& v, const std::string& i, long long after, int fresh, double now, size_t most = ~size_t(0)) const {
         std::vector<Cell> out; const double cutoff = now - fresh;
         ribbit::lf::ebr::Guard eg;
         if (!v.empty() && !i.empty()) {
@@ -289,7 +289,7 @@ public:
         const Log& L = var ? var->log : sv->log; const bool svc = !var;
         if (after >= 0) {
             uint64_t pos = uint64_t(after);
-            read_log(L, svc, pos, i, out, fresh > 0 ? &cutoff : nullptr);
+            read_log(L, svc, pos, i, out, fresh > 0 ? &cutoff : nullptr, most);   // `most`: a reader following a family takes it in pieces
             return out;
         }
         const uint64_t h0 = prefix(L);
@@ -344,9 +344,10 @@ public:
         return c;
     }
     // What has been written to the family since the cursor's last read, appended to out, in the order it landed there.
-    void read(Cursor& c, std::vector<Cell>& out) {
+    // `most`: no more rows than that are appended; the cursor stays where the read stopped, and the next read goes on.
+    void read(Cursor& c, std::vector<Cell>& out, size_t most = ~size_t(0)) {
         ribbit::lf::ebr::Guard eg;
-        read_log(*c.log, c.svc, c.pos, c.instance, out, nullptr);
+        read_log(*c.log, c.svc, c.pos, c.instance, out, nullptr, most);
     }
     // the newest id in a family now ((s, v, *), or (s, *, *) for v ""): where a reader starts "from now"
     uint64_t newest(const std::string& s, const std::string& v) {
@@ -437,8 +438,9 @@ private:
         }
     }
     // the family's writes from slot pos to the first empty slot; pos moves past what was read
-    static void read_log(const Log& L, bool svc, uint64_t& pos, const std::string& inst, std::vector<Cell>& out, const double* cutoff) {
+    static void read_log(const Log& L, bool svc, uint64_t& pos, const std::string& inst, std::vector<Cell>& out, const double* cutoff, size_t most = ~size_t(0)) {
         for (;;) {
+            if (out.size() >= most) return;
             Chunk* c = chunk(L, pos, false);
             if (!c) return;
             if (dead(c)) { pos = (pos | (CH - 1)) + 1; continue; }

@@ -89,7 +89,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.18 2026-12-02g [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.18 2026-12-02h [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -327,16 +327,22 @@ public:
         const bool issuing = op == "issue", again = op == "again";
         // again: a line for the SARA, then a line for each issue and each won claim. Lines, not one document with
         // lists in it: the wire keeps a list out of line, in a file on this host's disk.
-        std::vector<Json> lines; Json b;
-        try {
-            if (!again) b = Json::parse(body);
-            else for (size_t at = 0; at < body.size();) {
+        // [A_WRITE_BACK_IS_APPLIED_LINE_BY_LINE_V1] (Seattle3B, 2 Dec 2026: 400,000 tickets written back took this
+        // host from 1.8 GB to 4.7 GB in one second and the node with it.) The lines are never all held as objects:
+        // each is parsed where it is used and dropped. each(f) calls f for every line after the first.
+        Json b;
+        auto each = [&body](const std::function<void(const Json&)>& f) {
+            bool first = true;
+            for (size_t at = 0; at < body.size();) {
                 size_t e = body.find('\n', at);
                 if (e == std::string::npos) e = body.size();
-                if (e > at) lines.push_back(Json::parse(body.substr(at, e - at)));
+                if (e > at) { if (first) first = false; else f(Json::parse(body.substr(at, e - at))); }
                 at = e + 1;
             }
-            if (again && !lines.empty()) b = lines[0];
+        };
+        try {
+            if (!again) b = Json::parse(body);
+            else { const size_t e = body.find('\n'); b = Json::parse(body.substr(0, e == std::string::npos ? body.size() : e)); }
         } catch (const std::exception&) { return ribbit::error_reply(400, op + ": the body is not JSON"); }
         if (b.type != Json::Obj || b["who"].s.empty() || (!again && !says(b, issuing)))
             return ribbit::error_reply(400, op + " says \"who\", \"ticket\", \"sha\", \"n\" and " + (issuing ? "\"exp\"" : "\"at\""));
@@ -347,16 +353,18 @@ public:
         count();
         Ticket* t = nullptr; const Issue* is = nullptr;
         if (again) {
-            for (size_t k = 1; k < lines.size(); ++k) if (!says(lines[k], is_number(lines[k]["exp"])))
-                return ribbit::error_reply(400, "again: a line says \"ticket\", \"sha\", \"n\" and \"exp\" (an issue) or \"at\" (a claim)");
+            bool all_say = true;
+            try { each([&](const Json& x) { if (!says(x, is_number(x["exp"]))) all_say = false; }); }
+            catch (const std::exception&) { return ribbit::error_reply(400, "again: a line is not JSON"); }
+            if (!all_say) return ribbit::error_reply(400, "again: a line says \"ticket\", \"sha\", \"n\" and \"exp\" (an issue) or \"at\" (a claim)");
             uint64_t issues = 0, mine = 0, claims = 0, kept = 0;
-            for (size_t k = 1; k < lines.size(); ++k) { const Json& x = lines[k]; if (!is_number(x["exp"])) continue;   // every issue, then every claim
+            each([&](const Json& x) { if (!is_number(x["exp"])) return;                                  // every issue, then every claim
                 ++issues;
                 const Claim* seen = x["won"].s.empty() || !is_number(x["wn"]) || !is_number(x["at"]) ? nullptr : new Claim{x["won"].s, x["sha"].s, x["at"].n, uint64_t(x["wn"].n)};
                 t = &Ticket::named(x["ticket"].s); is = t->issued_as(new BroughtFromAnEarlierMemory(x["sha"].s, who, x["exp"].n, uint64_t(x["n"].n)), seen);
-                if (is->who == who && is->n == uint64_t(x["n"].n)) ++mine; }
-            for (size_t k = 1; k < lines.size(); ++k) { const Json& x = lines[k]; if (is_number(x["exp"])) continue;
-                ++claims; if (!strcmp(Ticket::named(x["ticket"].s).held_before(who, x["sha"].s, x["at"].n, uint64_t(x["n"].n), is), "claimed")) ++kept; }
+                if (is->who == who && is->n == uint64_t(x["n"].n)) ++mine; });
+            each([&](const Json& x) { if (is_number(x["exp"])) return;
+                ++claims; if (!strcmp(Ticket::named(x["ticket"].s).held_before(who, x["sha"].s, x["at"].n, uint64_t(x["n"].n), is), "claimed")) ++kept; });
             said(who + " made its own again: " + std::to_string(issues) + " issue(s), " + std::to_string(mine) + " its; " + std::to_string(claims) + " claim(s) it held, " + std::to_string(kept) + " kept."
                  " An issue that was not in this memory before is brought from an earlier one: no new claim on it is granted");
             return ribbit::Reply{200, "{\"ok\":true,\"issues\":" + std::to_string(mine) + ",\"claims\":" + std::to_string(kept) + "}"};
