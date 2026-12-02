@@ -1,0 +1,84 @@
+# The flight record: everything every FrogNet program does, on a switch
+
+`[EVERYTHING_IS_RECORDED_V1]` John, 1 Dec 2026: "I am not putting in another change until you stick in enough logging
+that you can tell what the fuck is going on at any given point in time from the logs alone. Put them on a fucking
+switch." "Don't just instrument what you *think* the problem is ... I mean fucking EVERYTHING." "Do the C++ code too.
+And the scripts. The logs should tell a complete story that can be reconstructed and reproduced."
+
+**The rule this is built on: nothing is recorded because somebody guessed it mattered.** Every layer is recorded by a
+mechanism under the program, so a program written tomorrow is recorded the day it is written and no call site is
+picked by hand. A program adds a line of its own only for what nothing under it can know (which request this is, how
+deep a queue is).
+
+## The switch
+
+The first word of `/etc/frognet/flight`: `off`, `events`, `io` or `calls`. No file: `events`. It is read again when it
+changes (within a second), so it is changed on a running node with no restart:
+
+    echo io > /etc/frognet/flight
+
+| level | what is written | cost measured (4 claimants x 20,000 tickets, one machine, two runs each) |
+|---|---|---|
+| off | each process's start line (so the record says it was off) | 3.8 s |
+| events | starts and ends, threads, exceptions, fatal signals, stalls, every connection made/closed/lost with the kernel's counters and the bytes it carried, children and their exit status, every non-zero status in a script, failed or slow requests, everything a program prints to stderr (and stdout, for a service) | 3.6 s, about 100 KB |
+| io | events, and every send, receive, poll and request with its size, its time and its place in the connection's stream | 4.25 s, 90 MB |
+| calls | io, and every function call and return in FrogNet's own code | not for a race: seconds of record at a time |
+
+## Where, and the line
+
+`/var/lib/frognet/flight/<node>.<program>.<pid>.log`, one file a process, 64 MB then one `.1`. The node recorder's own
+file is `/var/lib/frognet/recorder/recorder.log`, in the same line format. Every line:
+
+    2026-12-01 16:14:51.123456-0800 Seattle3B proxy[1511] thr=reader-10.28.28.1 sock.eof fd=41 local=... peer=... tx_B=... rx_B=... tcp[...]
+
+The node's own clock to the microsecond **with its offset from UTC** (nodes are in different time zones), the node,
+the program and pid, the thread, the event, the text.
+
+## What records each kind of program
+
+| programs | mechanism | file |
+|---|---|---|
+| Python (every one, 237 today) | `frognet_flight.pth` in each interpreter's site directory runs `core/flight_site.py` before the program; it returns at once for a program that is not FrogNet's. Hooks on the interpreter and on the socket class. | `core/flight.py`, `core/flight_site.py` |
+| native (C++) | `ribbit/cpp/src/flight.cpp` is linked into every binary and library; the linker's `--wrap` puts it under libc (socket, connect, accept, close, send, recv, read, write, poll, fprintf ...), `-finstrument-functions` under every function. The flags are in one place, `ribbit/cpp/tools/flight_flags.sh`; a package holding a native file without the record is not made (`flight_check.sh`). | `ribbit/cpp/src/flight.cpp`, `include/flight.h` |
+| bash (every script) | bash reads `BASH_ENV` before every script: `core/flight.sh`. A DEBUG trap and an EXIT trap. | `core/flight.sh` |
+| PHP (every page) | `auto_prepend_file` | `core/flight.php` |
+| the machine | the node recorder: once a second cpu, memory, interfaces, TCP, conntrack, wifi, temperature, processes; as they happen kernel messages, every link/address/route change, every `/etc/hosts` rewrite with what went and came; one echo a second to every machine in `/etc/hosts`; the clock's state; packet headers at `io` | `core/node_recorder.py` |
+
+`core/flight_install.sh` puts the hooks in (the node installer runs it; on a region holder run it once by hand).
+
+## Reading it: `core/flight_show.py`
+
+    python3 /opt/frognet_semantic/core/flight_show.py --trouble /var/lib/frognet/flight /var/lib/frognet/recorder
+    python3 /opt/frognet_semantic/core/flight_show.py --from 15:23:00 --to 15:24:30 DIR_FROM_NODE_A DIR_FROM_NODE_B ...
+    python3 /opt/frognet_semantic/core/flight_show.py --pair DIR_FROM_NODE_A DIR_FROM_NODE_B
+
+It merges any number of files from any number of nodes into one record in true time order. `--trouble` shows only what
+went wrong. `--pair` puts every TCP connection's two ends side by side: each send is a range of the connection's
+stream (`tx=[1000..1420)`) and the far end's receive of the same bytes is the same range (`rx=[1000..1420)`), so it
+says how long every byte took to arrive, what was sent and never received, and where each end stood when it closed.
+`--names BINARY` turns native `fn=0x...` addresses into function names.
+
+## What is never written
+
+Secrets and what messages carry. A value is written only when it is a number or a short text whose name and content do
+not look like a secret; otherwise its type and length (and, in Python, the first 8 characters of its SHA-256). A
+socket's bytes are never written, only how many. A bash command is written as it stands in the script, variables not
+expanded; a command that names a password, secret or token is written as its length. The word after `--admin`,
+`--key`, `--password` on any command line is written as its length.
+
+## What it does to the programs
+
+Nothing they can see. Every hook calls the real thing first with the same arguments and returns what it returned; a
+record that cannot be written is not written. The tests hold each to that: `core/test_flight_oracle.py`,
+`core/test_flight_site_oracle.py`, `core/test_flight_sh_oracle.sh` (a script's output and exit status are identical
+recorded and unrecorded, under `set -eu`, with its own EXIT trap).
+
+## Limits
+
+- Native function calls are recorded by address, without their arguments.
+- A bash script that itself uses a RETURN or DEBUG trap (`fixDefaultRoute`) is recorded without functrace: each of its
+  functions is one command in the record.
+- Two nodes' records are put side by side by their clocks. The recorder writes each clock's state once a minute; a
+  byte range that seems to arrive before it was sent measures the difference between the two clocks.
+- The Communicator's servers are built from its own vendored copy of the platform: they have the socket, thread and
+  function records, and not the platform's own request lines.

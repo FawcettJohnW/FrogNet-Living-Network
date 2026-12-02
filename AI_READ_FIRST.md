@@ -1280,6 +1280,13 @@ pages while quoting an index months out of date.
 
 # WHERE TO READ WHAT
 
+**Before you debug anything on a node, read `opt/frognet_semantic/core/FLIGHT.md`.** `[EVERYTHING_IS_RECORDED_V1]`
+(1 Dec 2026): every FrogNet program -- Python, C++, bash, PHP -- and the machine itself are on the flight record, by
+mechanism and on a switch (`/etc/frognet/flight`: off | events | io | calls), in `/var/lib/frognet/flight`;
+`core/flight_show.py` merges any number of nodes' records in time order (`--trouble`, `--pair`). Do not add a log
+line to find a fault and do not guess from one host's journal: read the record. A new native build script sources
+`ribbit/cpp/tools/flight_flags.sh`; nothing else needs a line.
+
 | You want | Read |
 |---|---|
 | The normative contract | `technicalhome.html` and the twenty `spec-*.html` documents |
