@@ -56,7 +56,11 @@ class Rec:
 def parse(path):
     out = []
     try:
-        f = open(path, "r", errors="replace")
+        if path.endswith(".gz"):          # a record sent in, or kept, compressed
+            import gzip
+            f = gzip.open(path, "rt", errors="replace")
+        else:
+            f = open(path, "r", errors="replace")
     except OSError as e:
         print("flight_show: %s: %s" % (path, e), file=sys.stderr)
         return out

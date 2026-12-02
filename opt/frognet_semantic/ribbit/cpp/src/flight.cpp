@@ -70,7 +70,7 @@
 #include "flight.h"
 
 #define NOI __attribute__((no_instrument_function))
-#define FLIGHT_BUILD "flight-cpp-v1-20261201c"
+#define FLIGHT_BUILD "flight-cpp-v1-20261201d"
 
 extern "C" {
 int __real_socket(int, int, int);
@@ -451,7 +451,15 @@ NOI int __wrap_shutdown(int fd, int how) {
   errno = e; return r;
 NOI ssize_t __wrap_send(int fd, const void* b, size_t n, int f) { MOVE("sock.send", __real_send(fd, b, n, f), true) }
 NOI ssize_t __wrap_recv(int fd, void* b, size_t n, int f) { if (!n || (f & MSG_PEEK)) return __real_recv(fd, b, n, f); MOVE("sock.recv", __real_recv(fd, b, n, f), false) }
-NOI ssize_t __wrap_sendto(int fd, const void* b, size_t n, int f, const struct sockaddr* a, socklen_t l) { MOVE("sock.sendto", __real_sendto(fd, b, n, f, a, l), true) }
+NOI ssize_t __wrap_sendto(int fd, const void* b, size_t n, int f, const struct sockaddr* a, socklen_t l) {
+  if (!ours(fd)) return __real_sendto(fd, b, n, f, a, l);
+  uint64_t t0 = g_level.load(std::memory_order_relaxed) >= 1 ? mono_us() : 0;
+  ssize_t r = __real_sendto(fd, b, n, f, a, l); int e = errno;
+  if (a && r < 0 && e != EAGAIN && e != EWOULDBLOCK && e != EINTR && g_level.load(std::memory_order_relaxed) >= 1) {   // where it was going: a datagram's socket has no peer to name
+    char to[120]; addr_text(a, l, to, sizeof to); say("sock.sendto.to", "fd=%d to=%s (the send that failed, next line)", fd, to); }
+  moved("sock.sendto", fd, r, e, t0, true);
+  errno = e; return r;
+}
 NOI ssize_t __wrap_recvfrom(int fd, void* b, size_t n, int f, struct sockaddr* a, socklen_t* l) { if (!n || (f & MSG_PEEK)) return __real_recvfrom(fd, b, n, f, a, l); MOVE("sock.recvfrom", __real_recvfrom(fd, b, n, f, a, l), false) }
 NOI ssize_t __wrap_sendmsg(int fd, const struct msghdr* m, int f) { MOVE("sock.sendmsg", __real_sendmsg(fd, m, f), true) }
 NOI ssize_t __wrap_recvmsg(int fd, struct msghdr* m, int f) { if ((f & MSG_PEEK) || !iov_len(m->msg_iov, (int)m->msg_iovlen)) return __real_recvmsg(fd, m, f); MOVE("sock.recvmsg", __real_recvmsg(fd, m, f), false) }

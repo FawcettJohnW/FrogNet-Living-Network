@@ -40,10 +40,14 @@ this file with every program's own record as one record in time order. And these
   net.change    every link, address and route the kernel adds, removes or changes, as it happens (`ip monitor`); at the
                 switch's "io" and "calls" every neighbour (ARP) change too
   hosts.changed /etc/hosts rewritten: which lines went and which came
-  ping          every machine named in /etc/hosts is sent one ICMP echo a second from one raw socket. As it happens:
+  ping          every machine named in /etc/hosts is sent one ICMP echo a second from one raw socket (the 10 s line
+                names the interface and next hop this machine reaches it through). As it happens:
                 ping.lost (a machine that had been answering did not answer), ping.back (it answers again, and for how
                 long it had not); every 10 s the worst and mean round trip and how many went unanswered, per machine;
                 at "io" every single echo
+  addr.is, route.is, link.is, hosts.is   at the start, every 10 minutes and (hosts.is) at every rewrite: this machine's
+                addresses, routes, links and the lines of /etc/hosts, whole. With net.change and hosts.changed between
+                them these are enough to stand the machine's network up again in the simulator (simulation/flight_feed.py)
   clock         once a minute, whether this machine's clock is synchronised and how far off it says it is (the
                 records of two machines are put side by side by their clocks)
   ours          every 10 s, every FrogNet process: pid, threads, MB, descriptors, percent of a processor
@@ -96,6 +100,16 @@ def my_addresses():
     return out
 
 
+def route_dev(address):
+    """the interface this machine sends to that address through, and the next hop if there is one ("wg0", "wlan1 via 10.250.250.1")"""
+    try:
+        f = subprocess.run(["ip", "-o", "route", "get", address], capture_output=True, text=True, timeout=5).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return "?"
+    dev = f[f.index("dev") + 1] if "dev" in f else "?"
+    return dev + (" via " + f[f.index("via") + 1] if "via" in f else "")
+
+
 def checksum(b):
     if len(b) % 2:
         b += b"\0"
@@ -104,7 +118,7 @@ def checksum(b):
     s += s >> 16
     return ~s & 0xffff
 
-BUILD = "node-recorder-v3-20261201d [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1] [EVERYTHING_IS_RECORDED_V1]"
+BUILD = "node-recorder-v3-20261201e [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1] [EVERYTHING_IS_RECORDED_V1]"
 # (Seattle5, 1 Dec 2026: the first lock-up the recorder ran through left nothing after the restart. That node keeps no
 # journal across a restart either: its /var/log does not outlive one.) The record is kept under /var/lib, which does,
 # and the recorder says at its start what kind of filesystem it is writing to.
@@ -334,9 +348,20 @@ class Recorder:
             self.say("kmsg: " + text[:400], "kmsg")
 
     # ---------------------------------------------------------------- [EVERYTHING_IS_RECORDED_V1] v3
+    def is_now(self):
+        """what the simulator needs to stand this machine up again: its addresses, its routes, what its hosts file names"""
+        for event, cmd in (("addr.is", ["ip", "-o", "-4", "addr"]), ("route.is", ["ip", "-o", "-4", "route"]), ("link.is", ["ip", "-o", "link"])):
+            try:
+                out = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout
+            except (OSError, subprocess.SubprocessError):
+                continue
+            self.say(" ; ".join(" ".join(l.replace("\\", " ").split()) for l in out.split("\n") if l.strip())[:6000], event)
+        self.say(" ; ".join(hosts_lines())[:6000] or "-", "hosts.is")
+
     def watchers(self):
+        self.is_now()
         self.hosts_was = hosts_lines()
-        self.pings, self.cap, self.cap_said = {}, None, False
+        self.pings, self.devs, self.cap, self.cap_said = {}, {}, None, False
         for name, fn in (("net-changes", self.net_changes), ("ping", self.ping)):
             threading.Thread(target=self.guarded, args=(name, fn), name=name, daemon=True).start()
 
@@ -369,6 +394,7 @@ class Recorder:
             gone, came = [l for l in self.hosts_was if l not in now], [l for l in now if l not in self.hosts_was]
             self.say("%s rewritten: %d line(s) now; gone: %s; came: %s" % (HOSTS, len(now), " ; ".join(gone)[:900] or "-", " ; ".join(came)[:900] or "-"), "hosts.changed")
             self.hosts_was = now
+            self.say(" ; ".join(now)[:6000] or "-", "hosts.is")
 
     def ping(self):
         """one ICMP echo a second to every machine /etc/hosts names, from one raw socket"""
@@ -383,6 +409,7 @@ class Recorder:
             t0 = time.monotonic()
             if t0 - mine_at > 30:
                 mine, mine_at = my_addresses(), t0
+                self.devs = {a: route_dev(a) for a in list(self.pings)}
             peers = []
             for l in hosts_lines():
                 a = l.split()[0]
@@ -441,7 +468,7 @@ class Recorder:
 
     def ping_summary(self):
         with self.lock:
-            parts = ["%s %d/%d lost, mean %.1f max %.1f ms%s" % (a, st["lost"], st["n"], st["sum"] / max(1, st["n"] - st["lost"]), st["max"], "" if st["ever"] else " (never answered)")
+            parts = ["%s dev=%s %d/%d lost, mean %.1f max %.1f ms%s" % (a, self.devs.get(a, "?").replace(" ", "_"), st["lost"], st["n"], st["sum"] / max(1, st["n"] - st["lost"]), st["max"], "" if st["ever"] else " (never answered)")
                      for a, st in sorted(self.pings.items()) if st["n"]]
             for st in self.pings.values():
                 st.update(n=0, lost=0, sum=0.0, max=0.0)
@@ -540,6 +567,8 @@ class Recorder:
                 self.ping_summary()
             if tick % 60 == 1:
                 self.clock()
+            if tick % 600 == 0:
+                self.is_now()
             self.hosts()
             self.capture()
             c0, n0, t0, s0, q0, p0 = c1, n1, t1, s1, q1, p1

@@ -210,6 +210,15 @@ def tcp(sock) -> str:
         return ""
 
 
+def _where(address) -> str:
+    """an address as text: host:port, a unix socket's path, or - """
+    if isinstance(address, tuple) and len(address) >= 2:
+        return "%s:%s" % (address[0], address[1])
+    if isinstance(address, (bytes, bytearray)):
+        address = bytes(address).decode("utf-8", "replace")
+    return ("unix:" + address.replace("\0", "@")[:120]) if isinstance(address, str) and address else "-"
+
+
 def _ends(sock) -> str:
     def one(get):
         try:
@@ -231,7 +240,7 @@ class FlightSocket(_real_socket):
                 fd = -1
             _write(event, "fd=%d %s%s" % (fd, _ends(self), (" " + text) if text else ""))
 
-    def _timed(self, event, call, lvl, size=None, way=None):
+    def _timed(self, event, call, lvl, size=None, way=None, to=""):
         """`way` is "tx" or "rx" for a call that moves bytes: the socket's running totals are kept whatever the level,
         and written with the call, so that a send here and the receive of the same bytes at the far end are the same
         range of the same connection's stream ([tx 1000..1420) here is [rx 1000..1420) there), however it was cut up."""
@@ -242,11 +251,11 @@ class FlightSocket(_real_socket):
             raise
         except (TimeoutError, _socket.timeout) as e:
             if _level >= 1:
-                self._fl(event + ".timeout", "after_ms=%.1f %r %s %s" % ((time.monotonic() - t0) * 1000, e, self._totals(), tcp(self)), 1)
+                self._fl(event + ".timeout", "%safter_ms=%.1f %r %s %s" % (to, (time.monotonic() - t0) * 1000, e, self._totals(), tcp(self)), 1)
             raise
         except OSError as e:
             if _level >= 1:
-                self._fl(event + ".error", "after_ms=%.1f errno=%s %r %s %s" % ((time.monotonic() - t0) * 1000, e.errno, e, self._totals(), tcp(self)), 1)
+                self._fl(event + ".error", "%safter_ms=%.1f errno=%s %r %s %s" % (to, (time.monotonic() - t0) * 1000, e.errno, e, self._totals(), tcp(self)), 1)
             raise
         n = size(r) if size else None
         at = None
@@ -255,7 +264,7 @@ class FlightSocket(_real_socket):
             at = d.get("_fl_" + way, 0)
             d["_fl_" + way] = at + n
         if _level >= lvl:
-            self._fl(event, "ms=%.2f%s%s" % ((time.monotonic() - t0) * 1000, "" if n is None else " B=%d" % n, "" if at is None else " %s=[%d..%d)" % (way, at, at + n)), lvl)
+            self._fl(event, "%sms=%.2f%s%s" % (to, (time.monotonic() - t0) * 1000, "" if n is None else " B=%d" % n, "" if at is None else " %s=[%d..%d)" % (way, at, at + n)), lvl)
         return r
 
     def _totals(self) -> str:
@@ -301,7 +310,7 @@ class FlightSocket(_real_socket):
         return self._timed("sock.sendall", lambda: _real_socket.sendall(self, data, *a), 2, lambda r: n, "tx")
 
     def sendto(self, data, *a):
-        return self._timed("sock.sendto", lambda: _real_socket.sendto(self, data, *a), 2, int, "tx")
+        return self._timed("sock.sendto", lambda: _real_socket.sendto(self, data, *a), 2, int, "tx", "to=%s " % _where(a[-1] if a else None) if _level >= 1 else "")
 
     def sendmsg(self, buffers, *a):
         return self._timed("sock.sendmsg", lambda: _real_socket.sendmsg(self, buffers, *a), 2, int, "tx")

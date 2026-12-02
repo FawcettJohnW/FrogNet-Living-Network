@@ -439,6 +439,13 @@ def main():
         rc2 = RB.replay_scenarios()
         return 1 if (rc1 or rc2) else 0
     results.append(_run_tier("regression (learned baselines + scenario replay)", _regress))
+    # [A_RECORDED_RUN_FEEDS_THE_SIMULATOR_V1] 1 Dec 2026: every real run saved from its flight records
+    # (simulation/flight_feed.py extract) is stood up here from the record alone, its recorded faults applied, and the
+    # simulator's outcome put against the recorded one. A recorded run the simulator does not reproduce fails the gate:
+    # that is what lets a simulated campaign stand for the real machines.
+    import flight_feed as _FF
+    results.append(_run_tier("recorded real runs reproduced by the simulator (flight_feed replay)", _FF.replay_all))
+    results.append(_run_proc("the recorded-run feeder, closed on itself (test_flight_feed_oracle)", ["simulation/test_flight_feed_oracle.py"], retry=False))
 
     # [S_SCALE_TIER_V1] TIER 3: a complex topology belongs here, not in TIER 4 (TIER 4 validates TIER 3's inputs against
     # the kernel). FD&F discovery from memory -- a real fdf-ram, a real fdf-client per node, fdf_graph's plans -- and
