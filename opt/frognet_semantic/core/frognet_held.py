@@ -47,7 +47,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-BUILD = "frognet_held 20261201-held4 [HELD_READ_IN_API_V1][A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1][A_REFUSED_HOLD_SAYS_WHO_REFUSED_IT_V1][A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1]"
+BUILD = "frognet_held 20261201-held5 [A_SESSION_ENDING_ENDS_ITS_OWN_HOLDS_V1][HELD_READ_IN_API_V1][A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1][A_REFUSED_HOLD_SAYS_WHO_REFUSED_IT_V1][A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1]"
 HELD_DIR = os.environ.get("FROGNET_HELD_DIR", "/run/frognet/held")
 HOSTS = os.environ.get("FROGNET_HOSTS") or os.environ.get("FDF_HOSTS") or "/etc/hosts"   # the fdf tools name it FDF_HOSTS
 
@@ -88,12 +88,29 @@ class _Inotify:
         return out
 
 
+def _the_address_in(text: str) -> str:
+    """the one IPv4 address a proxy's "the wire session to 10.28.28.1 ended" names, or "" when it names none or several"""
+    import re
+    found = set(re.findall(r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])", text))
+    return found.pop() if len(found) == 1 else ""
+
+
+def _address_of(dbhost: str) -> str:
+    """the address a role host's name is at now, as this machine's hosts file has it ("" when it is not there)"""
+    try:
+        return socket.gethostbyname(dbhost.split(":")[0])
+    except OSError:
+        return ""
+
+
 class _Wait:
     def __init__(self):
         self.ev = threading.Event()
         self.fire: Optional[Dict[str, Any]] = None
         self.moved = False
         self.why = ""                    # [A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1] what ended the hold this wait was on
+        self.at = ""                     # [A_SESSION_ENDING_ENDS_ITS_OWN_HOLDS_V1] the address the hold this wait is on was taken at
+        self.hold_id = 0
 
 
 class Holder:
@@ -137,9 +154,26 @@ class Holder:
                     # host removes this node's holds, and until 23 Nov 2026 nothing told the holder: it waited out
                     # its own bound (300 s for a channel's setting). That is an event, as the hosts file being
                     # rewritten is: every pending wait holds again.
+                    # [A_SESSION_ENDING_ENDS_ITS_OWN_HOLDS_V1] (Seattle3B's journal, 1 Dec 2026, 16:14:51: the wire
+                    # session to New-York-2 closed and was open again a second later, and 26 holds on Seattle3B ended
+                    # with it -- on its own ControlRam, on the SystemRam on BAMacBook, on Seattle7 -- and were all
+                    # taken again at once. John: "The network is stalling from time to time, just for a second or
+                    # two.") A hold is on the session to the machine it was taken at. When the proxy names the
+                    # machine whose session ended, the holds taken at that machine end and the others stand. A
+                    # message that names no machine (the proxy has just started) ends them all, as before.
+                    gone = _the_address_in(str(msg.get("ended")))
                     with self.lock:
-                        self.waits.clear(); self.early.clear()
-                        for w in self.pending:
+                        hit = [w for w in self.pending if not gone or not w.at or w.at == gone]
+                        if len(hit) == len(self.pending):
+                            self.waits.clear(); self.early.clear()
+                        else:
+                            for w in hit:
+                                ws = self.waits.get(w.hold_id) or []
+                                if w in ws:
+                                    ws.remove(w)
+                                if not ws:
+                                    self.waits.pop(w.hold_id, None)
+                        for w in hit:
                             w.moved = True; w.why = "this node's proxy said a wire session ended or began: %s" % json.dumps(msg)[:300]
                             w.ev.set()
                     continue
@@ -235,7 +269,9 @@ class Holder:
             while True:
                 w.ev.clear(); w.moved = False; w.why = ""
                 began = time.monotonic()
+                w.at, w.hold_id = _address_of(dbhost), 0   # (before the hold is taken: a session ending while it is being taken ends it too)
                 hid, rows = self.hold(service, dbhost, name_like=name_like, name=name, timeout=timeout)
+                w.hold_id = hid
                 if done(rows):
                     return rows
                 with self.lock:
