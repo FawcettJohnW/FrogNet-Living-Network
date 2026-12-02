@@ -162,7 +162,7 @@ def _write(event: str, text: str = "", force: bool = False) -> None:
     t = time.time()
     lt = time.localtime(t)                                # the node's own clock and its offset from UTC: nodes are in different zones
     line = ("%s.%06d%s %s %s[%d] thr=%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", lt), int((t % 1) * 1e6), time.strftime("%z", lt), _node, _what,
-                                                   os.getpid(), threading.current_thread().name, event, text)).encode("utf-8", "replace")
+                                                   os.getpid(), threading.current_thread().name.replace(" ", "_"), event, text)).encode("utf-8", "replace")
     with _lock:
         try:
             if _size + len(line) > CAP:                   # this file is full: it becomes .1 and a new one begins
