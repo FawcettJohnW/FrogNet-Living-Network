@@ -245,11 +245,18 @@ def main():
         return ((t0 is None or r.t >= t0) and (t1 is None or r.t <= t1) and (not a.node or a.node in r.node) and (not a.what or a.what in r.what)
                 and (only is None or only.search(r.event) or only.search(r.text)) and (not a.pair or r.event.startswith("sock.")))
     paths = list(files_of(a.paths))
+    read = collections.OrderedDict()                           # file -> [lines read, its first time, its last time, lines kept]
     def unordered():                                           # one file after another: only one is open at a time
         for p in paths:
-            for r in _raw(p):
-                if keep(r):
-                    yield r
+            st = read.setdefault(p, [0, None, None, 0])
+            try:
+                for r in _raw(p):
+                    st[0] += 1; st[1] = r.t if st[1] is None else min(st[1], r.t); st[2] = r.t if st[2] is None else max(st[2], r.t)
+                    if keep(r):
+                        st[3] += 1
+                        yield r
+            except OSError as e:
+                st.append(str(e))
     if a.counts:
         c, spans, total = collections.Counter(), collections.OrderedDict(), 0
         for r in unordered():
@@ -293,7 +300,35 @@ def main():
     except BrokenPipeError:
         srt.kill()
     th.join(timeout=5)
+    nothing_says_why(a, paths, read)
     return 0
+
+
+def nothing_says_why(a, paths, read):
+    """[NOTHING_SHOWN_SAYS_WHY_V1] (John's nodes, 2 Dec 2026: this printed nothing, twice, and nothing said whether the
+    recorder was not running, the file was not there, or the time asked for was not in it.) When no line was shown, say
+    on stderr, for every file named: whether it is there, how many lines it has and from when to when, and -- for the
+    node recorder's own file -- how old its last line is, which says whether the recorder is writing."""
+    if any(st[3] for st in read.values()):
+        return
+    now = time.time()
+    say = lambda t: sys.stderr.write("flight_show: " + t + "\n")
+    say("nothing to show%s. This machine's time now: %s" % (" between %s and %s" % (a.t0 or "the start", a.t1 or "the end") if a.t0 or a.t1 else "", stamp(now)))
+    if not paths:
+        say("no file: %s holds no .log file" % " ".join(a.paths))
+    for p in paths:
+        st = read.get(p)
+        if st is None or len(st) > 4 or not os.path.exists(p):
+            say("  %s: %s" % (p, st[4] if st and len(st) > 4 else "there is no such file"))
+        elif not st[0]:
+            say("  %s: is there, with no line in it" % p)
+        else:
+            more = ""
+            if os.path.basename(p).startswith("recorder.log") and not p.endswith(".1"):
+                age = now - st[2]
+                more = "; its last line is %.0f s old: the recorder %s" % (age, "is writing" if age < 15 else "is NOT writing (systemctl status frognet-recorder says why)")
+            say("  %s: %d line(s), from %s to %s; none of them %s%s"
+                % (p, st[0], stamp(st[1]), stamp(st[2]), "in that time" if (a.t0 or a.t1) and not (a.only or a.node or a.what or a.trouble) else "in that time and matching what was asked for", more))
 
 
 if __name__ == "__main__":
