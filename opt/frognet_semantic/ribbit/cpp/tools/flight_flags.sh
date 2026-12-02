@@ -7,7 +7,7 @@
 # For a shared library loaded into another program (Python's): flight_obj "$CXX -fPIC -DFLIGHT_IN_A_LIBRARY" ...
 # tools/flight_check.sh says whether a built file carries the record; the deliverables are refused if one does not.
 FLIGHT_SRC="${FLIGHT_SRC:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-FLIGHT_WRAPPED="socket connect accept accept4 bind listen close shutdown send recv sendto recvfrom sendmsg recvmsg read write readv writev poll epoll_wait select setsockopt pthread_create fork"
+FLIGHT_WRAPPED="socket connect accept accept4 bind listen close shutdown send recv sendto recvfrom sendmsg recvmsg read write readv writev poll epoll_wait select setsockopt pthread_create fork vfprintf fprintf printf vprintf __vfprintf_chk __fprintf_chk __printf_chk __vprintf_chk fputs puts fwrite perror"
 FLIGHT_CXX="-finstrument-functions -finstrument-functions-exclude-file-list=/usr/,/include/c++/,arm-deps,comms-deps,/lz4/,/openssl/"
 FLIGHT_LD="$(for f in $FLIGHT_WRAPPED; do printf -- '-Wl,--wrap=%s ' "$f"; done)"
 flight_obj() {   # flight_obj "<compiler and its flags>" <object directory>  ->  the path of flight.o, built if stale

@@ -40,6 +40,7 @@
 #include <atomic>
 #include <cctype>
 #include <cerrno>
+#include <csetjmp>
 #include <csignal>
 #include <cstdarg>
 #include <cstdint>
@@ -69,7 +70,7 @@
 #include "flight.h"
 
 #define NOI __attribute__((no_instrument_function))
-#define FLIGHT_BUILD "flight-cpp-v1-20261201a"
+#define FLIGHT_BUILD "flight-cpp-v1-20261201b"
 
 extern "C" {
 int __real_socket(int, int, int);
@@ -96,6 +97,12 @@ int __real_select(int, fd_set*, fd_set*, fd_set*, struct timeval*);
 int __real_setsockopt(int, int, int, const void*, socklen_t);
 int __real_pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
 pid_t __real_fork(void);
+int __real_vfprintf(FILE*, const char*, va_list);
+int __real_fputs(const char*, FILE*);
+int __real_puts(const char*);
+size_t __real_fwrite(const void*, size_t, size_t, FILE*);
+void __real_perror(const char*);
+int __real___vfprintf_chk(FILE*, int, const char*, va_list);
 }
 
 namespace {
@@ -107,6 +114,7 @@ std::atomic<long> g_size{0};
 long g_cap = 64L * 1024 * 1024;
 char g_node[80], g_what[48], g_path[512], g_dir[400], g_switch[400];
 bool g_env_level = false;
+bool g_service = false;                               // started by systemd: what it writes to stdout is its journal
 pthread_mutex_t g_roll = PTHREAD_MUTEX_INITIALIZER;
 std::atomic<unsigned char> g_sock[NFD];              // 0 not a socket of ours, 1 stream, 2 other
 std::atomic<uint64_t> g_tx[NFD], g_rx[NFD];
@@ -261,6 +269,7 @@ NOI void* watch(void*) {                              // once a second: the swit
   long page = sysconf(_SC_PAGESIZE), hz = sysconf(_SC_CLK_TCK);
   uint64_t last = mono_us(); int tick = 0; time_t seen = -2;
   pthread_setname_np(pthread_self(), "flight-watch");
+  void* warm[2]; backtrace(warm, 2);                  // loads what backtrace needs now, not inside a signal handler (and not before main: the unwinder is not ready then)
   for (;;) {
     timespec d{0, 100 * 1000 * 1000}; nanosleep(&d, nullptr);
     uint64_t now = mono_us(); double late = (now - last) / 1000.0 - 100.0; last = now;
@@ -275,7 +284,9 @@ NOI void* watch(void*) {                              // once a second: the swit
     }
     if (g_level.load() < 1) continue;
     long rss = 0, threads = 0, fds = 0;
-    if (FILE* f = fopen("/proc/self/statm", "re")) { long a = 0; if (fscanf(f, "%ld %ld", &a, &rss) != 2) rss = 0; fclose(f); }
+    if (FILE* f = fopen("/proc/self/statm", "re")) {   // "size resident ...": the second number, read by hand (no scanf: a library must load on an older glibc)
+      char b[96]; if (fgets(b, sizeof b, f)) { const char* p = b; while (*p && *p != ' ') ++p; while (*p == ' ') ++p; for (; *p >= '0' && *p <= '9'; ++p) rss = rss * 10 + (*p - '0'); }
+      fclose(f); }
     if (DIR* dd = opendir("/proc/self/task")) { while (readdir(dd)) ++threads; closedir(dd); threads -= 2; }
     if (DIR* dd = opendir("/proc/self/fd")) { while (readdir(dd)) ++fds; closedir(dd); fds -= 3; }
     struct tms t; times(&t);
@@ -288,11 +299,20 @@ NOI void start_watch() { pthread_t t; pthread_attr_t a; pthread_attr_init(&a); p
                          __real_pthread_create(&t, &a, watch, nullptr); pthread_attr_destroy(&a); }
 
 struct sigaction g_was[65];
+sigjmp_buf g_bt_out; volatile sig_atomic_t g_in_bt = 0;
+NOI void abort_in_backtrace(int) { if (g_in_bt) siglongjmp(g_bt_out, 1); }
 NOI void fatal(int sig, siginfo_t* si, void* ctx) {
-  void* bt[48]; int n = backtrace(bt, 48); char t[900]; size_t o = 0;
+  void* bt[48]; volatile int n = 0; char t[900]; t[0] = 0;
+  // the unwinder can itself abort (a frame it cannot describe): that must not become how the program died
+  struct sigaction tmp, was_abrt; memset(&tmp, 0, sizeof tmp); tmp.sa_handler = abort_in_backtrace; tmp.sa_flags = SA_NODEFER;
+  if (sig != SIGABRT) sigaction(SIGABRT, &tmp, &was_abrt);
+  if (sigsetjmp(g_bt_out, 1) == 0) { g_in_bt = 1; n = backtrace(bt, 48); }
+  g_in_bt = 0;
+  if (sig != SIGABRT) sigaction(SIGABRT, &was_abrt, nullptr);
+  size_t o = 0;
   for (int i = 0; i < n && o + 20 < sizeof t; ++i) o += (size_t)snprintf(t + o, sizeof t - o, "%s%p", i ? " <- " : "", bt[i]);
   t_busy = 0;
-  say_always("process.SIGNAL", "signal=%d (%s) at_address=%p backtrace: %s", sig, strsignal(sig), si ? si->si_addr : nullptr, t);
+  say_always("process.SIGNAL", "signal=%d (%s) at_address=%p backtrace: %s", sig, strsignal(sig), si ? si->si_addr : nullptr, n ? t : "(the unwinder could not walk this stack)");
   sigaction(sig, &g_was[sig], nullptr);               // what the program (or the system) does with it, exactly as before
   raise(sig);
   (void)ctx;
@@ -307,11 +327,11 @@ NOI void in_child() {
   start_watch();
 }
 
-__attribute__((constructor)) NOI void begin() {
+__attribute__((constructor(101))) NOI void begin() {   // before every other constructor and static object of the program
   const char* e;
   snprintf(g_dir, sizeof g_dir, "%s", (e = getenv("FROGNET_FLIGHT_DIR")) && *e ? e : "/var/lib/frognet/flight");
   snprintf(g_switch, sizeof g_switch, "%s", (e = getenv("FROGNET_FLIGHT_SWITCH")) && *e ? e : "/etc/frognet/flight");
-  if ((e = getenv("FROGNET_FLIGHT_MB")) && atof(e) > 0) g_cap = (long)(atof(e) * 1024 * 1024);
+  if ((e = getenv("FROGNET_FLIGHT_MB")) && strtod(e, nullptr) > 0) g_cap = (long)(strtod(e, nullptr) * 1024 * 1024);
   char h[200] = "node"; gethostname(h, sizeof h - 1);
   snprintf(g_node, sizeof g_node, "%.60s", !strncmp(h, "FrogNetHost.", 12) && h[12] ? h + 12 : h);
   char comm[64] = "native";
@@ -319,26 +339,41 @@ __attribute__((constructor)) NOI void begin() {
   size_t k = 0; for (const char* p = comm; *p && k < sizeof g_what - 8; ++p) g_what[k++] = (isalnum((unsigned char)*p) || *p == '-' || *p == '_') ? *p : '-';
   g_what[k] = 0;
 #ifdef FLIGHT_IN_A_LIBRARY                            // a library in another program's process (Python's): a record of its own beside that one
-  snprintf(g_what + k, sizeof g_what - k, "-native");
+  snprintf(g_what + k, sizeof g_what - k, "-%.6s", FLIGHT_IN_A_LIBRARY);
 #endif
   g_level.store(read_switch());
   open_file();
-  void* warm[2]; backtrace(warm, 2);                  // loads what backtrace needs now, not inside a signal handler
+  char c[1200], cwd[300] = "?", exe[300] = "?"; cmdline(c, sizeof c);
+  if (!getcwd(cwd, sizeof cwd)) snprintf(cwd, sizeof cwd, "?");
+  ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1); if (n > 0) exe[n] = 0;
+  struct stat st; long esize = stat(exe, &st) == 0 ? (long)st.st_size : -1;
+  e = getenv("INVOCATION_ID"); g_service = e && *e;
+  say_always("process.start", "%s level=%s switch=%s file=%s ppid=%d cwd=%s exe=%s exe_B=%ld exe_mtime=%ld unit=%.8s argv: %s", FLIGHT_BUILD, level_name(g_level.load()), g_switch, g_path,
+             (int)getppid(), cwd, exe, esize, esize >= 0 ? (long)st.st_mtime : 0L, e ? e : "-", c);
+}
+// With the program's other constructors (the C runtime's own are done by then): what needs threads and the unwinder.
+__attribute__((constructor)) NOI void begin_late() {
 #ifndef FLIGHT_IN_A_LIBRARY
   struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = fatal; sa.sa_flags = SA_SIGINFO | SA_NODEFER;
   for (int s : {SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL}) sigaction(s, &sa, &g_was[s]);
   atexit(at_end);
 #endif
   pthread_atfork(nullptr, nullptr, in_child);
-  char c[1200], cwd[300] = "?", exe[300] = "?"; cmdline(c, sizeof c);
-  if (!getcwd(cwd, sizeof cwd)) snprintf(cwd, sizeof cwd, "?");
-  ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1); if (n > 0) exe[n] = 0;
-  struct stat st; long esize = stat(exe, &st) == 0 ? (long)st.st_size : -1;
-  e = getenv("INVOCATION_ID");
-  say_always("process.start", "%s level=%s switch=%s file=%s ppid=%d cwd=%s exe=%s exe_B=%ld exe_mtime=%ld unit=%.8s argv: %s", FLIGHT_BUILD, level_name(g_level.load()), g_switch, g_path,
-             (int)getppid(), cwd, exe, esize, esize >= 0 ? (long)st.st_mtime : 0L, e ? e : "-", c);
   start_watch();
 }
+
+// what the program itself says: every line it writes to stderr, and to stdout when it is a service (its journal), is
+// on the record too, at the moment and from the thread it was written, exactly as written. Nothing about the write
+// changes: the real function is called first with the same arguments.
+NOI inline const char* said_to(FILE* f) { return f == stderr ? "said.err" : (f == stdout && g_service) ? "said.out" : nullptr; }
+NOI void said(const char* ev, const char* text, size_t n) {
+  if (g_level.load(std::memory_order_relaxed) < 1 || t_busy || !n) return;
+  char b[700]; size_t k = 0;
+  for (size_t i = 0; i < n && k < sizeof b - 4; ++i) { char c = text[i]; if (c == '\n') { if (i + 1 < n) { b[k++] = ' '; b[k++] = '|'; b[k++] = ' '; } } else b[k++] = ((unsigned char)c < 32) ? ' ' : c; }
+  b[k] = 0;
+  if (k) say(ev, "%s%s", b, n > sizeof b - 4 ? " ...(cut)" : "");
+}
+NOI void said_v(const char* ev, const char* fmt, va_list ap) { char t[700]; int n = vsnprintf(t, sizeof t, fmt, ap); if (n > 0) said(ev, t, (size_t)n < sizeof t ? (size_t)n : sizeof t - 1); }
 
 struct Go { void* (*fn)(void*); void* arg; };
 NOI void* thread_main(void* p) {
@@ -456,6 +491,29 @@ NOI pid_t __wrap_fork(void) {
   else if (p < 0) say("child.NOT_STARTED", "fork errno=%d (%s)", e, strerror(e));
   errno = e; return p;
 }
+
+NOI int __wrap_vfprintf(FILE* f, const char* fmt, va_list ap) {
+  const char* ev = said_to(f); va_list c; if (ev) va_copy(c, ap);
+  int r = __real_vfprintf(f, fmt, ap); int e = errno;
+  if (ev) { said_v(ev, fmt, c); va_end(c); }
+  errno = e; return r;
+}
+NOI int __wrap_fprintf(FILE* f, const char* fmt, ...) { va_list ap; va_start(ap, fmt); int r = __wrap_vfprintf(f, fmt, ap); va_end(ap); return r; }
+NOI int __wrap_printf(const char* fmt, ...) { va_list ap; va_start(ap, fmt); int r = __wrap_vfprintf(stdout, fmt, ap); va_end(ap); return r; }
+NOI int __wrap_vprintf(const char* fmt, va_list ap) { return __wrap_vfprintf(stdout, fmt, ap); }
+NOI int __wrap___vfprintf_chk(FILE* f, int flag, const char* fmt, va_list ap) {
+  const char* ev = said_to(f); va_list c; if (ev) va_copy(c, ap);
+  int r = __real___vfprintf_chk(f, flag, fmt, ap); int e = errno;
+  if (ev) { said_v(ev, fmt, c); va_end(c); }
+  errno = e; return r;
+}
+NOI int __wrap___fprintf_chk(FILE* f, int flag, const char* fmt, ...) { va_list ap; va_start(ap, fmt); int r = __wrap___vfprintf_chk(f, flag, fmt, ap); va_end(ap); return r; }
+NOI int __wrap___printf_chk(int flag, const char* fmt, ...) { va_list ap; va_start(ap, fmt); int r = __wrap___vfprintf_chk(stdout, flag, fmt, ap); va_end(ap); return r; }
+NOI int __wrap___vprintf_chk(int flag, const char* fmt, va_list ap) { return __wrap___vfprintf_chk(stdout, flag, fmt, ap); }
+NOI int __wrap_fputs(const char* t, FILE* f) { int r = __real_fputs(t, f); int e = errno; if (const char* ev = said_to(f)) said(ev, t, strlen(t)); errno = e; return r; }
+NOI int __wrap_puts(const char* t) { int r = __real_puts(t); int e = errno; if (const char* ev = said_to(stdout)) said(ev, t, strlen(t)); errno = e; return r; }
+NOI size_t __wrap_fwrite(const void* b, size_t sz, size_t n, FILE* f) { size_t r = __real_fwrite(b, sz, n, f); int e = errno; if (const char* ev = said_to(f)) said(ev, (const char*)b, sz * n); errno = e; return r; }
+NOI void __wrap_perror(const char* t) { int e = errno; say("said.err", "%s: %s", t ? t : "", strerror(e)); errno = e; __real_perror(t); }
 
 // -finstrument-functions: every function of FrogNet's own sources, in and out, at "calls"
 NOI void __cyg_profile_func_enter(void* fn, void* site) {

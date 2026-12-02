@@ -5,13 +5,15 @@
 # [FDF_RAM_ON_PLATFORM_V1] built on the platform's client (opt/frognet_semantic/ribbit/cpp), the same one fdf-ram speaks.
 set -eu; cd "$(dirname "$0")/.."; PL=../../../../frognet_semantic/ribbit/cpp; L=/usr/lib/x86_64-linux-gnu; mkdir -p build/static
 CXX="g++ -O2 -pthread -D_GNU_SOURCE"
+# [EVERYTHING_IS_RECORDED_V1] every compile and every link carries the flight record (ribbit/cpp/tools/flight_flags.sh)
+. $PL/tools/flight_flags.sh; CXX="$CXX $FLIGHT_CXX"; FL=$(flight_obj "$CXX" build/static/flightobj)
 $CXX -std=c++20 -I$PL/include -c $PL/src/frogram.cpp -o build/static/frogram.o
 $CXX -std=c++20 -I$PL/include -c $PL/src/lf_ebr.cpp -o build/static/lf_ebr.o
 for t in fdf_client:fdf-client fdf_participants:fdf-participants ram_tool:ram fdf_events:fdf-events fdf_attention:fdf-attention fdf_where:fdf-where; do
-  $CXX -std=c++20 -I$PL/include -Isrc src/${t%%:*}.cpp build/static/frogram.o build/static/lf_ebr.o $L/liblz4.a $L/libcrypto.a -lresolv -static -o build/static/${t##*:} 2>&1 \
+  $CXX -std=c++20 -I$PL/include -Isrc src/${t%%:*}.cpp build/static/frogram.o build/static/lf_ebr.o $FL $FLIGHT_LD $L/liblz4.a $L/libcrypto.a -lresolv -static -o build/static/${t##*:} 2>&1 \
     | grep -v "statically linked applications requires at runtime\|in function" || true
 done
-rm -f build/static/frogram.o build/static/lf_ebr.o
+rm -rf build/static/frogram.o build/static/lf_ebr.o build/static/flightobj
 for b in fdf-client fdf-participants ram fdf-events fdf-attention fdf-where; do
   file build/static/$b | grep -q "statically linked" || { echo "build_static_clients: build/static/$b is not static" >&2; exit 1; }; done
 echo "BUILD OK: build/static/{fdf-client,fdf-participants,ram,fdf-events,fdf-attention,fdf-where} (static x86-64)"
