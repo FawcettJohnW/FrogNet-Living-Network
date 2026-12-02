@@ -231,24 +231,36 @@ class FlightSocket(_real_socket):
                 fd = -1
             _write(event, "fd=%d %s%s" % (fd, _ends(self), (" " + text) if text else ""))
 
-    def _timed(self, event, call, lvl, size=None):
-        if _level < 1:
-            return call()
-        t0 = time.monotonic()
+    def _timed(self, event, call, lvl, size=None, way=None):
+        """`way` is "tx" or "rx" for a call that moves bytes: the socket's running totals are kept whatever the level,
+        and written with the call, so that a send here and the receive of the same bytes at the far end are the same
+        range of the same connection's stream ([tx 1000..1420) here is [rx 1000..1420) there), however it was cut up."""
+        t0 = time.monotonic() if _level >= 1 else 0.0
         try:
             r = call()
         except BlockingIOError:
             raise
         except (TimeoutError, _socket.timeout) as e:
-            self._fl(event + ".timeout", "after_ms=%.1f %r %s" % ((time.monotonic() - t0) * 1000, e, tcp(self)), 1)
+            if _level >= 1:
+                self._fl(event + ".timeout", "after_ms=%.1f %r %s %s" % ((time.monotonic() - t0) * 1000, e, self._totals(), tcp(self)), 1)
             raise
         except OSError as e:
-            self._fl(event + ".error", "after_ms=%.1f errno=%s %r %s" % ((time.monotonic() - t0) * 1000, e.errno, e, tcp(self)), 1)
+            if _level >= 1:
+                self._fl(event + ".error", "after_ms=%.1f errno=%s %r %s %s" % ((time.monotonic() - t0) * 1000, e.errno, e, self._totals(), tcp(self)), 1)
             raise
+        n = size(r) if size else None
+        at = None
+        if way and n:
+            d = self.__dict__
+            at = d.get("_fl_" + way, 0)
+            d["_fl_" + way] = at + n
         if _level >= lvl:
-            n = size(r) if size else None
-            self._fl(event, "ms=%.2f%s" % ((time.monotonic() - t0) * 1000, "" if n is None else " B=%d" % n), lvl)
+            self._fl(event, "ms=%.2f%s%s" % ((time.monotonic() - t0) * 1000, "" if n is None else " B=%d" % n, "" if at is None else " %s=[%d..%d)" % (way, at, at + n)), lvl)
         return r
+
+    def _totals(self) -> str:
+        d = self.__dict__
+        return "tx_B=%d rx_B=%d" % (d.get("_fl_tx", 0), d.get("_fl_rx", 0))
 
     def connect(self, address):
         if _level >= 1:
@@ -269,36 +281,49 @@ class FlightSocket(_real_socket):
 
     def _gone(self, r, what):
         if _level >= 1 and self.type == _socket.SOCK_STREAM and (r == b"" or r == 0):
-            self._fl("sock.eof", "the far end closed its side (%s returned nothing) %s" % (what, tcp(self)))
+            self._fl("sock.eof", "the far end closed its side (%s returned nothing) %s %s" % (what, self._totals(), tcp(self)))
         return r
 
     def recv(self, bufsize, *a):
-        return self._gone(self._timed("sock.recv", lambda: _real_socket.recv(self, bufsize, *a), 2, len), "recv") if bufsize else _real_socket.recv(self, bufsize, *a)
+        return self._gone(self._timed("sock.recv", lambda: _real_socket.recv(self, bufsize, *a), 2, len, "rx"), "recv") if bufsize else _real_socket.recv(self, bufsize, *a)
 
     def recv_into(self, buffer, *a):
-        return self._gone(self._timed("sock.recv", lambda: _real_socket.recv_into(self, buffer, *a), 2, int), "recv_into") if len(buffer) else _real_socket.recv_into(self, buffer, *a)
+        return self._gone(self._timed("sock.recv", lambda: _real_socket.recv_into(self, buffer, *a), 2, int, "rx"), "recv_into") if len(buffer) else _real_socket.recv_into(self, buffer, *a)
 
     def recvfrom(self, bufsize, *a):
-        return self._timed("sock.recvfrom", lambda: _real_socket.recvfrom(self, bufsize, *a), 2, lambda r: len(r[0]))
+        return self._timed("sock.recvfrom", lambda: _real_socket.recvfrom(self, bufsize, *a), 2, lambda r: len(r[0]), "rx")
 
     def send(self, data, *a):
-        return self._timed("sock.send", lambda: _real_socket.send(self, data, *a), 2, int)
+        return self._timed("sock.send", lambda: _real_socket.send(self, data, *a), 2, int, "tx")
 
     def sendall(self, data, *a):
         n = len(data)
-        return self._timed("sock.sendall", lambda: _real_socket.sendall(self, data, *a), 2, lambda r: n)
+        return self._timed("sock.sendall", lambda: _real_socket.sendall(self, data, *a), 2, lambda r: n, "tx")
 
     def sendto(self, data, *a):
-        return self._timed("sock.sendto", lambda: _real_socket.sendto(self, data, *a), 2, int)
+        return self._timed("sock.sendto", lambda: _real_socket.sendto(self, data, *a), 2, int, "tx")
+
+    def sendmsg(self, buffers, *a):
+        return self._timed("sock.sendmsg", lambda: _real_socket.sendmsg(self, buffers, *a), 2, int, "tx")
+
+    def recvmsg(self, bufsize, *a):
+        r = self._timed("sock.recvmsg", lambda: _real_socket.recvmsg(self, bufsize, *a), 2, lambda r: len(r[0]), "rx")
+        return (self._gone(r[0], "recvmsg"),) + tuple(r[1:]) if bufsize else r
+
+    def recvmsg_into(self, buffers, *a):
+        return self._timed("sock.recvmsg", lambda: _real_socket.recvmsg_into(self, buffers, *a), 2, lambda r: r[0], "rx")
+
+    def recvfrom_into(self, buffer, *a):
+        return self._timed("sock.recvfrom", lambda: _real_socket.recvfrom_into(self, buffer, *a), 2, lambda r: r[0], "rx")
 
     def shutdown(self, how):
-        self._fl("sock.shutdown", "how=%d %s" % (how, tcp(self)))
+        self._fl("sock.shutdown", "how=%d %s %s" % (how, self._totals(), tcp(self)))
         return _real_socket.shutdown(self, how)
 
     def close(self):
         try:
             if _level >= 1 and _real_socket.fileno(self) >= 0:
-                self._fl("sock.close", "this end closes it %s" % tcp(self))
+                self._fl("sock.close", "this end closes it %s %s" % (self._totals(), tcp(self)))
         except Exception:
             pass
         return _real_socket.close(self)
