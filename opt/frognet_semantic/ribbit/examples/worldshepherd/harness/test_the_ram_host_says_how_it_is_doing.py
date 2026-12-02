@@ -38,7 +38,7 @@ try:
         cs = [c for c in rm.read("worldshepherd", "stats") if not c.get("gone")]
         return (cs[0]["bag"], cs[0]) if cs else ({}, None)
     b, c0 = cell()
-    check(b.get("build", "").startswith("worldshepherd-ram 0.18") and b.get("platform") == "ribbit-platform 0.77" and b.get("at") == at
+    check(b.get("build", "").startswith("worldshepherd-ram " + open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "VERSION")).read().split()[1] + " ") and b.get("platform", "").startswith("ribbit-platform ") and b.get("at") == at
           and abs(b.get("started", 0) - time.time()) < 30 and b.get("tickets_issued") == 0,
           "1 the cell is there before any ticket: %s" % json.dumps(b, sort_keys=True)[:260])
     seen = []
@@ -65,7 +65,8 @@ try:
     busy = time.time() - t0
     time.sleep(1.6)
     last = seen[-1][1] if seen else {}
-    check(len(seen) >= 1 and last.get("tickets_issued") == 40 and last.get("tickets_consumed") == 40 and won == 40 and last.get("operations", 0) >= 80 and b2.answered_here > 0,   # 0.16: a claim for a ticket seen won makes no call
+    check(len(seen) >= 1 and last.get("tickets_issued") == 40 and last.get("tickets_consumed") == 40 and won == 40 and last.get("operations", 0) >= 80,   # 0.19: a claim is a call to the ticket, every one of them; none is answered from a local copy
+            # 0.16: a claim for a ticket seen won makes no call
           "2 a reader holding a read on the cell was given the new numbers, asking nothing: issued %s, consumed %s, operations %s, sessions %s"
           % (last.get("tickets_issued"), last.get("tickets_consumed"), last.get("operations"), last.get("sessions")))
     gaps = [seen[i + 1][0] - seen[i][0] for i in range(len(seen) - 1)]

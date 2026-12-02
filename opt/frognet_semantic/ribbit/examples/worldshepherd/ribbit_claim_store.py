@@ -54,6 +54,7 @@
 # and the tests; when nothing answers there it says so and its calls raise.
 #
 # A failure raises (ribbit.RibbitError names the RAM manager, the call and the cause). There is no second way to claim.
+import contextlib
 import itertools
 import json
 import os
@@ -74,7 +75,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.19 2026-12-02b [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_CLAIMANT_READS_WHAT_IS_OFFERED_AND_STOPS_WHILE_IT_WORKS_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.20 2026-12-02c [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_CLAIMANT_HOLDS_A_STANDING_READ_ON_THE_TICKETS_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -83,6 +84,59 @@ GRANTED = "ticketmanager"                # (ticketmanager, <winner>, <ticket>): 
 
 class NoRamManager(Exception):
     pass
+
+
+class Offered:
+    """[A_CLAIMANT_HOLDS_A_STANDING_READ_ON_THE_TICKETS_V1] (John, 2 Dec 2026: "all of the systems with a held read on the family
+    are notified. The first one to claim the ticket ... wins." "To make things even, when a claimant starts the process
+    of assimilating a ticket they have won, they need to suspend their shared read, giving other machines a chance and
+    evening out processing." "What no held reads means is that there are no registered claimants ready to accept the
+    ticket at the moment.") A claimant's standing read on WorldShepherd's service -- the platform's, one request: the
+    memory gives it each ticket as it is created. Iterating it yields, each time something is written there, (the
+    tickets created: [(ticket_id, ticket_sha256, expires_at)], what SARAs said of themselves: {who: its presence
+    cell}). The read stands while this claimant claims what it was given; `with offers.working():` suspends it while
+    the claimant takes in what it won -- suspended it is given nothing and the memory does not count it a reader of the
+    tickets ([WHEN_NO_READER_V1]: that is what "no claimant available" is) -- and resumes it after, from where it
+    stopped: a ticket created meanwhile and still unclaimed is given to it then. stop(): suspended until offered() is
+    called again. It begins with what is written from now on; in a memory that replaced the one it was on, at that
+    memory's beginning."""
+    def __init__(self, store):
+        self.store, self._on, self._standing = store, None, None
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        def read(m):
+            if self._on is not m:
+                self._standing = m.standing(SERVICE, "", after=(-1 if self._on is None else 0))
+                self._on = m
+            return self._standing.cells()
+        cells = [c for c in self.store._in_the_memory(read) if c["bag"]]
+        return ([(c["instance"], c["bag"]["sha"], c["bag"]["exp"]) for c in cells if c["variable"] == "ticket"],
+                {c["instance"]: c["bag"] for c in cells if c["variable"] == "sara"})
+
+    def _hold(self, on):
+        """suspend or resume it in the memory it stands in; in a memory that replaced that one it is made anew by the
+        next read, standing"""
+        def hold(m):
+            if self._on is m and self._standing is not None:
+                self._standing.resume() if on else self._standing.suspend()
+        self.store._in_the_memory(hold)
+
+    def resume(self):
+        self._hold(True)
+
+    def stop(self):
+        self._hold(False)
+
+    @contextlib.contextmanager
+    def working(self):
+        self._hold(False)
+        try:
+            yield
+        finally:
+            self._hold(True)
 
 
 class RibbitClaimStore:
@@ -114,6 +168,7 @@ class RibbitClaimStore:
         self._where = None                                    # where the one before this was
         self._host_started = None                             # and when its RAM host said it started (its stats cell)
         self.memory = None
+        self._offers = None                                   # its standing read on the tickets (offered)
         self._says = {}                                       # what this SARA says of itself in its presence cell, beside its build (say)
         self._creator = threading.Lock()                      # taken once, by the first ticket this SARA creates: its creator's read begins
         self._attach("opened")
@@ -453,20 +508,12 @@ class RibbitClaimStore:
         self._in_the_memory(lambda m: m.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": sum(1 for op, _ in list(self._mine) if op == "claim")}, **self._says), own=True))
 
     def offered(self):
-        """[A_CLAIMANT_READS_WHAT_IS_OFFERED_AND_STOPS_WHILE_IT_WORKS_V1] (John, 2 Dec 2026: "all of the systems with a held read
-        on the family are notified. The first one to claim the ticket ... wins." "To make things even, when a claimant
-        starts the process of assimilating a ticket they have won, they need to suspend their shared read, giving other
-        machines a chance and evening out processing.") Yields, each time something is written in WorldShepherd's
-        service, (the tickets created: [(ticket_id, ticket_sha256, expires_at)], what SARAs said of themselves:
-        {who: its presence cell}). The read is held only while the caller asks for the next: while it claims what it
-        was given and works on what it won, it holds no read and is offered nothing. It begins with what is written
-        from now on, and goes on from where it stopped, so a ticket created while every claimant was working is
-        offered to the first one back."""
-        marks = {self.memory.number: self._in_the_memory(lambda m: m.newest(SERVICE, ""))}
-        while True:
-            cells = [c for c in self.cells_after(SERVICE, "", marks) if c["bag"]]
-            yield ([(c["instance"], c["bag"]["sha"], c["bag"]["exp"]) for c in cells if c["variable"] == "ticket"],
-                   {c["instance"]: c["bag"] for c in cells if c["variable"] == "sara"})
+        """[A_CLAIMANT_HOLDS_A_STANDING_READ_ON_THE_TICKETS_V1] this SARA's standing read on WorldShepherd's service, resumed: see
+        Offered. One for the life of this SARA."""
+        if self._offers is None:
+            self._offers = Offered(self)
+        self._offers.resume()
+        return self._offers
 
     def won_of_mine(self, at_least):
         """{ticket: who won it} for the tickets this SARA issued, as its own family says, once it has read at least that

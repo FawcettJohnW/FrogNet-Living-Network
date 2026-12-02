@@ -199,9 +199,9 @@ def claimant(a):
                 store = stores.get(g["store"]) or stores.setdefault(g["store"], make_store(g["store"], a.store_ram or a.ram or fdf_where(), who))
             tickets = ticket_ids(g["run"], g["tickets"]); random.shuffle(tickets)
             if g.get("offered") and store is p:
-                # [A_CLAIMANT_READS_WHAT_IS_OFFERED_AND_STOPS_WHILE_IT_WORKS_V1] this claimant holds a read on WorldShepherd's
-                # tickets and claims each as it is created and offered to it. While it claims a lot and takes in what it
-                # won it holds no read: the others are offered what is created meanwhile. It is told the run's tickets
+                # [A_CLAIMANT_HOLDS_A_STANDING_READ_ON_THE_TICKETS_V1] this claimant holds a read on WorldShepherd's
+                # tickets and claims each as it is created and offered to it. Its read stands while it claims; while it takes in what
+                # it won the read is suspended: the others are offered what is created meanwhile. It is told the run's tickets
                 # are all created by its controller saying so of itself, after the last of them.
                 offers, mine = store.offered(), set(tickets)
                 p.keep(S, "ready." + g["run"], who, {"at": time.time()})
@@ -210,10 +210,19 @@ def claimant(a):
                     lot = [(t, sha, g["now"]) for t, sha, _ in created if t in mine]
                     if lot:
                         t0 = t0 or time.perf_counter()
-                        answers += [(t, c.ok, c.reason, ms / 1000.0) for (t, _, _), (c, ms) in zip(lot, store.claim_many(lot))]
+                        got = [(t, c.ok, c.reason, ms / 1000.0) for (t, _, _), (c, ms) in zip(lot, store.claim_many(lot))]
+                        answers += got
+                        n_won = sum(1 for _, ok, _, _ in got if ok)
+                        if n_won:
+                            # taking in what it won: its standing read is suspended, so the memory offers what is
+                            # created meanwhile to the others. --work-ms: what taking in one ticket costs here.
+                            with offers.working():
+                                if g.get("work_ms"):
+                                    time.sleep(n_won * float(g["work_ms"]) / 1000.0)
                         t1 = time.perf_counter()
                     if any(b.get("registered") == g["run"] for b in said.values()):
                         break
+                offers.stop()
                 dt = (t1 - t0) if t0 else 0.0
                 won, reasons, each = [t for t, ok, _, _ in answers if ok], {}, sorted(d for _, _, _, d in answers) or [0.0]
                 for _, ok, why, _ in answers:
@@ -303,11 +312,11 @@ def controller(a):
     racers = sorted(cans)                                    # the claimants this run is run with
     offered = hasattr(store, "offered") and not a.threads
     if offered:
-        # [A_CLAIMANT_READS_WHAT_IS_OFFERED_AND_STOPS_WHILE_IT_WORKS_V1] (John, 2 Dec 2026: "The API in the RAM manager creates
+        # [A_CLAIMANT_HOLDS_A_STANDING_READ_ON_THE_TICKETS_V1] (John, 2 Dec 2026: "The API in the RAM manager creates
         # the ticket object in the RAM manager, and all of the systems with a held read on the family are notified. The
         # first one to claim the ticket ... wins.") The go comes first: each claimant holds its read on the tickets and
         # says it is ready. Then the tickets are created, and each is claimed as it is offered.
-        p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": 0, "offered": 1})
+        p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": 0, "offered": 1, "work_ms": a.work_ms})
         ready, ymarks = set(), {}
         while len(ready & set(racers)) < len(racers):
             ready |= {c["instance"] for c in p.cells_after(S, "ready." + run, ymarks) if c["bag"]}
@@ -414,7 +423,7 @@ def controller(a):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("role", choices=["claimant", "controller"]); p.add_argument("ram", nargs="?", default="", help="RAM_HOST:PORT; none: WorldShepherd's RAM, found and followed")
     p.add_argument("--name", default="sara"); p.add_argument("--claimants", type=int, default=0)
-    p.add_argument("--tickets", type=int, default=200); p.add_argument("--store", default="memory")
+    p.add_argument("--tickets", type=int, default=200); p.add_argument("--work-ms", type=float, default=0.0, help="what taking in one won ticket costs a claimant, ms (its standing read is suspended meanwhile)"); p.add_argument("--store", default="memory")
     p.add_argument("--label", default=""); p.add_argument("--store-ram", default=""); p.add_argument("--threads", type=int, default=0, help="claims a SARA makes at once; 0: all of them"); p.add_argument("--end", action="store_true")
     a = p.parse_args()
     if a.role == "claimant":

@@ -36,6 +36,7 @@ Needs: root (port 80, /run/frognet/held), MariaDB with root access by socket, ph
 and ram in BUILD_STATIC_DIR (tools/build.sh, tools/build_static_clients.sh).
 usage: tools/test_fdf_app.py [BUILD_STATIC_DIR]
 """
+import re
 import hashlib, hmac, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 
 H = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -378,7 +379,7 @@ try:
         members[n + "/third"] = subprocess.Popen([sys.executable, fa, "serve", "third"], env=dict(renv(n), FDF_BIN=T + "/bin"), stdout=open(T + "/%s/third.log" % n, "a"), stderr=subprocess.STDOUT)
     upt, _ = wait_for(lambda: of("third", "serving") or None, 15)
     rcs, outs = rrun("a", "status", "third")
-    check(bool(upt) and rcs == 0 and "Third Role 1.0;" in outs and "general is served at: 127.0." in outs and "fdf-app-2026-12-01-r63" in outs,
+    check(bool(upt) and rcs == 0 and "Third Role 1.0;" in outs and "general is served at: 127.0." in outs and re.search(r'BUILD_TAG = "([^"]+)"', open(fa).read()).group(1) in outs,
           "16 the Role is served (%s) and fdf-app status says this machine's builds, its configuration and where its RAM is: %s"
           % (sorted((upt or {}).values(), key=str)[:1], outs.splitlines()[:3]))
 
@@ -505,7 +506,7 @@ try:
                                     KARTRAM_LIB=os.path.join(WS, "lib")), capture_output=True, text=True, timeout=60)
         won = 5 if "WON 5" in q.stdout else (q.stdout + q.stderr).strip().splitlines()[-1:]
         s1, _ = wait_for(lambda: ev("stats", lambda e: any(c.get("tickets_consumed") == 5 for c in e.get("cells", {}).values())), 20)
-        check(won == 5 and bool(cell0) and cell0[0].get("platform") == "ribbit-platform 0.77" and cell0[0].get("tickets_issued") == 0 and bool(s1) and s1["at"] == first,
+        check(won == 5 and bool(cell0) and str(cell0[0].get("platform")).startswith("ribbit-platform ") and cell0[0].get("tickets_issued") == 0 and bool(s1) and s1["at"] == first,
               "19 the stats the Admin is shown are the RAM host's own cell, held: at connect %s; after 5 tickets issued and claimed, with nothing asked of the host: %s"
               % ({k: cell0[0].get(k) for k in ("platform", "sessions", "tickets_issued")} if cell0 else None,
                  {k: v for c in (s1 or {}).get("cells", {}).values() for k, v in c.items() if k in ("operations", "tickets_issued", "tickets_consumed", "sessions")}))
@@ -563,12 +564,41 @@ try:
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-3-ram-host-changed.png"), full_page=True)
             pg.select_option("#host-general", ""); pg.click("[data-act=host]")
             pg.wait_for_function("/the calculation/.test(document.querySelector('#ramhost td:nth-child(3)').textContent) && /node-c/.test(document.querySelector('#ramhost').textContent)", timeout=25000)
+            # [WHEN_NO_READER_V1] the Tuple families panel: the family WorldShepherd's definition names, as its RAM host
+            # says it was given it; the admin chooses 'Error if none available' and applies it
+            FAM = '[data-family="worldshepherd.ticket"]'
+            in_force = "(() => { const r = [...document.querySelectorAll('#families tr')].find(r => /worldshepherd\\.ticket/.test(r.textContent)); const e = r && r.querySelector('select'); return e && /%s/.test(r.cells[3].textContent) && !r.cells[3].querySelector('.wait') && { value: e.value, options: [...e.options].map(o => o.textContent), text: r.textContent } })()"
+            fam = pg.wait_for_function(in_force % "Hold for first available", timeout=25000).json_value()
+            fam0, fam_options, fam_text = fam["value"], fam["options"], fam["text"]
+            if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-4-tuple-families.png"), full_page=True)
+            pg.select_option(FAM, "error"); pg.click("[data-act=families]")
+            t_f = time.time(); pg.wait_for_function(in_force % "Error if none available", timeout=25000); fam_ms = int(1000 * (time.time() - t_f))
+            if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-5-family-set-to-error.png"), full_page=True)
             br.close()
-        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Stats", "Tickets"]
+        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Tuple families", "Stats", "Tickets"]
               and "Authorized (consumed), once each" in tickets and "node-b" in moved_txt,
               "21 the Admin app's page: WorldShepherd's own splash, the window named %s, opened on its Role with no Role asked; a wrong password refused; connected: "
               "the panels %s, tickets issued shown as %s from the held stats; Change RAM host to node-b on the screen, the memory there is a new one (tickets "
               "issued 0), then back to the calculation (node-c)" % (title0, heads, issued))
+        # what the admin chose is what the memory does: with no claimant holding a read on the tickets, creating one fails
+        sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit
+        at_c, _ = wait_for(ws_at("c"), 15)
+        cfg_f = json.loads([c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"][0]["config"])
+        def create(t, m):
+            try: return json.dumps(m.call("POST", fdfram.API + "?op=issue", json.dumps({"who": "the-test", "ticket": t, "sha": "sha-" + t, "exp": time.time() + 600, "n": 1})))
+            except ribbit.RibbitError as e: return str(e)
+        mw = ribbit.Memory(at_c.split(":")[0], int(at_c.split(":")[1]), fdfram.API)
+        none_reads = create("fam-1", mw)
+        mr = ribbit.Memory(at_c.split(":")[0], int(at_c.split(":")[1]), fdfram.API); st_r = mr.standing("worldshepherd", "ticket"); time.sleep(0.3)
+        one_reads = create("fam-2", mw); given = [c["instance"] for c in st_r.cells(5)]
+        st_r.suspend(); suspended = create("fam-3", mw)
+        check(fam0 == "hold" and fam_options == ["Hold for first available", "Drop if none available", "Error if none available"] and "A ticket, as it is created" in fam_text
+              and (cfg_f.get("role") or {}).get("families") == {"worldshepherd.ticket": "error"} and (cfg_f.get("role") or {}).get("note") == "set by the Admin"
+              and "ENOREADER" in none_reads and '"ok": true' in one_reads and given == ["fam-2"] and "ENOREADER" in suspended,
+              "22 Tuple families in the Admin app: worldshepherd.ticket shown as its definition names it (%s), the three choices %s; 'Error if none available' "
+              "chosen and applied: in force at the RAM host %d ms after, the Role's other settings kept (%s); with no read on the tickets a ticket is not created (%s); "
+              "with a standing read it is, and the read is given it (%s); with that read suspended it is not (%s)"
+              % (fam0, fam_options, fam_ms, cfg_f.get("role"), none_reads[-90:], given, suspended[-40:]))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()

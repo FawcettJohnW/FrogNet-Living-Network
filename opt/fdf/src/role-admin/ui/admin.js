@@ -70,7 +70,7 @@ RA.panel('Role', 'Its one configuration, signed by its admin. Every machine that
     <tr><td class="mu">When the serving machine is unreachable</td><td><select id="partition"><option value="relocate"${c.partition !== 'fail' ? ' selected' : ''}>serve it from another machine</option><option value="fail"${c.partition === 'fail' ? ' selected' : ''}>fail</option></select></td></tr>
     <tr><td class="mu">Login required</td><td><input type="checkbox" id="login"${c.login ? ' checked' : ''}></td></tr>
     ${(c.rams || []).map(r => `<tr><td class="mu">Port of ${esc(r)}</td><td><input id="port-${esc(r)}" size="7" value="${esc((c.ports || {})[r])}"> <span class="mu">${esc((c.hosts || {})[r] || 'fdf-ram')}</span></td></tr>`).join('')}
-    ${Object.keys(own).sort().map(k => `<tr><td class="mu">${esc(k)}</td><td><input data-own="${esc(k)}" value="${esc(typeof own[k] === 'string' ? own[k] : JSON.stringify(own[k]))}"></td></tr>`).join('')}
+    ${Object.keys(own).filter(k => k !== 'families').sort().map(k => `<tr><td class="mu">${esc(k)}</td><td><input data-own="${esc(k)}" value="${esc(typeof own[k] === 'string' ? own[k] : JSON.stringify(own[k]))}"></td></tr>`).join('')}
   </table><div class="row"><button class="go" data-act="set">Apply</button></div>`
 })
 // ---- Machines
@@ -90,6 +90,24 @@ RA.panel('RAM host', 'Where the Role\'s memory is served now. The machine is cho
     <td><select id="host-${esc(r)}"><option value="">the calculation</option>${S.machines.map(m => `<option value="${esc(m.guid)}"${placed[r] === m.guid ? ' selected' : ''}>${esc(m.member)}</option>`).join('')}</select>
         <button data-act="host" data-ram="${esc(r)}">Change RAM host</button></td></tr>`).join('')}</table>`
 }, true)
+// ---- Tuple families: [WHEN_NO_READER_V1] (John, 2 Dec 2026: "It kind of makes sense for the Role to, as part of its definition,
+// identify the tuple families it sets, and those can be designated by the admin as 'Hold for first available', 'Drop
+// if none available', and 'Error if none available'.") The families are the ones the Role's RAM host says it was given
+// (its stats cell: families); the admin's choice is the Role's own setting `families`, adopted by every machine.
+const WHEN = { hold: 'Hold for first available', drop: 'Drop if none available', error: 'Error if none available' }
+RA.families = S => { const f = {}
+  for (const r of Object.keys(S.stats)) for (const b of Object.values(S.stats[r].cells)) Object.assign(f, b.families || {})
+  return f }
+RA.panel('Tuple families', 'The tuple families this Role sets, and what a write into each does when no machine holds a read on it at that moment.', S => {
+  const fams = RA.families(S), ks = Object.keys(fams).sort(), chosen = (S.current.role || {}).families || {}
+  if (!ks.length) return '<div class="mu">' + (Object.keys(S.stats).length ? 'This Role\'s definition names no tuple families: every write is held for its first reader.' : 'No RAM host has said anything yet.') + '</div>'
+  return `<table id="families"><tr><th>Family</th><th>What it is</th><th>When no reader is available</th><th>In force at the RAM host</th></tr>${ks.map(k => {
+    const now = fams[k].when_no_reader, want = WHEN[chosen[k]] ? chosen[k] : now
+    return `<tr><td style="white-space:nowrap"><b>${esc(k)}</b></td><td class="mu">${esc(fams[k].sets || '')}</td>
+      <td><select id="family-${esc(k)}" data-family="${esc(k)}">${Object.keys(WHEN).map(w => `<option value="${w}"${w === want ? ' selected' : ''}>${WHEN[w]}</option>`).join('')}</select></td>
+      <td>${want === now ? esc(WHEN[now] || now) : '<span class="wait">' + esc(WHEN[now] || now) + '</span>'}</td></tr>` }).join('')}</table>
+    <div class="row"><button class="go" data-act="families">Apply</button></div>`
+}, true)
 // ---- Stats
 const LABEL = { sessions: 'Sessions now', sessions_ever: 'Sessions ever', operations: 'Operations', writes: 'Writes', writes_refused: 'Writes refused' }
 RA.statLabel = (k, text) => { LABEL[k] = text }
@@ -97,16 +115,21 @@ RA.panel('Stats', 'What each RAM host says of itself, in its own memory. This pa
   const rams = Object.keys(S.stats).sort()
   if (!rams.length) return '<div class="mu">No RAM host has said anything yet.</div>'
   return rams.map(r => Object.values(S.stats[r].cells).map(b => {
-    const base = ['build', 'platform', 'at', 'started'], ks = Object.keys(b).filter(k => !base.includes(k))
+    const base = ['build', 'platform', 'at', 'started', 'families'], ks = Object.keys(b).filter(k => !base.includes(k))
     return `<div class="mu" style="margin:6px 0">${esc(r)} on ${esc(nodeAt(b.at))} · ${esc(String(b.build || '').split(' [')[0])} · ${esc(b.platform || '')} · since ${esc(new Date((b.started || 0) * 1000).toLocaleString())}</div>
       <div class="tiles">${ks.map(k => `<div class="tile"><div class="k">${esc(LABEL[k] || k.replace(/_/g, ' '))}</div><div class="num" data-stat="${esc(k)}">${esc(b[k])}</div></div>`).join('')}</div>` }).join('')).join('')
 }, true)
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return
-  const sent = () => { for (const k of Object.keys(DIRTY)) if (b.dataset.act === 'set' ? !k.startsWith('host-') : k === 'host-' + b.dataset.ram) delete DIRTY[k] }
+  const sent = () => { for (const k of Object.keys(DIRTY)) if (b.dataset.act === 'families' ? k.startsWith('family-') : b.dataset.act === 'set' ? !k.startsWith('host-') && !k.startsWith('family-') : k === 'host-' + b.dataset.ram) delete DIRTY[k] }
   const c = RA.state.current
   if (b.dataset.act === 'host') { RA.send({ op: 'changeRamHost', ram: b.dataset.ram, guid: document.getElementById('host-' + b.dataset.ram).value }); sent() }
+  if (b.dataset.act === 'families') {                    // every family's policy, as chosen: the Role's own setting `families`
+    const families = {}
+    document.querySelectorAll('[data-family]').forEach(i => { families[i.dataset.family] = i.value })
+    RA.send({ op: 'set', settings: { families } }); sent()
+  }
   if (b.dataset.act === 'set') {
     const ports = {}, settings = {}
     for (const r of c.rams || []) { const v = parseInt(document.getElementById('port-' + r).value, 10); if (v !== (c.ports || {})[r]) ports[r] = v }

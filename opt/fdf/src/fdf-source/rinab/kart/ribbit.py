@@ -55,6 +55,10 @@ def _load():
     lib.kr_call_text.restype = p; lib.kr_call_text.argtypes = [p, c, c, c, ctypes.c_double, e]
     lib.kr_refused.restype = ctypes.c_longlong; lib.kr_refused.argtypes = [p]
     lib.kr_newest.restype = ctypes.c_longlong; lib.kr_newest.argtypes = [p, c, c, e]
+    lib.kr_follow.restype = p; lib.kr_follow.argtypes = [p, c, c, ctypes.c_longlong, e]
+    lib.kr_follow_next.restype = p; lib.kr_follow_next.argtypes = [p, ctypes.c_double, e]
+    lib.kr_follow_hold.restype = ctypes.c_int; lib.kr_follow_hold.argtypes = [p, ctypes.c_int, e]
+    lib.kr_follow_free.argtypes = [p]
     return lib
 
 
@@ -64,6 +68,42 @@ HOLD_S = 30.0          # the region holds a read at most 30 s; a hold that ends 
 
 def _text(lib, ptr):
     s = ctypes.cast(ptr, ctypes.c_char_p).value.decode("utf-8", "replace"); lib.kr_free(ptr); return s
+
+
+class Standing:
+    """A standing read (Memory.standing). cells(): the cells written since the last call, waiting for some. suspend():
+    the memory gives this reader nothing and does not count it a reader of the family, until resume(), when it reads on
+    from where it stopped; nothing written meanwhile is missed."""
+    def __init__(self, memory, service, variable, after):
+        self.memory, self.suspended = memory, False
+        err = ctypes.c_void_p()
+        self.f = _lib.kr_follow(memory.h, service.encode(), variable.encode(), int(after), ctypes.byref(err))
+        if not self.f:
+            raise memory._err(f"standing read on {service}.{variable or '*'}", err)
+        self.what = f"{service}.{variable or '*'}"
+
+    def cells(self, wait_s=None):
+        """the cells written since the last call; waits for some (wait_s: at most that long, then [])"""
+        while True:
+            err = ctypes.c_void_p()
+            r = _lib.kr_follow_next(self.f, float(HOLD_S if wait_s is None else wait_s), ctypes.byref(err))
+            if not r:
+                raise self.memory._err(f"standing read on {self.what}", err)
+            cells = json.loads(_text(_lib, r))
+            if cells or wait_s is not None:
+                return cells
+
+    def _hold(self, on):
+        err = ctypes.c_void_p()
+        if _lib.kr_follow_hold(self.f, 1 if on else 0, ctypes.byref(err)) != 0:
+            raise self.memory._err(f"{'resume' if on else 'suspend'} the standing read on {self.what}", err)
+        self.suspended = not on
+
+    def suspend(self):
+        if not self.suspended: self._hold(False)
+
+    def resume(self):
+        if self.suspended: self._hold(True)
 
 
 class Memory:
@@ -140,6 +180,13 @@ class Memory:
         if n < 0:
             raise self._err(f"newest {service}.{variable}", err)
         return int(n)
+
+    def standing(self, service, variable="", after=-1):
+        """[A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1] a standing read on a family (variable "": the whole service): one
+        request, and the memory gives what is written to the family as it is written. after < 0: what is written from
+        now on; after >= 0: first every cell past it. While it stands, this participant is a reader of the family
+        ([WHEN_NO_READER_V1]: the family's writes are held, dropped or refused by whether it has one)."""
+        return Standing(self, service, variable, after)
 
     def refused(self):
         """how many posted writes the region has refused on this session so far"""

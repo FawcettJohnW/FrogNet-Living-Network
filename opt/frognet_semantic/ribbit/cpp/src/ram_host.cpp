@@ -222,7 +222,7 @@ std::string ok_rows(const std::vector<Cell>& rows) { std::string o = "{\"ok\":tr
              ",\"instance\":" + Json::quote(c.instance) + ",\"bag\":" + (c.gone ? std::string("null,\"gone\":true") : c.text()) + ",\"updated_epoch\":" + u + "}"; }
     return o + "]}"; }
 }  // (anonymous) -- the platform's public functions are outside it
-#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.78"   // 0.78: [WHEN_NO_READER_V1] (a family holds, drops or fails a write when no read is on it), [A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1]. 0.77: [A_DRAIN_GIVES_ITS_CORE_UP_V1] (a session's drain yields after each task). 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
+#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.79"   // 0.79: [A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1] a reader suspends and resumes its standing read. 0.78: [WHEN_NO_READER_V1] (a family holds, drops or fails a write when no read is on it), [A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1]. 0.77: [A_DRAIN_GIVES_ITS_CORE_UP_V1] (a session's drain yields after each task). 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
 namespace ribbit {
 Reply error_reply(int status, const std::string& msg) { return Reply{status, "{\"ok\":false,\"error\":" + Json::quote(msg) + "}"}; }
 const char* platform_version() { return RIBBIT_PLATFORM_VERSION; }
@@ -798,6 +798,7 @@ struct Session {
     struct Follow { uint32_t seq; ramm::Memory::Cursor c; ramm::Hook* hook = nullptr; bool first = true; Follow* next = nullptr;
                     ribbit::Ordered ord; std::atomic<bool> busy{false}; std::atomic<uint64_t> seen{~0ull};
                     std::atomic<bool> unsent{false};   // its last rows are in the out queue, not yet on the socket: nothing more is read for it
+                    std::string sv, vv; std::atomic<bool> paused{false};   // [A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1]
                     Follow(uint32_t s, ramm::Memory::Cursor cc) : seq(s), c(std::move(cc)) {} };
     std::weak_ptr<Session> self;
     std::atomic<Follow*> follows{nullptr};
@@ -1180,6 +1181,7 @@ std::atomic<int> g_followers{0};
 static const size_t FOLLOW_ROWS = 1000;
 static void follow_task(const std::shared_ptr<Session>& s, Session::Follow* f) {
     f->busy.store(false, std::memory_order_seq_cst);
+    if (f->paused.load(std::memory_order_seq_cst)) return;      // its reader suspended it: it reads on when it is resumed
     if (f->unsent.load(std::memory_order_seq_cst)) return;      // its writer runs it again when they are sent
     std::vector<Cell> rows; MEM.read(f->c, rows, FOLLOW_ROWS);
     // [SEEN_IS_WHAT_WAS_READ_V1] what the read got to, not the head before it: a write whose slot was reserved but
@@ -1193,6 +1195,7 @@ static void follow_task(const std::shared_ptr<Session>& s, Session::Follow* f) {
 }
 void Session::serve_follows() {                                 // the session's writer: which reads have something new
     for (Follow* f = follows.load(std::memory_order_acquire); f; f = f->next) {
+        if (f->paused.load(std::memory_order_seq_cst)) continue;   // suspended by its reader
         if (f->unsent.load(std::memory_order_seq_cst)) continue;   // its last rows are not on the socket yet
         if (!f->first && ramm::Memory::head_of(f->c) == f->seen.load(std::memory_order_acquire)) continue;
         bool idle = false;
@@ -1213,10 +1216,38 @@ void mem_follow_frame(std::shared_ptr<Session> s, uint32_t seq, std::string f) {
     if (const std::string st = stale(sv, vv, after); !st.empty()) { s->reply(seq, std::string(MAGIC, 4) + char(OP_ERROR) + be16(409) + st); return; }   // [NOT_THIS_MEMORY_V1]
     g_followers.fetch_add(1);
     auto* n = new Session::Follow(seq, MEM.cursor(sv, vv, iv, after));   // after < 0: from now on; else every row past it
+    n->sv = sv; n->vv = vv;
     n->hook = ramm::Memory::hook(n->c, s->outq.wake);
     n->next = s->follows.load(std::memory_order_acquire);
     while (!s->follows.compare_exchange_weak(n->next, n, std::memory_order_acq_rel)) {}
     s->outq.wake->bump();                                               // its first answer
+}
+// [A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1] (John, 2 Dec 2026: "To make things even, when a claimant starts the process of
+// assimilating a ticket they have won, they need to suspend their shared read, giving other machines a chance and
+// evening out processing." "What no held reads means is that there are no registered claimants ready to accept the
+// ticket at the moment.") A reader suspends and resumes the standing read it has on a family: MAGIC, this op, u8 on
+// (0 suspend, 1 resume), u16 service, u16 variable -> MAGIC, this op, u8 how many of this session's standing reads it
+// was. Suspended, the read is not a read on the family: it is given nothing, and it is not counted among the family's
+// readers ([WHEN_NO_READER_V1]). Resumed, it reads on from where it stopped. The answer is sent after any rows the read
+// was already giving: once its reader has the answer to a suspend, nothing more comes until it resumes.
+constexpr uint8_t OP_MEM_FOLLOW_HOLD = 0x7A;
+void mem_follow_hold_frame(const std::shared_ptr<Session>& s, uint32_t seq, const std::string& f) {   // on the session's reader
+    if (f.size() < 6) { s->reply(seq, std::string(MAGIC, 4) + char(OP_ERROR) + be16(400) + "follow hold: cut short"); return; }
+    const bool on = f[5] != 0; size_t p = 6;
+    auto n16 = [&]() -> size_t { if (p + 2 > f.size()) return 0; size_t v = size_t(uint8_t(f[p])) << 8 | uint8_t(f[p + 1]); p += 2; return v; };
+    const size_t ls = n16(); const std::string sv = p + ls <= f.size() ? f.substr(p, ls) : std::string(); p += ls;
+    const size_t lv = n16(); const std::string vv = p + lv <= f.size() ? f.substr(p, lv) : std::string();
+    int n = 0; Session::Follow* last = nullptr;
+    for (Session::Follow* w = s->follows.load(std::memory_order_acquire); w; w = w->next) {
+        if (w->sv != sv || w->vv != vv) continue;
+        ++n; last = w;
+        if (!on) { if (!w->paused.exchange(true, std::memory_order_seq_cst)) { ramm::Memory::unhook(w->hook); w->hook = nullptr; } }
+        else if (w->paused.load(std::memory_order_seq_cst)) { w->hook = ramm::Memory::hook(w->c, s->outq.wake); w->paused.store(false, std::memory_order_seq_cst); }
+    }
+    if (!last) { s->reply(seq, std::string(MAGIC, 4) + char(OP_ERROR) + be16(404) + "this session has no standing read on (" + sv + ", " + (vv.empty() ? "*" : vv) + ")"); return; }
+    std::string o(MAGIC, 4); o += char(OP_MEM_FOLLOW_HOLD); o += char(n);
+    last->ord.run([s, seq, o] { s->reply(seq, o); });                  // after the rows its read was already giving
+    if (on) s->outq.wake->bump();                                       // what was written while it was suspended
 }
 // [CELL_WRITE_V1] A write. The connection's reader reads its frame and appends it to its chain (its writer's writes of
 // its family, which arrive in their own order); each chain runs as its own job on the pool, so every chain -- every
@@ -1330,6 +1361,7 @@ void mem_newest_frame(const std::shared_ptr<Session>& s, uint32_t seq, const std
 }
 void handle_frame(std::shared_ptr<Session> s, uint32_t seq, const std::string& f) {
     if (f.size() > 5 && uint8_t(f[4]) == OP_MEM_NEWEST) { mem_newest_frame(s, seq, f); return; }
+    if (f.size() > 5 && uint8_t(f[4]) == OP_MEM_FOLLOW_HOLD) { mem_follow_hold_frame(s, seq, f); return; }
     if (f.size() > 5 && uint8_t(f[4]) == cellwire::OP_CELL_WRITE) { cell_write_frame(s, seq, f); return; }   // [CELL_WRITE_V1]
     if (f.size() > 5 && (uint8_t(f[4]) == OP_MEM_READ || uint8_t(f[4]) == OP_MEM_FOLLOW)) {   // [READ_REQUESTS_BY_REFERENCE_V1]
         std::string whole;                                      // made whole on the session's reader, in arrival order
@@ -1458,7 +1490,7 @@ void serve(int fd, std::string peer) {
             " [DIAG-SOCK] req: " + tcpdiag::line(fd) + " | ret: " + tcpdiag::line(s->ret));
     { std::lock_guard<std::mutex> g(pend_m); live.erase(token); }
     s->closing.store(true, std::memory_order_release);
-    for (auto* f = s->follows.load(std::memory_order_acquire); f; f = f->next) { ramm::Memory::unhook(f->hook); g_followers.fetch_sub(1); }
+    for (auto* f = s->follows.load(std::memory_order_acquire); f; f = f->next) { if (f->hook) ramm::Memory::unhook(f->hook); g_followers.fetch_sub(1); }
     s->outq.wake->bump();
     if (s->writer.joinable()) s->writer.join();                 // [HOST_FANOUT_V1] replies after this have no socket to go to
     ramm::Memory::release(s->outq.wake);

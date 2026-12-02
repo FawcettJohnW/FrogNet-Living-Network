@@ -185,6 +185,10 @@ public:
     // ([FAMILY_HOOKS_V1] variable "" follows the whole service.)
     void follow(const std::string& service, const std::string& variable, const std::string& instance, int64_t after,
                 std::function<void(std::vector<RawCell>& rows, const std::string& err)> on);
+    // [A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1] suspend (on false) or resume the standing read this session has on the
+    // family. Suspended it is given nothing and is not a read on the family; resumed it reads on from where it
+    // stopped. Returns when the memory has done it: after a suspend returns, `on` is not run until it is resumed.
+    void follow_hold(const std::string& service, const std::string& variable, bool on);
     // [NEWEST_ID_V1] the newest id written to a family (variable "" = the whole service): where "from now" begins
     uint64_t newest_id(const std::string& service, const std::string& variable);
     // [RAW_ROWS_V1] the held read (after >= 0) with each bag left as text

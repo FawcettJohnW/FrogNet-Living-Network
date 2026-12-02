@@ -1115,6 +1115,12 @@ void Memory::follow(const std::string& sv, const std::string& var, const std::st
         on(rows, err);
     });
 }
+void Memory::follow_hold(const std::string& sv, const std::string& var, bool on) {   // [A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1]
+    std::string f; f.append(MAGIC, 4); f += char(0x7A); f += char(on ? 1 : 0);
+    auto put = [&](uint64_t v, int w) { for (int k = w - 1; k >= 0; --k) f += char(v >> (8 * k)); };
+    put(sv.size(), 2); f += sv; put(var.size(), 2); f += var;
+    s_.call_frame(std::move(f), 15.0);
+}
 uint64_t Memory::newest_id(const std::string& sv, const std::string& var) {   // [NEWEST_ID_V1]
     std::string f; f.append(MAGIC, 4); f += char(0x7B);
     auto put = [&](uint64_t v, int w) { for (int k = w - 1; k >= 0; --k) f += char(v >> (8 * k)); };

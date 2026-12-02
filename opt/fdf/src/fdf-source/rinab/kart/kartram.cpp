@@ -14,6 +14,11 @@
 //   kr_call_text(h, method, path, body, timeout_s, &err)  the same, answered as text (FD&F's held op=rina_block wait)
 //   kr_refused(h)                                     how many posted writes the region refused so far
 //   kr_newest(h, service, variable, &err)             the newest id in a family now: where "from now" begins
+//   kr_follow(h, service, variable, after, &err)      a standing read on a family (after < 0: what is written from now
+//                                                     on); kr_follow_next(f, wait_s, &err): its rows since the last
+//                                                     call, as kr_read gives them ("[]" when wait_s passed with none);
+//                                                     kr_follow_hold(f, on, &err): suspend (0) or resume (1) it;
+//                                                     kr_follow_free(f)
 //   kr_close(h); kr_free(s)
 // A failure returns NULL / -1 and sets *err (free it with kr_free). Nothing is retried here: the caller says it.
 #include "frogram.hpp"
@@ -133,4 +138,44 @@ KR_API long long kr_newest(void* h, const char* s, const char* v, char** err) {
     try { frogram::Memory m(k->s, k->api); return (long long)m.newest_id(s ? s : "", v ? v : ""); }
     catch (const std::exception& e) { fail(err, e.what()); return -1; }
 }
+// [A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1] the platform's standing read ([FOLLOW_STREAM_V1]): one request, and the memory
+// gives each batch written to the family as it is written. Its rows wait here until kr_follow_next takes them.
+namespace {
+struct Standing { KR* k; std::string s, v; std::mutex m; std::condition_variable cv; std::string rows, err; };
+}
+KR_API void* kr_follow(void* h, const char* s, const char* v, long long after, char** err) {
+    KR* k = static_cast<KR*>(h);
+    auto* box = new std::shared_ptr<Standing>(std::make_shared<Standing>());
+    std::shared_ptr<Standing> st = *box; st->k = k; st->s = s ? s : ""; st->v = v ? v : "";
+    try {
+        frogram::Memory m(k->s, k->api);
+        m.follow(st->s, st->v, "", after, [st](std::vector<frogram::RawCell>& rows, const std::string& e) {
+            std::string out;
+            for (auto& r : rows) {
+                out += out.empty() ? "{" : ",{";
+                out += "\"id\":" + std::to_string(r.id) + ",\"variable\":" + Json::quote(r.variable) + ",\"instance\":" + Json::quote(r.instance) +
+                       ",\"bag\":" + (r.gone ? std::string("{}") : r.text()) + "}";
+            }
+            std::lock_guard<std::mutex> g(st->m);
+            if (!out.empty()) { if (!st->rows.empty()) st->rows += ","; st->rows += out; }
+            if (!e.empty()) st->err = e;
+            st->cv.notify_all();
+        });
+        return box;
+    } catch (const std::exception& e) { delete box; fail(err, e.what()); return nullptr; }
+}
+KR_API char* kr_follow_next(void* f, double wait_s, char** err) {
+    std::shared_ptr<Standing> st = *static_cast<std::shared_ptr<Standing>*>(f);
+    std::unique_lock<std::mutex> g(st->m);
+    st->cv.wait_for(g, std::chrono::duration<double>(wait_s > 0 ? wait_s : 0), [&] { return !st->rows.empty() || !st->err.empty(); });
+    if (st->rows.empty() && !st->err.empty()) { fail(err, "the standing read ended: " + st->err); return nullptr; }
+    std::string out = "[" + st->rows + "]"; st->rows.clear();
+    return dupe(out);
+}
+KR_API int kr_follow_hold(void* f, int on, char** err) {
+    std::shared_ptr<Standing> st = *static_cast<std::shared_ptr<Standing>*>(f);
+    try { frogram::Memory m(st->k->s, st->k->api); m.follow_hold(st->s, st->v, on != 0); return 0; }
+    catch (const std::exception& e) { fail(err, e.what()); return -1; }
+}
+KR_API void kr_follow_free(void* f) { delete static_cast<std::shared_ptr<Standing>*>(f); }
 KR_API long long kr_refused(void* h) { return (long long)static_cast<KR*>(h)->s.stats().posts_refused; }
