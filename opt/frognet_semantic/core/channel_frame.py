@@ -112,7 +112,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from core import channel_protection as CP
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-frame-v18-20261202b"
+BUILD = "channel-frame-v20-20261202d"
 SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 SWITCH_PROTOCOL = b"SWP\x01"
 SWITCH_ENCRYPTION = b"SWE\x01"
@@ -500,7 +500,7 @@ def _varint(z: int) -> bytes:
 class _Side:
     """One Role, one direction of one connection: the protocol in use, the key, and what the key was computed at."""
     __slots__ = ("role", "word", "number", "key", "protection", "state", "named", "count", "step", "unsure",
-                 "secret", "plain_refused")
+                 "secret", "plain_refused", "plain_before")
 
     def __init__(self, role: str):
         self.role, self.word, self.number, self.key = role, None, 0, None
@@ -509,6 +509,7 @@ class _Side:
         self.step = None                # the step of the Role's secret this side's key was computed at
         self.secret = None              # [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] that secret, in memory: a receiving side moves it forward at a switch
         self.unsure = False             # receiving: a switch of encryption was read; the next frame says what to
+        self.plain_before = False       # receiving: carried plain while the Role was not sealed here; its sender's switch not yet read
         self.plain_refused = 0          # receiving: plain messages for this sealed Role that were not taken
 
     def running(self) -> dict:
@@ -1006,7 +1007,14 @@ class Link:
             # the point in the stream ([A_CHANGE_IS_A_POINT_IN_THE_STREAM_V1]), and what follows it on that sequence is
             # taken plain. It is how an end whose copy of the setting is a moment behind hears that the Role was
             # unsealed: the setting itself comes to it in those frames. Nobody without the secret can make that call.
-            if self._sealed_role(side.role) and counter and not side.unsure:
+            # [A_SIDE_IS_PLAIN_UNTIL_ITS_SENDERS_SWITCH_IS_READ_V1] (v20, 2 Dec 2026) whether the Role is sealed HERE is
+            # this process's copy of the setting; whether THIS SIDE is sealed is a point in its sender's stream, the
+            # switch call. A side that carried plain while the Role was not sealed here stays plain until its sender's
+            # switch is read on it. A side that never did (a new connection or sequence) is refused as before.
+            sealed_here = self._sealed_role(side.role)
+            if not sealed_here and counter:
+                side.plain_before = True
+            if sealed_here and counter and not side.unsure and not side.plain_before:
                 # [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1] (v18, 2 Dec 2026) John: "That is
                 # a hacker trying to break in." Not taken, and nothing is said back to whoever sent it. Counted, and
                 # said here the first time on a sequence and then each time the count doubles.
@@ -1024,6 +1032,7 @@ class Link:
             if found is not None:
                 self._found(role, side, found)
             side.unsure = False                              # (sealed: the switch read before it was to another key or cipher)
+            side.plain_before = False
         if counter == 0:                                     # a call
             call = bytes(data[:4])
             if call == SWITCH_PROTOCOL and len(data) == 4:
@@ -1031,6 +1040,7 @@ class Link:
                 side.state = {}
                 self._say("from %s:%d for %r: SWITCH PROTOCOL read" % (self.far[0], self.far[1], side.role))
             elif call == SWITCH_ENCRYPTION and len(data) == 4:
+                side.plain_before = False
                 self.calls["encryption"][1] += 1
                 side.unsure = body[:1] == SEALED             # only a switch said under the key lets plain frames follow
                 side.state = {}

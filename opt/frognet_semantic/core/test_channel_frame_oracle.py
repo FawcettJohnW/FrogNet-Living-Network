@@ -90,6 +90,18 @@ check(not any(got6) and B2.link.rejected == 5 and A2.link.received == was6 and A
 A2.setting = dict(seal); A2.link.setting_changed(R)
 A2.link.submit(R, b"sealed now"); m6 = get(B2, 3.0)
 check(m6 and m6[4] == b"sealed now", "6 and once that end's own setting says sealed and it switches in its stream, what it sends is taken")
+# 6b [A_SIDE_IS_PLAIN_UNTIL_ITS_SENDERS_SWITCH_IS_READ_V1] the receiver's own held read wakes first: it holds the Role sealed
+# while the sender, still plain, has messages in flight. They were written before the sender's switch: they are taken. After the
+# sender's switch is read on that side, a plain message on it is not.
+A3, B3, at = pair(0, 0, plain, plain)
+A3.link.submit(R, b"plain, the Role is not sealed"); m = get(B3)
+B3.setting = dict(seal); B3.link.setting_changed(R)                    # the receiver's copy of the setting seals the Role first
+A3.link.submit(R, b"in flight before the sender's switch"); m2 = get(B3, 3.0)
+check(m and m2 and m2[4] == b"in flight before the sender's switch" and B3.link.rejected == 0 and B3.why is None,
+      "6b the receiver seals first: a plain message its sender wrote before its own switch is taken (none refused)")
+A3.setting = dict(seal); A3.link.setting_changed(R)                    # now the sender's held read wakes: its switch goes into the stream
+A3.link.submit(R, b"sealed after the switch"); m3 = get(B3, 3.0)
+check(m3 and m3[4] == b"sealed after the switch", "6b the sender switches in its stream and what follows, sealed, is taken")
 # 7 an end that is behind: a at step 0, b (the Role) at step 3. a's frame cannot open at b; b says HERE; a moves forward
 A3, B3, at = pair(0, 3, seal, dict(seal, step=3))
 A3.link.submit(R, b"from behind"); m = get(B3, 1.0); time.sleep(0.5)
@@ -214,6 +226,6 @@ body = F.PLAIN + W.link._id_out(F.packet_id(1, 0, False)) + b"TCP\x01plain after
 W.link.sock.sendall(F._varint(len(body)) + body)
 g3 = get(X, 0.8)
 check(g3 is None and X.link.rejected == 1 and X.why is None, "16 a switch call that is not under the key changes nothing: the plain message after it is rejected")
-check(F.BUILD.startswith("channel-frame-v18"), "the build is named (%s)" % F.BUILD)
+check(F.BUILD.startswith("channel-frame-v20"), "the build is named (%s)" % F.BUILD)
 print("RESULT", "PASS" if ok else "FAIL", F.BUILD)
 sys.exit(0 if ok else 1)

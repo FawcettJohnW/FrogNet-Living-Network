@@ -945,6 +945,16 @@ switched, the design as built, and in its section 11.3 what is built and what is
   own log. Do not bring back an acknowledgement, a retry, a kept copy or a reason sent to a sender whose message was
   refused. (Before v16 a frame that did not open went back for a retry; v16 and v17 still acknowledged and re-sent
   plain messages for a sealed Role. All of that is gone.)
+- **A receiving side is plain until its sender's switch is read on it**
+  (`[A_SIDE_IS_PLAIN_UNTIL_ITS_SENDERS_SWITCH_IS_READ_V1]`, frame v20, library v17, 2 Dec 2026). Whether a Role is
+  sealed at this process is its own copy of the setting, which moves when its held read wakes. Whether one side of a
+  connection is sealed is a point in the sender's stream: its switch call. A side that carried plain while the Role
+  was not sealed here stays plain until that switch is read; what the sender wrote before it is under the old way. A
+  side that never carried plain while the Role was unsealed here (a new connection, a new sequence) is refused:
+  "a hacker trying to break in", not taken, not answered. v18 judged every side by the process's setting and refused
+  one honest message in flight each time a Role was sealed; with no ack and no resend that request waited out 20 s
+  (the Roles exercise, step 30, whenever the receiver's held read woke first). This is the same mistake as
+  `[A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1]` fixed, on the plain-to-sealed side.
 - **An end that holds a Role unsealed and is told its number is behind**
   (`[AN_END_HOLDING_THE_ROLE_UNSEALED_THAT_IS_TOLD_ITS_NUMBER_IS_BEHIND_V1]`, `core/channel_setting.py` v15, 2 Dec 2026).
   With no ack and no resend in the frame, nothing tells a plain sender that the Role has been sealed: its plain messages

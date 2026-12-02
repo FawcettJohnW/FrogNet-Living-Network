@@ -62,7 +62,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v15-20261202b (the frame of channel-frame-v18-20261202b) [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] [NO_ACK_NO_RESEND_V1]";
+constexpr const char* BUILD = "channel-frame-cpp-v17-20261202d (the frame of channel-frame-v20-20261202d) [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] [NO_ACK_NO_RESEND_V1]";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -199,6 +199,7 @@ private:
         Bytes key;
         Bytes secret;                               // [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] that secret, in memory: a receiving side moves it forward at a switch
         DriverState state;
+        bool plain_before = false;                  // receiving: this side carried plain while the Role was not sealed here, and its sender's switch has not been read
         uint64_t plain_refused = 0;                 // receiving: plain messages for this sealed Role that were not taken
     };
     struct Item { int kind; int stream; uint64_t n; std::string role; };   // what the reader (or anyone) hands the writer

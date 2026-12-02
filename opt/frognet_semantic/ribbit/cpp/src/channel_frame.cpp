@@ -1101,7 +1101,18 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
         // sealed Role it is rejected. Sealed is sealed." "Either the role is sealed or not. One setting for all."
         // A sender that holds the Role's secret and goes plain says so first, under the key: the switch call is the point
         // in the stream, and what follows it on that sequence is taken plain. Nobody without the secret can make that call.
-        if (wanted(setting_of(side.role)).first && counter && !side.unsure) {
+        // [A_SIDE_IS_PLAIN_UNTIL_ITS_SENDERS_SWITCH_IS_READ_V1] (2 Dec 2026) Whether this Role is sealed HERE is this
+        // process's own copy of the setting, which moves when this process's held read wakes. Whether THIS SIDE is
+        // sealed is a point in the sender's stream: its switch call. A side that carried plain messages while the Role
+        // was not sealed here stays plain until its sender's switch is read on it; what the sender wrote before its
+        // switch is under the old way (TCP, in order). Judging it by this process's setting refused one honest message
+        // in flight each time a Role was sealed (simulator, the Roles exercise, step 30: New-York-1's held read woke
+        // 2 ms before Seattle5's; one hold request from Seattle5 was not taken, and with no ack and no resend it waited
+        // out 20 s and its end was counted behind). A side that never carried plain while the Role was unsealed here
+        // (a new connection, a new sequence) is refused as before: "That is a hacker trying to break in."
+        const bool sealed_here = wanted(setting_of(side.role)).first;
+        if (!sealed_here && counter) side.plain_before = true;
+        if (sealed_here && counter && !side.unsure && !side.plain_before) {
             // [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1] (2 Dec 2026) John: "That is a
             // hacker trying to break in." It is not taken, and nothing is said back to whoever sent it: no REJECTED,
             // no reason. It is counted and said here, the first on a sequence and then each time the count doubles.
@@ -1115,10 +1126,10 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
         }
         side.sealed = false; side.key.clear();
     } else if (role != side.role) throw Gone("a frame from " + far_ + " on the sequence of '" + side.role + "' that the key of '" + role + "' opened: refused");
-    else { if (searched) found(role, &side, f, ahead); side.unsure = false; }
+    else { if (searched) found(role, &side, f, ahead); side.unsure = false; side.plain_before = false; }
     if (counter == 0) {                                         // a call
         if (first4 == SWITCH_PROTOCOL && data.size() == 4) { protocol_in_++; side.state.clear(); say("from " + far_ + " for '" + side.role + "': SWITCH PROTOCOL read"); }
-        else if (first4 == SWITCH_ENCRYPTION && data.size() == 4) { encryption_in_++; side.unsure = sealed;   /* only a switch said under the key lets plain frames follow */ side.state.clear(); say("from " + far_ + " for '" + side.role + "': SWITCH ENCRYPTION read: what follows is the new way"); }
+        else if (first4 == SWITCH_ENCRYPTION && data.size() == 4) { encryption_in_++; side.unsure = sealed; side.plain_before = false;   /* only a switch said under the key lets plain frames follow */ side.state.clear(); say("from " + far_ + " for '" + side.role + "': SWITCH ENCRYPTION read: what follows is the new way"); }
         else if (first4 == REJECTED || first4 == AGAIN || first4 == RECEIVED) {
             // The acknowledgement and send-again calls of the frame before v18. John, 1 Dec 2026: "Send does not need
             // an ack and it is not retried. It is a tcp socket and is guaranteed in order delivery." This end sends
