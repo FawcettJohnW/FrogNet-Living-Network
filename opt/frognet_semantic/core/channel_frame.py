@@ -62,7 +62,8 @@ whatever Role it is for and whatever protocol that Role's channel is set to.
     not have) when its own setting changes, when something of the sequence opens again, or at once (one time for
     each number the sender states) when nothing opened at this end's secret or the 100 steps after it; the sender then starts again
     from that message under its current key (AGAIN), from an empty protocol state. A sender keeps a copy of each
-    message until the receiver has said RECEIVED for it (every 64 messages).
+    message until the receiver has said RECEIVED for it (every 64 messages). (ALL OF THIS BULLET IS GONE IN v18: see
+    the v18 note below. Nothing is acknowledged, kept or sent again.)
   * The length and the packet ID cross as small numbers: the length as a varint, the ID as what the far end does
     not already know of it (_put). The next request of the same Role spends one byte on its ID. (John, 2026-11-21: "All of the control should diff.")
 
@@ -90,6 +91,14 @@ memory for this). Until v17 it was looked for from the secret the PROCESS is on,
 setting moves by another path; when that copy was already a step past the sender's switch nothing opened, HERE was
 said, the connection ended and every request on it failed (the simulator's Roles test, 1 Dec 2026, 3 round trips lost
 at an algorithm switch). core/test_a_switch_is_completed_where_it_is_read_oracle.py fails on v16 and passes here.
+
+v18, 2 Dec 2026, [NO_ACK_NO_RESEND_V1]. John: "Send does not need an ack and it is not retried. It is a tcp socket and
+is guaranteed in order delivery, so knock off shit not needed. The key is switched inline and there is no resend."
+"Fire and forget." RECEIVED, REJECTED and AGAIN are not sent, the copies a sender kept of its messages are gone, and
+a receiving side counts nothing. A plain message for a Role this end holds sealed is, in John's words, "a hacker
+trying to break in": it is not taken and NOTHING is said back to its sender
+([A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1]); it is counted and said in this end's own log.
+An end still on an earlier build may send the three calls: they are read and nothing is done with them.
 """
 import hashlib
 import hmac
@@ -103,7 +112,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from core import channel_protection as CP
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-frame-v17-20261202a"
+BUILD = "channel-frame-v18-20261202b"
 SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 SWITCH_PROTOCOL = b"SWP\x01"
 SWITCH_ENCRYPTION = b"SWE\x01"
@@ -111,7 +120,6 @@ HERE = b"HRE\x01"                # + the Role's name: "this Role's key is the on
 REJECTED = b"REJ\x01"            # + a number: "your messages from this one on were plain, and this Role is sealed: they were not taken; seal, and send them again"
 AGAIN = b"AGN\x01"               # + a number: "what follows starts again at this message, from an empty state"
 RECEIVED = b"RCV\x01"            # + a number: "this many of your messages are in; keep no copy of them"
-SAY_RECEIVED_EVERY = 64          # messages taken on a sequence between two RECEIVED calls
 CALLS = (SWITCH_PROTOCOL, SWITCH_ENCRYPTION, HERE, REJECTED, AGAIN, RECEIVED)
 PLAIN, SEALED = b"\x00", b"\x01"  # the first byte of a frame: what follows is plain, or the cipher's nonce and sealed bytes
 NO_AAD = bytes(8)                # nothing outside the seal is bound to it: there is nothing outside it
@@ -492,7 +500,7 @@ def _varint(z: int) -> bytes:
 class _Side:
     """One Role, one direction of one connection: the protocol in use, the key, and what the key was computed at."""
     __slots__ = ("role", "word", "number", "key", "protection", "state", "named", "count", "step", "unsure",
-                 "lost", "got", "skip", "kept", "base", "since", "secret")
+                 "secret", "plain_refused")
 
     def __init__(self, role: str):
         self.role, self.word, self.number, self.key = role, None, 0, None
@@ -501,12 +509,7 @@ class _Side:
         self.step = None                # the step of the Role's secret this side's key was computed at
         self.secret = None              # [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] that secret, in memory: a receiving side moves it forward at a switch
         self.unsure = False             # receiving: a switch of encryption was read; the next frame says what to
-        self.lost = False               # receiving: a plain message was rejected; nothing is taken until the sender starts again
-        self.got = 0                    # receiving: messages taken, in order
-        self.skip = 0                   # receiving: messages the sender is sending again that this end already took
-        self.kept: List[tuple] = []     # sending: (packet ID, reply, message) not yet said to be received
-        self.base = 0                   # sending: how many messages came before kept[0]
-        self.since = 0                  # receiving: messages taken since this end last said how many it has
+        self.plain_refused = 0          # receiving: plain messages for this sealed Role that were not taken
 
     def running(self) -> dict:
         return {"driver": WORDS.get(self.word, ""), "number": self.number, "protection": self.protection if self.key else "",
@@ -557,6 +560,7 @@ class Link:
         self._rf = sock.makefile("rb", buffering=1 << 16)
         self.sent = self.received = 0                # bytes this end has put on, and taken off, the connection
         self.calls = {"protocol": [0, 0], "encryption": [0, 0], "here": [0, 0], "rejected": [0, 0], "again": [0, 0], "received": [0, 0]}
+        self._retired_said = False
         self.sent_again = 0                          # messages this end sealed and sent a second time because the far end rejected them plain   # [sent, received]
         self.rejected = 0                            # frames this end did not take
         self._nonce_head, self._nonce_n = os.urandom(8), 0
@@ -797,33 +801,6 @@ class Link:
         if self.on_sent is not None:
             self.on_sent(side.role, reply, self.sent - was, WORDS[side.word])
 
-    def _send_again(self, stream: int, first: int) -> None:
-        """[A_REJECTED_MESSAGE_IS_SEALED_AND_SENT_AGAIN_V1] The far end holds the Role sealed and did not take this end's
-        plain messages from number `first` on: this end's copy of the Role's setting was a moment behind. The far end
-        said so under the Role's key, and this end has taken what that proved. It switches, as at any change, says
-        where it starts again, and sends those messages again, sealed, in their order. Nothing is lost and nothing
-        is taken twice; what rides this connection sees every message once, in order. An end that cannot seal (it
-        holds no secret for the Role, or no setting says the Role is sealed) ends the connection with the reason."""
-        side = self._out.get(stream)
-        if side is None or not side.named:
-            return
-        if first < side.base or first > side.base + len(side.kept):
-            raise ConnectionGone("%s:%d asks for %r's messages again from number %d and this end holds %d to %d"
-                                 % (self.far[0], self.far[1], side.role, first, side.base, side.base + len(side.kept)))
-        self._catch_up(stream, side)
-        if side.key is None:
-            raise ConnectionGone("%s:%d holds %r sealed and rejected this end's plain messages, and nothing this end holds "
-                                 "says the Role is sealed: it cannot send them again" % (self.far[0], self.far[1], side.role))
-        side.state = {}
-        self._call(stream, side, AGAIN + _varint(first))
-        self.calls["again"][0] += 1
-        again = side.kept[first - side.base:]
-        for pid, reply, message in again:
-            self._message(side, pid, reply, message)
-        self.sent_again += len(again)
-        self._say("to %s:%d for %r: %d message(s) rejected plain are sent again, sealed, from number %d, under %s"
-                  % (self.far[0], self.far[1], side.role, len(again), first, side.running()))
-
     def _write(self) -> None:
         try:
             while True:
@@ -839,30 +816,6 @@ class Link:
                         self._here()
                     finally:
                         item[1].set()
-                    continue
-                if kind == "rejected":                       # from the reader: a plain message for a sealed Role was not taken
-                    _k, role, stream, first = item
-                    stream, side = self._out_side(role, stream)
-                    self._catch_up(stream, side)
-                    self._call(stream, side, REJECTED + _varint(first))
-                    self.calls["rejected"][0] += 1
-                    continue
-                if kind == "again":                          # from the reader: the far end said REJECTED from message `first`
-                    self._send_again(item[1], item[2])
-                    continue
-                if kind == "they have":                      # from the reader: the far end said RECEIVED
-                    side = self._out.get(item[1])
-                    if side is not None and item[2] > side.base:
-                        del side.kept[:item[2] - side.base]
-                        side.base = item[2]
-                    continue
-                if kind == "we have":                        # from the reader: say RECEIVED
-                    there = self._in.get(item[1])
-                    if there is not None:
-                        stream, side = self._out_side(there.role, item[1])
-                        self._catch_up(stream, side)
-                        self._call(stream, side, RECEIVED + _varint(item[2]))
-                        self.calls["received"][0] += 1
                     continue
                 if kind == "changed":
                     for stream, side in list(self._out.items()):
@@ -882,7 +835,6 @@ class Link:
                 pid = packet_id(counter, stream, reply)
                 if on_id is not None:
                     on_id(pid)
-                side.kept.append((pid, reply, message))       # until the far end says it has it
                 self._message(side, pid, reply, message)
         except ConnectionGone as e:
             self.broken = str(e)
@@ -1055,7 +1007,14 @@ class Link:
             # taken plain. It is how an end whose copy of the setting is a moment behind hears that the Role was
             # unsealed: the setting itself comes to it in those frames. Nobody without the secret can make that call.
             if self._sealed_role(side.role) and counter and not side.unsure:
-                self._reject(side, stream)
+                # [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1] (v18, 2 Dec 2026) John: "That is
+                # a hacker trying to break in." Not taken, and nothing is said back to whoever sent it. Counted, and
+                # said here the first time on a sequence and then each time the count doubles.
+                self.rejected += 1
+                side.plain_refused += 1
+                if side.plain_refused & (side.plain_refused - 1) == 0:
+                    self._say("[SEALED_IS_SEALED_V1] from %s:%d for %r, which is sealed: a plain message, NOT TAKEN and not answered (%d on this sequence so far). "
+                              "Nothing sealed is affected" % (self.far[0], self.far[1], side.role, side.plain_refused))
                 return
             side.key = None
         elif role != side.role:
@@ -1067,8 +1026,6 @@ class Link:
             side.unsure = False                              # (sealed: the switch read before it was to another key or cipher)
         if counter == 0:                                     # a call
             call = bytes(data[:4])
-            if role is None and call in (REJECTED, AGAIN, RECEIVED) and self._sealed_role(side.role):
-                return                                       # (said plain of a sealed Role: it changes nothing here)
             if call == SWITCH_PROTOCOL and len(data) == 4:
                 self.calls["protocol"][1] += 1
                 side.state = {}
@@ -1078,28 +1035,13 @@ class Link:
                 side.unsure = body[:1] == SEALED             # only a switch said under the key lets plain frames follow
                 side.state = {}
                 self._say("from %s:%d for %r: SWITCH ENCRYPTION read: what follows is the new way" % (self.far[0], self.far[1], side.role))
-            elif call == REJECTED and role is not None:
-                self.calls["rejected"][1] += 1
-                # The far end, which holds the Role's secret, says under its key that the Role is sealed: this end's copy
-                # of the setting is behind. It runs what a frame of the Role proved here, and sends again from there.
-                proved = self._proved.get(side.role)
-                if proved is not None and self._learned is not None:
-                    self._learned(side.role, wanted(self._setting(side.role))[0] or 1, *proved)
-                self._todo.put(("again", stream, self._number(data[4:])))
-            elif call == AGAIN:
-                self.calls["again"][1] += 1
-                first = self._number(data[4:])
-                side.state = {}
-                if first > side.got:                         # the sender is past what this end has: it has not started again from what this end lacks
-                    if side.lost:
-                        self._todo.put(("rejected", side.role, stream, side.got))
-                elif side.lost or first < side.got:
-                    side.lost, side.skip = False, side.got - first
-                    self._say("from %s:%d for %r: the sender starts again from message number %d; this end has %d"
-                              % (self.far[0], self.far[1], side.role, first, side.got))
-            elif call == RECEIVED:
-                self.calls["received"][1] += 1
-                self._todo.put(("they have", stream, self._number(data[4:])))
+            elif call in (REJECTED, AGAIN, RECEIVED):
+                # The acknowledgement and send-again calls of the frame before v18. John, 1 Dec 2026: "Send does not
+                # need an ack and it is not retried. It is a tcp socket and is guaranteed in order delivery." This end
+                # sends none and does nothing with one from an end still on an earlier build; it says so once.
+                if not self._retired_said:
+                    self._retired_said = True
+                    self._say("from %s:%d: it sent an acknowledgement or send-again call of the frame before v18 (it is on an earlier build); this end does nothing with them" % self.far)
             else:
                 raise ConnectionGone("a call from %s:%d for %r that this end does not know: %r" % (self.far[0], self.far[1], side.role, data[:8]))
             return
@@ -1110,39 +1052,13 @@ class Link:
                                  % (self.far[0], self.far[1], side.role, word))
         if word != side.word:
             side.word, side.state = word, {}
-        if side.lost:                                        # (after a rejected one: not taken until the sender starts again)
-            return
         message = DRIVERS[name][2](side.state, pid, data[4:])
-        if side.skip:                                        # sent again, and this end already had it
-            side.skip -= 1
-            return
-        side.got += 1
-        side.since += 1
-        if side.since >= SAY_RECEIVED_EVERY:
-            side.since = 0
-            self._todo.put(("we have", stream, side.got))
         got = (side.role, stream, counter, reply, message)
         if self._deliver is not None:
             self._deliver(*got)
         else:
             self._ready.append(got)
 
-    def _reject(self, side: _Side, stream: int) -> None:
-        """[SEALED_IS_SEALED_V1] A plain message for a sealed Role is not taken, and nothing after it on its sequence is
-        until the sender starts again under the key. Its sender is told REJECTED, with the number of the first
-        message not taken, under the Role's key ([A_REJECTED_MESSAGE_IS_SEALED_AND_SENT_AGAIN_V1])."""
-        self.rejected += 1
-        if side.lost:
-            return
-        side.lost, side.state = True, {}
-        self._say("[SEALED_IS_SEALED_V1] from %s:%d for %r, which is sealed: a plain message, rejected. Nothing of this sequence "
-                  "is taken from message number %d until the sender starts again under the key" % (self.far[0], self.far[1], side.role, side.got))
-        try:
-            self._hand(("rejected", side.role, stream, side.got))
-        except ConnectionGone:
-            pass
-
-    @staticmethod
     def _number(data: bytes) -> int:
         z, shift = 0, 0
         for b in data:

@@ -4,3 +4,4 @@
 are ribbit/cpp's own, copied as they are (channel-frame-cpp-v6-20261124f). They are newer than the commit above.
 2026-11-25: cpp/src/channel_frame_c.cpp gained cf_secret and cpp/python/channel_codec.py secret_of; copied again.
 2026-12-02: cpp/include/channel_frame.hpp and cpp/src/channel_frame.cpp copied again (channel-frame-cpp-v14-20261202a, [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1]).
+2026-12-02: copied again (channel-frame-cpp-v15-20261202b, [NO_ACK_NO_RESEND_V1]).

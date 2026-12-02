@@ -172,7 +172,7 @@ class Link:
                     _k, role, stream, counter, message = item
                     self._give_setting(role)
                     self._message(c.pack_reply(role, stream, counter, message), role, True)
-                while True:                              # what this end owes without being asked: a switch, REJECTED, RECEIVED, HERE
+                while True:                              # what this end owes without being asked: a switch, HERE
                     unit = c.next()
                     if unit is None:
                         break

@@ -34,7 +34,7 @@ namespace {
 const std::string SWITCH_PROTOCOL("SWP\x01", 4), SWITCH_ENCRYPTION("SWE\x01", 4), HERE("HRE\x01", 4), REJECTED("REJ\x01", 4), AGAIN("AGN\x01", 4), RECEIVED("RCV\x01", 4);
 const std::string NO_ROLE = "default";      // the file of the secret of traffic that belongs to no Role; no Role falls back to it
 const std::string STEPPED = "FROGNET ROLE SECRET AT STEP ";
-enum { NAMED, CHANGED, SAY_REJECTED, SAY_HERE, SEND_AGAIN, THEY_HAVE, SAY_RECEIVED };
+enum { NAMED, CHANGED, SAY_HERE };
 
 std::string lower(std::string s) { for (auto& c : s) if (c >= 'A' && c <= 'Z') c = char(c + 32); return s; }
 Bytes bytes_of(const std::string& s) { return Bytes(s.begin(), s.end()); }
@@ -44,12 +44,6 @@ std::string hex(const uint8_t* p, size_t n) {
     return out;
 }
 void varint(Bytes& out, uint64_t z) { while (z >= 0x80) { out.push_back(uint8_t(0x80 | (z & 0x7f))); z >>= 7; } out.push_back(uint8_t(z)); }
-Bytes with_number(const std::string& call, uint64_t n) { Bytes b(call.begin(), call.end()); varint(b, n); return b; }
-uint64_t number_in(const uint8_t* p, size_t n) {
-    uint64_t z = 0; int shift = 0;
-    for (size_t i = 0; i < n; ++i) { z |= uint64_t(p[i] & 0x7f) << shift; shift += 7; if (!(p[i] & 0x80)) return z; }
-    throw Gone("a call's number does not end");
-}
 void be64(uint8_t out[8], uint64_t v) { for (int i = 7; i >= 0; --i) { out[i] = uint8_t(v); v >>= 8; } }
 Bytes hmac(const EVP_MD* md, const Bytes& key, const std::string& text) {
     uint8_t out[EVP_MAX_MD_SIZE]; unsigned n = 0;
@@ -705,7 +699,7 @@ void Codec::take_handed() {
     for (auto& i : got) o_.owed.push_back(std::move(i));
 }
 
-// What this end owes the far end without being asked, appended to the unit: a switch after a setting changed, REJECTED
+// What this end owes the far end without being asked, appended to the unit: a switch after a setting changed,
 // for a plain request that was not taken, HERE before a connection is ended. True when anything was appended.
 bool Codec::owed_into(Bytes& unit) {
     const size_t was = unit.size();
@@ -715,24 +709,6 @@ bool Codec::owed_into(Bytes& unit) {
             if (!opener_) o_.stream.emplace(i.role, i.stream);
         } else if (i.kind == CHANGED) {
             for (auto& kv : o_.side) if (kv.second.named && (i.role.empty() || kv.second.role == i.role)) catch_up(unit, kv.first, kv.second);
-        } else if (i.kind == SAY_REJECTED) {
-            auto sp = out_side(unit, i.role, i.stream);
-            catch_up(unit, sp.first, *sp.second);
-            call(unit, sp.first, *sp.second, with_number(REJECTED, i.n));
-            o_.counts.not_opened_calls[0]++;
-        } else if (i.kind == SEND_AGAIN) {                      // the far end said REJECTED from message i.n
-            send_again(unit, i.stream, i.n);
-        } else if (i.kind == THEY_HAVE) {                       // the far end said RECEIVED: no copy of those is kept
-            auto k = kept_.find(i.stream);
-            if (k != kept_.end() && i.n > k->second.base) {
-                const uint64_t n = std::min<uint64_t>(i.n - k->second.base, k->second.kept.size());
-                k->second.kept.erase(k->second.kept.begin(), k->second.kept.begin() + long(n));
-                k->second.base = i.n;
-            }
-        } else if (i.kind == SAY_RECEIVED) {
-            auto sp = out_side(unit, i.role, i.stream);
-            call(unit, sp.first, *sp.second, with_number(RECEIVED, i.n));
-            o_.counts.received_calls[0]++;
         } else if (i.kind == SAY_HERE) {
             // [AN_END_THAT_IS_BEHIND_IS_TOLD_WHERE_THE_ROLE_IS_V1] one call under each sealed Role's key as it is now
             std::vector<std::string> roles;
@@ -762,33 +738,8 @@ void Codec::message(Bytes& unit, Side& s, uint64_t pid, const Bytes& m) {
     put(unit, s, pid, data);
 }
 
-// [A_REJECTED_MESSAGE_IS_SEALED_AND_SENT_AGAIN_V1] The far end holds the Role sealed and did not take this end's plain
-// messages from number `first` on: this end's copy of the Role's setting was a moment behind. The far end said so under
-// the Role's key, and this end has taken what that proved. It switches, as at any change, says where it starts again,
-// and sends those messages again, sealed, in their order. Nothing is lost and nothing is taken twice. An end that
-// cannot seal (it holds no secret for the Role, or no setting says the Role is sealed) ends the connection with the
-// reason. (core/channel_frame.py's _send_again.)
-void Codec::send_again(Bytes& unit, int stream, uint64_t first) {
-    auto it = o_.side.find(stream);
-    if (it == o_.side.end() || !it->second.named) return;
-    Side& s = it->second;
-    Kept& k = kept_[stream];
-    if (first < k.base || first > k.base + k.kept.size())
-        throw Gone(far_ + " asks for '" + s.role + "''s messages again from number " + std::to_string(first) + " and this end holds " + std::to_string(k.base) + " to " + std::to_string(k.base + k.kept.size()));
-    catch_up(unit, stream, s);
-    if (!s.sealed)
-        throw Gone(far_ + " holds '" + s.role + "' sealed and rejected this end's plain messages, and nothing this end holds says the Role is sealed: it cannot send them again");
-    s.state.clear();
-    call(unit, stream, s, with_number(AGAIN, first));
-    o_.counts.again[0]++;
-    uint64_t n = 0;
-    for (size_t j = size_t(first - k.base); j < k.kept.size(); ++j, ++n) message(unit, s, k.kept[j].pid, k.kept[j].message);
-    o_.counts.sent_again += n;
-    say("to " + far_ + " for '" + s.role + "': " + std::to_string(n) + " message(s) rejected plain are sent again, sealed, from number " + std::to_string(first) + ", under " + running_of(s.word, s.number, s.protection, s.sealed));
-}
-
 bool Codec::next(Bytes& unit) {
-    before_ = o_; can_undo_ = true; undo_kept_ = -1;
+    before_ = o_; can_undo_ = true;
     if (!pending_.empty()) { unit.insert(unit.end(), pending_.begin(), pending_.end()); pending_.clear(); }
     take_handed();
     if (owed_into(unit)) return true;
@@ -797,7 +748,7 @@ bool Codec::next(Bytes& unit) {
 }
 
 bool Codec::one(Bytes& unit, const std::string& role, int stream, uint64_t counter, bool reply, const Bytes& m) {
-    before_ = o_; can_undo_ = true; undo_kept_ = -1;
+    before_ = o_; can_undo_ = true;
     if (!pending_.empty()) { unit.insert(unit.end(), pending_.begin(), pending_.end()); pending_.clear(); }
     take_handed();
     owed_into(unit);
@@ -808,8 +759,6 @@ bool Codec::one(Bytes& unit, const std::string& role, int stream, uint64_t count
     last_sequence_ = sp.first; last_counter_ = counter;
     catch_up(unit, sp.first, s);
     const uint64_t pid = packet_id(counter, sp.first, reply);
-    kept_[sp.first].kept.push_back(KeptOne{pid, reply, m});     // until the far end says it has it
-    undo_kept_ = sp.first;
     message(unit, s, pid, m);
     return true;
 }
@@ -823,7 +772,6 @@ std::vector<std::pair<std::string, Setting>> Codec::take_learned() { std::lock_g
 void Codec::undo() {
     if (!can_undo_) return;
     o_ = before_; can_undo_ = false;
-    if (undo_kept_ >= 0) { auto k = kept_.find(undo_kept_); if (k != kept_.end() && !k->second.kept.empty()) k->second.kept.pop_back(); undo_kept_ = -1; }
 }
 
 std::map<std::string, std::string> Codec::running() {
@@ -835,7 +783,7 @@ std::map<std::string, std::string> Codec::running() {
 Counts Codec::counts() const {
     Counts c = o_.counts;
     c.received = received_; c.not_opened = rejected_;
-    c.protocol[1] = protocol_in_; c.encryption[1] = encryption_in_; c.not_opened_calls[1] = rejected_calls_in_; c.again[1] = again_in_; c.received_calls[1] = received_calls_in_;
+    c.protocol[1] = protocol_in_; c.encryption[1] = encryption_in_; c.not_opened_calls[1] = 0; c.again[1] = 0; c.received_calls[1] = 0;
     return c;
 }
 
@@ -1154,15 +1102,15 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
         // A sender that holds the Role's secret and goes plain says so first, under the key: the switch call is the point
         // in the stream, and what follows it on that sequence is taken plain. Nobody without the secret can make that call.
         if (wanted(setting_of(side.role)).first && counter && !side.unsure) {
-            // Not taken, and nothing after it on its sequence is until the sender starts again under the key. Its sender
-            // is told REJECTED, with the number of the first message not taken, under the Role's key
-            // ([A_REJECTED_MESSAGE_IS_SEALED_AND_SENT_AGAIN_V1]).
+            // [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1] (2 Dec 2026) John: "That is a
+            // hacker trying to break in." It is not taken, and nothing is said back to whoever sent it: no REJECTED,
+            // no reason. It is counted and said here, the first on a sequence and then each time the count doubles.
+            // (Until this its sender was told REJECTED under the Role's key and sent it again sealed.)
             rejected_++;
-            if (side.lost) return;
-            side.lost = true; side.state.clear();
-            say("[SEALED_IS_SEALED_V1] from " + far_ + " for '" + side.role + "', which is sealed: a plain message, rejected. Nothing of this sequence is taken from message number "
-                + std::to_string(side.got) + " until the sender starts again under the key");
-            hand(Item{SAY_REJECTED, stream, side.got, side.role});
+            side.plain_refused++;
+            if ((side.plain_refused & (side.plain_refused - 1)) == 0)
+                say("[SEALED_IS_SEALED_V1] from " + far_ + " for '" + side.role + "', which is sealed: a plain message, NOT TAKEN and not answered ("
+                    + std::to_string(side.plain_refused) + " on this sequence so far). Nothing sealed is affected");
             return;
         }
         side.sealed = false; side.key.clear();
@@ -1171,41 +1119,19 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
     if (counter == 0) {                                         // a call
         if (first4 == SWITCH_PROTOCOL && data.size() == 4) { protocol_in_++; side.state.clear(); say("from " + far_ + " for '" + side.role + "': SWITCH PROTOCOL read"); }
         else if (first4 == SWITCH_ENCRYPTION && data.size() == 4) { encryption_in_++; side.unsure = sealed;   /* only a switch said under the key lets plain frames follow */ side.state.clear(); say("from " + far_ + " for '" + side.role + "': SWITCH ENCRYPTION read: what follows is the new way"); }
-        else if (!sealed && (first4 == REJECTED || first4 == AGAIN || first4 == RECEIVED) && wanted(setting_of(side.role)).first) {
-            /* said plain of a sealed Role: it changes nothing here */
-        } else if (first4 == REJECTED && sealed) {
-            rejected_calls_in_++;
-            // The far end, which holds the Role's secret, says under its key that the Role is sealed: this end's copy of
-            // the setting is behind. It runs what this frame of the Role proved, and sends again from there.
-            const uint64_t first = number_in(data.data() + 4, data.size() - 4);
-            say("from " + far_ + " for '" + side.role + "': REJECTED: this end's messages from number " + std::to_string(first) + " were plain and the Role is sealed; they were not taken");
-            learn(side.role, side, 0);
-            hand(Item{SEND_AGAIN, stream, first, side.role});
-        } else if (first4 == AGAIN) {
-            again_in_++;
-            const uint64_t first = number_in(data.data() + 4, data.size() - 4);
-            side.state.clear();
-            if (first > side.got) {                             // the sender is past what this end has: it has not started again from what this end lacks
-                if (side.lost) hand(Item{SAY_REJECTED, stream, side.got, side.role});
-            } else if (side.lost || first < side.got) {
-                side.lost = false; side.skip = side.got - first;
-                say("from " + far_ + " for '" + side.role + "': the sender starts again from message number " + std::to_string(first) + "; this end has " + std::to_string(side.got));
-            }
-        } else if (first4 == RECEIVED) {
-            received_calls_in_++;
-            hand(Item{THEY_HAVE, stream, number_in(data.data() + 4, data.size() - 4), ""});
+        else if (first4 == REJECTED || first4 == AGAIN || first4 == RECEIVED) {
+            // The acknowledgement and send-again calls of the frame before v18. John, 1 Dec 2026: "Send does not need
+            // an ack and it is not retried. It is a tcp socket and is guaranteed in order delivery." This end sends
+            // none and does nothing with one it is sent by an end still on an earlier build; it says so once.
+            if (!retired_said_) { retired_said_ = true; say("from " + far_ + ": it sent an acknowledgement or send-again call of the frame before v18 (it is on an earlier build); this end does nothing with them"); }
         } else throw Gone("a call from " + far_ + " for '" + side.role + "' that this end does not know");
         return;
     }
     auto name = drivers().by_word.find(first4);
     if (first4.size() != 4 || name == drivers().by_word.end()) throw Gone("data from " + far_ + " for '" + side.role + "' begins with no registered protocol's word: refused");
     if (first4 != side.word) { side.word = first4; side.state.clear(); }
-    if (side.lost) return;                                      // (after a rejected one: not taken until the sender starts again)
     Message m;
     m.data = drivers().by_name[name->second].unpack(side.state, packet_id(counter, stream, reply), data.data() + 4, data.size() - 4);
-    if (side.skip) { side.skip--; return; }                     // sent again, and this end already had it
-    side.got++;
-    if (++side.since >= uint64_t(SAY_RECEIVED_EVERY)) { side.since = 0; hand(Item{SAY_RECEIVED, stream, side.got, side.role}); }
     m.role = side.role; m.sequence = stream; m.counter = counter; m.reply = reply;
     out.push_back(std::move(m));
 }

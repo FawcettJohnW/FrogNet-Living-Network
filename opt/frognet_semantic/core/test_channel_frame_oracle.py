@@ -6,6 +6,7 @@ docs/CHANNEL-FRAME-V16-RULINGS-20261129.md), checked between two ends on a real 
 
     python3 core/test_channel_frame_oracle.py
 """
+import time
 import os, sys, socket, tempfile, threading, queue, hashlib, time
 sys.path.insert(0, ".")
 from core import channel_frame as F
@@ -76,16 +77,19 @@ check(m and m[4] == b"three" and any("moved forward 1 step" in t for t in B.said
 A.setting = dict(A.setting, protection="chacha20-poly1305", number=79); A.link.setting_changed(R)
 A.link.submit(R, b"four"); m = get(B)
 check(m and m[4] == b"four", "5 a change of cipher at a point in the stream")
-# 6 a plain message for a sealed Role is rejected; its sender is told under the key, seals, and sends again in order
+# 6 a plain message for a sealed Role is "a hacker trying to break in" (John, 1 Dec 2026): not taken, and nothing said back
+# ([A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1]; until v18 its sender was told REJECTED and sent it again)
 A2, B2, at = pair(0, 0, plain, seal)
-for i in range(5): A2.link.submit(R, b"asked while behind %d" % i)
-got6 = [get(B2, 3.0) for _ in range(5)]
-check(all(got6) and [g[4] for g in got6] == [b"asked while behind %d" % i for i in range(5)] and B2.link.rejected >= 1 and A2.link.sent_again >= 1
-      and A2.why is None and B2.why is None and get(B2, 0.3) is None,
-      "6 plain messages for a sealed Role are rejected (%d), their sender is told REJECTED under the key, seals and sends %d again: each arrives once, in order, "
-      "and the connection stays" % (B2.link.rejected, A2.link.sent_again))
-B2.link.submit_reply(R, got6[0][1], got6[0][2], b"answer"); r6 = get(A2)
-check(r6 and r6[4] == b"answer", "6 and the reply to one of them comes back")
+was6 = A2.link.received
+for i in range(5): A2.link.submit(R, b"plain for a sealed Role %d" % i)
+got6 = [get(B2, 0.6) for _ in range(5)]
+time.sleep(0.3)
+check(not any(got6) and B2.link.rejected == 5 and A2.link.received == was6 and A2.why is None and B2.why is None,
+      "6 five plain messages for a sealed Role: none is taken (%d counted), nothing at all is sent back to their sender (%d bytes), and the connection stays"
+      % (B2.link.rejected, A2.link.received - was6))
+A2.setting = dict(seal); A2.link.setting_changed(R)
+A2.link.submit(R, b"sealed now"); m6 = get(B2, 3.0)
+check(m6 and m6[4] == b"sealed now", "6 and once that end's own setting says sealed and it switches in its stream, what it sends is taken")
 # 7 an end that is behind: a at step 0, b (the Role) at step 3. a's frame cannot open at b; b says HERE; a moves forward
 A3, B3, at = pair(0, 3, seal, dict(seal, step=3))
 A3.link.submit(R, b"from behind"); m = get(B3, 1.0); time.sleep(0.5)
@@ -210,6 +214,6 @@ body = F.PLAIN + W.link._id_out(F.packet_id(1, 0, False)) + b"TCP\x01plain after
 W.link.sock.sendall(F._varint(len(body)) + body)
 g3 = get(X, 0.8)
 check(g3 is None and X.link.rejected == 1 and X.why is None, "16 a switch call that is not under the key changes nothing: the plain message after it is rejected")
-check(F.BUILD.startswith("channel-frame-v17"), "the build is named (%s)" % F.BUILD)
+check(F.BUILD.startswith("channel-frame-v18"), "the build is named (%s)" % F.BUILD)
 print("RESULT", "PASS" if ok else "FAIL", F.BUILD)
 sys.exit(0 if ok else 1)

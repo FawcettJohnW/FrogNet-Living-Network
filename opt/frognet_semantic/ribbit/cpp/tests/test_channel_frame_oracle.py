@@ -7,6 +7,7 @@ nodes' own, core/channel_frame.py's Link, on real sockets: version 16 (docs/CHAN
     g++ -std=c++17 -O2 -fPIC -fvisibility=hidden -Iinclude -shared src/channel_frame.cpp src/channel_frame_c.cpp -o bin/libchannel_frame.so -lcrypto
     python3 tests/test_channel_frame_oracle.py            (from ribbit/cpp)
 """
+import time
 import os, sys, socket, threading, queue, hashlib, time, tempfile
 HERE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE_DIR, "..", "..", ".."))); sys.path.insert(0, os.path.join(HERE_DIR, "..", "python"))
@@ -114,31 +115,27 @@ for i in range(200):
     C.send(b"c %d" % i); m = get(P.got); ok &= bool(m) and m[4] == b"c %d" % i
     if m: P.link.submit_reply(R, m[1], m[2], b"p %d" % i); r = get(C.got); ok &= bool(r) and r[4] == b"p %d" % i
 time.sleep(0.3); k = C.c.counts()
-check(ok and k["calls"]["received"] == [3, 3] and P.link.calls["received"] == [3, 3] and C.ended is None and P.ended is None,
-      "200 round trips on a sealed Role: every one arrives, and each end said RECEIVED 3 times and was told 3 times (C++ %s, Python %s)" % (k["calls"]["received"], P.link.calls["received"]))
-# [A_REJECTED_MESSAGE_IS_SEALED_AND_SENT_AGAIN_V1] plain messages for a sealed Role, each way: rejected, their sender told
-# under the key, sealed and sent again in order on the same connection (a sealing raises the step: the sealed end is at step 1)
-WANT = [b"asked while behind %d" % i for i in range(5)]
+check(ok and k["calls"]["received"] == [0, 0] and P.link.calls["received"] == [0, 0] and C.ended is None and P.ended is None,
+      "200 round trips on a sealed Role: every one arrives, and neither end sent or was sent one acknowledgement [NO_ACK_NO_RESEND_V1] (C++ %s, Python %s)" % (k["calls"]["received"], P.link.calls["received"]))
+# [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1] plain messages for a sealed Role, each way: John, 1 Dec
+# 2026: "That is a hacker trying to break in." None is taken, nothing is said back, the connection stays; and once the sender's
+# own setting says sealed and it switches in its stream, what it sends is taken. (Until v18: REJECTED, and sent again sealed.)
+WANT = [b"plain for a sealed Role %d" % i for i in range(5)]
 a, b = socket.socketpair(); d1, d2 = secdir(), secdir(1)
 C = Cpp(a, True, d1, dict(plain)); P = Py(b, False, d2, seal(1))
 for w in WANT: C.send(w)
-got = [get(P.got, 3.0) for _ in WANT]; k = C.c.counts()
-check(all(got) and [g[4] for g in got] == WANT and P.link.rejected >= 1 and k["sent_again"] >= 1 and C.ended is None and P.ended is None and get(P.got, 0.3) is None,
-      "the Python end holds the Role sealed: the C++ end's plain messages are rejected (%d), it is told under the key, seals and sends %d again: each arrives once, in order, and the connection stays (%s %s)"
-      % (P.link.rejected, k["sent_again"], C.ended, P.ended))
-if all(got):
-    P.link.submit_reply(R, got[0][1], got[0][2], b"answer"); r = get(C.got)
-    check(bool(r) and r[4] == b"answer" and r[3], "and the reply to one of them comes back to the C++ end")
+got = [get(P.got, 0.6) for _ in WANT]; time.sleep(0.3); k = C.c.counts()
+check(not any(got) and P.link.rejected == 5 and k["received"] == 0 and C.ended is None and P.ended is None,
+      "the Python end holds the Role sealed: none of the C++ end's 5 plain messages is taken (%d counted), nothing is sent back to it (%d bytes), and the connection stays (%s %s)"
+      % (P.link.rejected, k["received"], C.ended, P.ended))
 a, b = socket.socketpair(); d1, d2 = secdir(1), secdir()
 C = Cpp(a, False, d1, seal(1)); P = Py(b, True, d2, dict(plain))
+was = P.link.received
 for w in WANT: P.link.submit(R, w)
-got = [get(C.got, 3.0) for _ in WANT]; k = C.c.counts()
-check(all(got) and [g[4] for g in got] == WANT and k["not_opened"] >= 1 and P.link.sent_again >= 1 and C.ended is None and P.ended is None and get(C.got, 0.3) is None,
-      "the C++ end holds the Role sealed: the Python end's plain messages are rejected (%d), it is told under the key, seals and sends %d again: each arrives once, in order, and the connection stays (%s %s)"
-      % (k["not_opened"], P.link.sent_again, C.ended, P.ended))
-if all(got):
-    C.reply(got[0], b"answer"); r = get(P.got)
-    check(bool(r) and r[4] == b"answer" and r[3], "and the reply to one of them comes back to the Python end")
+got = [get(C.got, 0.6) for _ in WANT]; time.sleep(0.3); k = C.c.counts()
+check(not any(got) and k["not_opened"] == 5 and P.link.received == was and C.ended is None and P.ended is None,
+      "the C++ end holds the Role sealed: none of the Python end's 5 plain messages is taken (%d counted), nothing is sent back to it (%d bytes), and the connection stays (%s %s)"
+      % (k["not_opened"], P.link.received - was, C.ended, P.ended))
 # an end that is behind, each way
 a, b = socket.socketpair(); d1, d2 = secdir(0), secdir(3)
 C = Cpp(a, True, d1, seal(0)); P = Py(b, False, d2, seal(3))

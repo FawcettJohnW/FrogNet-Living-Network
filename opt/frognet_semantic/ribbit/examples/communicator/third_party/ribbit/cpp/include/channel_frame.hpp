@@ -23,7 +23,9 @@
 //     machine, "frognet channel key\n" + the SENDING node's FNID + "\n" + the Role + "\n" + the number).
 //   * A SWITCH travels in the stream: the sender's next unit after its setting changed begins with the call (SWP or
 //     SWE), sealed the old way, and everything after it is the new way. Nothing is closed or opened for it.
-//   * A frame that does not open goes back for a retry (NOT OPENED, AGAIN), as in core/channel_frame.py.
+//   * [NO_ACK_NO_RESEND_V1] (v15, 2 Dec 2026) Nothing is acknowledged, kept or sent again. John: "Send does not need an ack
+//     and it is not retried. It is a tcp socket and is guaranteed in order delivery." A plain message for a sealed Role
+//     is not taken and nothing is said back to its sender ("That is a hacker trying to break in").
 //   * v14, 28 Nov 2026, as core/channel_frame.py v14 ([A_SWITCH_STATES_THE_SENDERS_NUMBER_V1],
 //     [THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1], [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1],
 //     [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1]): a sender states its number in the clear at every switch of
@@ -60,7 +62,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v14-20261202a (the frame of channel-frame-v17-20261202a) [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1]";
+constexpr const char* BUILD = "channel-frame-cpp-v15-20261202b (the frame of channel-frame-v18-20261202b) [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] [NO_ACK_NO_RESEND_V1]";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -72,7 +74,6 @@ constexpr const char* DEFAULT_PROTECTION = "aes-256-gcm";
 constexpr const char* DEFAULT_SECRETS = "/etc/frognet/channel_secrets";
 constexpr size_t MAX_FRAME = size_t(64) << 20;
 constexpr int STREAMS = 256;
-constexpr int SAY_RECEIVED_EVERY = 64;
 constexpr size_t TAG = 16;
 constexpr int MAX_STEPS_AHEAD = 100;   // John, 28 Nov 2026: "If we go too many generations (100?), it fails and must be reset by hand"
 
@@ -151,10 +152,10 @@ public:
     void when_owing(std::function<void()> wake) { wake_ = std::move(wake); }
 
     // The writer. Each returns one unit: bytes to put on the connection, whole and in order.
-    //   pack()   one message for a Role, behind whatever calls this end owes (a switch, RECEIVED). false, and no
+    //   pack()   one message for a Role, behind whatever calls this end owes (a switch). (Always true since v15: nothing is sent again. Before it: false, and no
     //            unit: this end is sending messages again because the far end asked; take next() until it has no
-    //            more, then pack. A program that cannot wait drops the message, as it would on a full connection.
-    //   next()   what this end owes the far end without being asked: calls, and messages sent again, one a unit.
+    //            more, then pack.)
+    //   next()   what this end owes the far end without being asked: a switch, HERE.
     //            false: nothing. A program that is not sending calls this after feed(), so its calls still go.
     //   undo()   the unit last returned did NOT go on the connection (none of it): this end is as it was before it.
     bool pack(const std::string& role, const Bytes& message, Bytes& unit);
@@ -198,16 +199,7 @@ private:
         Bytes key;
         Bytes secret;                               // [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] that secret, in memory: a receiving side moves it forward at a switch
         DriverState state;
-        // [A_REJECTED_MESSAGE_IS_SEALED_AND_SENT_AGAIN_V1] receiving:
-        bool lost = false;                          // a plain message was rejected; nothing is taken until the sender starts again
-        uint64_t got = 0;                           // messages taken, in order
-        uint64_t skip = 0;                          // messages the sender is sending again that this end already took
-        uint64_t since = 0;                         // messages taken since this end last said how many it has
-    };
-    struct KeptOne { uint64_t pid; bool reply; Bytes message; };
-    struct Kept {                                   // sending, one sequence: the messages not yet said to be received
-        std::deque<KeptOne> kept;
-        uint64_t base = 0;                          // how many messages came before kept[0]
+        uint64_t plain_refused = 0;                 // receiving: plain messages for this sealed Role that were not taken
     };
     struct Item { int kind; int stream; uint64_t n; std::string role; };   // what the reader (or anyone) hands the writer
     struct Out {                                    // everything the writer changes: copied whole for undo()
@@ -228,7 +220,6 @@ private:
     std::pair<int, Side*> out_side(Bytes& unit, const std::string& role, int stream);
     void call(Bytes& unit, int stream, Side& s, const Bytes& data);
     void message(Bytes& unit, Side& s, uint64_t pid, const Bytes& m);
-    void send_again(Bytes& unit, int stream, uint64_t first);
     void catch_up(Bytes& unit, int stream, Side& s);
     bool one(Bytes& unit, const std::string& role, int stream, uint64_t counter, bool reply, const Bytes& m);
     bool owed_into(Bytes& unit);
@@ -253,8 +244,6 @@ private:
     std::deque<Item> handed_;
     Out o_, before_;
     bool can_undo_ = false;
-    std::map<int, Kept> kept_;                      // the writer's; not in Out, so a message is not copied at every unit
-    int undo_kept_ = -1;                            // the sequence the unit that undo() takes back added a kept message to
     uint8_t nonce_head_[8];
     uint32_t nonce_n_ = 0;
     // the reader's
@@ -274,7 +263,8 @@ private:
     uint64_t last_counter_ = 0;
     std::map<int, std::string> named_in_;           // under guard_
     std::vector<std::pair<std::string, Setting>> learned_news_;   // under guard_
-    uint64_t received_ = 0, rejected_ = 0, protocol_in_ = 0, encryption_in_ = 0, rejected_calls_in_ = 0, again_in_ = 0, received_calls_in_ = 0;
+    uint64_t received_ = 0, rejected_ = 0, protocol_in_ = 0, encryption_in_ = 0;
+    bool retired_said_ = false;                     // a call of the frame before v18 was read from an end on an earlier build, and said
 };
 
 }  // namespace channel_frame
