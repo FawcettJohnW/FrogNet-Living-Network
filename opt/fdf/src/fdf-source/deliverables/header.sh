@@ -96,6 +96,9 @@ else
 fi
 # [WG_IMPL_RECORDED_V1 - T4b] the WireGuard implementation (the FrogNet installer recorded it; an older node records it here, once)
 /opt/fdf/bin/fdf-wg-impl --record || { echo "fdf-install: no usable WireGuard implementation (above)"; exit 1; }
+# [EVERYTHING_IS_RECORDED_V1] 1 Dec 2026: every FrogNet program on this node is on the flight record from its next start
+# (the services are restarted below): /var/lib/frognet/flight, switched by /etc/frognet/flight (off | events | io | calls)
+bash /opt/frognet_semantic/core/flight_install.sh || echo "fdf-install: the flight record was NOT set up (above); the install goes on"
 # [ONE_FILE_UPDATE_V1] the units this bundle ships, enabled; the DisasterComm pages' Apache conf enabled
 systemctl daemon-reload
 systemctl enable frognet-host.service fdf-inherit.service frognet-recorder.service >/dev/null 2>&1   # the apps: each its own service, fdf-app@APP.service, enabled by fdf-app ([EACH_APP_ITS_OWN_SERVICE_V1])
