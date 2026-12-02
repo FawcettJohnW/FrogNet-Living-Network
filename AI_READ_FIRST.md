@@ -945,6 +945,15 @@ switched, the design as built, and in its section 11.3 what is built and what is
   own log. Do not bring back an acknowledgement, a retry, a kept copy or a reason sent to a sender whose message was
   refused. (Before v16 a frame that did not open went back for a retry; v16 and v17 still acknowledged and re-sent
   plain messages for a sealed Role. All of that is gone.)
+- **An end that holds a Role unsealed and is told its number is behind**
+  (`[AN_END_HOLDING_THE_ROLE_UNSEALED_THAT_IS_TOLD_ITS_NUMBER_IS_BEHIND_V1]`, `core/channel_setting.py` v15, 2 Dec 2026).
+  With no ack and no resend in the frame, nothing tells a plain sender that the Role has been sealed: its plain messages
+  are not taken and not answered. A machine back from being away kept the unsealed setting it left with and was never
+  taken (simulator, `admin_state_tier` step 3, failed every time). What brings it in is a rule that was already there:
+  a daemon's refusal of a request outside the frame states the Role's number (`[A_REFUSAL_STATES_THE_NUMBER_V1]`). An
+  end holding the Role's own setting with no number now takes that number (it used to ignore it, holding a proved
+  setting), seals from the secret it holds, and reads the Role's own setting like any end. Do not bring back REJECTED,
+  AGAIN, or a HERE for a plain message.
 - **The full test for a real network** is `core/channel_test.py` (John, 2026-11-23: "a test that proves it works,
   both positive and negative"; "Make this a full test. I should be able to change the protocol and force a change
   of encryption during the run"). One command on any node holding the test Role's own secret. It is a distributed

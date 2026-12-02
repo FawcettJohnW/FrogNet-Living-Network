@@ -74,7 +74,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-BUILD = "channel-setting-kept-by-each-memory-host-v14-20261129c"
+BUILD = "channel-setting-kept-by-each-memory-host-v15-20261202a"
 SERVICE, VAR, SCOPE = "channel", "setting", "semantic"
 CONTROL_RAM = "databasehost_control.frognet"
 HOLD_S = 300.0
@@ -265,8 +265,12 @@ def _is_ahead_of(learned_now: Optional[dict], held: Optional[dict]) -> bool:
     there is what this end runs, over a setting at a lower step, until a setting at that step or later is read."""
     try:
         # (v16) a setting from before the Role was ever sealed names no step: it is at step 0, and a sealing raises the step
-        return bool(learned_now) and bool(held) and learned_now.get("step") is not None \
-            and int(learned_now["step"]) > int(held.get("step") or 0)
+        if not learned_now or not held:
+            return False
+        # [AN_END_HOLDING_THE_ROLE_UNSEALED_THAT_IS_TOLD_ITS_NUMBER_IS_BEHIND_V1] a number learned, over a setting that has none
+        if learned_now.get("learned") and learned_now.get("number") and not held.get("number"):
+            return True
+        return learned_now.get("step") is not None and int(learned_now["step"]) > int(held.get("step") or 0)
     except (TypeError, ValueError):
         return False
 
@@ -401,9 +405,18 @@ def learned(role: str, number: int, protection: Optional[str] = None, step: Opti
         return False
     with _lock:
         held = _rams.get(role)
-        if held is not None and not held.get("learned") and not _is_ahead_of({"step": step}, held):
+        # [AN_END_HOLDING_THE_ROLE_UNSEALED_THAT_IS_TOLD_ITS_NUMBER_IS_BEHIND_V1] (2 Dec 2026) An end that holds the Role's
+        # own setting with no number (not sealed) and is told a number is behind: the Role has been sealed since. Until
+        # frame v18 such an end was told REJECTED by the frame and sent again, sealed; John ruled that out ("no ack, no
+        # resend"; a plain message for a sealed Role is "a hacker trying to break in": not taken, not answered). A machine
+        # back from being away then kept the setting it left with, sent plain, and was never taken (simulator,
+        # admin_state_tier step 3). The daemon's refusal of a request outside the frame already states the number
+        # ([A_REFUSAL_STATES_THE_NUMBER_V1]); this end now takes it, seals, and reads the Role's own setting like any end.
+        unsealed_and_told = held is not None and not held.get("learned") and not held.get("number") and step is None
+        if held is not None and not held.get("learned") and not unsealed_and_told and not _is_ahead_of({"step": step}, held):
             return False                                 # this end holds the Role's own setting, and it is not behind
-        behind = held if held is not None and not held.get("learned") else None
+        behind = held if held is not None and not held.get("learned") and step is not None else None
+        stale = held is not None and not held.get("learned") and step is None
         new = {"number": int(number), "protection": protection or (held or {}).get("protection") or "aes-256-gcm",
                # the protocol: any the frame carries is read by the far end (each message says its protocol's word);
                # the carrier's default is used until the Role's own setting names one
@@ -422,9 +435,9 @@ def learned(role: str, number: int, protection: Optional[str] = None, step: Opti
               "is at number %d, step %d, %s. This end runs that from here, until it reads a setting at that step or later"
               % (time.time(), BUILD, role, behind.get("step"), behind.get("number"), int(step), int(number), int(step), new["protection"]), flush=True)
     else:
-        print("[CHANNEL-SETTING] %.6f %s [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] %s: this end holds no setting for it and was "
+        print("[CHANNEL-SETTING] %.6f %s [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] %s: this end %s and was "
               "told its number, %d: it seals with %s%s until the Role's own setting is read"
-              % (time.time(), BUILD, role, int(number), new["protection"],
+              % (time.time(), BUILD, role, "holds it not sealed, which is behind," if stale else "holds no setting for it", int(number), new["protection"],
                  " and this machine's secret advanced in memory to step %d" % step if secret is not None and step is not None else ""), flush=True)
     with _lock:
         every, _stamps_now = _rams_from_memories()
