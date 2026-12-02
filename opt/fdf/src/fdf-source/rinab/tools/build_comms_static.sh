@@ -13,6 +13,8 @@ else
 fi
 CXX="$GXX -O2 -g1 -pthread -std=c++17 -D__STDC_CONSTANT_MACROS -I$R/cpp/include -I$R/defaults/api -Isrc -I$DEPS/include $XI"
 mkdir -p $O/obj
+# [EVERYTHING_IS_RECORDED_V1] every compile and every link carries the flight record (the tree's ribbit/cpp/tools/flight_flags.sh and src/flight.cpp; the Communicator's vendored platform has neither)
+. $H/../../../../frognet_semantic/ribbit/cpp/tools/flight_flags.sh; CXX="$CXX $FLIGHT_CXX"; FLW="$(flight_obj "$CXX" $O/obj/flightobj) $FLIGHT_LD"
 SRC="$R/cpp/src/frogram.cpp $R/cpp/src/ram_client.cpp $R/cpp/src/ram_host.cpp $R/defaults/api/tuples.cpp src/ram/comms_ram.cpp
      src/fnav/net.cpp src/fnav/frame.cpp src/fnav/plane.cpp src/fnav/segment.cpp src/fnav/bearer.cpp src/media/transcode.cpp
      src/media/server.cpp src/media/speed.cpp src/media/main.cpp src/comms/call.cpp src/comms/audio.cpp src/comms/room.cpp src/comms/devices.cpp
@@ -22,9 +24,9 @@ ob() { for s; do printf '%s ' $O/obj/$(echo $s | tr / _).o; done; }
 L="-L$DEPS/lib -lavdevice -lavfilter -lavformat -lavcodec -lswscale -lswresample -lavutil -lvpx -lopus -lportaudio $XL -lm -ldl -static"
 # [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] 1 Dec 2026: comms-ram's connections are under the Role's frame: it
 # links the sealed stream, the frame and where the secrets are (src/comms/channel.cpp names the folder only: secrets_dir.cpp)
-$GXX -pthread -o $O/comms-ram $(ob src/ram/comms_ram.cpp $R/cpp/src/ram_host.cpp $R/cpp/src/frogram.cpp $R/cpp/src/sealed_stream.cpp $R/cpp/src/channel_frame.cpp src/comms/channel.cpp $R/cpp/src/ram_client.cpp $R/defaults/api/tuples.cpp) $XL -ldl -static
-$GXX -pthread -o $O/comms-media $(ob $R/cpp/src/sealed_stream.cpp src/media/main.cpp src/media/server.cpp src/media/speed.cpp src/media/transcode.cpp src/fnav/net.cpp src/fnav/frame.cpp src/fnav/plane.cpp src/fnav/segment.cpp src/fnav/bearer.cpp src/comms/call.cpp src/comms/audio.cpp src/comms/room.cpp src/comms/devices.cpp src/comms/channel.cpp $R/cpp/src/channel_frame.cpp $R/cpp/src/frogram.cpp $R/cpp/src/ram_client.cpp $R/defaults/api/tuples.cpp) $L
-$GXX -pthread -o $O/comms-channel $(ob $R/cpp/src/sealed_stream.cpp tools/comms_channel.cpp src/media/transcode.cpp src/fnav/net.cpp src/fnav/frame.cpp src/fnav/plane.cpp src/fnav/segment.cpp src/fnav/bearer.cpp src/comms/call.cpp src/comms/audio.cpp src/comms/room.cpp src/comms/devices.cpp src/comms/channel.cpp $R/cpp/src/channel_frame.cpp $R/cpp/src/frogram.cpp $R/cpp/src/ram_client.cpp $R/defaults/api/tuples.cpp) $L
+$GXX -pthread $FLW -o $O/comms-ram $(ob src/ram/comms_ram.cpp $R/cpp/src/ram_host.cpp $R/cpp/src/frogram.cpp $R/cpp/src/sealed_stream.cpp $R/cpp/src/channel_frame.cpp src/comms/channel.cpp $R/cpp/src/ram_client.cpp $R/defaults/api/tuples.cpp) $XL -ldl -static
+$GXX -pthread $FLW -o $O/comms-media $(ob $R/cpp/src/sealed_stream.cpp src/media/main.cpp src/media/server.cpp src/media/speed.cpp src/media/transcode.cpp src/fnav/net.cpp src/fnav/frame.cpp src/fnav/plane.cpp src/fnav/segment.cpp src/fnav/bearer.cpp src/comms/call.cpp src/comms/audio.cpp src/comms/room.cpp src/comms/devices.cpp src/comms/channel.cpp $R/cpp/src/channel_frame.cpp $R/cpp/src/frogram.cpp $R/cpp/src/ram_client.cpp $R/defaults/api/tuples.cpp) $L
+$GXX -pthread $FLW -o $O/comms-channel $(ob $R/cpp/src/sealed_stream.cpp tools/comms_channel.cpp src/media/transcode.cpp src/fnav/net.cpp src/fnav/frame.cpp src/fnav/plane.cpp src/fnav/segment.cpp src/fnav/bearer.cpp src/comms/call.cpp src/comms/audio.cpp src/comms/room.cpp src/comms/devices.cpp src/comms/channel.cpp $R/cpp/src/channel_frame.cpp $R/cpp/src/frogram.cpp $R/cpp/src/ram_client.cpp $R/defaults/api/tuples.cpp) $L
 # [A_SERVER_SAYS_WHY_IT_ENDED_V1] kept unstripped beside the build: `addr2line -Cfpe $O/unstripped/comms-media <addresses>` names where a FATAL line was
 mkdir -p $O/unstripped && cp $O/comms-ram $O/comms-media $O/comms-channel $O/unstripped/
 if [ "$A" = arm64 ]; then aarch64-linux-gnu-strip $O/comms-ram $O/comms-media $O/comms-channel; else strip $O/comms-ram $O/comms-media $O/comms-channel; fi

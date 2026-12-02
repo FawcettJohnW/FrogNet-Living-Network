@@ -13,10 +13,14 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-int flight_level(void); /* 0 off, 1 events, 2 io, 3 calls */
-void flight_ev(const char* event, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
-void flight_io(const char* event, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
-const char* flight_build(void);
+/* weak: a program built without src/flight.cpp (an example's own build script) still links, and says nothing */
+int flight_level(void) __attribute__((weak)); /* 0 off, 1 events, 2 io, 3 calls */
+void flight_ev(const char* event, const char* fmt, ...) __attribute__((weak, format(printf, 2, 3)));
+void flight_io(const char* event, const char* fmt, ...) __attribute__((weak, format(printf, 2, 3)));
+const char* flight_build(void) __attribute__((weak));
+/* the way to call them: the arguments are not even worked out unless the record is there and the level asks for them */
+#define FLIGHT_EV(...) do { if (flight_level && flight_level() >= 1) flight_ev(__VA_ARGS__); } while (0)
+#define FLIGHT_IO(...) do { if (flight_level && flight_level() >= 2) flight_io(__VA_ARGS__); } while (0)
 #ifdef __cplusplus
 }
 #endif

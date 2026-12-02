@@ -16,7 +16,7 @@ CXX  ?= g++
 # are in one place, $(PL)/tools/flight_flags.sh. The library Python loads keeps a record of its own (<program>-kart).
 FLIGHT_CXX := $(shell . $(PL)/tools/flight_flags.sh; echo $$FLIGHT_CXX)
 FLIGHT_LD  := $(shell . $(PL)/tools/flight_flags.sh; echo $$FLIGHT_LD)
-CXXFLAGS := -std=c++20 -O2 -pthread -D_GNU_SOURCE -I$(PL)/include $(FLIGHT_CXX) $(FLIGHT_DEF)
+CXXFLAGS = -std=c++20 -O2 -pthread -D_GNU_SOURCE -I$(PL)/include $(FLIGHT_CXX) $(FLIGHT_DEF)
 build/pic_flight.o build/a64pic/flight.o build/x64pic/flight.o: FLIGHT_DEF := -DFLIGHT_IN_A_LIBRARY=\"kart\"
 WARN := -Wall -Wextra -Werror -Wno-free-nonheap-object
 LIBS := -llz4 -lcrypto
@@ -56,7 +56,7 @@ lib/ribbit.py: $(KART)/ribbit.py | lib
 RINAB := ../../../../fdf/src/fdf-source/rinab
 ARM   ?= $(RINAB)/build/arm-deps
 ACXX  := aarch64-linux-gnu-g++
-AFLAGS := -std=c++20 -O2 -pthread -D_GNU_SOURCE -I$(PL)/include -I$(ARM)/lz4/lib -I$(ARM)/openssl/include $(FLIGHT_CXX) $(FLIGHT_DEF)
+AFLAGS = -std=c++20 -O2 -pthread -D_GNU_SOURCE -I$(PL)/include -I$(ARM)/lz4/lib -I$(ARM)/openssl/include $(FLIGHT_CXX) $(FLIGHT_DEF)
 ALIBS := $(ARM)/lz4/lib/liblz4.a $(ARM)/openssl/libcrypto.a
 XL    := /usr/lib/x86_64-linux-gnu
 SOFLAGS := -shared -pthread -fvisibility=hidden -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,--version-script=$(KART)/kartram.map -Wl,--no-undefined

@@ -40,6 +40,7 @@
 #include "socket_under.hpp"
 #include "ebr.hpp"
 #include "tcpdiag.hpp"
+#include "flight.h"        // [EVERYTHING_IS_RECORDED_V1] what only this program knows: which request, which session, how deep the queue
 // [SESSION_IS_LIVENESS_V1] the session a request arrived on (a number unique for the life of the process,
 // [SESSION_EPOCH_V1]); the vendor hears when a session starts (its peer address) and when it ends (RamHost::session_up,
 // session_down)
@@ -105,7 +106,7 @@ const double WAIT_MAX_S = 30.0;
 double wall() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 bool g_quiet = false;
 std::string LOG_TAG = "ram-host";                     // "<vendor>-ram", set by RamHost::start
-void logline(const std::string& m) { if (g_quiet) return; std::time_t t = std::time(nullptr); char b[32]; std::strftime(b, sizeof b, "%F %T", std::localtime(&t)); std::cout << "[" << LOG_TAG << "] " << b << " " << m << std::endl; }
+void logline(const std::string& m) { FLIGHT_EV("host.log", "%s", m.c_str()); if (g_quiet) return; std::time_t t = std::time(nullptr); char b[32]; std::strftime(b, sizeof b, "%F %T", std::localtime(&t)); std::cout << "[" << LOG_TAG << "] " << b << " " << m << std::endl; }
 
 // ---- wire helpers
 // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] (29 Nov 2026) A host whose subclass names a Role
@@ -534,6 +535,8 @@ public:
             std::cerr << "[ADAPTIVE_POOL_V1] pool: " << n << " threads (started " << started_.load() + 1 << ", retired "
                       << retired_.load() << ", wait trigger " << wait_ns() / 1000 << " us, idle exit " << idle_s() << " s)\n";
         started_.fetch_add(1, std::memory_order_relaxed);
+        FLIGHT_EV("pool.grow", "threads=%u started=%llu retired=%llu queued=%zu wait_trigger_us=%llu", n, (unsigned long long)started_.load(), (unsigned long long)retired_.load(),
+                  size_t(tail_.load(std::memory_order_relaxed) - head_.load(std::memory_order_relaxed)), (unsigned long long)(wait_ns() / 1000));
         std::thread([this] { worker(); }).detach();
     }
     // [WAIT_TIME_TRIGGER_V1] all workers may be busy with no push coming: the monitor grows the pool when the oldest
@@ -586,6 +589,7 @@ public:
             while (pop(f, t)) {
                 const uint64_t now = now_ns();
                 if (now > t && now - t > wait_ns() && backlog() && none_free()) maybe_grow();   // this one waited: so may the next
+                FLIGHT_IO("work.run", "waited_us=%llu queued=%zu threads=%u", (unsigned long long)(now > t ? (now - t) / 1000 : 0), size_t(tail_.load(std::memory_order_relaxed) - head_.load(std::memory_order_relaxed)), threads_.load(std::memory_order_relaxed));
                 f(); f = nullptr;
             }
             sleep_.fetch_add(ONE_SLEEPER, std::memory_order_seq_cst);  // free: a push may send us its wake
@@ -594,7 +598,8 @@ public:
             const bool timed_out = !sleep_for(seen, idle_s());
             const bool woken = leave_sleep();
             if (backlog()) continue;
-            if (timed_out && !woken) { threads_.fetch_sub(1, std::memory_order_acq_rel); retired_.fetch_add(1, std::memory_order_relaxed); return; }
+            if (timed_out && !woken) { const uint32_t left = threads_.fetch_sub(1, std::memory_order_acq_rel) - 1; retired_.fetch_add(1, std::memory_order_relaxed);
+                                       FLIGHT_EV("pool.retire", "threads=%u (idle %d s)", left, int(idle_s())); return; }
         }
     }
 private:
@@ -795,7 +800,9 @@ struct Session {
         }
     }
     void serve_follows();
-    void reply_locked(uint32_t seq, const std::string& frame) { std::string f = be32(seq) + frame; send_frame(ret, f); ceil.note(f.size() + 4); }
+    void reply_locked(uint32_t seq, const std::string& frame) { std::string f = be32(seq) + frame;
+        FLIGHT_IO("reply.out", "session=%llu seq=%u op=0x%02x B=%zu", (unsigned long long)epoch, seq, frame.size() > 4 ? unsigned(uint8_t(frame[4])) : 0u, f.size() + 4);
+        send_frame(ret, f); ceil.note(f.size() + 4); }
     // [ENGINES_IN_THE_SESSION_V1] Encode and send under one lock: the response reference moves in the order the reply
     // goes on the return socket, which is the order the client applies it. [HIGH_SPEED_DATA_SOCKET_V1] [DATA_MARKER_V1]
     // A reply that cannot be differenced (RESP_RAW) and would own the return socket longer than the ceiling puts its
@@ -1365,8 +1372,10 @@ void serve(int fd, std::string peer) {
     // it -- so it takes none; its refusal, if any, carries CELL_SEQ. [WRITER_SENDS_ITS_OWN_V1]
     std::string why_down; uint64_t cell_writes = 0;
     { FrameReader rd(fd); while (rd.frame(f)) {
-          if (f.size() > 5 && uint8_t(f[4]) == cellwire::OP_CELL_WRITE) { cell_write_frame(s, CELL_SEQ, f); ++cell_writes; }
-          else handle_frame(s, seq++, f); }
+          if (f.size() > 5 && uint8_t(f[4]) == cellwire::OP_CELL_WRITE) { FLIGHT_IO("cell.in", "session=%llu peer=%s n=%llu B=%zu", (unsigned long long)s->epoch, peer.c_str(), (unsigned long long)cell_writes, f.size());
+                                                                          cell_write_frame(s, CELL_SEQ, f); ++cell_writes; }
+          else { FLIGHT_IO("req.in", "session=%llu peer=%s seq=%u op=0x%02x B=%zu", (unsigned long long)s->epoch, peer.c_str(), seq, f.size() > 4 ? unsigned(uint8_t(f[4])) : 0u, f.size());
+                 handle_frame(s, seq++, f); } }
       why_down = rd.why; }
     logline("session down " + peer + " " + token + ": " + why_down + "; after " + std::to_string(seq) + " requests and " + std::to_string(cell_writes) + " cell writes" +
             (s->eng ? ", " + std::to_string(s->data_frames) + " replies (" + std::to_string(s->data_bytes) + " B) on the data socket" : "") +

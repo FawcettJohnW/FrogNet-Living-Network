@@ -1,5 +1,6 @@
 // Copyright (C) 2016-2026 Fawcett Innovations LLC
 // SPDX-License-Identifier: GPL-2.0-only
+#include "flight.h"
 #include "frogram.hpp"
 #include "socket_under.hpp"
 #define FR_CLOSE(fd) (socket_under::detach(fd), FR_CLOSE_RAW(fd))
@@ -452,6 +453,7 @@ struct Session::Impl {
     }
     static Pending::Joined* sealed_joins() { return reinterpret_cast<Pending::Joined*>(uintptr_t(1)); }
     static void finish(const std::shared_ptr<Pending>& p, const fnwp::Answer* a, const std::string& err) {
+        if (p && !err.empty()) FLIGHT_EV("client.call.FAILED", "%s", err.c_str());
         if (!p) return;
         // [A_CALL_IS_FINISHED_ONCE_V1] (John's nodes, 1 Dec 2026: claimants ended with "Segmentation fault" and "free():
         // invalid pointer" when a session went while its calls were being answered.) Two threads finish a call when
@@ -668,6 +670,9 @@ void Session::send_loop() {
         if (why.empty()) {
             try {
                 out(frame); if (via_data) flush(); d_->ceil.note(frame.size() + 4);
+                // [EVERYTHING_IS_RECORDED_V1] every call out and (below) every reply in: which, what kind, how big -- never what it carries
+                FLIGHT_IO("client.call.out", "session=%s seq=%u op=%u B=%zu%s %s %s body_B=%zu", token_.c_str(), seq, unsigned(uint8_t(frame[4])), frame.size() + 4, via_data ? " marker" : "",
+                          j.method.c_str(), j.path.substr(0, 120).c_str(), j.body.size());
                 trace("OUT seq=" + std::to_string(seq) + " op=" + std::to_string(uint8_t(frame[4])) + (via_data ? " marker" : "") + " " + j.method + " " + j.path.substr(0, 90) + " body=" + std::to_string(j.body.size()) + "B raw=" + (o.ctx->raw ? "y" : "n") + " " + j.body.substr(0, 300));
                 if (via_data) { d_->dsend->submit(seq, payload); d_->c_data_frames.fetch_add(1); d_->c_data_bytes.fetch_add(payload.size()); }
             } catch (const std::exception& e) { why = e.what(); }
@@ -708,6 +713,7 @@ void Session::apply_reply(const InFlight& inf, const std::string& reply) {
         for (auto& x : held) s->apply_reply(x.first, x.second); } } release{this, inf, landed};
     try {
         fnwp::ClientEngine::Step s = d_->eng->complete(inf.ctx, reply);
+        FLIGHT_IO("client.applied", "%s %s %s", inf.ctx->method.c_str(), inf.ctx->path.substr(0, 120).c_str(), s.done ? "done" : "resend");
         trace("APPLIED " + inf.ctx->method + " " + inf.ctx->path.substr(0, 90) + (s.done ? " done status=" + std::to_string(s.answer.status) : " resend"));
         if (s.done) {
             if (!inf.waiter && s.answer.status >= 400) d_->c_posts_refused.fetch_add(1);
@@ -719,6 +725,7 @@ void Session::apply_reply(const InFlight& inf, const std::string& reply) {
         j.ticket = inf.ticket; j.in_turn = inf.ticket != 0;          // the round trip happens in this call's turn
         d_->enqueue(std::move(j), true);                 // [CLIENT_LOCKLESS_V1] ahead of new requests
     } catch (const std::exception& e) {
+        FLIGHT_EV("client.APPLY_FAILED", "%s %s: %s", inf.ctx->method.c_str(), inf.ctx->path.substr(0, 120).c_str(), e.what());
         trace(std::string("APPLY FAILED ") + inf.ctx->method + " " + inf.ctx->path.substr(0, 90) + ": " + e.what());
         if (!inf.waiter) d_->c_posts_refused.fetch_add(1);
         Impl::finish(inf.waiter, nullptr, std::string("frogram: ") + e.what());
@@ -755,6 +762,7 @@ void Session::read_loop(int fd, bool data) {
                     rows->push_back(std::move(c)); }
                 tl_rows = std::move(rows); reply.resize(5);
                 d_->c_rows_wire.fetch_add(wire, std::memory_order_relaxed); }
+            FLIGHT_IO("client.reply.in", "session=%s seq=%u op=%u B=%zu", token_.c_str(), seq, unsigned(uint8_t(reply[4])), reply.size() + 4);
             trace("IN  seq=" + std::to_string(seq) + " op=" + std::to_string(uint8_t(reply[4])) + " " + std::to_string(reply.size()) + "B");
             if (Impl::Stream* st = d_->stream_of(seq)) {    // [FOLLOW_STREAM_V1] rows of a standing trigger, or its end
                 if (uint8_t(reply[4]) == OP_MEM_FOLLOW) { (*st->done)(reply.substr(5), std::string()); continue; }
@@ -796,6 +804,7 @@ void Session::read_loop(int fd, bool data) {
         bool claim = false;
         if (d_->dead_claim.compare_exchange_strong(claim, true, std::memory_order_acq_rel)) {
             d_->dead = why.empty() ? "connection closed" : why; d_->dead_set.store(true, std::memory_order_release);
+            FLIGHT_EV("client.session.dead", "session=%s to=%s:%d why: %s", token_.c_str(), host_.c_str(), port_, d_->dead.c_str());
         } else while (!d_->dead_set.load(std::memory_order_acquire)) std::this_thread::yield();
     }
     d_->landed.close();
