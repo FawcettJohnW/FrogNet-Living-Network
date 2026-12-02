@@ -72,20 +72,48 @@ def whose() -> str:
     return ""
 
 
+def _code(path):
+    """flight.py compiled. Compiling it takes 15 ms, at the start of every FrogNet Python program; so the compiled
+    code is kept beside it (__pycache__/flight.<python>.frognet), stamped with the source's size and time, and read
+    back while they still match. A cache that cannot be read or written is simply not used."""
+    import marshal
+    st = os.stat(path)
+    stamp = ("%d.%d.%s" % (st.st_size, st.st_mtime_ns, sys.version)).encode()
+    cache = os.path.join(os.path.dirname(path), "__pycache__", "flight.%s-%d%d.frognet" % (sys.implementation.cache_tag, sys.version_info[0], sys.version_info[1]))
+    try:
+        with open(cache, "rb") as f:
+            head = f.readline().rstrip(b"\n")
+            if head == stamp:
+                return marshal.loads(f.read())
+    except (OSError, ValueError, EOFError, TypeError):
+        pass
+    with open(path) as f:
+        code = compile(f.read(), path, "exec")
+    try:
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        tmp = "%s.%d" % (cache, os.getpid())
+        with open(tmp, "wb") as f:
+            f.write(stamp + b"\n" + marshal.dumps(code))
+        os.replace(tmp, cache)
+    except OSError:
+        pass
+    return code
+
+
 def begin() -> None:
     try:
         what = whose()
         if not what:
             return
-        import importlib.util
         here = os.path.dirname(os.path.abspath(__file__))
         flight = sys.modules.get("flight") or sys.modules.get("core.flight")
         if flight is None:
-            spec = importlib.util.spec_from_file_location("flight", os.path.join(here, "flight.py"))
-            flight = importlib.util.module_from_spec(spec)
+            path = os.path.join(here, "flight.py")           # (compiled and run here, not through importlib.util: loading
+            flight = type(sys)("flight")                     #  that costs every process a megabyte)
+            flight.__file__ = path
             sys.modules["flight"] = flight                 # one copy, whichever name the program imports it by
             sys.modules["core.flight"] = flight
-            spec.loader.exec_module(flight)
+            exec(_code(path), flight.__dict__)
         flight.start(what)
     except Exception as e:                                 # never the program's problem
         try:

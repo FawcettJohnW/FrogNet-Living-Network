@@ -45,7 +45,6 @@ What a socket carries is never written: only how many bytes.
 from __future__ import annotations
 
 import atexit
-import hashlib
 import os
 import socket as _socket
 import struct
@@ -53,7 +52,7 @@ import sys
 import threading
 import time
 
-BUILD = "flight-v3-20261201c"
+BUILD = "flight-v4-20261201d"
 LEVELS = {"off": 0, "events": 1, "io": 2, "calls": 3, "pedantic": 3}       # pedantic: another word for calls
 SWITCH = os.environ.get("FROGNET_FLIGHT_SWITCH", "/etc/frognet/flight")
 DIR = os.environ.get("FROGNET_FLIGHT_DIR", "/var/lib/frognet/flight")
@@ -123,6 +122,13 @@ def _name(n: int) -> str:
     return next((k for k, v in LEVELS.items() if v == n), str(n))
 
 
+def _print8(b: bytes) -> str:
+    """the first 8 characters of a value's SHA-256. hashlib is loaded when the first one is asked for, not at the
+    start: what the record adds to every process's memory is kept small (measured: 2.1 MB with it, see FLIGHT.md)"""
+    import hashlib
+    return hashlib.sha256(b).hexdigest()[:8]
+
+
 def val(name: str, v) -> str:
     """a value as it may be written: itself when it cannot be a secret, else its type, length and fingerprint"""
     if v is None or isinstance(v, (bool, int, float)):
@@ -132,9 +138,9 @@ def val(name: str, v) -> str:
         return repr(v)
     if isinstance(v, (bytes, bytearray, memoryview)):
         b = bytes(v)
-        return "<%s %dB %s>" % (type(v).__name__, len(b), hashlib.sha256(b).hexdigest()[:8])
+        return "<%s %dB %s>" % (type(v).__name__, len(b), _print8(b))
     if isinstance(v, str):
-        return "<str %d %s>" % (len(v), hashlib.sha256(v.encode("utf-8", "replace")).hexdigest()[:8])
+        return "<str %d %s>" % (len(v), _print8(v.encode("utf-8", "replace")))
     if isinstance(v, (list, tuple, set, frozenset, dict)):
         return "<%s %d>" % (type(v).__name__, len(v))
     return "<%s>" % type(v).__name__
@@ -149,7 +155,7 @@ def argv(args) -> str:
         low = a.lower()
         named = a.startswith("-") and any(x in low for x in _SECRET)
         if hide or (named and "=" in a) or (not a.startswith("-") and any(x in low for x in ("pass", "secret", "token", "-----begin"))):
-            out.append("<str %d %s>" % (len(a), hashlib.sha256(a.encode("utf-8", "replace")).hexdigest()[:8]))
+            out.append("<str %d %s>" % (len(a), _print8(a.encode("utf-8", "replace"))))
         else:
             out.append(a if len(a) <= 200 else a[:200] + "...(%d)" % len(a))
         hide = named and "=" not in a
@@ -411,15 +417,16 @@ def _hooks() -> None:
             ev("thread.end", name=self.name)
     threading.Thread.start, threading.Thread.run = start, run
 
-    import traceback
     was_thread, was_sys = threading.excepthook, sys.excepthook
 
     def thread_hook(a):
+        import traceback
         _write("thread.EXCEPTION", "thread=%s %s: %s | %s" % (getattr(a.thread, "name", "?"), a.exc_type.__name__, val("", str(a.exc_value)[:300]),
                                                                 " <- ".join("%s:%d:%s" % (os.path.basename(f.filename), f.lineno, f.name) for f in reversed(traceback.extract_tb(a.exc_traceback)[-12:]))), force=True)
         was_thread(a)
 
     def sys_hook(t, v, tb):
+        import traceback
         _write("process.EXCEPTION", "%s: %s | %s" % (t.__name__, val("", str(v)[:300]),
                                                       " <- ".join("%s:%d:%s" % (os.path.basename(f.filename), f.lineno, f.name) for f in reversed(traceback.extract_tb(tb)[-12:]))), force=True)
         was_sys(t, v, tb)
@@ -452,9 +459,49 @@ def _self_watch() -> None:
 
 
 def _children() -> None:
-    """Every process this one starts, and how each ended: the command line (secrets hidden), its pid, its exit
-    status and how long it ran. On subprocess.Popen, which is what subprocess.run, check_output and os.popen use."""
-    import subprocess
+    """Every process this one starts, and how each ended: the command line (secrets hidden), its pid, its exit status
+    and how long it ran. On subprocess.Popen, which is what subprocess.run, check_output and os.popen use. subprocess
+    is not loaded here for a program that never loads it: its Popen is given the record as the program imports it."""
+    if "subprocess" in sys.modules:
+        _children_of(sys.modules["subprocess"])
+    else:
+        class _WhenImported:                               # (no importlib here: loading it costs every process memory)
+            def find_spec(self, name, path=None, target=None):
+                if name != "subprocess":
+                    return None
+                sys.meta_path.remove(self)
+                spec = None
+                for finder in list(sys.meta_path):
+                    spec = finder.find_spec(name, path, target)
+                    if spec is not None:
+                        break
+                if spec is None or spec.loader is None:
+                    return spec
+                real = spec.loader.exec_module
+
+                def exec_module(module):
+                    real(module)
+                    try:
+                        _children_of(module)
+                    except Exception:
+                        pass
+                try:
+                    spec.loader.exec_module = exec_module
+                except Exception:
+                    pass
+                return spec
+        sys.meta_path.insert(0, _WhenImported())
+    real_system = os.system
+
+    def system(cmd):
+        t0 = time.monotonic()
+        rc = real_system(cmd)
+        _write("child.system", "status=%d ms=%.0f cmd: %s" % (rc, (time.monotonic() - t0) * 1000, argv(["sh", "-c", cmd])))
+        return rc
+    os.system = system
+
+
+def _children_of(subprocess) -> None:
     real_init, real_wait, real_poll = subprocess.Popen.__init__, subprocess.Popen.wait, subprocess.Popen.poll
 
     def init(self, args, *a, **kw):
@@ -481,15 +528,6 @@ def _children() -> None:
     def poll(self, *a, **kw):
         return _said(self, real_poll(self, *a, **kw))
     subprocess.Popen.__init__, subprocess.Popen.wait, subprocess.Popen.poll = init, wait, poll
-
-    real_system = os.system
-
-    def system(cmd):
-        t0 = time.monotonic()
-        rc = real_system(cmd)
-        _write("child.system", "status=%d ms=%.0f cmd: %s" % (rc, (time.monotonic() - t0) * 1000, argv(["sh", "-c", cmd])))
-        return rc
-    os.system = system
 
 
 class _Said:
