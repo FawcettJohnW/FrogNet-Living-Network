@@ -53,7 +53,7 @@ import sys
 import threading
 import time
 
-BUILD = "flight-v1-20261201a"
+BUILD = "flight-v2-20261201b"
 LEVELS = {"off": 0, "events": 1, "io": 2, "calls": 3}
 SWITCH = os.environ.get("FROGNET_FLIGHT_SWITCH", "/etc/frognet/flight")
 DIR = os.environ.get("FROGNET_FLIGHT_DIR", "/var/lib/frognet/flight")
@@ -131,6 +131,22 @@ def val(name: str, v) -> str:
     return "<%s>" % type(v).__name__
 
 
+def argv(args) -> str:
+    """a command line as it may be written: every word itself, except the word after an option whose name is a
+    secret's (--admin, --password, --key, ...) and any word that looks like one, which are fingerprints"""
+    out, hide = [], False
+    for a in list(args)[:40]:
+        a = a if isinstance(a, str) else (a.decode("utf-8", "replace") if isinstance(a, (bytes, bytearray)) else str(a))
+        low = a.lower()
+        named = a.startswith("-") and any(x in low for x in _SECRET)
+        if hide or (named and "=" in a) or (not a.startswith("-") and any(x in low for x in ("pass", "secret", "token", "-----begin"))):
+            out.append("<str %d %s>" % (len(a), hashlib.sha256(a.encode("utf-8", "replace")).hexdigest()[:8]))
+        else:
+            out.append(a if len(a) <= 200 else a[:200] + "...(%d)" % len(a))
+        hide = named and "=" not in a
+    return " ".join(out)
+
+
 def _open() -> None:
     global _fd, _size, _path
     os.makedirs(DIR, exist_ok=True)
@@ -144,8 +160,9 @@ def _write(event: str, text: str = "", force: bool = False) -> None:
     if _fd < 0 or (not force and _level < 1):
         return
     t = time.time()
-    line = ("%s.%06d %s %s[%d] thr=%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)), int((t % 1) * 1e6), _node, _what,
-                                                 os.getpid(), threading.current_thread().name, event, text)).encode("utf-8", "replace")
+    lt = time.localtime(t)                                # the node's own clock and its offset from UTC: nodes are in different zones
+    line = ("%s.%06d%s %s %s[%d] thr=%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", lt), int((t % 1) * 1e6), time.strftime("%z", lt), _node, _what,
+                                                   os.getpid(), threading.current_thread().name, event, text)).encode("utf-8", "replace")
     with _lock:
         try:
             if _size + len(line) > CAP:                   # this file is full: it becomes .1 and a new one begins
@@ -391,10 +408,66 @@ def _self_watch() -> None:
                 pass
 
 
-def start(what: str) -> None:
+def _children() -> None:
+    """Every process this one starts, and how each ended: the command line (secrets hidden), its pid, its exit
+    status and how long it ran. On subprocess.Popen, which is what subprocess.run, check_output and os.popen use."""
+    import subprocess
+    real_init, real_wait, real_poll = subprocess.Popen.__init__, subprocess.Popen.wait, subprocess.Popen.poll
+
+    def init(self, args, *a, **kw):
+        t0 = time.monotonic()
+        words = [args] if isinstance(args, (str, bytes)) else list(args)
+        try:
+            real_init(self, args, *a, **kw)
+        except BaseException as e:
+            ev("child.NOT_STARTED", error=type(e).__name__, errno=getattr(e, "errno", None), cmd=None)
+            _write("child.cmd", "pid=? " + argv(words if not kw.get("shell") else ["sh", "-c"] + words))
+            raise
+        self._flight_t0, self._flight_said = t0, False
+        _write("child.start", "pid=%d shell=%s cwd=%s cmd: %s" % (self.pid, bool(kw.get("shell")), val("cwd", kw.get("cwd")), argv(words)))
+
+    def _said(self, rc):
+        if rc is not None and not getattr(self, "_flight_said", True):
+            self._flight_said = True
+            _write("child.end", "pid=%d status=%d ms=%.0f%s" % (self.pid, rc, (time.monotonic() - self._flight_t0) * 1000, " (ended by signal %d)" % -rc if rc < 0 else ""))
+        return rc
+
+    def wait(self, *a, **kw):
+        return _said(self, real_wait(self, *a, **kw))
+
+    def poll(self, *a, **kw):
+        return _said(self, real_poll(self, *a, **kw))
+    subprocess.Popen.__init__, subprocess.Popen.wait, subprocess.Popen.poll = init, wait, poll
+
+    real_system = os.system
+
+    def system(cmd):
+        t0 = time.monotonic()
+        rc = real_system(cmd)
+        _write("child.system", "status=%d ms=%.0f cmd: %s" % (rc, (time.monotonic() - t0) * 1000, argv(["sh", "-c", cmd])))
+        return rc
+    os.system = system
+
+
+def _forked() -> None:
+    """In the child of a fork: its own file under its own pid, its own lock (the parent's may have been held by a
+    thread that does not exist here) and its own watch thread."""
+    global _lock, _fd
+    _lock = threading.Lock()
+    was = _path
+    try:
+        _open()
+        _write("process.start", "%s FORKED from pid %d, whose record is %s; level=%s argv: %s" % (BUILD, os.getppid(), was, _name(_level), argv(getattr(sys, "orig_argv", None) or sys.argv)),
+               force=True)
+        threading.Thread(target=_self_watch, name="flight-watch", daemon=True).start()
+    except Exception:
+        pass
+
+
+def start(what: str, say: bool = True) -> None:
     """This process is recorded from here on, as `what` (daemon, proxy, tunnel-daemon, fdf-app, race, ...). Called
-    once, first thing, by every FrogNet Python program. It can never end the program: whatever fails here is said on
-    stderr and the program goes on unrecorded."""
+    once, before the program's first line, by core/flight_site.py for every FrogNet Python program. It can never end
+    the program: whatever fails here is said on stderr and the program goes on unrecorded."""
     global _started, _what, _node, _level
     if _started:
         return
@@ -405,12 +478,19 @@ def start(what: str) -> None:
         _started = True
         _socket.socket = FlightSocket
         _hooks()
+        _children()
+        os.register_at_fork(after_in_child=_forked)
         _apply_profile()
-        _write("process.start", "%s level=%s switch=%s file=%s argv=%s python=%s" % (BUILD, _name(_level), SWITCH, _path, val("argv", " ".join(sys.argv)[:120]),
-                                                                                     sys.version.split()[0]), force=True)
-        real = threading.Thread(target=_self_watch, name="flight-watch", daemon=True)
-        real.start()
-        print("[FLIGHT] %s %s is recorded at level %s in %s; the switch is %s (off | events | io | calls)" % (BUILD, _what, _name(_level), _path, SWITCH),
-              file=sys.stderr, flush=True)
+        try:
+            cwd = os.getcwd()
+        except OSError:
+            cwd = "?"
+        _write("process.start", "%s level=%s switch=%s file=%s ppid=%d cwd=%s python=%s unit=%s argv: %s" % (
+            BUILD, _name(_level), SWITCH, _path, os.getppid(), cwd, sys.version.split()[0], os.environ.get("INVOCATION_ID", "-")[:8],
+            argv(getattr(sys, "orig_argv", None) or sys.argv)), force=True)
+        threading.Thread(target=_self_watch, name="flight-watch", daemon=True).start()
+        if say and os.environ.get("INVOCATION_ID"):       # a service says it once in its journal; a command says nothing
+            print("[FLIGHT] %s %s is recorded at level %s in %s; the switch is %s (off | events | io | calls)" % (BUILD, _what, _name(_level), _path, SWITCH),
+                  file=sys.stderr, flush=True)
     except Exception as e:
         print("[FLIGHT] %s NOT RECORDED: %s: %r" % (what, type(e).__name__, e), file=sys.stderr, flush=True)
