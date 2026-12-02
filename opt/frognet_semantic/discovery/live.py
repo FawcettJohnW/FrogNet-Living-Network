@@ -849,7 +849,7 @@ def main():
         except OSError:
             _was = []
         _now = _AH.ip_of(out["etc_hosts"], "databasehost_control.frognet")
-        if _now and _now != _AH.ip_of(_was, "databasehost_control.frognet"):
+        if _now:                                  # [A_CONTROLRAM_BACK_AT_THE_SAME_ADDRESS_IS_GIVEN_THE_CONFIGURATIONS_V1] every election, not only a move
             _AH.write_configs_again(_now, logger=logger)
         out["etc_hosts"] = _AH.commit(out["etc_hosts"], logger=logger)
         logger(f"SERVICE_BARRIERS ready={sorted(_ready_roles)} "
