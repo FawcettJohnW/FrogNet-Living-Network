@@ -16,7 +16,8 @@ kept for.
     --only RE            only lines whose event or text matches the regular expression
     --node N --what W    only that node / that program (substring)
     --trouble            only what went wrong: every exception, fatal signal, stall, failed call, failed or reset
-                         connection, far end gone, non-zero exit status, refused or failed request, level change
+                         connection, non-zero exit status, refused or failed request, level change (a far end closing
+                         its side, sock.eof, is how most connections end and is not listed: --only sock.eof)
     --counts             how many of each event each program of each node wrote, and the span each file covers
     --pair               every TCP connection seen at BOTH ends: the bytes one end sent against the bytes the other
                          received, range by range of the stream, with how long each took to arrive, what was sent and
@@ -40,7 +41,7 @@ import sys
 import time
 
 LINE = re.compile(r"^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\.(\d{6})([+-])(\d\d)(\d\d) (\S+) (\S+)\[(\d+)\] thr=(\S+) (\S+) ?(.*)$")
-TROUBLE = re.compile(r"EXCEPTION|SIGNAL|STALLED|FAILED|NOT_STARTED|NOT RECORDED|\.error$|\.timeout$|^sock\.eof$|^cmd\.status$|^php\.(ERROR|refused|slow)$|^flight\.level$|^client\.session\.dead$|^thread\.NOT")
+TROUBLE = re.compile(r"EXCEPTION|SIGNAL|STALLED|FAILED|NOT_STARTED|NOT RECORDED|\.error$|\.timeout$|^cmd\.status$|^php\.(ERROR|refused|slow)$|^flight\.level$|^client\.session\.dead$|^thread\.NOT")
 RANGE = re.compile(r"\b(tx|rx)=\[(\d+)\.\.(\d+)\)")
 ENDS = re.compile(r"\blocal=(\S+) peer=(\S+)")
 TOTALS = re.compile(r"\btx_B=(\d+) rx_B=(\d+)")

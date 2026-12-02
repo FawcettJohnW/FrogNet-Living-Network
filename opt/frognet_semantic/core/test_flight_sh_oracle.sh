@@ -40,11 +40,12 @@ for lv in off events io calls; do rm -rf "$T/rec"; got=$(rec $lv "$T/opt/frognet
 L=$(cat "$T"/rec/*.job.*.log)
 grep -q 'process.start flight-sh-v' <<<"$L" && grep -q 'argv: .*job.sh --admin <str 11>' <<<"$L"; check $? "the script starting, with its command line; the word after --admin is its length" "$(head -1 <<<"$L")"
 grep -q ' cmd job.sh:4:f: grep -q nothing /dev/null' <<<"$L"; check $? "every command before it runs, inside functions too, as written in the script" ""
-grep -q 'cmd.status status=4 .*bash -c' <<<"$L"; check $? "a command that ended with a status other than 0, and the status" ""
+grep -q 'cmd.status status=4 .*bash -c' <<<"$L"; check $? "at io: a command that ended with a status other than 0, and the status" ""
 grep -q 'script.end status=5' <<<"$L"; check $? "the script ending with its exit status, though it has an EXIT trap of its own" "$(tail -2 <<<"$L")"
 ! grep -rq 'hunter2\|PASSWORDX' "$T/rec"; check $? "no value is written: the secret in a variable and the one on the command line are not in the record" ""
 ls "$T"/rec/*.bash.*.log >/dev/null 2>&1 && grep -q 'started_by=job\[' "$T"/rec/*.bash.*.log; check $? "a bash -c started by a recorded script is recorded, and says who started it" "$(ls "$T/rec")"
-rm -rf "$T/rec"; got=$(rec events "$T/opt/frognet_semantic/x/dies.sh"); [ "$got" = "$(printf 'before\nexit=1')" ] && grep -q 'script.end status=1' "$T"/rec/*.dies.*.log; check $? "a script ended by set -e ends the same way, and its end and the failed command are recorded" "$got"
+rm -rf "$T/rec"; rec events "$T/opt/frognet_semantic/x/job.sh" >/dev/null; n=$(cat "$T"/rec/*.job.*.log | grep -c 'cmd\.'); [ "$n" -le 1 ]; check $? "at events a status the script was testing (an if, a || , a grep that found nothing) is not written: only failures nothing tested" "$(cat "$T"/rec/*.job.*.log | grep 'cmd\.' | head -3)"
+rm -rf "$T/rec"; got=$(rec events "$T/opt/frognet_semantic/x/dies.sh"); [ "$got" = "$(printf 'before\nexit=1')" ] && grep -q 'script.end status=1' "$T"/rec/*.dies.*.log && grep -q 'cmd.FAILED status=1 at dies.sh:4' "$T"/rec/*.dies.*.log; check $? "a script ended by set -e ends the same way, and its end and the failed command are recorded" "$got"
 want=$(plain "$T/opt/frognet_semantic/x/ret.sh"); rm -rf "$T/rec"; got=$(rec io "$T/opt/frognet_semantic/x/ret.sh"); [ "$got" = "$want" ]; check $? "a script with a RETURN trap of its own runs as it did (recorded without functrace)" "$(diff <(echo "$want") <(echo "$got") | head -4)"
 rm -rf "$T/rec"; got=$(rec io "$T/else/job.sh" --admin a:PASSWORDX); [ "$got" = "$(plain else/job.sh --admin a:PASSWORDX)" ] && [ ! -e "$T/rec" ]; check $? "a script that is not FrogNet's is untouched: nothing written" "$(ls "$T/rec" 2>&1 | head -2)"
 # the assumption functrace rests on: no shipped script other than the ones that say so in their own text uses a RETURN or DEBUG trap from a sourced file

@@ -1,1 +1,1 @@
-import os, sys; p = (os.environ.get("FROGNET_FLIGHT_SITE") or "/opt/frognet_semantic/core/flight_site.py"); exec(compile(open(p).read(), p, "exec"), {"__file__": p, "__name__": "frognet_flight_site"}) if os.path.exists(p) else None
+import os, sys; p = (os.environ.get("FROGNET_FLIGHT_SITE") or "/opt/frognet_semantic/core/flight_site.py"); exec(compile((lambda f: (f.read(), f.close())[0])(open(p)), p, "exec"), {"__file__": p, "__name__": "frognet_flight_site"}) if os.path.exists(p) else None

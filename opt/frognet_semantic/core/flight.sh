@@ -15,9 +15,11 @@
 #
 #   level    what is written
 #   events   the script starting (its command line, pid, parent, who started it) and ending (its exit status, how long
-#            it ran); every command that ended with a status other than 0, with its line and the status
+#            it ran); every command that FAILED: ended with a status other than 0 and was not being tested by the
+#            script (not an if's or while's condition, not the left of && or ||): bash's own rule for its ERR trap
 #   io       events, and every command before it runs: file, line, function, and the command AS WRITTEN IN THE SCRIPT
-#            (variables not expanded: a value is never written, so a secret in a variable is never written)
+#            (variables not expanded: a value is never written, so a secret in a variable is never written); and
+#            every status other than 0, tested or not
 #   calls    the same as io
 # The time a command took is the time to the next line of the same script.
 #
@@ -25,7 +27,7 @@
 # off | events | io | calls; no file: events. A running script looks again when the second changes.
 # WHERE: /var/lib/frognet/flight/<node>.<script>.<pid>.log (FROGNET_FLIGHT_DIR).
 #
-# What it does to the script: a DEBUG trap and an EXIT trap, and functrace (set -T) so that commands inside functions
+# What it does to the script: a DEBUG trap, an ERR trap and an EXIT trap, and functrace and errtrace (set -T -E) so that commands inside functions
 # are recorded too. A script that sets its own EXIT trap keeps it: this file's line goes in front of it, with $? as
 # the script's trap expects it. A script that itself uses a RETURN or DEBUG trap is recorded without functrace, since
 # functrace would change when its own trap runs: its functions are then recorded as one command each.
@@ -100,11 +102,17 @@ __fl_debug() {                          # before every command: $1 the status of
     if [ "$__fl_level" -ge 1 ]; then
         # the status is the one in $? as this line was reached; the command it belongs to is the one that ran just
         # before, which is the last one recorded unless that was a ( subshell ), whose commands are on their own thr=
-        if [ "$st" != 0 ]; then __fl_say cmd.status "status=$st on reaching ${BASH_SOURCE[1]##*/}:$2; the last command recorded before it: ${__fl_last:-(none)}"; fi
+        if [ "$st" != 0 ] && [ "$__fl_level" -ge 2 ]; then __fl_say cmd.status "status=$st on reaching ${BASH_SOURCE[1]##*/}:$2; the last command recorded before it: ${__fl_last:-(none)}"; fi
         case ${c,,} in *pass*|*secret*|*token*|*-----begin*) c="<a command that names a secret, ${#c} characters>";; esac
         __fl_last="${BASH_SOURCE[1]##*/}:$2:${3:-main}: ${c:0:300}"
         [ "$__fl_level" -lt 2 ] || __fl_say cmd "$__fl_last"
     fi
+    return 0
+}
+__fl_err() {                            # a command failed and nothing in the script was testing it (bash's own rule for ERR:
+    # not the condition of an if or while, not the left of && or ||, not after !): $1 its status, $2 the line, $3 the function
+    case $3 in __fl_*) return 0;; esac
+    [ "${__fl_level:-1}" -lt 1 ] || __fl_say cmd.FAILED "status=$1 at ${BASH_SOURCE[1]##*/}:$2:${3:-main}; the last command recorded: ${__fl_last:-(none)}"
     return 0
 }
 __fl_ret() { return "$1"; }
@@ -141,6 +149,7 @@ export BASH_ENV="${BASH_ENV:-${BASH_SOURCE[0]}}"
 
 __fl_own=; [ ! -f "$0" ] || IFS= read -r -d '' __fl_own < "$0" 2>/dev/null
 case $__fl_own in *trap*RETURN*|*trap*DEBUG*) ;; *) set -T;; esac      # see the header: functrace only where it cannot change the script
+case $__fl_own in *trap*ERR*) ;; *) set -E; trap '__fl_err $? $LINENO "${FUNCNAME[0]-}"' ERR;; esac   # and errtrace only where the script has no ERR trap of its own
 unset __fl_own
 trap '__fl_end $?' EXIT
 trap '__fl_debug $? $LINENO "${FUNCNAME[0]-}" "$_"' DEBUG        # "$_" last: bash leaves $_ as the script had it
