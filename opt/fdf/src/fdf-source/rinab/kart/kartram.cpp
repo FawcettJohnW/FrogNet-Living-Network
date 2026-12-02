@@ -13,6 +13,7 @@
 //   kr_call_many(h, method, path, bodies, &err)       many calls in flight at once; returns when all are answered
 //   kr_call_text(h, method, path, body, timeout_s, &err)  the same, answered as text (FD&F's held op=rina_block wait)
 //   kr_refused(h)                                     how many posted writes the region refused so far
+//   kr_newest(h, service, variable, &err)             the newest id in a family now: where "from now" begins
 //   kr_close(h); kr_free(s)
 // A failure returns NULL / -1 and sets *err (free it with kr_free). Nothing is retried here: the caller says it.
 #include "frogram.hpp"
@@ -124,5 +125,12 @@ KR_API char* kr_call_text(void* h, const char* method, const char* path, const c
     KR* k = static_cast<KR*>(h);
     try { return dupe(k->s.call_text(method, path, body ? body : "", timeout_s)); }
     catch (const std::exception& e) { fail(err, e.what()); return nullptr; }
+}
+// [NEWEST_ID_V1] the newest id written to a family now (variable "": the whole service): where a reader that wants only
+// what is written from now on begins. -1 and *err when it could not be asked.
+KR_API long long kr_newest(void* h, const char* s, const char* v, char** err) {
+    KR* k = static_cast<KR*>(h);
+    try { frogram::Memory m(k->s, k->api); return (long long)m.newest_id(s ? s : "", v ? v : ""); }
+    catch (const std::exception& e) { fail(err, e.what()); return -1; }
 }
 KR_API long long kr_refused(void* h) { return (long long)static_cast<KR*>(h)->s.stats().posts_refused; }

@@ -29,7 +29,7 @@
 #                  the race itself uses (the simulator gives each SARA its own shaped link to the store)
 # --store postgres Brandon's PostgresClaimStore, unmodified: each claimant and the controller connect to the Postgres
 #                  named by their own WS_PG_DSN (never written to the memory). The go still comes through the memory.
-import argparse, hashlib, json, os, random, re, secrets, sys, threading, time
+import argparse, collections, hashlib, json, os, random, re, secrets, sys, threading, time
 
 import ribbit
 from ribbit_claim_store import BUILD, RibbitClaimStore
@@ -198,6 +198,31 @@ def claimant(a):
             else:
                 store = stores.get(g["store"]) or stores.setdefault(g["store"], make_store(g["store"], a.store_ram or a.ram or fdf_where(), who))
             tickets = ticket_ids(g["run"], g["tickets"]); random.shuffle(tickets)
+            if g.get("offered") and store is p:
+                # [A_CLAIMANT_READS_WHAT_IS_OFFERED_AND_STOPS_WHILE_IT_WORKS_V1] this claimant holds a read on WorldShepherd's
+                # tickets and claims each as it is created and offered to it. While it claims a lot and takes in what it
+                # won it holds no read: the others are offered what is created meanwhile. It is told the run's tickets
+                # are all created by its controller saying so of itself, after the last of them.
+                offers, mine = store.offered(), set(tickets)
+                p.keep(S, "ready." + g["run"], who, {"at": time.time()})
+                answers, t0, t1 = [], None, None
+                for created, said in offers:
+                    lot = [(t, sha, g["now"]) for t, sha, _ in created if t in mine]
+                    if lot:
+                        t0 = t0 or time.perf_counter()
+                        answers += [(t, c.ok, c.reason, ms / 1000.0) for (t, _, _), (c, ms) in zip(lot, store.claim_many(lot))]
+                        t1 = time.perf_counter()
+                    if any(b.get("registered") == g["run"] for b in said.values()):
+                        break
+                dt = (t1 - t0) if t0 else 0.0
+                won, reasons, each = [t for t, ok, _, _ in answers if ok], {}, sorted(d for _, _, _, d in answers) or [0.0]
+                for _, ok, why, _ in answers:
+                    if not ok: reasons[why] = reasons.get(why, 0) + 1
+                p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": len(answers), "s": dt, "memories": p.replaced - on, "answered_here": 0,
+                       "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
+                print("[race] claimant %s: run %s (%s): %d claims in %.3f s, won %d; each ticket claimed as it was created and offered, in lots of what one read brought%s" % (who, g["run"], g["store"], len(answers), dt, len(won),
+                      "; the memory was replaced %d time(s) during it" % (p.replaced - on) if p.replaced > on else ""), flush=True)
+                continue
             def claim_one(t):
                 t1 = time.perf_counter()
                 c = store.claim(ticket_id=t, ticket_sha256=hashlib.sha256(t.encode()).hexdigest(), now=g["now"])
@@ -216,8 +241,9 @@ def claimant(a):
             for _, ok, why, _ in answers:
                 if not ok: reasons[why] = reasons.get(why, 0) + 1
             each.sort()
-            for t in won:                                      # each win is its own cell, in the winner's own space, and kept
-                p.keep(S, "won." + g["run"], t + "|" + who, {"t": t})
+            if store is not p:                                 # another store: each win is said in a cell of the winner's own
+                for t in won:                                  # (the memory's own store says it itself: (<winner>, claimed, <ticket>))
+                    p.keep(S, "won." + g["run"], t + "|" + who, {"t": t})
             p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": len(tickets), "s": dt, "memories": p.replaced - on,
                    "answered_here": getattr(store, "answered_here", 0) - (here if store is p else 0),
                    "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
@@ -274,6 +300,18 @@ def controller(a):
     tickets = ticket_ids(run, a.tickets)
     print("[race] controller: [TICKETS_ARE_REGISTERED_AT_ONCE_V1] %s; %d claimant(s) present: %s; registering %d ticket(s); each claimant's claims on %s"
           % (BUILD.split(" [")[0], len(cans), " ".join(sorted(cans)), len(tickets), "%d threads" % a.threads if a.threads else "as many threads as its calls need: one more when a call has waited"), flush=True)
+    racers = sorted(cans)                                    # the claimants this run is run with
+    offered = hasattr(store, "offered") and not a.threads
+    if offered:
+        # [A_CLAIMANT_READS_WHAT_IS_OFFERED_AND_STOPS_WHILE_IT_WORKS_V1] (John, 2 Dec 2026: "The API in the RAM manager creates
+        # the ticket object in the RAM manager, and all of the systems with a held read on the family are notified. The
+        # first one to claim the ticket ... wins.") The go comes first: each claimant holds its read on the tickets and
+        # says it is ready. Then the tickets are created, and each is claimed as it is offered.
+        p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": 0, "offered": 1})
+        ready, ymarks = set(), {}
+        while len(ready & set(racers)) < len(racers):
+            ready |= {c["instance"] for c in p.cells_after(S, "ready." + run, ymarks) if c["bag"]}
+        print("[race] controller: run %s: go written; %d claimant(s) hold a read on the tickets; creating %d ticket(s)" % (run, len(racers), len(tickets)), flush=True)
     t0 = time.perf_counter()
     # [TICKETS_ARE_REGISTERED_AT_ONCE_V1] (2026-11-25: 4,000 tickets, one register() after another, each waiting for
     # its own read: the run's first minutes were the issuer's round trips.) A register is one cell of the issuer's own
@@ -298,9 +336,12 @@ def controller(a):
     else:
         run_each(tickets, register_one, 0, "the controller's registering")
     reg_s = time.perf_counter() - t0
-    racers = sorted(cans)                                    # the claimants this run is run with
-    p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": a.threads or 0})
-    print("[race] controller: run %s: go written; waiting for %d result(s)" % (run, len(racers)), flush=True)
+    if offered:
+        store.say(registered=run)                            # after the last ticket: its claimants read it there
+        print("[race] controller: run %s: every ticket created; waiting for %d result(s)" % (run, len(racers)), flush=True)
+    else:
+        p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": a.threads or 0})
+        print("[race] controller: run %s: go written; waiting for %d result(s)" % (run, len(racers)), flush=True)
     results, rmarks = {}, {}
     while len(results) < len(racers):
         for c in p.cells_after(S, "result." + run, rmarks):
@@ -308,24 +349,42 @@ def controller(a):
                 results[c["instance"]] = c["bag"]
                 print("[race] controller: result %d of %d: %s: %d claims in %.3f s, won %d"
                       % (len(results), len(racers), c["instance"], c["bag"]["claims"], c["bag"]["s"], c["bag"]["won"]), flush=True)
-    # every win is its winner's own cell. In the memory this controller is on they are there when the results are; in
-    # a memory it came to after, each winner writes its own again, and this controller reads until every one is there.
-    wins, wmarks, said_won = {}, {}, sum(r["won"] for r in results.values())
-    while sum(len(w) for w in wins.values()) < said_won:
-        for c in p.cells_after(S, "won." + run, wmarks):
-            if c["bag"]:
-                t, who = c["instance"].split("|", 1)
-                if who not in wins.setdefault(t, []): wins[t].append(who)
-    never = [t for t in tickets if t not in wins]; twice = {t: w for t, w in wins.items() if len(w) > 1}
-    says, asked = [], time.perf_counter()                    # every ticket's status asked at once, as it was registered
-    def ask(t):
-        if store.status(t).get("consumed"): says.append(t)
-    if hasattr(store, "status_many"):
-        # [THE_ISSUER_REGISTERS_IN_LOTS_V1] the memory's own store: every ticket's status from two reads of its cells by family
-        says = [t for t, st in store.status_many(tickets, each=lambda items, fn: run_each(items, fn, 0, "the controller's asking")).items() if st.get("consumed")]
-        print("[race] the controller's asking: %d ticket(s); %d it had read consumed already and %d asked for" % (len(tickets), len(tickets) - store.asked_for, store.asked_for), flush=True)
+    said_won = sum(r["won"] for r in results.values())
+    if hasattr(store, "won_of_mine"):
+        # [THE_ISSUER_READS_WHO_WON_V1] (John, 2 Dec 2026: "Are we doing unnecessary queries for things like verification
+        # when we don't need to?" Each winner wrote a cell for every win, this controller read them all back, then got
+        # every ticket's status: three passes over every ticket.) This controller issued the tickets: its own family,
+        # (worldshepherd, won.<this controller>), says who won each one, once, and it already holds a read on it. Won
+        # once: every ticket is there. Nobody believes it holds a ticket it does not: each claimant's count of wins is
+        # the count of tickets that name it.
+        asked = time.perf_counter()
+        who_won = store.won_of_mine(min(said_won, len(tickets)))
+        mine = set(tickets)
+        wins = {t: [w] for t, w in who_won.items() if t in mine}
+        named = collections.Counter(w[0] for w in wins.values())
+        twice = {c: r["won"] - named.get(c, 0) for c, r in results.items() if r["won"] != named.get(c, 0)}   # a claimant and the tickets disagree
+        never = [t for t in tickets if t not in wins]
+        says = list(wins)
+        print("[race] controller: its own tickets say %d of %d won, each once; read in %.1f s, with no call for any ticket" % (len(wins), len(tickets), time.perf_counter() - asked), flush=True)
     else:
-        run_each(tickets, ask, 0, "the controller's asking")
+        # every win is its winner's own cell. In the memory this controller is on they are there when the results are; in
+        # a memory it came to after, each winner writes its own again, and this controller reads until every one is there.
+        wins, wmarks = {}, {}
+        while sum(len(w) for w in wins.values()) < said_won:
+            for c in p.cells_after(S, "won." + run, wmarks):
+                if c["bag"]:
+                    t, who = c["instance"].split("|", 1)
+                    if who not in wins.setdefault(t, []): wins[t].append(who)
+        never = [t for t in tickets if t not in wins]; twice = {t: w for t, w in wins.items() if len(w) > 1}
+        says, asked = [], time.perf_counter()                    # every ticket's status asked at once, as it was registered
+        def ask(t):
+            if store.status(t).get("consumed"): says.append(t)
+        if hasattr(store, "status_many"):
+            # [THE_ISSUER_REGISTERS_IN_LOTS_V1] the memory's own store: every ticket's status from two reads of its cells by family
+            says = [t for t, st in store.status_many(tickets, each=lambda items, fn: run_each(items, fn, 0, "the controller's asking")).items() if st.get("consumed")]
+            print("[race] the controller's asking: %d ticket(s); %d it had read consumed already and %d asked for" % (len(tickets), len(tickets) - store.asked_for, store.asked_for), flush=True)
+        else:
+            run_each(tickets, ask, 0, "the controller's asking")
     consumed = len(says)
     print("[race] controller: the store says %d of %d consumed, asked in %.1f s" % (consumed, len(tickets), time.perf_counter() - asked), flush=True)
     total = sum(r["claims"] for r in results.values()); slowest = max(r["s"] for r in results.values())

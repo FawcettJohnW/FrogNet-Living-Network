@@ -54,6 +54,7 @@ def _load():
     lib.kr_call_many.restype = p; lib.kr_call_many.argtypes = [p, c, c, c, e]
     lib.kr_call_text.restype = p; lib.kr_call_text.argtypes = [p, c, c, c, ctypes.c_double, e]
     lib.kr_refused.restype = ctypes.c_longlong; lib.kr_refused.argtypes = [p]
+    lib.kr_newest.restype = ctypes.c_longlong; lib.kr_newest.argtypes = [p, c, c, e]
     return lib
 
 
@@ -130,6 +131,15 @@ class Memory:
         if not r:
             raise self._err(f"{method} {path}", err)
         return _text(_lib, r)
+
+    def newest(self, service, variable=""):
+        """the newest id written to a family now (variable "": the whole service): a read after it is given only what
+        is written from now on"""
+        err = ctypes.c_void_p()
+        n = _lib.kr_newest(self.h, service.encode(), variable.encode(), ctypes.byref(err))
+        if n < 0:
+            raise self._err(f"newest {service}.{variable}", err)
+        return int(n)
 
     def refused(self):
         """how many posted writes the region has refused on this session so far"""

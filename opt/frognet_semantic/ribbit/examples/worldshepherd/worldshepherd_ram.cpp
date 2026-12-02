@@ -89,10 +89,11 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.18 2026-12-02j [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.19 2026-12-02b [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
+static const std::string GRANTED = "ticketmanager";      // (ticketmanager, <winner>, <ticket>): written by the ticket, read by its winner and its creator
 static std::string API = "/worldshepherd-api";
 static double now_s() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 static ramm::Memory& MEM() { return ribbit::RamHost::memory(); }
@@ -190,6 +191,8 @@ public:
     static Ticket& named(const std::string& id);                  // the ticket of that name, made if it was not there
     static Ticket* find(const std::string& id);
 
+    const Issue* issue() const { return issue_.load(std::memory_order_acquire); }
+    const Claim* winner() const { return won_.load(std::memory_order_acquire); }
     std::string state(const Issue& is) const {
         const Claim* w = won_.load(std::memory_order_acquire);
         return "{\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who) + ",\"bn\":" + std::to_string(is.n) + is.in_its_cell()
@@ -266,14 +269,20 @@ private:
     }
     // [EACH_FACT_ITS_OWN_CELL_V1] In its own space, two cells, each written once by the call that made the fact:
     //   (worldshepherd, ticket, <ticket>)        {"sha","exp","by","bn"[,"again":1]}   that it was issued: read by its name alone
-    //   (worldshepherd, won.<issuer>, <ticket>)  {"won","wn","at"}         that it was won: its issuer's family
+    //   (ticketmanager, <winner>, <ticket>)      {"ticket","sha","exp","by","bn","claim","at"}   "ticket granted": the winner's family
     void tell_issued(const Issue& is) const {
         ramm::WritingFor mine(0, ramm::LINGER_STAYS);
         MEM().write(SVC, "ticket", id, "{\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who) + ",\"bn\":" + std::to_string(is.n) + is.in_its_cell() + "}", now_s());
     }
     void tell_won(const Issue& is, const Claim& w) const {
         ramm::WritingFor mine(0, ramm::LINGER_STAYS);
-        MEM().write(SVC, "won." + is.who, id, "{\"won\":" + Json::quote(w.who) + ",\"wn\":" + std::to_string(w.n) + ",\"at\":" + num(w.at) + "}", now_s());
+        // [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] (John, 2 Dec 2026: "The first one to claim the ticket, done through another
+        // call to the API on the RAM manager, wins and gets the held read on his 'Ticket granted' tuple set." "...with a
+        // creator held read on the ticketmanager.<claimantID>.<ticketID> as the tuple".) The manager's own tuple, in the
+        // winner's family, carrying enough to construct the ticket: its winner holds a read on (ticketmanager, <itself>),
+        // its creator on ticketmanager. Nobody else is sent it.
+        MEM().write(GRANTED, w.who, id, "{\"ticket\":" + Json::quote(id) + ",\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who)
+                    + ",\"bn\":" + std::to_string(is.n) + ",\"claim\":" + std::to_string(w.n) + ",\"at\":" + num(w.at) + "}", now_s());
     }
 };
 static Table<std::string, Ticket> g_tickets;
@@ -317,7 +326,7 @@ public:
     // replaced went from 0.9's 0.7 s to 10-33 s on a 100 ms link.) op=again is every issue and every won claim of one
     // SARA in one call: a line {"who"}, then a line {"ticket","sha","exp","n"} for each issue and a line
     // {"ticket","sha","at","n"} for each won claim. Its claims are held claims.
-    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again"; }
+    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "status"; }
     bool coalesces(const std::string& op) const override { (void)op; return false; }
     bool inline_operation(const std::string& op) const override { return handles(op); }
     static bool says(const Json& b, bool issuing) {
@@ -344,6 +353,11 @@ public:
             if (!again) b = Json::parse(body);
             else { const size_t e = body.find('\n'); b = Json::parse(body.substr(0, e == std::string::npos ? body.size() : e)); }
         } catch (const std::exception&) { return ribbit::error_reply(400, op + ": the body is not JSON"); }
+        if (op == "status") {                                // how a ticket stands: asked of the ticket itself, by its name
+            if (b.type != Json::Obj || b["ticket"].s.empty()) return ribbit::error_reply(400, "status says \"ticket\"");
+            Ticket* st = Ticket::find(b["ticket"].s); const Issue* si = st ? st->issue() : nullptr;
+            return ribbit::Reply{200, std::string("{\"ok\":true,\"state\":") + (si ? st->state(*si) : std::string("null")) + "}"};
+        }
         if (b.type != Json::Obj || b["who"].s.empty() || (!again && !says(b, issuing)))
             return ribbit::error_reply(400, op + " says \"who\", \"ticket\", \"sha\", \"n\" and " + (issuing ? "\"exp\"" : "\"at\""));
         const std::string& who = b["who"].s;
@@ -354,20 +368,24 @@ public:
         Ticket* t = nullptr; const Issue* is = nullptr;
         if (again) {
             bool all_say = true;
-            try { each([&](const Json& x) { if (!says(x, is_number(x["exp"]))) all_say = false; }); }
+            try { each([&](const Json& x) { if (!says(x, true) || !is_number(x["at"]) || x["by"].s.empty() || !is_number(x["bn"])) all_say = false; }); }
             catch (const std::exception&) { return ribbit::error_reply(400, "again: a line is not JSON"); }
-            if (!all_say) return ribbit::error_reply(400, "again: a line says \"ticket\", \"sha\", \"n\" and \"exp\" (an issue) or \"at\" (a claim)");
-            uint64_t issues = 0, mine = 0, claims = 0, kept = 0;
-            each([&](const Json& x) { if (!is_number(x["exp"])) return;                                  // every issue, then every claim
-                ++issues;
-                const Claim* seen = x["won"].s.empty() || !is_number(x["wn"]) || !is_number(x["at"]) ? nullptr : new Claim{x["won"].s, x["sha"].s, x["at"].n, uint64_t(x["wn"].n)};
-                t = &Ticket::named(x["ticket"].s); is = t->issued_as(new BroughtFromAnEarlierMemory(x["sha"].s, who, x["exp"].n, uint64_t(x["n"].n)), seen);
-                if (is->who == who && is->n == uint64_t(x["n"].n)) ++mine; });
-            each([&](const Json& x) { if (is_number(x["exp"])) return;
-                ++claims; if (!strcmp(Ticket::named(x["ticket"].s).held_before(who, x["sha"].s, x["at"].n, uint64_t(x["n"].n), is), "claimed")) ++kept; });
-            said(who + " made its own again: " + std::to_string(issues) + " issue(s), " + std::to_string(mine) + " its; " + std::to_string(claims) + " claim(s) it held, " + std::to_string(kept) + " kept."
-                 " An issue that was not in this memory before is brought from an earlier one: no new claim on it is granted");
-            return ribbit::Reply{200, "{\"ok\":true,\"issues\":" + std::to_string(mine) + ",\"claims\":" + std::to_string(kept) + "}"};
+            if (!all_say) return ribbit::error_reply(400, "again: a line is a ticket its caller holds: \"ticket\", \"sha\", \"exp\", \"by\", \"bn\", \"n\" and \"at\"");
+            // [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] (John, 2 Dec 2026: "Tickets not claimed are not brought
+            // forward after a split or merge. Why would they be?" "...the tickets themselves must be reasserted by the
+            // claimants, only on failover.") Each line is a ticket its caller holds, as its granted tuple said it:
+            // {"ticket","sha","exp","by","bn","n","at"}. The ticket is made here as it was: issued by its creator,
+            // consumed by this holder. A ticket nobody held is not in this memory: a claim on it is answered absent.
+            // The first to say it holds a ticket has it; anyone after is not given it.
+            uint64_t held = 0, kept = 0;
+            each([&](const Json& x) {
+                ++held;
+                t = &Ticket::named(x["ticket"].s);
+                is = t->issued_as(new BroughtFromAnEarlierMemory(x["sha"].s, x["by"].s, x["exp"].n, uint64_t(x["bn"].n)), new Claim{who, x["sha"].s, x["at"].n, uint64_t(x["n"].n)});
+                const Claim* w = t->winner();
+                if (w && w->who == who && w->n == uint64_t(x["n"].n)) ++kept; });
+            said(who + " said again what it holds: " + std::to_string(held) + " ticket(s), " + std::to_string(kept) + " its in this memory");
+            return ribbit::Reply{200, "{\"ok\":true,\"held\":" + std::to_string(kept) + "}"};
         }
         const char* outcome = nullptr;
         if (issuing) { t = &Ticket::named(b["ticket"].s); is = t->issued_as(new IssuedHere(b["sha"].s, who, b["exp"].n, uint64_t(b["n"].n))); }
@@ -380,6 +398,7 @@ public:
     // the only cell a SARA writes itself: it is here
     std::string refuse_cell(uint64_t session, const std::string& s, const std::string& v, const std::string& i, const std::string& bag_text) const override {
         (void)bag_text;
+        if (s == GRANTED) return "(ticketmanager, " + v + ", " + i + ") is written by the ticket when it is won; nobody else writes there";
         if (s != SVC) return "";
         const std::string no = v == "sara" ? owns(session, i)
                              : "(worldshepherd, " + v + ") is written by the ticket; a SARA writes (worldshepherd, sara, <who>) and calls issue and claim";

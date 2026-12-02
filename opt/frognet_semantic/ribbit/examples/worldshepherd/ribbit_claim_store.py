@@ -57,6 +57,7 @@
 import itertools
 import json
 import os
+import re
 import secrets
 import sys
 import threading
@@ -73,10 +74,11 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.18 2026-12-02j [THE_ISSUER_READS_UP_TO_ITS_OWN_MARK_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.19 2026-12-02b [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_CLAIMANT_READS_WHAT_IS_OFFERED_AND_STOPS_WHILE_IT_WORKS_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
+GRANTED = "ticketmanager"                # (ticketmanager, <winner>, <ticket>): "ticket granted", written by the ticket when it is won
 
 
 class NoRamManager(Exception):
@@ -100,7 +102,7 @@ class RibbitClaimStore:
         # is of one memory; in a memory that replaced it, it begins again.
         self._seen = (None, {})                               # (the memory these were read in, ticket -> its state as its cells say)
         self._read_to = threading.Condition()                 # told each time the read held on the tickets has taken an answer in
-        self._mark_read, self._tickets_read_ended = None, False
+        self._tickets_read_ended = False
         self.answered_here = 0                                # claims answered from what this participant had seen
         # [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] (John, 2026-11-30, of a race whose RAM host was changed under it:
         # "Keep track of your own memory outside the RAM. On failover, reassert your memory, then look for the others.
@@ -112,9 +114,11 @@ class RibbitClaimStore:
         self._where = None                                    # where the one before this was
         self._host_started = None                             # and when its RAM host said it started (its stats cell)
         self.memory = None
+        self._says = {}                                       # what this SARA says of itself in its presence cell, beside its build (say)
+        self._creator = threading.Lock()                      # taken once, by the first ticket this SARA creates: its creator's read begins
         self._attach("opened")
         threading.Thread(target=self._hold_the_saras, daemon=True, name="worldshepherd-attach-" + self.who).start()
-        threading.Thread(target=self._see_the_tickets, daemon=True, name="worldshepherd-tickets-" + self.who).start()
+        threading.Thread(target=self._read_a_family, args=(GRANTED, self.who, self._granted_to_me), daemon=True, name="worldshepherd-granted-" + self.who).start()
 
     # ---- the session, and this SARA's own truth in whatever memory answers ------------------------------------
     def _attach_once(self, why):
@@ -160,17 +164,22 @@ class RibbitClaimStore:
         memory.replaced = threading.Event()                   # set when this SARA is on the memory after this one
         mine = list(self._mine.items())
         try:
-            if mine:                                          # [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] all of it, in one call:
-                # a line for this SARA, then a line for each issue and each won claim (issues first). Lines, not one
-                # JSON document with lists in it: the wire keeps a list out of line, in a file on the RAM host's disk.
-                r = memory.call("POST", memory.api + "?op=again", "\n".join(
-                    [json.dumps({"who": self.who})] + [json.dumps(b) for (op, _), b in mine if op == "issue"]
-                    + [json.dumps(b) for (op, _), b in mine if op == "claim"]))
+            # [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] (John, 2 Dec 2026: "Tickets not claimed are not brought
+            # forward after a split or merge. Why would they be?" "...the tickets themselves must be reasserted by the
+            # claimants, only on failover.") What this SARA says again is the tickets it holds, from its own copies, in
+            # one call ([A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1]: a line for this SARA, then a line a ticket) -- and
+            # only into a memory that replaced the one it held them in. The same memory found again after only the
+            # session ended still has them. A ticket it issued and nobody holds is said by nobody: it is not there.
+            same = self.memories > 0 and self._where == where and self._host_started is not None and self._started(memory) == self._host_started
+            held = [b for (op, _), b in mine if op == "claim"]
+            if held and not same:
+                r = memory.call("POST", memory.api + "?op=again", "\n".join([json.dumps({"who": self.who})] + [json.dumps(b) for b in held]))
                 if not r.get("ok"):
-                    raise RuntimeError("%s refused this SARA's own issues and claims: %s" % (memory.where, r.get("error", r)))
-            for (sv, va, inst), (bag, own) in list(self._cells.items()):     # [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1]
-                memory.write(sv, va, inst, bag, own=own)
-            memory.write(SERVICE, "sara", self.who, {"build": BUILD, "own": len(mine)}, own=True)   # after them, on the same session: where
+                    raise RuntimeError("%s refused the tickets this SARA holds: %s" % (memory.where, r.get("error", r)))
+            for (sv, va, inst), (bag, own) in list(self._cells.items()):     # [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] its other
+                if own or not same:                                          # cells: one that stays is still in the same memory
+                    memory.write(sv, va, inst, bag, own=own)
+            memory.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": len(held)}, **self._says), own=True)   # after them, on the same session: where
             #                                                   this cell is, this SARA's own cells are. It goes with the session.
             self._last = max([c["id"] for c in memory.read(SERVICE, "sara")] or [0])   # where this SARA's one held read begins
         except ribbit.RibbitError as e:
@@ -198,6 +207,17 @@ class RibbitClaimStore:
             return None, where, mine, "%s; and the memory after it went during the writing" % why
         return memory, where, mine, why
 
+    @staticmethod
+    def _started(memory):
+        """when the RAM host of this memory says it started (its stats cell), or None"""
+        try:
+            # (a RAM host writes its stats cell within a second of a change, and this session opening is one: a host
+            # that has only just started may not have written it yet, so the read is held until it is there)
+            cells = memory.read(APP, "stats") or memory.read(APP, "stats", "", after=0, wait_s=3.0)
+            return next((c["bag"].get("started") for c in cells if isinstance(c.get("bag"), dict)), None)
+        except ribbit.RibbitError:
+            return None
+
     def _attach(self, why):
         """find the RAM, write my own truth into it, and only then let this SARA's calls use it"""
         while True:
@@ -206,13 +226,7 @@ class RibbitClaimStore:
                 break
         self._refused = memory.refused()
         self.memories += 1
-        try:                                                  # the RAM host's own stats cell: when this one started
-            # (a RAM host writes its stats cell within a second of a change, and this session opening is one: a host
-            # that has only just started may not have written it yet, so the read is held until it is there)
-            cells = memory.read(APP, "stats") or memory.read(APP, "stats", "", after=0, wait_s=3.0)
-            started = next((c["bag"].get("started") for c in cells if isinstance(c.get("bag"), dict)), None)
-        except ribbit.RibbitError:
-            started = None
+        started = self._started(memory)                       # the RAM host's own stats cell: when this one started
         # a memory that replaced another: not the first, and not the same RAM host found again after only the session ended
         memory.after_another = self.memories > 1 and not (self._where == where and started is not None and started == self._host_started)
         self.replaced += 1 if memory.after_another else 0
@@ -341,13 +355,11 @@ class RibbitClaimStore:
         if mine in self._mine:
             raise ValueError("duplicate ticket_id")
         body = {"who": self.who, "ticket": ticket_id, "sha": ticket_sha256, "exp": float(expires_at), "n": next(self._n)}
+        self._creates()
         state = self._in_the_memory(lambda memory: self._ticket(memory, "issue", body))["state"]
         if state is None or state["by"] != self.who or state["bn"] != body["n"]:
             raise ValueError("duplicate ticket_id")
-        self._mine[mine] = body                               # a ticket I issued: mine to write again
-        won = self._seen[1].get(ticket_id)                    # [THE_ISSUER_SAYS_WHO_WON_V1] won before this line: said with the issue
-        if won and won.get("won") and won.get("by") == self.who:
-            self._mine[mine] = dict(body, won=won["won"], wn=won["wn"], at=won["at"])
+        self._mine[mine] = body                               # a ticket I created: so I know a duplicate, and its digest and expiry
 
     def register_many(self, tickets, at_once=1000, said=None):
         """[THE_ISSUER_REGISTERS_IN_LOTS_V1] (John's nodes, 2 Dec 2026: the machine the controller ran on registered 400,000
@@ -358,6 +370,7 @@ class RibbitClaimStore:
         this SARA's one session, no thread for any, one lot after another. said(n): called after each lot with how many
         are registered."""
         done = 0
+        self._creates()
         for a in range(0, len(tickets), at_once):
             lot = []
             for ticket_id, sha, exp in tickets[a:a + at_once]:
@@ -372,104 +385,128 @@ class RibbitClaimStore:
                 state = r["state"]
                 if state is None or state["by"] != self.who or state["bn"] != body["n"]:
                     raise ValueError("duplicate ticket_id")
-                mine = ("issue", body["ticket"])
-                self._mine[mine] = body
-                won = self._seen[1].get(body["ticket"])
-                if won and won.get("won") and won.get("by") == self.who:
-                    self._mine[mine] = dict(body, won=won["won"], wn=won["wn"], at=won["at"])
+                self._mine[("issue", body["ticket"])] = body
             done += len(lot)
             if said: said(done)
 
-    def _see_the_tickets(self):
-        """[A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] One held read on WorldShepherd's cells: (worldshepherd, ticket,
-        <ticket>) as each ticket is issued and (worldshepherd, won.<its issuer>, <ticket>) as it is won. What is seen is
-        each ticket's state, as its own cells say it.
-        [THE_ISSUER_SAYS_WHO_WON_V1] A ticket this SARA issued, seen won, is kept with the issue and said when the issue
-        is made again in a new memory -- so it comes back consumed by its winner, whoever claims to have held it."""
-        seen_in, last, tickets = None, 0, {}
+    def _read_a_family(self, service, variable, take):
+        """one read held on a family for the life of this participant: take(memory, again, cells) for each answer --
+        again: this is another memory, read from its beginning. take(None, False, None) when the read has ended."""
+        seen_in, last = None, 0
         while True:
             def read(memory):
-                again = memory is not seen_in and (seen_in is None or memory.after_another)   # another memory: from its beginning
-                if memory is not seen_in and not again:       # the same memory on a new session: what was seen in it stands,
-                    self._seen = (memory, tickets)            # and the read goes on from where it was
-                return memory, again, memory.read(SERVICE, "", "", after=(0 if again else last), wait_s=ribbit.HOLD_S)
+                again = memory is not seen_in and (seen_in is None or memory.after_another)
+                return memory, again, memory.read(service, variable, "", after=(0 if again else last), wait_s=ribbit.HOLD_S)
             try:
                 memory, again, cells = self._in_the_memory(read)
             except (ribbit.RibbitError, NoRamManager) as e:
-                print(time.strftime("%H:%M:%S ") + "[WS-TICKETS] %s: the read held on the tickets ended (%s); what it saw won so far is kept" % (self.who, e),
+                print(time.strftime("%H:%M:%S ") + "[WS-TICKETS] %s: the read held on (%s, %s) ended (%s); what it was given so far is kept" % (self.who, service, variable or "*", e),
                       file=sys.stderr, flush=True)
-                with self._read_to:
-                    self._tickets_read_ended = True
-                    self._read_to.notify_all()
+                take(None, False, None)
                 return
             if again:
-                tickets, last = {}, 0
-            if memory is not seen_in:
-                seen_in = memory
-                self._seen = (memory, tickets)
+                last = 0
+            seen_in = memory
             for c in cells:
                 last = max(last, c["id"])
-                bag, t = c["bag"], c["instance"]
-                if not bag:
-                    continue
-                if c["variable"] == "sara":
-                    if t == self.who and bag.get("mark"):
-                        self._mark_read = bag["mark"]         # its own cell, as status_many wrote it: everything before it has been read
-                    continue
-                if c["variable"] == "ticket":
-                    was = tickets.get(t) or {}
-                    tickets[t] = dict(bag, won=was.get("won", ""), wn=was.get("wn", 0), at=was.get("at", 0))
-                elif c["variable"].startswith("won."):
-                    tickets[t] = dict(tickets.get(t) or {}, **bag)
-                    mine = ("issue", t)
-                    if bag.get("won") and mine in self._mine and "won" not in self._mine[mine]:
-                        self._mine[mine] = dict(self._mine[mine], won=bag["won"], wn=bag["wn"], at=bag["at"])
-            with self._read_to:
-                self._read_to.notify_all()
+            take(memory, again, cells)
 
-    def _as_seen(self, ticket_id, ticket_sha256, at):
-        """the answer a ticket this participant has seen won gives a new claim, in the contract's order (another digest;
-        past its expiry; consumed) -- or None: not seen won in the memory this participant is on, so the ticket is asked"""
-        memory, tickets = self._seen
-        state = tickets.get(ticket_id)
-        if memory is not self.memory or not state or not state.get("won") or "sha" not in state:
-            return None
-        return ("digest" if state["sha"] != ticket_sha256 else "expired" if at > float(state["exp"]) else "consumed"), state
+    def _granted_to_me(self, memory, again, cells):
+        """[THE_WINNER_IS_GRANTED_ITS_TICKET_V1] (John, 2 Dec 2026: "The first one to claim the ticket, done through another
+        call to the API on the RAM manager, wins and gets the held read on his 'Ticket granted' tuple set." "...only the
+        winning one gets a callback with the claimed ticket info in it -- just enough to construct the object.") The
+        read this SARA holds on its own family, (ticketmanager, <this SARA>): each ticket it was granted, as the ticket
+        wrote it. From it this SARA makes its own copy of the ticket -- the copy it says again in a memory that replaces
+        this one. A claim whose answer never reached it (its session ended) is known here all the same."""
+        for c in cells or ():
+            bag = c["bag"]
+            if bag and ("claim", bag["ticket"]) not in self._mine:
+                self._mine[("claim", bag["ticket"])] = {"ticket": bag["ticket"], "sha": bag["sha"], "exp": bag["exp"], "by": bag["by"], "bn": bag["bn"], "n": bag["claim"], "at": bag["at"]}
+
+    def _creates(self):
+        """this SARA creates tickets: from its first, it holds a read on ticketmanager and is told who each went to"""
+        if self._creator.acquire(blocking=False):
+            threading.Thread(target=self._read_a_family, args=(GRANTED, "", self._granted_of_mine), daemon=True, name="worldshepherd-creator-" + self.who).start()
+
+    def _granted_of_mine(self, memory, again, cells):
+        """[NOBODY_READS_EVERY_TICKET_V1] (John, 2 Dec 2026: "Are we tripping these tickets around for some reason?" Every
+        participant held a read on the whole service: every ticket's issue and win went to every one of them.) Only a
+        SARA that creates tickets holds this read, on ticketmanager: each ticket as it is granted, and to whom. What it
+        keeps is its own tickets."""
+        with self._read_to:
+            if memory is None:
+                self._tickets_read_ended = True
+            else:
+                tickets = {} if again or self._seen[0] is None else self._seen[1]
+                for c in cells:
+                    bag = c["bag"]
+                    if bag and bag.get("by") == self.who:
+                        tickets[c["instance"]] = {"won": c["variable"], "wn": bag["claim"], "at": bag["at"]}
+                self._seen = (memory, tickets)
+            self._read_to.notify_all()
+
+    def say(self, **what):
+        """something this SARA says of itself, in its own presence cell (worldshepherd, sara, <this SARA>): written now,
+        and again with the cell in every memory it is on after. Whoever reads the service is given it in its place among
+        the tickets -- after every ticket created before it."""
+        self._says.update(what)
+        self._in_the_memory(lambda m: m.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": sum(1 for op, _ in list(self._mine) if op == "claim")}, **self._says), own=True))
+
+    def offered(self):
+        """[A_CLAIMANT_READS_WHAT_IS_OFFERED_AND_STOPS_WHILE_IT_WORKS_V1] (John, 2 Dec 2026: "all of the systems with a held read
+        on the family are notified. The first one to claim the ticket ... wins." "To make things even, when a claimant
+        starts the process of assimilating a ticket they have won, they need to suspend their shared read, giving other
+        machines a chance and evening out processing.") Yields, each time something is written in WorldShepherd's
+        service, (the tickets created: [(ticket_id, ticket_sha256, expires_at)], what SARAs said of themselves:
+        {who: its presence cell}). The read is held only while the caller asks for the next: while it claims what it
+        was given and works on what it won, it holds no read and is offered nothing. It begins with what is written
+        from now on, and goes on from where it stopped, so a ticket created while every claimant was working is
+        offered to the first one back."""
+        marks = {self.memory.number: self._in_the_memory(lambda m: m.newest(SERVICE, ""))}
+        while True:
+            cells = [c for c in self.cells_after(SERVICE, "", marks) if c["bag"]]
+            yield ([(c["instance"], c["bag"]["sha"], c["bag"]["exp"]) for c in cells if c["variable"] == "ticket"],
+                   {c["instance"]: c["bag"] for c in cells if c["variable"] == "sara"})
+
+    def won_of_mine(self, at_least):
+        """{ticket: who won it} for the tickets this SARA issued, as its own family says, once it has read at least that
+        many won (the claimants said how many they won: that many are on their way on the read this SARA holds)"""
+        with self._read_to:
+            while len(self._seen[1]) < at_least and not self._tickets_read_ended:
+                self._read_to.wait()
+            return {t: w["won"] for t, w in self._seen[1].items()}
+
+    # ---- a claim: a call to the ticket; it takes the first, and any later call fails -----------------------
+    def _claim_answered(self, body, r, after_another):
+        """(TicketClaim, the ticket's state) from the answer to one claim. A claim the ticket took: this SARA's own copy
+        of the ticket is made at once from the answer (the granted tuple, when its read brings it, says the same)."""
+        if not r.get("ok"):
+            raise RuntimeError("%s refused the claim of %s: %s" % (self.memory.where, body["ticket"], r.get("error", r)))
+        state, outcome = r["state"], r["outcome"]
+        # [A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1] in a memory that replaced the one this SARA was on, a
+        # ticket that is not there is not known to be absent: this claim's first making may have won it there.
+        if outcome == "absent" and after_another:
+            outcome = "unknown"
+        if outcome == "claimed":
+            self._mine[("claim", body["ticket"])] = {"ticket": body["ticket"], "sha": state["sha"], "exp": state["exp"], "by": state["by"], "bn": state["bn"],
+                                                     "n": body["n"], "at": float(state["at"])}
+            return TicketClaim(True, body["ticket"], "ticket claimed for one-time host execution", float(state["at"])), state
+        return TicketClaim(False, body["ticket"], self.REASON[outcome]), state
 
     def claim_as_it_stands(self, ticket_id, ticket_sha256, now):
         """(TicketClaim, the ticket's state as it answered this claim)"""
         n, made, began = next(self._n), [], time.monotonic()
         # [A_HELD_CLAIM_AGES_V1] (the acceptance study, long:two-memories, 2026-11-25: a claim held 310 s by a link that
         # was down was answered "claimed" 10 s after its ticket expired.) `now` is the caller's clock when it called. A
-        # call that is made again -- its session ended under it -- has been held, and is that much older: what it says
-        # then says so. A call made once is `now`, exactly.
+        # call that is made in the next memory -- the one it was made in went under it -- has been held, and is that
+        # much older: what it says then says so. A call made once is `now`, exactly.
         def call(memory):
             made.append(memory)
             body = {"who": self.who, "ticket": ticket_id, "sha": ticket_sha256, "n": n,
                     "at": float(now) + (time.monotonic() - began if len(made) > 1 else 0.0)}
             return self._ticket(memory, "claim", body), body
-        seen = self._as_seen(ticket_id, ticket_sha256, float(now))
-        if seen:                                              # [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] no call: the ticket's own cells said it
-            self.answered_here += 1
-            outcome, state = seen
-            return TicketClaim(False, ticket_id, self.REASON[outcome]), state
         r, body = self._in_the_memory(call)
-        state, outcome = r["state"], r["outcome"]
-        # [A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1] (the race across a killed RAM host and across a moved
-        # RAM, 2026-11-30: of 18,000 claims about 2,000 were answered "ticket not registered in this ledger" for tickets
-        # that were registered -- their issuer had not brought them into the new memory yet -- and up to 13 of 6,000
-        # tickets were consumed there, as their issuer had seen them won, while the winner had been answered "not
-        # registered": its claim was in flight when the memory went.) In a memory that replaced another, a ticket that
-        # is not there is not known to be absent: its issuer may not be back yet, and this claim's first making may
-        # have won it. A participant on a memory that replaced the one it was on says its outcome is unknown, and
-        # abstains. Nobody is waited for. On its first memory, or on the same memory again after only its session ended,
-        # it is answered as the contract says: absent.
-        if outcome == "absent" and made[-1].after_another:
-            outcome = "unknown"
-        if outcome == "claimed":
-            self._mine[("claim", ticket_id)] = dict(body, at=float(state["at"]), held=1)   # a claim I won: mine to write again
-            return TicketClaim(True, ticket_id, "ticket claimed for one-time host execution", float(state["at"])), state
-        return TicketClaim(False, ticket_id, self.REASON[outcome]), state
+        return self._claim_answered(body, r, made[-1].after_another)
 
     REASON = {"absent": "ticket not registered in this ledger", "digest": "ticket digest does not match registered ticket",
               "expired": "ticket expired", "consumed": "ticket already consumed",
@@ -480,85 +517,39 @@ class RibbitClaimStore:
         return self.claim_as_it_stands(ticket_id, ticket_sha256, now)[0]
 
     def claim_many(self, claims, at_once=1000):
-        """[MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] (John's nodes, 1 Dec 2026: a machine 100 ms from the RAM host finished a race
-        seven times later than one beside it -- "That indicates sequential operations again": each claim was a call a
-        thread waited on.) claims: [(ticket_id, ticket_sha256, now)]. Each is the same claim `claim` makes, with the same
-        answer; those the ticket itself must answer are sent `at_once` at a time, all in flight together on this
-        SARA's one session, and no thread waits on any one. Returns [(TicketClaim, milliseconds it took)] in order.
-        Between one lot and the next, what this SARA has seen won meanwhile is answered here with no call."""
-        out = [None] * len(claims)
+        """[MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] claims: [(ticket_id, ticket_sha256, now)]. Each is the claim `claim` makes,
+        with the same answer: a call to the ticket, which takes the first and fails any later one. `at_once` of them
+        are in flight together on this SARA's one session; no thread waits on any one.
+        Returns [(TicketClaim, milliseconds it took)] in order."""
+        out = []
         for a in range(0, len(claims), at_once):
-            lot, ask = list(enumerate(claims[a:a + at_once], a)), []
-            for i, (ticket_id, sha, now) in lot:
-                t0 = time.perf_counter()
-                seen = self._as_seen(ticket_id, sha, float(now))
-                if seen:
-                    self.answered_here += 1
-                    out[i] = (TicketClaim(False, ticket_id, self.REASON[seen[0]]), 1000 * (time.perf_counter() - t0))
-                else:
-                    ask.append((i, ticket_id, sha, float(now), next(self._n)))
-            if not ask:
-                continue
+            lot = [(t, sha, float(now), next(self._n)) for t, sha, now in claims[a:a + at_once]]
             made, began = [], time.monotonic()
             def call(memory):
                 made.append(memory)
                 older = time.monotonic() - began if len(made) > 1 else 0.0          # [A_HELD_CLAIM_AGES_V1]
-                bodies = [{"who": self.who, "ticket": t, "sha": sha, "n": n, "at": now + older} for _, t, sha, now, n in ask]
+                bodies = [{"who": self.who, "ticket": t, "sha": sha, "n": n, "at": now + older} for t, sha, now, n in lot]
                 return bodies, memory.call_many("POST", memory.api + "?op=claim", [json.dumps(b) for b in bodies])
             bodies, answers = self._in_the_memory(call)
-            for (i, ticket_id, sha, now, n), body, (ms, r) in zip(ask, bodies, answers):
-                if not r.get("ok"):
-                    raise RuntimeError("%s refused claim of %s: %s" % (made[-1].where, ticket_id, r.get("error", r)))
-                state, outcome = r["state"], r["outcome"]
-                if outcome == "absent" and made[-1].after_another:
-                    outcome = "unknown"                       # [A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1]
-                if outcome == "claimed":
-                    self._mine[("claim", ticket_id)] = dict(body, at=float(state["at"]), held=1)
-                    out[i] = (TicketClaim(True, ticket_id, "ticket claimed for one-time host execution", float(state["at"])), ms)
-                else:
-                    out[i] = (TicketClaim(False, ticket_id, self.REASON[outcome]), ms)
+            for body, (ms, r) in zip(bodies, answers):
+                out.append((self._claim_answered(body, r, made[-1].after_another)[0], ms))
         return out
 
     def status(self, ticket_id):
-        def read(memory):                                     # [EACH_FACT_ITS_OWN_CELL_V1] two reads of one cell each: its issue, then its win
-            for c in memory.read(SERVICE, "ticket", ticket_id):
-                if c["bag"]:
-                    for w in memory.read(SERVICE, "won." + c["bag"]["by"], ticket_id):
-                        if w["bag"]: return dict(c["bag"], **w["bag"])
-                    return dict(c["bag"], won="", wn=0, at=0)
-        return self.status_of(ticket_id, self._in_the_memory(read))
+        """how a ticket stands: asked of the ticket itself, by its name"""
+        return self.status_of(ticket_id, self._in_the_memory(lambda memory: self._ticket(memory, "status", {"ticket": ticket_id}))["state"])
 
     def status_many(self, ticket_ids, each=None):
-        """[THE_ISSUER_REGISTERS_IN_LOTS_V1] the status of many tickets with no call for those this SARA has already read
-        consumed: it holds a read on every ticket's cells (_see_the_tickets), a ticket consumed stays consumed, and what
-        it read is those cells. A ticket it has not read consumed is asked for from its cells, as `status` does.
-        Returns {ticket_id: the contract's status}, and sets asked_for to how many were asked for."""
-        # [THE_ISSUER_READS_UP_TO_ITS_OWN_MARK_V1] (John's nodes, 2 Dec 2026: 90,000 tickets, the RAM host a continent away. The
-        # claims were done in 9 s; this SARA's read of the tickets was still coming, 1,000 rows an answer, and had 53,999
-        # of them. It asked the RAM host for the other 36,001 one call each: 75.5 s of "limbo" after the results.) What it
-        # has not read yet is on its way on the read it already holds. It writes its own cell once more, with a mark, and
-        # waits for that read to bring the mark back: every cell written before the mark has then been read, and nothing
-        # is asked for that the read brings. Only a ticket still not read consumed after that is asked for.
-        memory = self._seen[0]
-        if memory is not None and memory is self.memory and not self._tickets_read_ended:
-            mark = secrets.token_hex(8)
-            try:
-                self._in_the_memory(lambda m: m.write(SERVICE, "sara", self.who, {"build": BUILD, "own": len(self._mine), "mark": mark}, own=True))
-                with self._read_to:
-                    while self._mark_read != mark and self._seen[0] is memory and self.memory is memory and not self._tickets_read_ended:
-                        self._read_to.wait()
-            except (ribbit.RibbitError, NoRamManager):
-                pass                                          # the memory went: what was read stands, the rest is asked for
+        """the status of many tickets. One this SARA created and has been told was granted is answered from that, with no
+        call; any other is asked of the ticket, as `status` does. Returns {ticket_id: the contract's status}, and sets
+        asked_for to how many were asked for."""
         seen, out, ask = self._seen[1], {}, []
         for t in ticket_ids:
-            st = seen.get(t)
-            if st and st.get("won") and "sha" in st: out[t] = self.status_of(t, st)
+            won, mine = seen.get(t), self._mine.get(("issue", t))
+            if won and mine: out[t] = self.status_of(t, dict(mine, won=won["won"], at=won["at"]))
             else: ask.append(t)
         self.asked_for = len(ask)
         if ask:
-            # (John's nodes, 2 Dec 2026: the controller's session had been ended eleven times in the race, its read of the
-            # tickets with it; it had read none consumed and asked for all 40,000 one after another, 374 s.) Those not read
-            # consumed are asked for on as many threads as the calls need, one more when a call has waited, as `ask` is given.
             each = each or (lambda items, fn: [fn(x) for x in items])
             for t, st in each(ask, lambda t: (t, self.status(t))): out[t] = st
         return out
