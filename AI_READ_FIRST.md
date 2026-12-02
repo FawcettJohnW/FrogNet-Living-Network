@@ -935,12 +935,16 @@ switched, the design as built, and in its section 11.3 what is built and what is
   `/etc/frognet/channel_secrets/<role>`. No key is stored and none crosses a link. The number is random and the
   Admin sets it; a switch of key is "the number changed", never "one more". No number: not sealed. Do not bring
   back a stored set of keys, a count, or any second key to try.
-- **A frame that does not open goes back for a retry.** It is not tried under any other key. The receiver takes
-  nothing more of that sequence and says NOT OPENED when its own setting changes or the sender's marker after a
-  switch opens; the sender starts again from the first message the receiver lacks (AGAIN), under its current key.
-  A sender keeps each message until the receiver says RECEIVED. A receiver cannot work out a new key from the
-  call alone: it needs the number from its own copy of the setting, so after a switch whose setting has not reached
-  it yet, frames go back until it has. It never reads the setting over the connection it is reading.
+- **Nothing is acknowledged and nothing is sent again** (`[NO_ACK_NO_RESEND_V1]`, 2 Dec 2026; frame v18, library
+  v15). John, 1 Dec 2026: "Send does not need an ack and it is not retried. It is a tcp socket and is guaranteed in
+  order delivery, so knock off shit not needed. The key is switched inline and there is no resend." "Fire and
+  forget." There is no RECEIVED, REJECTED, AGAIN or NOT OPENED, a sender keeps no copy of what it sent, and a receiver
+  counts nothing. **A plain message for a Role the receiver holds sealed is an attack** (John: "That is a hacker
+  trying to break in"): it is not taken and NOTHING is said back to its sender
+  (`[A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1]`); it is counted and said in the receiver's
+  own log. Do not bring back an acknowledgement, a retry, a kept copy or a reason sent to a sender whose message was
+  refused. (Before v16 a frame that did not open went back for a retry; v16 and v17 still acknowledged and re-sent
+  plain messages for a sealed Role. All of that is gone.)
 - **The full test for a real network** is `core/channel_test.py` (John, 2026-11-23: "a test that proves it works,
   both positive and negative"; "Make this a full test. I should be able to change the protocol and force a change
   of encryption during the run"). One command on any node holding the test Role's own secret. It is a distributed
