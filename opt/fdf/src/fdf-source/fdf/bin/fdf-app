@@ -358,6 +358,35 @@ def installed():
     return out
 
 
+def families_of(app, r, cfg):
+    """[WHEN_NO_READER_V1] (John, 2 Dec 2026: "It kind of makes sense for the Role to, as part of its definition, identify the
+    tuple families it sets, and those can be designated by the admin as 'Hold for first available', 'Drop if none
+    available', and 'Error if none available'.") The file the Role's RAM host reads its families from (RIBBIT_FAMILIES):
+    a line for each family the Role's definition names -- service, variable, the policy its Admin chose for it (the
+    configuration's own setting "families": {"SERVICE.VARIABLE": policy}) or the definition's, and what the family is.
+    Returns (the file, True when what it says changed)."""
+    path = os.path.join(VAR, "app-%s-%s.families" % (app, r))
+    try:
+        role = fdf_role.Role.found(app)
+        fams = role.families if role else []
+    except (fdf_role.RoleError, OSError, ValueError) as e:
+        log("%s: its families are not read from its definition (%s): every family holds" % (app, e)); fams = []
+    chosen = ((cfg or {}).get("role") or {}).get("families")
+    chosen = chosen if isinstance(chosen, dict) else {}
+    text = "".join("%s\t%s\t%s\t%s\n" % (f["service"], f["variable"], chosen.get("%s.%s" % (f["service"], f["variable"])) if chosen.get("%s.%s" % (f["service"], f["variable"])) in ("hold", "drop", "error")
+                                         else f["when_no_reader"], f["sets"]) for f in fams)
+    try:
+        with open(path) as f:
+            was = f.read()
+    except OSError:
+        was = None
+    if text != was:
+        with open(path + ".new", "w") as f:
+            f.write(text)
+        os.replace(path + ".new", path)
+    return path, text != was
+
+
 def save_installed(app, cfg):
     """this machine's own copy of APP's configuration, FDF_APPS/<app>.json (0600: it holds the admin key); the copy the
     merge writes again into a new databasehost-control (its "signed" tuple, its "places_signed")"""
@@ -522,6 +551,12 @@ class Server:
                         mine = adopted(a, mine, cfg, bag)
                         save_installed(a, mine)
                         changed = True
+                        # [WHEN_NO_READER_V1] its Admin may have chosen another policy for a family: a RAM host this machine
+                        # serves is told to read its families again (SIGHUP). Its memory stays as it is.
+                        for (pa, pr), (proc, _) in list(self.procs.items()):
+                            if pa == a and proc.poll() is None and families_of(a, pr, mine)[1]:
+                                proc.send_signal(signal.SIGHUP)
+                                log("%s's AppRam %s: its families' policies changed; its RAM host (pid %d) reads them again" % (a, pr, proc.pid))
                         log("%s: the Admin's configuration %d adopted (RAMs %s; ports %s; %d users)" % (a, seq, ",".join(cfg["rams"]),
                             ",".join("%s=%d" % kv for kv in sorted(cfg["ports"].items())), len(cfg["users"])))
                     else:
@@ -647,6 +682,7 @@ class Server:
             return
         self.socks[(app, r)] = ls
         env["RIBBIT_LISTEN_FD"] = str(ls.fileno())
+        env["RIBBIT_FAMILIES"] = families_of(app, r, installed().get(app))[0]      # [WHEN_NO_READER_V1]
         prog = ((installed().get(app) or {}).get("hosts") or {}).get(r) or "fdf-ram"   # [THE_APPS_OWN_RAM_HOST_V1]
         if not os.access(os.path.join(BIN, prog), os.X_OK):
             ls.close(); self.socks.pop((app, r), None)
