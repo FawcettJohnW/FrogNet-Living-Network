@@ -1,4 +1,7 @@
 <?php
+/* Copyright (C) 2016-2026 Fawcett Innovations LLC
+ * SPDX-License-Identifier: GPL-2.0-only
+ * See COPYRIGHT and LICENSE at the root of this tree. */
 /* core/flight.php -- [EVERYTHING_IS_RECORDED_V1] the flight record of one PHP request: the same record, line, switch
  * and directory as core/flight.py (Python), ribbit/cpp/src/flight.cpp (native) and core/flight.sh (bash) write.
  *

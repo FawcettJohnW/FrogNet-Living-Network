@@ -1,3 +1,8 @@
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+#  See COPYRIGHT and LICENSE at the root of this tree.         #
+################################################################
 # tools/flight_flags.sh -- [EVERYTHING_IS_RECORDED_V1] the one place the flight record's build flags are. Sourced by
 # every script that builds a FrogNet binary or library, so that no program is built without the record:
 #     . "$PL/tools/flight_flags.sh"            # PL = .../frognet_semantic/ribbit/cpp

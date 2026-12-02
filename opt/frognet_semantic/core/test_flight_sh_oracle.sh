@@ -1,4 +1,9 @@
 #!/bin/bash
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+#  See COPYRIGHT and LICENSE at the root of this tree.         #
+################################################################
 # core/test_flight_sh_oracle.sh -- [EVERYTHING_IS_RECORDED_V1] a FrogNet bash script is on the flight record without
 # a line of its own (core/flight.sh through BASH_ENV), and it runs exactly as it did: the same output, the same exit
 # status, under set -eu, with its own EXIT trap, with $_ and $? as it left them. A script that is not FrogNet's is not

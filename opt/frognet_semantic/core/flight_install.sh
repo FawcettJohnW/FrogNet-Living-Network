@@ -1,4 +1,9 @@
 #!/bin/bash
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+#  See COPYRIGHT and LICENSE at the root of this tree.         #
+################################################################
 # core/flight_install.sh [remove] -- [EVERYTHING_IS_RECORDED_V1] puts every FrogNet program on this machine on the
 # flight record, or (remove) takes them off it. The node installer runs it; on a region holder, which has no
 # installer, it is run once by hand after the package is unpacked:   bash /opt/frognet_semantic/core/flight_install.sh

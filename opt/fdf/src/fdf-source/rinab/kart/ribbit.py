@@ -1,3 +1,8 @@
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+#  See COPYRIGHT and LICENSE at the root of this tree.         #
+################################################################
 # ribbit.py -- the kart game's memory: one permanent FNW1 session per region, through libkartram (kartram.cpp, a C
 # interface over this tree's frogram::Session). [KART_ON_THE_SESSION_V1]
 #

@@ -1,3 +1,8 @@
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+#  See COPYRIGHT and LICENSE at the root of this tree.         #
+################################################################
 # core/flight.sh -- [EVERYTHING_IS_RECORDED_V1] the flight record of one bash script: the same record, line, switch and
 # directory as core/flight.py (Python) and ribbit/cpp/src/flight.cpp (native) write.
 #
