@@ -29,7 +29,7 @@
 #                  the race itself uses (the simulator gives each SARA its own shaped link to the store)
 # --store postgres Brandon's PostgresClaimStore, unmodified: each claimant and the controller connect to the Postgres
 #                  named by their own WS_PG_DSN (never written to the memory). The go still comes through the memory.
-import argparse, hashlib, json, os, random, secrets, sys, threading, time
+import argparse, hashlib, json, os, random, re, secrets, sys, threading, time
 
 import ribbit
 from ribbit_claim_store import BUILD, RibbitClaimStore
@@ -207,7 +207,8 @@ def claimant(a):
                 # flight at once on this SARA's one session; no thread waits on any one (--threads N: N threads, as before)
                 got = store.claim_many([(t, hashlib.sha256(t.encode()).hexdigest(), g["now"]) for t in tickets])
                 answers = [(t, c.ok, c.reason, ms / 1000.0) for t, (c, ms) in zip(tickets, got)]
-                print("[race] claimant %s's claims: %d, those the ticket had to answer in flight 1000 at once on one session, no thread for each" % (who, len(tickets)), flush=True)
+                print("[race] claimant %s's claims: %d, those the ticket had to answer in lots of 1000 on one session, at most %d lot(s) in flight together, each started when a lot had waited 50 ms"
+                      % (who, len(tickets), getattr(store, "lots_at_once", 1)), flush=True)
             else:
                 answers = run_each(tickets, claim_one, int(g.get("threads", 0)), "claimant %s's claims" % who)
             dt = time.perf_counter() - t0
@@ -255,10 +256,17 @@ def controller(a):
     builds = sorted({b.get("build") for b in cans.values()})
     try: host = str(p.in_the_memory(lambda m: m.call("GET", API + "?op=version", "")).get("version")).split(" [")[0]
     except ribbit.RibbitError as e: host = "it did not say (%s)" % str(e).split(": ", 1)[-1]
+    # [NOT_ONE_BUILD_SAYS_WHAT_DIFFERS_V1] (John's nodes, 2 Dec 2026: every line of this refusal read "0.17 2026-12-01d". Two
+    # contents carried that name, one with a tag the other had not, and only the part before the tags was printed.)
+    tags = lambda b: set(re.findall(r"\[[A-Z0-9_]+\]", str(b)))
+    def differs(b):
+        if b == BUILD: return ""
+        more, less = sorted(tags(b) - tags(BUILD)), sorted(tags(BUILD) - tags(b))
+        return "  <-- NOT this controller's build" + ("; it has " + " ".join(more) if more else "") + ("; it lacks " + " ".join(less) if less else "") + ("" if more or less else "; the same tags, another text: %r" % str(b)[:80])
     same = lambda b: str(b).split(" [")[0].split(" ", 1)[-1]   # "0.11 2026-11-26j" of "worldshepherd-ribbit 0.11 2026-11-26j [...]"
     if a.store != "postgres" and (builds != [BUILD] or same(host) != same(BUILD)):   # one build everywhere: a mix answers each other wrongly
         print("[race] controller: NOT RUN: the RAM host, the claimants and this controller are not all one build.\n  the RAM host at %s: %s\n  this controller: %s\n%s"
-              % (p.memory.where.split("/")[0], host, BUILD.split(" [")[0], "\n".join("  %s: %s" % (w, str(cans[w].get("build")).split(" [")[0]) for w in sorted(cans))), flush=True)
+              % (p.memory.where.split("/")[0], host, BUILD.split(" [")[0], "\n".join("  %s: %s%s" % (w, str(cans[w].get("build")).split(" [")[0], differs(cans[w].get("build"))) for w in sorted(cans))), flush=True)
         return 2
     run = secrets.token_hex(4); now = time.time(); on = p.replaced
     store = p if a.store == "memory" else make_store(a.store, a.ram or fdf_where(), "issuer")   # the issuer: this participant

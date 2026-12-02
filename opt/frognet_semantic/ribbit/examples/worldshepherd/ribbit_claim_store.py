@@ -73,7 +73,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.17 2026-12-01d [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.18 2026-12-02a [LOTS_ARE_IN_FLIGHT_TOGETHER_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -449,20 +449,28 @@ class RibbitClaimStore:
         thread waited on.) claims: [(ticket_id, ticket_sha256, now)]. Each is the same claim `claim` makes, with the same
         answer; those the ticket itself must answer are sent `at_once` at a time, all in flight together on this
         SARA's one session, and no thread waits on any one. Returns [(TicketClaim, milliseconds it took)] in order.
-        Between one lot and the next, what this SARA has seen won meanwhile is answered here with no call."""
-        out = [None] * len(claims)
-        for a in range(0, len(claims), at_once):
+        What this SARA has seen won by the time a lot is sent is answered here with no call.
+
+        [LOTS_ARE_IN_FLIGHT_TOGETHER_V1] (John's nodes, 2 Dec 2026, 400,000 tickets: Seattle5 and Seattle7, 5 ms from the
+        RAM host, 41 s; New-York-1, BAMacBook and BABox, 100 ms from it, 229 to 250 s; New-York-2, 111 ms and a hop
+        more, 318 s. 400 lots of 1,000, one after another, each waited for whole before the next was sent: 104 ms a lot
+        in Seattle, 572 ms in New York. The lots were the sequential operation.) A lot is sent when a thread is free for
+        it, and one that has waited LOT_WAITED_S for a thread gets one more (John's rule for pools: up when one is
+        needed): the lots overlap on the one session, as many in flight as the path's round trip calls for."""
+        import queue
+        out, tally, failed = [None] * len(claims), threading.Lock(), []
+        def one_lot(a):
             lot, ask = list(enumerate(claims[a:a + at_once], a)), []
             for i, (ticket_id, sha, now) in lot:
                 t0 = time.perf_counter()
                 seen = self._as_seen(ticket_id, sha, float(now))
                 if seen:
-                    self.answered_here += 1
+                    with tally: self.answered_here += 1
                     out[i] = (TicketClaim(False, ticket_id, self.REASON[seen[0]]), 1000 * (time.perf_counter() - t0))
                 else:
                     ask.append((i, ticket_id, sha, float(now), next(self._n)))
             if not ask:
-                continue
+                return
             made, began = [], time.monotonic()
             def call(memory):
                 made.append(memory)
@@ -481,7 +489,35 @@ class RibbitClaimStore:
                     out[i] = (TicketClaim(True, ticket_id, "ticket claimed for one-time host execution", float(state["at"])), ms)
                 else:
                     out[i] = (TicketClaim(False, ticket_id, self.REASON[outcome]), ms)
+        lots, took, threads = queue.SimpleQueue(), threading.Event(), []
+        def worker():
+            while not failed:
+                a = lots.get()
+                if a is None: return
+                took.set()
+                try: one_lot(a)
+                except BaseException as e:
+                    failed.append(e); return
+        def one_more():
+            t = threading.Thread(target=worker, daemon=True, name="claim-lots")
+            try: t.start()
+            except RuntimeError: return bool(threads)          # the machine starts no more now: those running take the lots
+            threads.append(t); return True
+        if not one_more():
+            raise RuntimeError("%s: this machine starts no thread for its claims" % self.who)
+        for a in range(0, len(claims), at_once):
+            took.clear(); lots.put(a)
+            while not took.wait(self.LOT_WAITED_S) and not failed:
+                one_more()                                     # this lot has waited: a thread is needed
+            if failed: break
+        for _ in threads: lots.put(None)
+        for t in threads: t.join()
+        if failed:
+            raise failed[0]
+        self.lots_at_once = len(threads)
         return out
+
+    LOT_WAITED_S = 0.05
 
     def status(self, ticket_id):
         def read(memory):                                     # [EACH_FACT_ITS_OWN_CELL_V1] two reads of one cell each: its issue, then its win
