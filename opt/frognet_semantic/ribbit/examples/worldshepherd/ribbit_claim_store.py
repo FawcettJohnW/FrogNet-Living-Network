@@ -73,7 +73,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.18 2026-12-02h [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.18 2026-12-02j [THE_ISSUER_READS_UP_TO_ITS_OWN_MARK_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -99,6 +99,8 @@ class RibbitClaimStore:
         # made. A ticket it has not seen won is claimed in the memory, as before: the ticket decides. What it has seen
         # is of one memory; in a memory that replaced it, it begins again.
         self._seen = (None, {})                               # (the memory these were read in, ticket -> its state as its cells say)
+        self._read_to = threading.Condition()                 # told each time the read held on the tickets has taken an answer in
+        self._mark_read, self._tickets_read_ended = None, False
         self.answered_here = 0                                # claims answered from what this participant had seen
         # [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] (John, 2026-11-30, of a race whose RAM host was changed under it:
         # "Keep track of your own memory outside the RAM. On failover, reassert your memory, then look for the others.
@@ -396,6 +398,9 @@ class RibbitClaimStore:
             except (ribbit.RibbitError, NoRamManager) as e:
                 print(time.strftime("%H:%M:%S ") + "[WS-TICKETS] %s: the read held on the tickets ended (%s); what it saw won so far is kept" % (self.who, e),
                       file=sys.stderr, flush=True)
+                with self._read_to:
+                    self._tickets_read_ended = True
+                    self._read_to.notify_all()
                 return
             if again:
                 tickets, last = {}, 0
@@ -407,6 +412,10 @@ class RibbitClaimStore:
                 bag, t = c["bag"], c["instance"]
                 if not bag:
                     continue
+                if c["variable"] == "sara":
+                    if t == self.who and bag.get("mark"):
+                        self._mark_read = bag["mark"]         # its own cell, as status_many wrote it: everything before it has been read
+                    continue
                 if c["variable"] == "ticket":
                     was = tickets.get(t) or {}
                     tickets[t] = dict(bag, won=was.get("won", ""), wn=was.get("wn", 0), at=was.get("at", 0))
@@ -415,6 +424,8 @@ class RibbitClaimStore:
                     mine = ("issue", t)
                     if bag.get("won") and mine in self._mine and "won" not in self._mine[mine]:
                         self._mine[mine] = dict(self._mine[mine], won=bag["won"], wn=bag["wn"], at=bag["at"])
+            with self._read_to:
+                self._read_to.notify_all()
 
     def _as_seen(self, ticket_id, ticket_sha256, at):
         """the answer a ticket this participant has seen won gives a new claim, in the contract's order (another digest;
@@ -522,6 +533,22 @@ class RibbitClaimStore:
         consumed: it holds a read on every ticket's cells (_see_the_tickets), a ticket consumed stays consumed, and what
         it read is those cells. A ticket it has not read consumed is asked for from its cells, as `status` does.
         Returns {ticket_id: the contract's status}, and sets asked_for to how many were asked for."""
+        # [THE_ISSUER_READS_UP_TO_ITS_OWN_MARK_V1] (John's nodes, 2 Dec 2026: 90,000 tickets, the RAM host a continent away. The
+        # claims were done in 9 s; this SARA's read of the tickets was still coming, 1,000 rows an answer, and had 53,999
+        # of them. It asked the RAM host for the other 36,001 one call each: 75.5 s of "limbo" after the results.) What it
+        # has not read yet is on its way on the read it already holds. It writes its own cell once more, with a mark, and
+        # waits for that read to bring the mark back: every cell written before the mark has then been read, and nothing
+        # is asked for that the read brings. Only a ticket still not read consumed after that is asked for.
+        memory = self._seen[0]
+        if memory is not None and memory is self.memory and not self._tickets_read_ended:
+            mark = secrets.token_hex(8)
+            try:
+                self._in_the_memory(lambda m: m.write(SERVICE, "sara", self.who, {"build": BUILD, "own": len(self._mine), "mark": mark}, own=True))
+                with self._read_to:
+                    while self._mark_read != mark and self._seen[0] is memory and self.memory is memory and not self._tickets_read_ended:
+                        self._read_to.wait()
+            except (ribbit.RibbitError, NoRamManager):
+                pass                                          # the memory went: what was read stands, the rest is asked for
         seen, out, ask = self._seen[1], {}, []
         for t in ticket_ids:
             st = seen.get(t)
