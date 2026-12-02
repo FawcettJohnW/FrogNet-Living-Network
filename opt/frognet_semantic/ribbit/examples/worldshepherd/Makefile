@@ -8,10 +8,16 @@
 #   make clean
 # Incremental: the platform's sources are compiled once into build/ and again only when they change.
 # Needs g++ (C++20), liblz4-dev, libssl-dev. This directory is opt/frognet_semantic/ribbit/examples/worldshepherd.
+SHELL := /bin/bash
 PL   := ../../cpp
 KART := ../../../../fdf/src/fdf-source/rinab/kart
 CXX  ?= g++
-CXXFLAGS := -std=c++20 -O2 -pthread -D_GNU_SOURCE -I$(PL)/include
+# [EVERYTHING_IS_RECORDED_V1] every compile and every link carries the flight record ($(PL)/src/flight.cpp); the flags
+# are in one place, $(PL)/tools/flight_flags.sh. The library Python loads keeps a record of its own (<program>-kart).
+FLIGHT_CXX := $(shell . $(PL)/tools/flight_flags.sh; echo $$FLIGHT_CXX)
+FLIGHT_LD  := $(shell . $(PL)/tools/flight_flags.sh; echo $$FLIGHT_LD)
+CXXFLAGS := -std=c++20 -O2 -pthread -D_GNU_SOURCE -I$(PL)/include $(FLIGHT_CXX) $(FLIGHT_DEF)
+build/pic_flight.o build/a64pic/flight.o build/x64pic/flight.o: FLIGHT_DEF := -DFLIGHT_IN_A_LIBRARY=\"kart\"
 WARN := -Wall -Wextra -Werror -Wno-free-nonheap-object
 LIBS := -llz4 -lcrypto
 
@@ -22,20 +28,20 @@ build bin lib:
 	mkdir -p $@
 
 # the platform, for the host (not position-independent) and for the library (position-independent)
-build/%.o: $(PL)/src/%.cpp $(wildcard $(PL)/include/*.hpp) | build
+build/%.o: $(PL)/src/%.cpp $(wildcard $(PL)/include/*.hpp) $(PL)/include/flight.h | build
 	$(CXX) $(CXXFLAGS) -c $< -o $@
-build/pic_%.o: $(PL)/src/%.cpp $(wildcard $(PL)/include/*.hpp) | build
+build/pic_%.o: $(PL)/src/%.cpp $(wildcard $(PL)/include/*.hpp) $(PL)/include/flight.h | build
 	$(CXX) $(CXXFLAGS) -fPIC -c $< -o $@
 
-build/worldshepherd_ram.o: worldshepherd_ram.cpp $(wildcard $(PL)/include/*.hpp) | build
+build/worldshepherd_ram.o: worldshepherd_ram.cpp $(wildcard $(PL)/include/*.hpp) $(PL)/include/flight.h | build
 	$(CXX) $(CXXFLAGS) $(WARN) -c $< -o $@
-build/pic_kartram.o: $(KART)/kartram.cpp $(wildcard $(PL)/include/*.hpp) | build
+build/pic_kartram.o: $(KART)/kartram.cpp $(wildcard $(PL)/include/*.hpp) $(PL)/include/flight.h | build
 	$(CXX) $(CXXFLAGS) -fPIC -c $< -o $@
 
-bin/worldshepherd-ram: build/worldshepherd_ram.o build/ram_host.o build/frogram.o build/lf_ebr.o | bin
-	$(CXX) -pthread $^ $(LIBS) -o $@
-lib/libkartram.so: build/pic_kartram.o build/pic_frogram.o build/pic_lf_ebr.o | lib
-	$(CXX) -shared -pthread $^ $(LIBS) -lresolv -o $@
+bin/worldshepherd-ram: build/worldshepherd_ram.o build/ram_host.o build/frogram.o build/lf_ebr.o build/flight.o | bin
+	$(CXX) -pthread $^ $(FLIGHT_LD) $(LIBS) -o $@
+lib/libkartram.so: build/pic_kartram.o build/pic_frogram.o build/pic_lf_ebr.o build/pic_flight.o | lib
+	$(CXX) -shared -pthread $^ $(FLIGHT_LD) $(LIBS) -lresolv -o $@
 lib/ribbit.py: $(KART)/ribbit.py | lib
 	cp $< $@
 
@@ -50,11 +56,11 @@ lib/ribbit.py: $(KART)/ribbit.py | lib
 RINAB := ../../../../fdf/src/fdf-source/rinab
 ARM   ?= $(RINAB)/build/arm-deps
 ACXX  := aarch64-linux-gnu-g++
-AFLAGS := -std=c++20 -O2 -pthread -D_GNU_SOURCE -I$(PL)/include -I$(ARM)/lz4/lib -I$(ARM)/openssl/include
+AFLAGS := -std=c++20 -O2 -pthread -D_GNU_SOURCE -I$(PL)/include -I$(ARM)/lz4/lib -I$(ARM)/openssl/include $(FLIGHT_CXX) $(FLIGHT_DEF)
 ALIBS := $(ARM)/lz4/lib/liblz4.a $(ARM)/openssl/libcrypto.a
 XL    := /usr/lib/x86_64-linux-gnu
 SOFLAGS := -shared -pthread -fvisibility=hidden -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,--version-script=$(KART)/kartram.map -Wl,--no-undefined
-HDRS  := $(wildcard $(PL)/include/*.hpp)
+HDRS  := $(wildcard $(PL)/include/*.hpp) $(PL)/include/flight.h
 
 node: node/aarch64/worldshepherd-ram node/aarch64/libkartram.so node/x86_64/worldshepherd-ram node/x86_64/libkartram.so
 	@file node/aarch64/worldshepherd-ram node/x86_64/worldshepherd-ram | sed 's/, BuildID.*//'
@@ -97,10 +103,10 @@ build/a64pic/%.o: $(KART)/%.cpp $(HDRS) $(ALIBS) | build/a64pic
 	$(ACXX) $(AFLAGS) -fPIC -fvisibility=hidden -c $< -o $@
 build/a64pic/glibc_shim.o: node/glibc_shim.cpp | build/a64pic
 	$(ACXX) $(AFLAGS) -fPIC -c $< -o $@
-node/aarch64/worldshepherd-ram: build/a64/worldshepherd_ram.o build/a64/ram_host.o build/a64/frogram.o build/a64/lf_ebr.o | node/aarch64
-	$(ACXX) -static -pthread $^ $(ALIBS) -lresolv -ldl -o $@
-node/aarch64/libkartram.so: build/a64pic/kartram.o build/a64pic/kartram_glibc.o build/a64pic/glibc_shim.o build/a64pic/frogram.o build/a64pic/lf_ebr.o | node/aarch64
-	$(ACXX) $(SOFLAGS) $^ $(ALIBS) -lresolv -o $@
+node/aarch64/worldshepherd-ram: build/a64/worldshepherd_ram.o build/a64/ram_host.o build/a64/frogram.o build/a64/lf_ebr.o build/a64/flight.o | node/aarch64
+	$(ACXX) -static -pthread $^ $(FLIGHT_LD) $(ALIBS) -lresolv -ldl -o $@
+node/aarch64/libkartram.so: build/a64pic/kartram.o build/a64pic/kartram_glibc.o build/a64pic/glibc_shim.o build/a64pic/frogram.o build/a64pic/lf_ebr.o build/a64pic/flight.o | node/aarch64
+	$(ACXX) $(SOFLAGS) $^ $(FLIGHT_LD) $(ALIBS) -lresolv -o $@
 
 # x86_64
 build/x64/%.o: $(PL)/src/%.cpp $(HDRS) | build/x64
@@ -113,10 +119,10 @@ build/x64pic/%.o: $(KART)/%.cpp $(HDRS) | build/x64pic
 	$(CXX) $(CXXFLAGS) -fPIC -fvisibility=hidden -c $< -o $@
 build/x64pic/glibc_shim.o: node/glibc_shim.cpp | build/x64pic
 	$(CXX) $(CXXFLAGS) -fPIC -c $< -o $@
-node/x86_64/worldshepherd-ram: build/x64/worldshepherd_ram.o build/x64/ram_host.o build/x64/frogram.o build/x64/lf_ebr.o | node/x86_64
-	$(CXX) -static -pthread $^ $(XL)/libjemalloc.a $(XL)/liblz4.a $(XL)/libcrypto.a -lresolv -ldl -o $@
-node/x86_64/libkartram.so: build/x64pic/kartram.o build/x64pic/kartram_glibc.o build/x64pic/glibc_shim.o build/x64pic/frogram.o build/x64pic/lf_ebr.o | node/x86_64
-	$(CXX) $(SOFLAGS) $^ $(XL)/liblz4.a -lcrypto -lresolv -o $@
+node/x86_64/worldshepherd-ram: build/x64/worldshepherd_ram.o build/x64/ram_host.o build/x64/frogram.o build/x64/lf_ebr.o build/x64/flight.o | node/x86_64
+	$(CXX) -static -pthread $^ $(FLIGHT_LD) $(XL)/libjemalloc.a $(XL)/liblz4.a $(XL)/libcrypto.a -lresolv -ldl -o $@
+node/x86_64/libkartram.so: build/x64pic/kartram.o build/x64pic/kartram_glibc.o build/x64pic/glibc_shim.o build/x64pic/frogram.o build/x64pic/lf_ebr.o build/x64pic/flight.o | node/x86_64
+	$(CXX) $(SOFLAGS) $^ $(FLIGHT_LD) $(XL)/liblz4.a -lcrypto -lresolv -o $@
 
 tarballs: node | dist
 	python3 ../../../../fdf/src/fdf-source/fdf/bin/fdf-app pack . aarch64
