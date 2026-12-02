@@ -83,7 +83,7 @@ def at_once(asked, count):
 # with nothing to take for IDLE_S ends. --threads N is N threads, no more and no fewer.
 WAITED_S, IDLE_S, BATCH = 0.05, 60.0, 64
 
-def run_each(items, fn, asked, what):
+def run_each(items, fn, asked, what, quiet=False):
     """fn(item) for every item, each started when a thread is free for it; what each returned, in no order"""
     import queue
     out, failed, lock = [], [], threading.Lock()
@@ -126,7 +126,8 @@ def run_each(items, fn, asked, what):
             if not n: break
             for _ in range(n): q.put(None)
             time.sleep(0.01)
-        print("[race] %s: %d call(s) on at most %d thread(s) at once, each started when a call had waited %d ms" % (what, len(items), most[0], int(1000 * WAITED_S)), flush=True)
+        if not quiet:
+            print("[race] %s: %d call(s) on at most %d thread(s) at once, each started when a call had waited %d ms" % (what, len(items), most[0], int(1000 * WAITED_S)), flush=True)
     if failed:
         raise RuntimeError("race: %s: %d thread(s) failed; the first: %r" % (what, len(failed), failed[0]))
     return out
@@ -207,8 +208,7 @@ def claimant(a):
                 # flight at once on this SARA's one session; no thread waits on any one (--threads N: N threads, as before)
                 got = store.claim_many([(t, hashlib.sha256(t.encode()).hexdigest(), g["now"]) for t in tickets])
                 answers = [(t, c.ok, c.reason, ms / 1000.0) for t, (c, ms) in zip(tickets, got)]
-                print("[race] claimant %s's claims: %d, those the ticket had to answer in lots of 1000 on one session, at most %d lot(s) in flight together, each started when a lot had waited 50 ms"
-                      % (who, len(tickets), getattr(store, "lots_at_once", 1)), flush=True)
+                print("[race] claimant %s's claims: %d, those the ticket had to answer in lots of 1000, each lot in flight together on one session, one lot after another, no thread for each" % (who, len(tickets)), flush=True)
             else:
                 answers = run_each(tickets, claim_one, int(g.get("threads", 0)), "claimant %s's claims" % who)
             dt = time.perf_counter() - t0
@@ -287,7 +287,16 @@ def controller(a):
             done[0] += 1
             if done[0] % step == 0 or done[0] == len(tickets):
                 print("[race] controller: %d of %d registered, %.1f s" % (done[0], len(tickets), time.perf_counter() - t0), flush=True)
-    run_each(tickets, register_one, 0, "the controller's registering")
+    if hasattr(store, "register_many"):
+        # [THE_ISSUER_REGISTERS_IN_LOTS_V1] the memory's own store: lots of 1,000, each lot in flight together on the one
+        # session, no thread for any ticket
+        def said(n):
+            if n % step == 0 or n == len(tickets):
+                print("[race] controller: %d of %d registered, %.1f s" % (n, len(tickets), time.perf_counter() - t0), flush=True)
+        store.register_many([(t, hashlib.sha256(t.encode()).hexdigest(), now + 300) for t in tickets], said=said)
+        print("[race] the controller's registering: %d call(s) in lots of 1000 on one session, one lot after another, no thread for each" % len(tickets), flush=True)
+    else:
+        run_each(tickets, register_one, 0, "the controller's registering")
     reg_s = time.perf_counter() - t0
     racers = sorted(cans)                                    # the claimants this run is run with
     p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": a.threads or 0})
@@ -311,7 +320,12 @@ def controller(a):
     says, asked = [], time.perf_counter()                    # every ticket's status asked at once, as it was registered
     def ask(t):
         if store.status(t).get("consumed"): says.append(t)
-    run_each(tickets, ask, 0, "the controller's asking")
+    if hasattr(store, "status_many"):
+        # [THE_ISSUER_REGISTERS_IN_LOTS_V1] the memory's own store: every ticket's status from two reads of its cells by family
+        says = [t for t, st in store.status_many(tickets).items() if st.get("consumed")]
+        print("[race] the controller's asking: %d ticket(s); %d it had read consumed already and %d asked for, one after another" % (len(tickets), len(tickets) - store.asked_for, store.asked_for), flush=True)
+    else:
+        run_each(tickets, ask, 0, "the controller's asking")
     consumed = len(says)
     print("[race] controller: the store says %d of %d consumed, asked in %.1f s" % (consumed, len(tickets), time.perf_counter() - asked), flush=True)
     total = sum(r["claims"] for r in results.values()); slowest = max(r["s"] for r in results.values())
