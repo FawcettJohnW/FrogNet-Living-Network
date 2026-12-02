@@ -209,13 +209,20 @@ std::string stale(const std::string& sv, const std::string& vv, long long after)
     if (uint64_t(after) <= n) return "";
     return "ESTALE: after " + std::to_string(after) + " is past this family's log (" + std::to_string(n) + "): this is not the memory that was read (the RAM manager started again)";
 }
+// [WHEN_NO_READER_V1] the answer to a client's write: its id; or, when its family's policy is "Error if none available" and
+// no read is on the family, that it was not written and why. ("Drop if none available": told nothing -- id 0.)
+static ribbit::Reply wrote(uint64_t id, const std::string& sv, const std::string& vv) {
+    if (ramm::t_not_written == ramm::NO_READER_ERROR)
+        return ribbit::Reply{409, "{\"ok\":false,\"error\":\"ENOREADER: nobody holds a read on (" + sv + ", " + vv + "); this family is set to 'Error if none available', so it was not written\"}"};
+    return ribbit::Reply{200, "{\"ok\":true,\"id\":" + std::to_string(id) + "}"};
+}
 std::string ok_rows(const std::vector<Cell>& rows) { std::string o = "{\"ok\":true,\"rows\":[";
     for (size_t k = 0; k < rows.size(); ++k) { const Cell& c = rows[k]; char u[40]; snprintf(u, sizeof u, "%.3f", c.updated);
         o += (k ? "," : "") + std::string("{\"id\":") + std::to_string(c.id) + ",\"service\":" + Json::quote(c.service) + ",\"variable\":" + Json::quote(c.variable) +
              ",\"instance\":" + Json::quote(c.instance) + ",\"bag\":" + (c.gone ? std::string("null,\"gone\":true") : c.text()) + ",\"updated_epoch\":" + u + "}"; }
     return o + "]}"; }
 }  // (anonymous) -- the platform's public functions are outside it
-#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.77"   // 0.77: [A_DRAIN_GIVES_ITS_CORE_UP_V1] (a session's drain yields after each task). 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
+#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.78"   // 0.78: [WHEN_NO_READER_V1] (a family holds, drops or fails a write when no read is on it), [A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1]. 0.77: [A_DRAIN_GIVES_ITS_CORE_UP_V1] (a session's drain yields after each task). 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
 namespace ribbit {
 Reply error_reply(int status, const std::string& msg) { return Reply{status, "{\"ok\":false,\"error\":" + Json::quote(msg) + "}"}; }
 const char* platform_version() { return RIBBIT_PLATFORM_VERSION; }
@@ -376,6 +383,57 @@ static double ST_STARTED = 0;
 static std::string ST_AT;
 static std::mutex ST_MU; static std::string ST_LAST;
 static int64_t st_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+// [WHEN_NO_READER_V1] The families this host's Role sets, and what a write into each does when no read is on it. They are
+// the Role's (role.json "families"), chosen by its admin, and given to this host by the service that started it: a file
+// named in RIBBIT_FAMILIES, one family a line -- service, variable ("*": every family of the service), hold|drop|error,
+// what the family is -- read at start and again whenever the host is sent SIGHUP (its admin changed a policy: the
+// memory stays as it is). The host says them in its stats cell, where the Admin app reads them.
+struct FamilyPolicy { std::string sv, var, policy, sets; };
+static std::mutex FAM_MU; static std::vector<FamilyPolicy> FAMILIES;
+static std::string families_json() {
+    std::lock_guard<std::mutex> g(FAM_MU);
+    if (FAMILIES.empty()) return "";
+    std::string o = ",\"families\":{";
+    for (size_t k = 0; k < FAMILIES.size(); ++k) { const FamilyPolicy& f = FAMILIES[k];
+        o += (k ? "," : "") + Json::quote(f.sv + "." + f.var) + ":{\"when_no_reader\":" + Json::quote(f.policy) + ",\"sets\":" + Json::quote(f.sets) + "}"; }
+    return o + "}";
+}
+static void stats_changed();
+static void families_read() {
+    const char* path = getenv("RIBBIT_FAMILIES");
+    if (!path || !*path) return;
+    FILE* f = fopen(path, "r");
+    if (!f) { fprintf(stderr, "[RAM-HOST] the families file %s cannot be read (%s): every family holds, as before\n", path, strerror(errno)); return; }
+    std::vector<FamilyPolicy> now; char line[2048];
+    { std::lock_guard<std::mutex> g(FAM_MU);            // a family the file no longer names has no policy of its own again
+      for (const FamilyPolicy& was : FAMILIES) MEM.when_no_reader(was.sv, was.var == "*" ? std::string() : was.var, was.var == "*" ? ramm::NO_READER_HOLD : ramm::NO_READER_UNSET); }
+    while (fgets(line, sizeof line, f)) {
+        std::string l(line); while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
+        std::vector<std::string> part; size_t a = 0;
+        for (int k = 0; k < 3; ++k) { size_t b = l.find('\t', a); if (b == std::string::npos) break; part.push_back(l.substr(a, b - a)); a = b + 1; }
+        part.push_back(l.substr(a));
+        if (part.size() < 3 || part[0].empty() || part[0][0] == '#') continue;
+        const std::string& pol = part[2];
+        const int p = pol == "drop" ? ramm::NO_READER_DROP : pol == "error" ? ramm::NO_READER_ERROR : pol == "hold" ? ramm::NO_READER_HOLD : -2;
+        if (p == -2) { fprintf(stderr, "[RAM-HOST] the families file %s: (%s, %s) says '%s', which is not hold, drop or error: it holds\n", path, part[0].c_str(), part[1].c_str(), pol.c_str()); continue; }
+        MEM.when_no_reader(part[0], part[1] == "*" ? std::string() : part[1], p);
+        now.push_back(FamilyPolicy{part[0], part[1], pol, part.size() > 3 ? part[3] : std::string()});
+        fprintf(stderr, "[RAM-HOST] [WHEN_NO_READER_V1] (%s, %s): when no read is on it, a write %s\n", part[0].c_str(), part[1].c_str(),
+                p == ramm::NO_READER_DROP ? "is dropped" : p == ramm::NO_READER_ERROR ? "fails" : "is held for the first reader");
+    }
+    fclose(f);
+    { std::lock_guard<std::mutex> g(FAM_MU); FAMILIES.swap(now); }
+    fflush(stderr);
+}
+#ifndef _WIN32
+static int FAM_PIPE[2] = {-1, -1};
+static void families_again(int) { const char c = 1; ssize_t r = write(FAM_PIPE[1], &c, 1); (void)r; }
+static void families_watch() {
+    if (pipe(FAM_PIPE) != 0) return;
+    struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_handler = families_again; sa.sa_flags = SA_RESTART; sigaction(SIGHUP, &sa, nullptr);
+    std::thread([] { char c; while (read(FAM_PIPE[0], &c, 1) == 1) { families_read(); stats_changed(); } }).detach();
+}
+#endif
 static void stats_write() {
     if (!HOST || ST_AT.empty()) return;
     std::string own = HOST->stats();
@@ -383,7 +441,7 @@ static void stats_write() {
         + ",\"at\":" + Json::quote(ST_AT) + ",\"started\":" + std::to_string(int64_t(ST_STARTED))
         + ",\"sessions\":" + std::to_string(ST_SESSIONS.load()) + ",\"sessions_ever\":" + std::to_string(ST_SESSIONS_EVER.load())
         + ",\"operations\":" + std::to_string(ST_OPERATIONS.load()) + ",\"writes\":" + std::to_string(ST_WRITES.load())
-        + ",\"writes_refused\":" + std::to_string(ST_REFUSED.load()) + (own.empty() ? "" : "," + own) + "}";
+        + ",\"writes_refused\":" + std::to_string(ST_REFUSED.load()) + (own.empty() ? "" : "," + own) + families_json() + "}";
     std::lock_guard<std::mutex> g(ST_MU);
     if (bag == ST_LAST) return;
     ST_LAST = bag; ST_WRITTEN_MS.store(st_ms(), std::memory_order_relaxed);
@@ -420,7 +478,7 @@ bool api(const std::string& method, const std::string& path, const std::string& 
                 if (private_service(sv)) { out = bad(403, "service " + sv + " is not served"); return true; }
                 { const std::string no = stats_refused(HOST->refuse_write(sv, vv, iv)); if (!no.empty()) { out = bad(403, no); return true; } }   // [NET_CONFIG_IS_THE_RAM_MANAGERS_V1]
                 if (HOST->rules_on_cells()) { const std::string no = stats_refused(HOST->refuse_cell(tl_session_id, sv, vv, iv, body.substr(b0, b1 - b0))); if (!no.empty()) { out = bad(403, no); return true; } }   // [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]
-                out = Reply{200, "{\"ok\":true,\"id\":" + std::to_string(MEM.write(sv, vv, iv, body.substr(b0, b1 - b0), wall())) + "}"}; ST_WRITES.fetch_add(1, std::memory_order_relaxed); stats_changed(); return true;
+                out = wrote(MEM.write(sv, vv, iv, body.substr(b0, b1 - b0), wall()), sv, vv); ST_WRITES.fetch_add(1, std::memory_order_relaxed); stats_changed(); return true;
             }
         }
         Json in; try { in = Json::parse(body); } catch (const std::exception&) { out = bad(400, "body is not a JSON object"); return true; }
@@ -436,15 +494,15 @@ bool api(const std::string& method, const std::string& path, const std::string& 
                 if (!HOST->keeps_permanent()) { out = bad(400, "permanent:true: this host keeps no file; a permanent tuple belongs on a RAM manager that does"); return true; }
                 const std::string bag = dump(in["bag"]);
                 HOST->permanent(in["service"].s, in["variable"].s, in["instance"].s, bag);
-                out = Reply{200, "{\"ok\":true,\"id\":" + std::to_string(MEM.write(in["service"].s, in["variable"].s, in["instance"].s, bag, wall())) + "}"}; return true;
+                out = wrote(MEM.write(in["service"].s, in["variable"].s, in["instance"].s, bag, wall()), in["service"].s, in["variable"].s); return true;
             }
             if (own) {
                 if (tl_session_id == 0) { out = bad(400, "own:true needs a session (FNW1); a plain-HTTP write has none"); return true; }
                 ramm::WritingFor mine(tl_session_id);
-                out = Reply{200, "{\"ok\":true,\"id\":" + std::to_string(MEM.write(in["service"].s, in["variable"].s, in["instance"].s, dump(in["bag"]), wall())) + "}"}; return true;
+                out = wrote(MEM.write(in["service"].s, in["variable"].s, in["instance"].s, dump(in["bag"]), wall()), in["service"].s, in["variable"].s); return true;
             }
         }
-        out = Reply{200, "{\"ok\":true,\"id\":" + std::to_string(MEM.write(in["service"].s, in["variable"].s, in["instance"].s, dump(in["bag"]), wall())) + "}"}; return true;
+        out = wrote(MEM.write(in["service"].s, in["variable"].s, in["instance"].s, dump(in["bag"]), wall()), in["service"].s, in["variable"].s); return true;
     }
     if (op == "read") {
         if (method != "GET") { out = bad(405, "read is GET"); return true; }
@@ -1244,6 +1302,8 @@ static void cell_write_step(const std::shared_ptr<Session>& s, uint32_t seq, cel
           if (tr) fprintf(stderr, "[DIAG-CELL] %s/%s/%s chain %llu.%llu #%u %zu fields%s\n", nm->sv.c_str(), nm->var.c_str(), x.inst.c_str(), (unsigned long long)x.slot,
                           (unsigned long long)x.fam, x.counter, bag->vals.size(), (x.flags & cellwire::F_KEYS) ? " whole" : ""); }
         MEM.write(nm->sv, nm->var, x.inst, std::move(bag), wall(), std::move(prev), std::move(changed));
+        if (ramm::t_not_written == ramm::NO_READER_ERROR)                    // [WHEN_NO_READER_V1]
+            return fail(409, "ENOREADER: nobody holds a read on (" + nm->sv + ", " + nm->var + "); this family is set to 'Error if none available', so it was not written");
         g_cell_writes.fetch_add(1, std::memory_order_relaxed);
     } catch (const std::exception& e) { fail(400, std::string("cell write: ") + e.what()); }
 }
@@ -1448,6 +1508,7 @@ static int ram_server_start(const std::string& listen_on, bool quiet) {
     { static bool once = [] { WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); return true; }(); (void)once; }
 #else
     signal(SIGPIPE, SIG_IGN);
+    families_read(); families_watch();                  // [WHEN_NO_READER_V1]
 #endif
     // [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] (John 2026-11-03: "no waiting ... not like a messaging thing") the listening
     // socket may be handed in, already bound and listening: by systemd's socket activation (LISTEN_FDS, LISTEN_PID: fd 3)

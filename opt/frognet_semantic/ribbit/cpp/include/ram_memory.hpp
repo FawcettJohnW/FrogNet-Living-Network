@@ -133,7 +133,23 @@ struct Log {
 // takes as a spurious wake.
 struct WakeWord { std::atomic<uint32_t> n{0}; std::atomic<bool> in_use{true}; WakeWord* next = nullptr;
     void bump() { n.fetch_add(1, std::memory_order_release); n.notify_all(); } };
-struct Hook { std::atomic<WakeWord*> w{nullptr}; std::atomic<bool> live{true}; Hook* next = nullptr; };
+struct Hook { std::atomic<WakeWord*> w{nullptr}; std::atomic<bool> live{true}; Hook* next = nullptr;
+              std::atomic<int>* readers = nullptr; };   // [WHEN_NO_READER_V1] the family's count of the reads on it: this one is one of them
+// [WHEN_NO_READER_V1] (John, 2 Dec 2026: "What no held reads means is that there are no registered claimants ready to accept
+// the ticket at the moment ... It kind of makes sense for the Role to, as part of its definition, identify the tuple
+// families it sets, and those can be designated by the admin as 'Hold for first available', 'Drop if none available',
+// and 'Error if none available'.") What a write into a family does when no read is on that family at that moment:
+//     HOLD    it is written; the first reader back reads on from where it stopped and is given it (as always before)
+//     DROP    it is not written, and its writer is told nothing
+//     ERROR   it is not written, and the write fails saying so
+// The memory already keeps the reads on each family, to fire them; here it counts them. The writer never learns who
+// reads -- only, under ERROR, that nobody does. A read on the whole service is a read on each of its families.
+enum : int { NO_READER_UNSET = -1, NO_READER_HOLD = 0, NO_READER_DROP = 1, NO_READER_ERROR = 2 };
+inline thread_local bool t_whoever_reads = false;    // a write that is written whoever reads: something said again as it was before (WrittenAsItWas)
+struct WrittenAsItWas { bool was; WrittenAsItWas() : was(t_whoever_reads) { t_whoever_reads = true; } ~WrittenAsItWas() { t_whoever_reads = was; } };
+inline thread_local int t_not_written = 0;          // after a write on this thread that was not written: DROP or ERROR; else 0
+struct Reading { std::atomic<int>& n; explicit Reading(std::atomic<int>& x) : n(x) { n.fetch_add(1, std::memory_order_acq_rel); }
+                 ~Reading() { n.fetch_sub(1, std::memory_order_acq_rel); } };
 struct HookList {
     std::atomic<Hook*> head{nullptr};
     Hook* add(WakeWord* w) {
@@ -156,11 +172,13 @@ struct Variable {                                 // the rows one (service, vari
     Log log;
     std::atomic<Service*> svc{nullptr};            // its service, found once
     HookList hooks;                                // [FAMILY_HOOKS_V1] readers of (service, variable, *)
+    std::atomic<int> readers{0}, when_no_reader{NO_READER_UNSET};   // [WHEN_NO_READER_V1] reads on this family now; its policy (unset: its service's)
     Variable* next_in_bucket = nullptr; Variable* next_in_service = nullptr;
 };
 struct Service { std::string service; std::atomic<Variable*> vars{nullptr};
     Log log;
     HookList hooks;                                // readers of (service, *, *)
+    std::atomic<int> readers{0}, when_no_reader{NO_READER_HOLD};    // [WHEN_NO_READER_V1]
     Service* next_in_bucket = nullptr; };
 // [GONE_WITH_ITS_WRITER_V1] a session's own list of the rows it wrote
 struct WRow { Row* r; WRow* next; };
@@ -210,6 +228,7 @@ public:
     uint64_t write(const std::string& s, const std::string& v, const std::string& i, const std::string& bag, double now, ribbit::BagArrP arr,
                    ribbit::BagArrP prev = nullptr, Changed changed = nullptr) {
         ribbit::lf::ebr::Guard eg;
+        if ((t_not_written = no_reader_says(s, v)) != 0) return 0;      // [WHEN_NO_READER_V1] not written: nobody holds a read on its family
         // [A_STORED_BAG_IS_ASCII_V1] a bag written as text is stored in one form, ASCII (bagtext.hpp)
         return land(row(s, v, i), true, arr || bag.empty() ? bag : ribbit::stored_bag(bag), now, std::move(arr), std::move(prev), std::move(changed), t_writer, t_linger,
                     [](const RowVal*) { return true; });
@@ -313,7 +332,9 @@ public:
     template <class Deadline, class Eval, class Satisfied>
     std::vector<Cell> wait(const std::string& s, const std::string& v, const std::string& i, Deadline deadline, Eval eval, Satisfied ok) {
         (void)i;
-        Log& L = v.empty() ? service(s)->log : variable(s, v)->log;
+        Service* svc_ = v.empty() ? service(s) : nullptr; Variable* var_ = v.empty() ? nullptr : variable(s, v);
+        Log& L = svc_ ? svc_->log : var_->log;
+        Reading held(svc_ ? svc_->readers : var_->readers);   // [WHEN_NO_READER_V1] while this read is held, the family has a reader
         ribbit::lf::Watching w(L.word);
         uint32_t seen = L.word.seen();
         std::vector<Cell> rows = eval();
@@ -331,15 +352,15 @@ public:
     // A Cursor is a place in one family's log; a read takes what is there from that place on. It belongs to its
     // reader's thread.
     struct Cursor {
-        std::string s, v, instance; HookList* hooks = nullptr;
+        std::string s, v, instance; HookList* hooks = nullptr; std::atomic<int>* readers = nullptr;
         const Log* log = nullptr; bool svc = false; uint64_t pos = 0;
         uint64_t recovered = 0, laps = 0;           // (no window to lap: kept for the host's diagnostics, always 0)
     };
     // from_after < 0: from now on (what is written after this call); else every write in the family past from_after
     Cursor cursor(const std::string& s, const std::string& v, const std::string& i, long long from_after) {
         Cursor c; c.s = s; c.v = v; c.instance = i;
-        if (!v.empty()) { Variable* var = variable(s, v); c.hooks = &var->hooks; c.log = &var->log; }
-        else { Service* sv = service(s); c.hooks = &sv->hooks; c.log = &sv->log; c.svc = true; }
+        if (!v.empty()) { Variable* var = variable(s, v); c.hooks = &var->hooks; c.log = &var->log; c.readers = &var->readers; }
+        else { Service* sv = service(s); c.hooks = &sv->hooks; c.log = &sv->log; c.svc = true; c.readers = &sv->readers; }
         c.pos = from_after < 0 ? prefix(*c.log) : uint64_t(from_after);
         return c;
     }
@@ -369,8 +390,25 @@ public:
         return w;
     }
     static void release(WakeWord* w) { w->in_use.store(false, std::memory_order_release); }
-    static Hook* hook(Cursor& c, WakeWord* w) { return c.hooks->add(w); }
-    static void unhook(Hook* h) { h->live.store(false, std::memory_order_release); }
+    // a standing read on the family: it counts as a reader from here until unhook ([WHEN_NO_READER_V1])
+    static Hook* hook(Cursor& c, WakeWord* w) { Hook* h = c.hooks->add(w); h->readers = c.readers; if (c.readers) c.readers->fetch_add(1, std::memory_order_acq_rel); return h; }
+    static void unhook(Hook* h) { if (h->live.exchange(false, std::memory_order_acq_rel) && h->readers) h->readers->fetch_sub(1, std::memory_order_acq_rel); }
+    // [WHEN_NO_READER_V1] a family's policy (v "": the service's, for every family of it that has none of its own)
+    void when_no_reader(const std::string& s, const std::string& v, int policy) {
+        if (v.empty()) service(s)->when_no_reader.store(policy < 0 ? NO_READER_HOLD : policy, std::memory_order_release);
+        else variable(s, v)->when_no_reader.store(policy, std::memory_order_release);
+        if (policy > 0) any_policy_.store(true, std::memory_order_release);
+    }
+    // what a write into (s, v) now would be told: 0 written; DROP or ERROR: no read is on the family, and its policy says so
+    int no_reader_says(const std::string& s, const std::string& v) {
+        if (t_whoever_reads || !any_policy_.load(std::memory_order_acquire)) return 0;
+        Variable* var = variable(s, v); Service* svc = service(s);
+        int p = var->when_no_reader.load(std::memory_order_acquire);
+        if (p == NO_READER_UNSET) p = svc->when_no_reader.load(std::memory_order_acquire);
+        if (p <= 0) return 0;
+        return var->readers.load(std::memory_order_acquire) > 0 || svc->readers.load(std::memory_order_acquire) > 0 ? 0 : p;
+    }
+    int readers_of(const std::string& s, const std::string& v) { return variable(s, v)->readers.load(std::memory_order_acquire) + service(s)->readers.load(std::memory_order_acquire); }
 
 private:
     static Cell cell(const Row* r, const RowVal* x, uint64_t id) {
@@ -524,6 +562,7 @@ private:
                 do { r->next_in_variable = h; } while (!var->rows.compare_exchange_weak(h, r, std::memory_order_release, std::memory_order_relaxed));
             });
     }
+    std::atomic<bool> any_policy_{false};          // [WHEN_NO_READER_V1] some family has a policy other than HOLD
     Service* service(const std::string& s) {
         return services_.find_or_create(H(s), [&](Service* x) { return x->service == s; },
             [&] { Service* x = new Service; x->service = s; return x; }, [](Service*) {});

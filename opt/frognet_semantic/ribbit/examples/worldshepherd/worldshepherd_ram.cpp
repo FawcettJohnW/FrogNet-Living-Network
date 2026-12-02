@@ -162,6 +162,7 @@ static std::string owns(uint64_t session, const std::string& who) {
 //                                answers "unknown".
 // Either kind keeps the claim its winner brings back (held_before). Nothing tests a flag to decide: the operation that
 // makes the issue makes it of its kind (op=issue, op=again), and the ticket asks its issue.
+static std::atomic<uint64_t> g_dropped{0};            // tickets not created: no claimant held a read on the tickets, and their policy is drop
 static std::atomic<uint64_t> g_issued{0}, g_again{0}, g_consumed{0}, g_unknown{0}, g_calls{0}; static std::atomic<int64_t> g_told{0};
 static void count() {                                             // at most once a second, by whichever call notices
     g_calls.fetch_add(1, std::memory_order_relaxed);
@@ -313,7 +314,7 @@ public:
     // [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] WorldShepherd's own numbers in its stats cell, beside the base's
     std::string stats() const override {
         return "\"tickets_issued\":" + std::to_string(g_issued.load()) + ",\"tickets_brought_from_an_earlier_memory\":" + std::to_string(g_again.load())
-             + ",\"tickets_consumed\":" + std::to_string(g_consumed.load()) + ",\"claims_not_granted_outcome_unknown\":" + std::to_string(g_unknown.load());
+             + ",\"tickets_dropped_no_claimant\":" + std::to_string(g_dropped.load()) + ",\"tickets_consumed\":" + std::to_string(g_consumed.load()) + ",\"claims_not_granted_outcome_unknown\":" + std::to_string(g_unknown.load());
     }
     void listening(const std::string& bound) override { said(std::string(WORLDSHEPHERD_RAM_BUILD) + " listening at " + bound + ", answering " + API); }
     void session_up(uint64_t id, const std::string& peer) override { g_sessions.find_or_add(id, [&] { return new Session(id, peer); }); }
@@ -378,6 +379,7 @@ public:
             // consumed by this holder. A ticket nobody held is not in this memory: a claim on it is answered absent.
             // The first to say it holds a ticket has it; anyone after is not given it.
             uint64_t held = 0, kept = 0;
+            ramm::WrittenAsItWas whoever_reads;                // what somebody holds is said again whatever the tickets' policy is
             each([&](const Json& x) {
                 ++held;
                 t = &Ticket::named(x["ticket"].s);
@@ -388,7 +390,15 @@ public:
             return ribbit::Reply{200, "{\"ok\":true,\"held\":" + std::to_string(kept) + "}"};
         }
         const char* outcome = nullptr;
-        if (issuing) { t = &Ticket::named(b["ticket"].s); is = t->issued_as(new IssuedHere(b["sha"].s, who, b["exp"].n, uint64_t(b["n"].n))); }
+        if (issuing) {
+            // [WHEN_NO_READER_V1] the ticket family's policy, as its admin set it: with no read on the tickets now, a
+            // ticket is held for the first claimant back (the default), or not created and its creator told nothing
+            // (drop), or not created and the call fails (error).
+            const int nobody = MEM().no_reader_says(SVC, "ticket");
+            if (nobody == ramm::NO_READER_ERROR) return ribbit::error_reply(409, "ENOREADER: no claimant holds a read on the tickets; tickets are set to 'Error if none available', so " + b["ticket"].s + " was not created");
+            if (nobody == ramm::NO_READER_DROP) { g_dropped.fetch_add(1, std::memory_order_relaxed); return ribbit::Reply{200, "{\"ok\":true,\"dropped\":true,\"state\":null}"}; }
+            t = &Ticket::named(b["ticket"].s); is = t->issued_as(new IssuedHere(b["sha"].s, who, b["exp"].n, uint64_t(b["n"].n)));
+        }
         else if (is_true(b["held"])) { t = &Ticket::named(b["ticket"].s); outcome = t->held_before(who, b["sha"].s, b["at"].n, uint64_t(b["n"].n), is); }
         else { t = Ticket::find(b["ticket"].s); outcome = t ? t->claimed_anew(who, b["sha"].s, b["at"].n, uint64_t(b["n"].n), is) : "absent"; }
         return ribbit::Reply{200, std::string("{\"ok\":true,") + (outcome ? std::string("\"outcome\":\"") + outcome + "\"," : std::string())
