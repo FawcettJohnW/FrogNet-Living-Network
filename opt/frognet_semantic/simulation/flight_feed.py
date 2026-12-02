@@ -21,6 +21,9 @@ shown to reproduce the recorded landings.
     flight_feed.py replay [NAME|FILE]...   stands each recorded scenario up in the simulator (the real planner and
                                            committer, as TIER 2 and TIER R run them), applies its recorded faults in
                                            order, and compares: REPRODUCED, or what differs. No name: every one saved.
+        --show                             every machine's state (who it reaches, its routes) before and after each fault
+        --without N                        leave recorded fault N out          } once a run is REPRODUCED: change one
+        --add kill_node:X | drop_link:A:B  a fault of your own, after them     } thing and see what it does
     flight_feed.py calibrate NAME...       folds the round trips the real machines measured, by kind of interface,
                                            into the model's edge delays (model_calibration.json)
 
@@ -182,8 +185,20 @@ def topology(scn):
     return t
 
 
-def replay(scn, name="recorded"):
-    """-> list of differences between what the simulator did and what the record says the real machines did"""
+def state(t, ips, LF):
+    """what every machine reaches and the routes it holds, as lines"""
+    out = []
+    for a in sorted(t.nodes):
+        reach = sorted(b for b in t.nodes if b != a and LF._delivers(t, a, ips[b], b))
+        out.append("      %-14s reaches %-40s routes: %s" % (a, ", ".join(reach) or "nobody", "; ".join(sorted(repr(x) for x in t.nodes[a].routes)) or "none"))
+    return out
+
+
+def replay(scn, name="recorded", show=False, without=(), add=()):
+    """-> list of differences between what the simulator did and what the record says the real machines did.
+    show: print every machine's state before and after each fault. without: recorded faults (numbered from 1) left
+    out. add: faults of your own, applied after the recorded ones ({"ops": [...]}): there is no record to put them
+    against, so they are shown and not judged. These are for after a run has been REPRODUCED: change one thing and see."""
     import frognet_sim as H
     import live_engine as LE
     import live_failures as LF
@@ -193,7 +208,10 @@ def replay(scn, name="recorded"):
     ips = {n.name: n.frognet_ip for n in t.nodes.values()}
     LE.converge_real(t, ipr_factory=RB._fake_factory)
     diffs = []
-    for i, f in enumerate(scn["faults"]):
+    if show:
+        print("    before any fault:\n" + "\n".join(state(t, ips, LF)))
+    faults = [f for i, f in enumerate(scn["faults"]) if (i + 1) not in without] + [dict(f, at_s=-1, lasted_s=None, silences=[], recorded={"heard": {}, "hosts_dropped": {}}, added=True) for f in add]
+    for i, f in enumerate(faults):
         label = "fault %d (%s at %.0f s)" % (i + 1, "; ".join("%s %s" % (o["op"], " ".join(o["args"])) for o in f["ops"]) or "cause not read from the record", f["at_s"])
         if not f["ops"]:
             diffs.append("%s: the record shows %s, and no machine down or link down explains it; the simulator has no fault to apply" % (label, "; ".join(f["silences"][:6])))
@@ -205,6 +223,8 @@ def replay(scn, name="recorded"):
             elif o["op"] == "drop_link":
                 LF.drop_link(t, *o["args"])
         LE.converge_real(t, ipr_factory=RB._fake_factory)
+        if show:
+            print("    after %s%s:\n%s" % (label, " (yours, not in the record)" if f.get("added") else "", "\n".join(state(t, ips, LF))))
         for a, heard in sorted(f["recorded"]["heard"].items()):
             if a not in t.nodes:
                 continue
@@ -225,7 +245,7 @@ def replay(scn, name="recorded"):
     return diffs
 
 
-def replay_all(names=()):
+def replay_all(names=(), show=False, without=(), add=()):
     files = [n if os.path.isfile(n) else os.path.join(DIR, n + ".json") for n in names] or sorted(glob.glob(os.path.join(DIR, "*.json")))
     if not files:
         print("  [SKIP] no recorded scenarios saved yet (simulation/flight_feed.py extract NAME DIR...)")
@@ -235,7 +255,9 @@ def replay_all(names=()):
         name = os.path.splitext(os.path.basename(fp))[0]
         with open(fp) as f:
             scn = json.load(f)
-        diffs = replay(scn, name)
+        if show:
+            print("  recorded run %s:" % name)
+        diffs = replay(scn, name, show, without, add)
         what = "%d machine(s), %d recorded fault(s), %.0f s of record" % (len(scn["nodes"]), len(scn["faults"]), scn["lasted_s"])
         if diffs:
             bad += 1
@@ -261,7 +283,19 @@ def main(argv):
         print("  round trips by kind of interface (ms): %s" % (scn["edge_rtt_ms"] or "none measured"))
         return 0
     if argv and argv[0] == "replay":
-        return replay_all(argv[1:])
+        names, show, without, add = [], False, [], []
+        it = iter(argv[1:])
+        for a in it:
+            if a == "--show":
+                show = True
+            elif a == "--without":
+                without.append(int(next(it)))
+            elif a == "--add":                               # --add kill_node:C   or   --add drop_link:A:B
+                w = next(it).split(":")
+                add.append({"ops": [{"op": w[0], "args": w[1:]}]})
+            else:
+                names.append(a)
+        return replay_all(names, show, without, add)
     if len(argv) >= 2 and argv[0] == "calibrate":
         import model_feedback as MF
         path = MF.DEFAULT_PATH

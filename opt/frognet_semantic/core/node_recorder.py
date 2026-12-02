@@ -81,7 +81,7 @@ def node_name():
 def level():
     """the flight record's switch: 0 off, 1 events, 2 io, 3 calls"""
     w = os.environ.get("FROGNET_FLIGHT") or (read(SWITCH).split() or ["events"])[0]
-    return {"off": 0, "events": 1, "io": 2, "calls": 3}.get(w.lower(), 1)
+    return {"off": 0, "events": 1, "io": 2, "calls": 3, "pedantic": 3}.get(w.lower(), 1)
 
 
 def hosts_lines():

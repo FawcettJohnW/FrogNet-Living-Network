@@ -12,7 +12,7 @@ deep a queue is).
 
 ## The switch
 
-The first word of `/etc/frognet/flight`: `off`, `events`, `io` or `calls`. No file: `events`. It is read again when it
+The first word of `/etc/frognet/flight`: `off`, `events`, `io` or `calls` (`pedantic` is another word for `calls`). No file: `events`. It is read again when it
 changes (within a second), so it is changed on a running node with no restart:
 
     echo io > /etc/frognet/flight
@@ -57,6 +57,43 @@ went wrong. `--pair` puts every TCP connection's two ends side by side: each sen
 stream (`tx=[1000..1420)`) and the far end's receive of the same bytes is the same range (`rx=[1000..1420)`), so it
 says how long every byte took to arrive, what was sent and never received, and where each end stood when it closed.
 `--names BINARY` turns native `fn=0x...` addresses into function names.
+
+## The record feeds the simulator: from a field run to certified simulation evidence
+
+`[A_RECORDED_RUN_FEEDS_THE_SIMULATOR_V1]` John, 1 Dec 2026: "These log files can be used as feeder scripts for the
+simulator, too. You should use the logs from my real runs to refine the simulation, and to load specific scenarios
+that we want to investigate, including failure scenarios. ... You can tell a customer with a problem to turn on
+pedantic logging, run their scenario, and send you the file." "It is a way to certify a simulation as representative
+of the real thing."
+
+This is the logic an aircraft simulator is certified by (John built Boeing's Automatic Test Control System, ATCS, for
+it): an autopilot is certified landed hundreds of times in the air, or thousands of times on a simulator that has
+first been shown to reproduce the recorded landings.
+
+1. **Record.** The real machines run with the record on. Nothing is set up by hand: the recorder writes each
+   machine's addresses, routes, links and hosts file whole, every change to them, an echo a second to every other
+   machine, and every program writes what it did.
+2. **Feed.** `simulation/flight_feed.py extract NAME DIR...` reads the machines, their wiring, the round trips they
+   measured, the faults (which machine or link went down, when, for how long) and the outcome (who each machine still
+   heard, who dropped whom from its hosts) from the records alone, into `simulation/recorded_scenarios/NAME.json`.
+3. **Reproduce.** `flight_feed.py replay NAME` stands those machines up on the real planner and committer, applies the
+   recorded faults in order, and puts the simulator's outcome against the recorded one: `REPRODUCED`, or each
+   difference with both sides. The gate (TIER R) replays every saved run: a recorded run the simulator stops
+   reproducing fails the gate.
+4. **Then change it.** Once a failure or a slow run is reproduced, `replay NAME --show --without 2 --add
+   drop_link:A:B` leaves a fault out or adds one and shows every machine's state at each step: how it got there.
+5. **Calibrate.** `flight_feed.py calibrate NAME` folds the measured round trips, by kind of interface, into the
+   model's delays, so simulated timing is the field's.
+
+**For a customer with a problem:** `echo pedantic > /etc/frognet/flight`, run the scenario, `echo events >
+/etc/frognet/flight`, and send `/var/lib/frognet/flight` and `/var/lib/frognet/recorder` from each machine
+(`tar czf` them: they are text). That folder is the whole input.
+
+**What a PASS covers today, and what it does not.** The replay reproduces discovery, routing and reachability under
+recorded faults: what the engine tiers model. The applications' own traffic (claim races, a RAM host moving, a Role's
+key and protocol switch) is in the record, every request, session and election, and is not yet driven back through
+the node-level tiers. Until it is, a recorded application failure is read from the record (`flight_show.py`), not
+replayed.
 
 ## What is never written
 

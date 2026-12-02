@@ -54,7 +54,7 @@ import threading
 import time
 
 BUILD = "flight-v3-20261201c"
-LEVELS = {"off": 0, "events": 1, "io": 2, "calls": 3}
+LEVELS = {"off": 0, "events": 1, "io": 2, "calls": 3, "pedantic": 3}       # pedantic: another word for calls
 SWITCH = os.environ.get("FROGNET_FLIGHT_SWITCH", "/etc/frognet/flight")
 DIR = os.environ.get("FROGNET_FLIGHT_DIR", "/var/lib/frognet/flight")
 CAP = int(float(os.environ.get("FROGNET_FLIGHT_MB", "64")) * 1024 * 1024)

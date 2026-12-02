@@ -68,7 +68,7 @@ __fl_parent=${FROGNET_FLIGHT_FAMILY:-}
 __fl_read_level() {                     # the first word of the switch; the environment's FROGNET_FLIGHT wins
     local w=${FROGNET_FLIGHT:-}
     [ -n "$w" ] || { read -r w _ < "$__fl_switch" || w=events; } 2>/dev/null
-    case ${w,,} in off) __fl_level=0;; io) __fl_level=2;; calls) __fl_level=3;; *) __fl_level=1;; esac
+    case ${w,,} in off) __fl_level=0;; io) __fl_level=2;; calls|pedantic) __fl_level=3;; *) __fl_level=1;; esac
 }
 __fl_say() {                            # __fl_say EVENT TEXT : one line, one write, appended
     local e=$EPOCHREALTIME

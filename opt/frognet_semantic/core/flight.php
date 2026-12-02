@@ -37,7 +37,7 @@ if (!function_exists('__frognet_flight')) {
                 $t = is_readable($sw) ? @file_get_contents($sw, false, null, 0, 32) : false;      // (no failed call: the page's error_get_last() stays as it would be)
                 $w = $t === false ? 'events' : (preg_split('/\s+/', trim($t))[0] ?: 'events');
             }
-            $level = ['off' => 0, 'events' => 1, 'io' => 2, 'calls' => 3][strtolower($w)] ?? 1;
+            $level = ['off' => 0, 'events' => 1, 'io' => 2, 'calls' => 3, 'pedantic' => 3][strtolower($w)] ?? 1;
             if ($level < 1) return;
             $dir = getenv('FROGNET_FLIGHT_DIR') ?: '/var/lib/frognet/flight';
             $h = (string)@gethostname();

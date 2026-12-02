@@ -143,7 +143,7 @@ NOI int read_switch() {
   *q = 0;
   if (!strcmp(p, "off")) return 0;
   if (!strcmp(p, "io")) return 2;
-  if (!strcmp(p, "calls")) return 3;
+  if (!strcmp(p, "calls") || !strcmp(p, "pedantic")) return 3;
   return 1;
 }
 NOI const char* level_name(int n) { return n == 0 ? "off" : n == 2 ? "io" : n == 3 ? "calls" : "events"; }
