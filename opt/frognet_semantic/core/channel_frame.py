@@ -96,8 +96,11 @@ v18, 2 Dec 2026, [NO_ACK_NO_RESEND_V1]. John: "Send does not need an ack and it 
 is guaranteed in order delivery, so knock off shit not needed. The key is switched inline and there is no resend."
 "Fire and forget." RECEIVED, REJECTED and AGAIN are not sent, the copies a sender kept of its messages are gone, and
 a receiving side counts nothing. A plain message for a Role this end holds sealed is, in John's words, "a hacker
-trying to break in": it is not taken and NOTHING is said back to its sender
-([A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1]); it is counted and said in this end's own log.
+trying to break in": it is not taken.
+v19, 2 Dec 2026, [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_ENDS_THE_CONNECTION_V1]: and the connection it came on is ended, HERE
+said first under each sealed Role's key, exactly as for a sealed frame that opens under nothing. (v18 dropped it and
+went on. A machine back from being away, still holding the Role unsealed, asked the Role's memory for the newer setting
+in plain, was never answered and never caught up; its callers waited 20 s each time.)
 An end still on an earlier build may send the three calls: they are read and nothing is done with them.
 """
 import hashlib
@@ -112,7 +115,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from core import channel_protection as CP
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-frame-v18-20261202b"
+BUILD = "channel-frame-v19-20261202c"
 SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 SWITCH_PROTOCOL = b"SWP\x01"
 SWITCH_ENCRYPTION = b"SWE\x01"
@@ -1007,15 +1010,25 @@ class Link:
             # taken plain. It is how an end whose copy of the setting is a moment behind hears that the Role was
             # unsealed: the setting itself comes to it in those frames. Nobody without the secret can make that call.
             if self._sealed_role(side.role) and counter and not side.unsure:
-                # [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1] (v18, 2 Dec 2026) John: "That is
-                # a hacker trying to break in." Not taken, and nothing is said back to whoever sent it. Counted, and
-                # said here the first time on a sequence and then each time the count doubles.
+                # [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_ENDS_THE_CONNECTION_V1] (v19, 2 Dec 2026) John: "That is a hacker
+                # trying to break in." It is not taken, and the connection it came on is ended, as for a frame that opens
+                # under no key ([AN_END_THAT_IS_BEHIND_IS_TOLD_WHERE_THE_ROLE_IS_V1]): HERE is said first, one call under
+                # each sealed Role's key, which nobody without the secret can read. Nothing is acknowledged and nothing
+                # is sent again. (v18 dropped it and went on: a machine back from being away, still holding the Role
+                # unsealed, asked the Role's memory for the newer setting in plain, was never answered, and never
+                # caught up. Simulator, admin_state_tier step 3, and 20 s timeouts wherever an end was a moment behind.)
                 self.rejected += 1
                 side.plain_refused += 1
-                if side.plain_refused & (side.plain_refused - 1) == 0:
-                    self._say("[SEALED_IS_SEALED_V1] from %s:%d for %r, which is sealed: a plain message, NOT TAKEN and not answered (%d on this sequence so far). "
-                              "Nothing sealed is affected" % (self.far[0], self.far[1], side.role, side.plain_refused))
-                return
+                self._say("[SEALED_IS_SEALED_V1] from %s:%d for %r, which is sealed: a plain message, NOT TAKEN; HERE is said "
+                          "and this connection is ended" % (self.far[0], self.far[1], side.role))
+                done = threading.Event()
+                try:
+                    self._hand(("here", done))
+                    done.wait(5.0)
+                except ConnectionGone:
+                    pass
+                raise ConnectionGone("a plain message from %s:%d for %r, which is sealed: not taken, and the connection is ended"
+                                     % (self.far[0], self.far[1], side.role))
             side.key = None
         elif role != side.role:
             raise ConnectionGone("a frame from %s:%d on the sequence of %r that the key of %r opened: refused"
