@@ -45,6 +45,7 @@ What a socket carries is never written: only how many bytes.
 from __future__ import annotations
 
 import atexit
+import collections
 import os
 import socket as _socket
 import struct
@@ -52,7 +53,7 @@ import sys
 import threading
 import time
 
-BUILD = "flight-v4-20261201d"
+BUILD = "flight-v5-20261202a"
 LEVELS = {"off": 0, "events": 1, "io": 2, "calls": 3, "pedantic": 3}       # pedantic: another word for calls
 SWITCH = os.environ.get("FROGNET_FLIGHT_SWITCH", "/etc/frognet/flight")
 DIR = os.environ.get("FROGNET_FLIGHT_DIR", "/var/lib/frognet/flight")
@@ -67,6 +68,17 @@ _fd = -1
 _size = 0
 _path = ""
 _lock = threading.Lock()
+# [A_LINE_IS_PUT_ON_THE_DISK_BY_ONE_THREAD_OF_ITS_OWN_V1] (Seattle3B, 2 Dec 2026; John: "Logging should be done through a
+# separate output thread that takes a queue.") Before, the thread a thing happened in wrote its line to the file itself,
+# under a lock: when the disk was busy, every thread with something to record waited for the disk and for each other.
+# Now a line is put on _q and its thread goes on; one thread, flight-write, takes lines off and writes them, many in one
+# write. What does not go through the queue: the lines written with force (process.start, process.end, an exception,
+# a level change) are on the disk before the call returns; so is every line once the interpreter is exiting. The queue
+# holds at most QMAX lines: past that the thread that has a line waits for room -- no line is dropped.
+_q = collections.deque()
+_q_have, _q_room = threading.Event(), threading.Event()
+_q_pid = 0                          # the process whose flight-write thread is running: no other puts lines on _q
+QMAX = 20000
 _switch_seen = (0.0, None)          # (when looked, its mtime)
 _started = False
 _real_socket = _socket.socket
@@ -178,16 +190,88 @@ def _write(event: str, text: str = "", force: bool = False) -> None:
     lt = time.localtime(t)                                # the node's own clock and its offset from UTC: nodes are in different zones
     line = ("%s.%06d%s %s %s[%d] thr=%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", lt), int((t % 1) * 1e6), time.strftime("%z", lt), _node, _what,
                                                    os.getpid(), threading.current_thread().name.replace(" ", "_"), event, text)).encode("utf-8", "replace")
+    if _q_pid != os.getpid():                             # no flight-write thread in this process (yet, or any more)
+        with _lock:
+            _on_the_disk(line)
+        return
+    _q.append(line)
+    _q_have.set()
+    if force:
+        _drain()
+    elif len(_q) > QMAX:                                  # the disk is that far behind: this thread waits for room
+        _q_room.clear()
+        _q_have.set()
+        _q_room.wait(5.0)
+
+
+def _on_the_disk(data: bytes) -> None:
+    """under _lock"""
+    global _size
+    try:
+        if _size + len(data) > CAP:                       # this file is full: it becomes .1 and a new one begins
+            os.close(_fd)
+            os.replace(_path, _path + ".1")
+            _open()
+        os.write(_fd, data)
+        _size += len(data)
+    except OSError:
+        pass                                              # the record must never end the process it records
+
+
+def _drain() -> None:
+    """every line on the queue, on the disk, in the order it was put there: the flight-write thread, or a line written
+    with force, or the interpreter exiting"""
     with _lock:
-        try:
-            if _size + len(line) > CAP:                   # this file is full: it becomes .1 and a new one begins
-                os.close(_fd)
-                os.replace(_path, _path + ".1")
-                _open()
-            os.write(_fd, line)
-            _size += len(line)
-        except OSError:
-            pass                                          # the record must never end the process it records
+        while _q:
+            lines = []
+            try:
+                while len(lines) < 1000:
+                    lines.append(_q.popleft())
+            except IndexError:
+                pass
+            if lines:
+                _on_the_disk(b"".join(lines))
+    _q_room.set()
+
+
+def _write_lines() -> None:                               # the flight-write thread
+    while True:
+        _q_have.wait()
+        _q_have.clear()
+        _drain()
+
+
+_leaving_hooked = False
+
+
+def _start_writing() -> None:
+    """the flight-write thread of this process. A process that leaves without the interpreter's exit (os._exit, or
+    becoming another program: os.execv, os.execve) puts what is on its queue on the disk first, itself."""
+    global _q_pid, _leaving_hooked
+    if not _leaving_hooked:
+        _leaving_hooked = True
+
+        def first_the_queue(real):
+            def leave(*a, **k):
+                global _q_pid
+                try:
+                    _q_pid = 0
+                    _drain()
+                except Exception:
+                    pass
+                return real(*a, **k)
+            return leave
+        for name in ("_exit", "execv", "execve"):
+            setattr(os, name, first_the_queue(getattr(os, name)))
+    threading.Thread(target=_write_lines, name="flight-write", daemon=True).start()
+    _q_pid = os.getpid()
+
+
+def _exiting() -> None:
+    global _q_pid
+    _write("process.end", "the interpreter is exiting", force=True)
+    _q_pid = 0                                            # from here every line is written by its own thread: flight-write ends with the interpreter
+    _drain()
 
 
 def ev(event: str, **kv) -> None:
@@ -431,7 +515,7 @@ def _hooks() -> None:
                                                       " <- ".join("%s:%d:%s" % (os.path.basename(f.filename), f.lineno, f.name) for f in reversed(traceback.extract_tb(tb)[-12:]))), force=True)
         was_sys(t, v, tb)
     threading.excepthook, sys.excepthook = thread_hook, sys_hook
-    atexit.register(lambda: _write("process.end", "the interpreter is exiting", force=True))
+    atexit.register(_exiting)
 
 
 def _self_watch() -> None:
@@ -587,14 +671,16 @@ def _family() -> None:
 def _forked() -> None:
     """In the child of a fork: its own file under its own pid, its own lock (the parent's may have been held by a
     thread that does not exist here) and its own watch thread."""
-    global _lock, _fd
+    global _lock, _fd, _q, _q_have, _q_room, _q_pid
     _lock = threading.Lock()
+    _q, _q_have, _q_room, _q_pid = collections.deque(), threading.Event(), threading.Event(), 0   # the lines on the parent's queue are the parent's to write
     was = _path
     try:
         _open()
         _write("process.start", "%s FORKED from pid %d, whose record is %s; level=%s argv: %s" % (BUILD, os.getppid(), was, _name(_level), argv(getattr(sys, "orig_argv", None) or sys.argv)),
                force=True)
         os.environ["FROGNET_FLIGHT_FAMILY"] = "%s[%d]" % (_what, os.getpid())
+        _start_writing()
         threading.Thread(target=_self_watch, name="flight-watch", daemon=True).start()
     except Exception:
         pass
@@ -626,6 +712,7 @@ def start(what: str, say: bool = True) -> None:
         _write("process.start", "%s level=%s switch=%s file=%s ppid=%d cwd=%s python=%s unit=%s argv: %s" % (
             BUILD, _name(_level), SWITCH, _path, os.getppid(), cwd, sys.version.split()[0], os.environ.get("INVOCATION_ID", "-")[:8],
             argv(getattr(sys, "orig_argv", None) or sys.argv)), force=True)
+        _start_writing()
         threading.Thread(target=_self_watch, name="flight-watch", daemon=True).start()
         if say and os.environ.get("INVOCATION_ID"):       # a service says it once in its journal; a command says nothing
             print("[FLIGHT] %s %s is recorded at level %s in %s; the switch is %s (off | events | io | calls)" % (BUILD, _what, _name(_level), _path, SWITCH),

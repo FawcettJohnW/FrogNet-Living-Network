@@ -58,7 +58,10 @@ The switch (/etc/frognet/flight) does not turn the once-a-second line off: that 
 The file: /var/lib/frognet/recorder/recorder.log (FROGNET_RECORDER_DIR), 20 MB, then recorder.log.1; the boot before's last
 lines are also kept whole in recorder.before-this-boot.log.
 """
+import atexit
+import collections
 import os
+import signal
 import select
 import socket
 import struct
@@ -118,7 +121,7 @@ def checksum(b):
     s += s >> 16
     return ~s & 0xffff
 
-BUILD = "node-recorder-v3-20261201e [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1] [EVERYTHING_IS_RECORDED_V1]"
+BUILD = "node-recorder-v4-20261202a [A_LINE_IS_PUT_ON_THE_DISK_BY_ONE_THREAD_OF_ITS_OWN_V1] [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1] [EVERYTHING_IS_RECORDED_V1]"
 # (Seattle5, 1 Dec 2026: the first lock-up the recorder ran through left nothing after the restart. That node keeps no
 # journal across a restart either: its /var/log does not outlive one.) The record is kept under /var/lib, which does,
 # and the recorder says at its start what kind of filesystem it is writing to.
@@ -293,13 +296,22 @@ class Recorder:
         self.node, self.lock = node_name(), threading.Lock()
         self.before()
         self.f = open(LOG, "a")
+        # [A_LINE_IS_PUT_ON_THE_DISK_BY_ONE_THREAD_OF_ITS_OWN_V1] (Seattle3B, 2 Dec 2026: "DID NOT RUN for 7.0 s" with 4.9 GB
+        # free and the disk busy -- the loop that samples the machine wrote each line and waited for fsync itself, so a
+        # busy disk read as a stopped machine. John: "Logging should be done through a separate output thread that takes a
+        # queue.") say() puts a line, with the time it was said, on self.q; the recorder-write thread writes what is there
+        # and fsyncs. The sampling loop never waits for the disk: DID NOT RUN now says the machine, and a disk that kept
+        # the lines waiting is said in a line of its own (DISK WAITED).
+        self.q, self.q_have, self.wlock = collections.deque(), threading.Event(), threading.Lock()
+        threading.Thread(target=self._write_lines, name="recorder-write", daemon=True).start()
+        atexit.register(self._drain)
         try:
             self.kmsg = os.open("/dev/kmsg", os.O_RDONLY | os.O_NONBLOCK); os.lseek(self.kmsg, 0, os.SEEK_END)
         except OSError:
             self.kmsg = None
         mount, kind = filesystem(DIR)
         kept = kind not in ("tmpfs", "ramfs", "overlay", "zram")
-        self.say("START %s on %s, boot %s; a line a second, each on the disk before the next; %s is on %s (%s)%s"
+        self.say("START %s on %s, boot %s; a line a second, put on the disk (fsync) by a thread of its own; %s is on %s (%s)%s"
                  % (BUILD, os.uname().nodename, read("/proc/sys/kernel/random/boot_id").strip()[:8], DIR, mount, kind,
                     "" if kept else ": THAT DOES NOT OUTLIVE A RESTART -- this record will be gone after one"))
         print("[RECORDER] %s is on %s (%s)%s" % (DIR, mount, kind, ": kept across a restart" if kept else
@@ -322,10 +334,36 @@ class Recorder:
 
     def say(self, text, event="sys"):
         t = time.time(); lt = time.localtime(t)
-        with self.lock:                                         # the main loop and the watchers' threads all write here
-            self.f.write("%s.%06d%s %s recorder[%d] thr=%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", lt), int((t % 1) * 1e6), time.strftime("%z", lt), self.node, os.getpid(),
-                                                                       threading.current_thread().name.replace(" ", "_"), event, text))
-            self.f.flush(); os.fsync(self.f.fileno())
+        self.q.append("%s.%06d%s %s recorder[%d] thr=%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", lt), int((t % 1) * 1e6), time.strftime("%z", lt), self.node, os.getpid(),
+                                                                    threading.current_thread().name.replace(" ", "_"), event, text))
+        self.q_have.set()
+
+    def _write_lines(self):                                     # the recorder-write thread
+        while True:
+            self.q_have.wait()
+            self.q_have.clear()
+            self._drain()
+
+    def _drain(self):
+        """every line said so far, on the disk (written and fsynced), in the order it was said"""
+        with self.wlock:
+            lines = []
+            try:
+                while True:
+                    lines.append(self.q.popleft())
+            except IndexError:
+                pass
+            if not lines:
+                return
+            t0 = time.monotonic()
+            self.f.write("".join(lines)); self.f.flush(); os.fsync(self.f.fileno())
+            took = time.monotonic() - t0
+            if took > 1.0:
+                t = time.time(); lt = time.localtime(t)
+                self.f.write("%s.%06d%s %s recorder[%d] thr=recorder-write sys DISK WAITED %.1f s: the %d line(s) before this one took that long to be put on the disk (write and fsync). "
+                             "They were said at the times they carry; the recorder itself went on running\n"
+                             % (time.strftime("%Y-%m-%d %H:%M:%S", lt), int((t % 1) * 1e6), time.strftime("%z", lt), self.node, os.getpid(), took, len(lines)))
+                self.f.flush(); os.fsync(self.f.fileno())
             self._rolled()
 
     def _rolled(self):
@@ -577,6 +615,8 @@ class Recorder:
 if __name__ == "__main__":
     print("[RECORDER] %s writing %s" % (BUILD, LOG), flush=True)
     try:
-        Recorder().run()
+        r = Recorder()
+        signal.signal(signal.SIGTERM, lambda *_: (r._drain(), os._exit(0)))   # stopped: what was said is on the disk first
+        r.run()
     except KeyboardInterrupt:
         sys.exit(0)

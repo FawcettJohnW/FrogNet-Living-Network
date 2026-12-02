@@ -57,7 +57,9 @@
 #include <poll.h>
 #include <pthread.h>
 #include <sys/epoll.h>
+#include <linux/futex.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -70,7 +72,7 @@
 #include "flight.h"
 
 #define NOI __attribute__((no_instrument_function))
-#define FLIGHT_BUILD "flight-cpp-v1-20261201e"
+#define FLIGHT_BUILD "flight-cpp-v2-20261202a"
 
 extern "C" {
 int __real_socket(int, int, int);
@@ -97,6 +99,8 @@ int __real_select(int, fd_set*, fd_set*, fd_set*, struct timeval*);
 int __real_setsockopt(int, int, int, const void*, socklen_t);
 int __real_pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
 pid_t __real_fork(void);
+[[noreturn]] void __real__exit(int);
+[[noreturn]] void __real__Exit(int);
 int __real_vfprintf(FILE*, const char*, va_list);
 int __real_fputs(const char*, FILE*);
 int __real_puts(const char*);
@@ -110,12 +114,11 @@ namespace {
 enum { NFD = 65536 };
 std::atomic<int> g_level{0};
 std::atomic<int> g_fd{-1};
-std::atomic<long> g_size{0};
+long g_size = 0;                                      // the file's size: its writer's (whoever holds q_taker)
 long g_cap = 64L * 1024 * 1024;
 char g_node[80], g_what[48], g_path[512], g_dir[400], g_switch[400];
 bool g_env_level = false;
 bool g_service = false;                               // started by systemd: what it writes to stdout is its journal
-pthread_mutex_t g_roll = PTHREAD_MUTEX_INITIALIZER;
 std::atomic<unsigned char> g_sock[NFD];              // 0 not a socket of ours, 1 stream, 2 other
 std::atomic<uint64_t> g_tx[NFD], g_rx[NFD];
 thread_local int t_tid = 0;
@@ -153,14 +156,136 @@ NOI void open_file() {
   mkdir(g_dir, 0755);
   int fd = open(g_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
   struct stat st;
-  g_size.store(fd >= 0 && fstat(fd, &st) == 0 ? (long)st.st_size : 0);
+  g_size = fd >= 0 && fstat(fd, &st) == 0 ? (long)st.st_size : 0;
   g_fd.store(fd);
 }
 
-// one line, one write(2) on an O_APPEND descriptor: lines of different threads are never interleaved, and no lock
-NOI void put(bool force, const char* event, const char* fmt, va_list ap) {
+// [A_LINE_IS_PUT_ON_THE_DISK_BY_ONE_THREAD_OF_ITS_OWN_V1] (Seattle3B, 2 Dec 2026; John: "Logging should be done through a
+// separate output thread that takes a queue.") Before, the thread a thing happened in wrote its line to the file itself:
+// when the disk was busy, a session's reader, its writer, the watch thread -- whichever had something to record -- waited
+// for the disk. Now a line is copied into a ring in memory and its thread goes on; one thread, flight-write, takes the
+// lines out and writes them, as many as are there in one write(2).
+//   the ring   Q_B bytes. A line is a 4-byte length and its bytes, at a multiple of 8. A thread reserves its place by
+//              moving q_head (one compare-and-swap), copies its line in, then stores the length: the line is there. No
+//              lock, no allocation: a line can be put from a signal handler.
+//   full       the thread that has a line waits for room (the disk is a megabyte of lines behind). No line is dropped.
+//   at once    a line written with say_always (process.start, process.end, a fatal signal, a level change) is on the
+//              disk before the call returns: its thread takes the ring out itself.
+//   a child    (fork) writes its own lines itself, as before: the flight-write thread is its parent's.
+// What is lost that was not before: the lines of the last moments of a process that is killed outright (SIGKILL) or
+// leaves by _exit, if flight-write had not written them yet.
+enum : uint64_t { Q_B = 1u << 20 };
+char* q_ring = nullptr;                               // Q_B bytes, zero wherever no line is
+alignas(64) std::atomic<uint64_t> q_head{0};          // bytes reserved so far
+alignas(64) std::atomic<uint64_t> q_tail{0};          // bytes taken out so far (its taker's)
+std::atomic<int> q_taker{0};                          // the thread taking lines out now (its tid), 0: nobody
+std::atomic<int> q_on{0};                             // 1: lines go through the ring (flight-write runs in this process)
+std::atomic<uint32_t> q_lines{0}, q_room{0};          // futex words: a line was put; room was made
+std::atomic<int> q_asleep{0}, q_waiting{0};           // flight-write sleeps; threads waiting for room
+thread_local int t_open = 0;
+NOI inline uint32_t* q_len(uint64_t at) { return reinterpret_cast<uint32_t*>(q_ring + (at & (Q_B - 1))); }
+NOI inline long q_futex(std::atomic<uint32_t>* w, int op, uint32_t v, const timespec* t) { return syscall(SYS_futex, reinterpret_cast<uint32_t*>(w), op, v, t, nullptr, 0); }
+NOI void q_copy_in(uint64_t at, const char* b, size_t n) {
+  size_t o = (size_t)(at & (Q_B - 1)), first = n < Q_B - o ? n : (size_t)(Q_B - o);
+  memcpy(q_ring + o, b, first); if (first < n) memcpy(q_ring, b + first, n - first);
+}
+NOI void q_copy_out(uint64_t at, char* b, size_t n) {
+  size_t o = (size_t)(at & (Q_B - 1)), first = n < Q_B - o ? n : (size_t)(Q_B - o);
+  memcpy(b, q_ring + o, first); if (first < n) memcpy(b + first, q_ring, n - first);
+}
+NOI void q_zero(uint64_t at, size_t n) {
+  size_t o = (size_t)(at & (Q_B - 1)), first = n < Q_B - o ? n : (size_t)(Q_B - o);
+  memset(q_ring + o, 0, first); if (first < n) memset(q_ring, 0, n - first);
+}
+// the file's writer (whoever holds q_taker; before the ring is on, the one thread there is): these bytes, whole lines
+NOI void on_the_disk(const char* b, size_t n) {
   int fd = g_fd.load(std::memory_order_relaxed);
-  if (fd < 0 || (!force && g_level.load(std::memory_order_relaxed) < 1) || t_busy) return;
+  if (g_size + (long)n > g_cap) {                     // this file is full: it becomes .1 and a new one begins
+    char old[540]; snprintf(old, sizeof old, "%s.1", g_path);
+    rename(g_path, old);
+    open_file();
+    if (fd >= 0) __real_close(fd);
+    fd = g_fd.load();
+  }
+  if (fd >= 0) { ssize_t r = __real_write(fd, b, n); (void)r; g_size += (long)n; }
+}
+// every line that is in the ring now, on the disk, in the order the lines were put. True: it stopped at a place a
+// thread has reserved and not yet filled (that thread wakes flight-write when it has).
+NOI bool q_take() {
+  static char out[128 * 1024];                        // its taker's: one taker at a time
+  bool hole = false;
+  for (;;) {
+    const uint64_t t = q_tail.load(std::memory_order_relaxed); uint64_t p = t; size_t k = 0;
+    while (k + 1500 < sizeof out && p != q_head.load(std::memory_order_acquire)) {
+      const uint32_t n = __atomic_load_n(q_len(p), __ATOMIC_ACQUIRE);
+      if (!n) { hole = true; break; }
+      q_copy_out(p + 4, out + k, n); k += n; p += (4 + n + 7) & ~uint64_t(7);
+    }
+    if (p == t) return hole;
+    on_the_disk(out, k);
+    q_zero(t, (size_t)(p - t));
+    q_tail.store(p, std::memory_order_release);
+    if (q_waiting.load(std::memory_order_seq_cst)) { q_room.fetch_add(1, std::memory_order_seq_cst); q_futex(&q_room, FUTEX_WAKE, 1 << 30, nullptr); }
+    if (hole) return true;
+  }
+}
+// take the ring out on this thread, now (a line that must be on the disk before its caller goes on)
+NOI void q_take_now() {
+  const int me = tid();
+  if (q_taker.load(std::memory_order_acquire) == me) return;       // a signal inside the taker itself: it is already taking
+  for (int idle = 0;;) { int nobody = 0; if (q_taker.compare_exchange_weak(nobody, me, std::memory_order_acq_rel)) break; if (++idle > 64) { sched_yield(); idle = 0; } }
+  q_take();
+  q_taker.store(0, std::memory_order_release);
+}
+NOI void* q_writer(void*) {                           // flight-write
+  pthread_setname_np(pthread_self(), "flight-write");
+  sigset_t all; sigfillset(&all); pthread_sigmask(SIG_BLOCK, &all, nullptr);
+  const int me = tid();
+  for (;;) {
+    const uint32_t seen = q_lines.load(std::memory_order_seq_cst);
+    for (int idle = 0;;) { int nobody = 0; if (q_taker.compare_exchange_weak(nobody, me, std::memory_order_acq_rel)) break; if (++idle > 64) { sched_yield(); idle = 0; } }
+    q_take();
+    q_taker.store(0, std::memory_order_release);
+    q_asleep.store(1, std::memory_order_seq_cst);
+    const uint64_t t = q_tail.load(std::memory_order_seq_cst);
+    const bool more = t != q_head.load(std::memory_order_seq_cst) && __atomic_load_n(q_len(t), __ATOMIC_SEQ_CST) != 0;
+    if (!more) q_futex(&q_lines, FUTEX_WAIT, seen, nullptr);         // woken by the next line put (q_lines moved since: it does not sleep)
+    q_asleep.store(0, std::memory_order_seq_cst);
+  }
+  return nullptr;
+}
+NOI void q_put(const char* b, size_t n) {
+  const uint64_t need = (4 + n + 7) & ~uint64_t(7);
+  uint64_t h = q_head.load(std::memory_order_relaxed);
+  for (;;) {
+    if (h + need - q_tail.load(std::memory_order_acquire) > Q_B) {   // full
+      if (q_taker.load(std::memory_order_acquire) == tid()) { on_the_disk(b, n); return; }   // a signal inside the taker: it writes this one itself
+      q_waiting.fetch_add(1, std::memory_order_seq_cst);
+      const uint32_t r = q_room.load(std::memory_order_seq_cst);
+      if (h + need - q_tail.load(std::memory_order_seq_cst) > Q_B) { timespec w{0, 200 * 1000 * 1000}; q_futex(&q_room, FUTEX_WAIT, r, &w); }
+      q_waiting.fetch_sub(1, std::memory_order_seq_cst);
+      h = q_head.load(std::memory_order_relaxed);
+      continue;
+    }
+    t_open = 1;                                       // from here until its length is stored, this thread has a place reserved and not filled
+    if (q_head.compare_exchange_weak(h, h + need, std::memory_order_acq_rel)) break;
+    t_open = 0;
+  }
+  q_copy_in(h + 4, b, n);
+  __atomic_store_n(q_len(h), (uint32_t)n, __ATOMIC_SEQ_CST);
+  t_open = 0;
+  q_lines.fetch_add(1, std::memory_order_seq_cst);
+  if (q_asleep.load(std::memory_order_seq_cst)) q_futex(&q_lines, FUTEX_WAKE, 1, nullptr);
+}
+NOI void start_writing() {                            // the ring and its thread, for this process
+  if (!q_ring) { void* m = mmap(nullptr, Q_B, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); if (m == MAP_FAILED) return; q_ring = static_cast<char*>(m); }
+  pthread_t t; pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED); pthread_attr_setstacksize(&a, 512 * 1024);
+  if (__real_pthread_create(&t, &a, q_writer, nullptr) == 0) q_on.store(1, std::memory_order_release);
+  pthread_attr_destroy(&a);
+}
+
+NOI void put(bool force, const char* event, const char* fmt, va_list ap) {
+  if (g_fd.load(std::memory_order_relaxed) < 0 || (!force && g_level.load(std::memory_order_relaxed) < 1) || t_busy) return;
   t_busy = 1;
   int keep = errno;
   char b[1400];
@@ -173,20 +298,12 @@ NOI void put(bool force, const char* event, const char* fmt, va_list ap) {
   int m = vsnprintf(b + n, sizeof b - n - 2, fmt, ap);
   if (m > 0) n += (size_t)m < sizeof b - n - 2 ? (size_t)m : sizeof b - n - 3;
   b[n++] = '\n';
-  if (g_size.fetch_add((long)n) + (long)n > g_cap) {                 // this file is full: it becomes .1 and a new one begins
-    pthread_mutex_lock(&g_roll);
-    if (g_size.load() > g_cap) {
-      char old[540]; snprintf(old, sizeof old, "%s.1", g_path);
-      int was = g_fd.load();
-      rename(g_path, old);
-      open_file();
-      if (was >= 0) __real_close(was);
-      fd = g_fd.load();
-      g_size.fetch_add((long)n);
-    }
-    pthread_mutex_unlock(&g_roll);
-  }
-  if (fd >= 0) { ssize_t r = __real_write(fd, b, n); (void)r; }
+  if (!q_on.load(std::memory_order_acquire) || t_open) {             // before flight-write runs; in a child; a signal that landed while this
+    const int me = tid(); const bool mine = q_taker.load(std::memory_order_acquire) == me;   // thread was putting a line: this thread writes it
+    if (!mine) for (int idle = 0;;) { int nobody = 0; if (q_taker.compare_exchange_weak(nobody, me, std::memory_order_acq_rel)) break; if (++idle > 64) { sched_yield(); idle = 0; } }
+    on_the_disk(b, n);
+    if (!mine) q_taker.store(0, std::memory_order_release);
+  } else { q_put(b, n); if (force) q_take_now(); }
   errno = keep;
   t_busy = 0;
 }
@@ -320,7 +437,8 @@ NOI void fatal(int sig, siginfo_t* si, void* ctx) {
 NOI void at_end() { say_always("process.end", "the process is exiting"); }
 NOI void in_child() {
   char was[512]; snprintf(was, sizeof was, "%s", g_path);
-  t_tid = 0; pthread_mutex_init(&g_roll, nullptr);
+  t_tid = 0;
+  q_on.store(0); q_taker.store(0); q_asleep.store(0); q_waiting.store(0);   // the ring and its thread are the parent's: this process writes its own lines itself
   open_file();
   char c[1200]; cmdline(c, sizeof c);
   say_always("process.start", "%s FORKED from pid %d, whose record is %s; level=%s argv: %s", FLIGHT_BUILD, (int)getppid(), was, level_name(g_level.load()), c);
@@ -376,6 +494,7 @@ __attribute__((constructor)) NOI void begin_late() {
 #endif
   pthread_atfork(nullptr, nullptr, in_child);
   family();
+  start_writing();
   start_watch();
 }
 
@@ -510,6 +629,10 @@ NOI int __wrap_pthread_create(pthread_t* t, const pthread_attr_t* a, void* (*fn)
   if (r) { free(g); say("thread.NOT_STARTED", "routine=%p error=%d (%s)", (void*)fn, r, strerror(r)); }
   return r;
 }
+// A process that leaves without its exit handlers (_exit, _Exit: what a program does after saying why it cannot go on)
+// has its lines on the disk first: the ring is taken out by the thread that is leaving.
+[[noreturn]] NOI void __wrap__exit(int code) { if (q_on.load(std::memory_order_acquire)) { say_always("process.end", "the process is leaving by _exit(%d)", code); } __real__exit(code); }
+[[noreturn]] NOI void __wrap__Exit(int code) { if (q_on.load(std::memory_order_acquire)) { say_always("process.end", "the process is leaving by _Exit(%d)", code); } __real__Exit(code); }
 NOI pid_t __wrap_fork(void) {
   pid_t p = __real_fork(); int e = errno;
   if (p > 0) say("child.start", "pid=%d (fork)", (int)p);
