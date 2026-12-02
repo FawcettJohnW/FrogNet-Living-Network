@@ -34,15 +34,77 @@ running for more than 3 s: the machine was stopped, not only its network.
 At its start it says, in the journal and in the file, the last lines the boot before left: what the machine was doing
 when it stopped. Nobody has to run a command to learn that.
 
+[EVERYTHING_IS_RECORDED_V1] (v3) Each line is a line of the flight record (core/flight.py): the node's clock to the
+microsecond with its offset from UTC, the node's name, "recorder[pid]", an event, the text; core/flight_show.py reads
+this file with every program's own record as one record in time order. And these are recorded as well:
+  net.change    every link, address and route the kernel adds, removes or changes, as it happens (`ip monitor`); at the
+                switch's "io" and "calls" every neighbour (ARP) change too
+  hosts.changed /etc/hosts rewritten: which lines went and which came
+  ping          every machine named in /etc/hosts is sent one ICMP echo a second from one raw socket. As it happens:
+                ping.lost (a machine that had been answering did not answer), ping.back (it answers again, and for how
+                long it had not); every 10 s the worst and mean round trip and how many went unanswered, per machine;
+                at "io" every single echo
+  clock         once a minute, whether this machine's clock is synchronised and how far off it says it is (the
+                records of two machines are put side by side by their clocks)
+  ours          every 10 s, every FrogNet process: pid, threads, MB, descriptors, percent of a processor
+  capture       at "io" and "calls" the first 96 bytes of every packet on every interface are kept by tcpdump in
+                /var/lib/frognet/flight/packets.pcap* (5 files of 20 MB, the oldest overwritten); stopped at "events"
+The switch (/etc/frognet/flight) does not turn the once-a-second line off: that line is what a locked machine leaves.
+
 The file: /var/lib/frognet/recorder/recorder.log (FROGNET_RECORDER_DIR), 20 MB, then recorder.log.1; the boot before's last
 lines are also kept whole in recorder.before-this-boot.log.
 """
 import os
+import select
+import socket
+import struct
 import subprocess
 import sys
+import threading
 import time
 
-BUILD = "node-recorder-v2-20261201c [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1]"
+SWITCH = os.environ.get("FROGNET_FLIGHT_SWITCH", "/etc/frognet/flight")
+FLIGHT_DIR = os.environ.get("FROGNET_FLIGHT_DIR", "/var/lib/frognet/flight")
+HOSTS = os.environ.get("FROGNET_RECORDER_HOSTS", "/etc/hosts")
+OURS = ("frognet", "fdf", "ribbit", "worldshepherd", "comms-", "rlite", "wg-quick", "dnsmasq", "hostapd", "wpa_supplicant", "apache2", "mariadbd", "mysqld")
+
+
+def node_name():
+    h = socket.gethostname()
+    return h.split(".", 1)[1] if h.startswith("FrogNetHost.") and "." in h else h
+
+
+def level():
+    """the flight record's switch: 0 off, 1 events, 2 io, 3 calls"""
+    w = os.environ.get("FROGNET_FLIGHT") or (read(SWITCH).split() or ["events"])[0]
+    return {"off": 0, "events": 1, "io": 2, "calls": 3}.get(w.lower(), 1)
+
+
+def hosts_lines():
+    return [" ".join(l.split()) for l in read(HOSTS).split("\n") if l.strip() and not l.lstrip().startswith("#")]
+
+
+def my_addresses():
+    out = set()
+    try:
+        for l in subprocess.run(["ip", "-4", "-o", "addr"], capture_output=True, text=True, timeout=5).stdout.split("\n"):
+            f = l.split()
+            if "inet" in f:
+                out.add(f[f.index("inet") + 1].split("/")[0])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return out
+
+
+def checksum(b):
+    if len(b) % 2:
+        b += b"\0"
+    s = sum(struct.unpack("!%dH" % (len(b) // 2), b))
+    s = (s >> 16) + (s & 0xffff)
+    s += s >> 16
+    return ~s & 0xffff
+
+BUILD = "node-recorder-v3-20261201d [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1] [EVERYTHING_IS_RECORDED_V1]"
 # (Seattle5, 1 Dec 2026: the first lock-up the recorder ran through left nothing after the restart. That node keeps no
 # journal across a restart either: its /var/log does not outlive one.) The record is kept under /var/lib, which does,
 # and the recorder says at its start what kind of filesystem it is writing to.
@@ -214,6 +276,7 @@ def throttled():
 class Recorder:
     def __init__(self):
         os.makedirs(DIR, exist_ok=True)
+        self.node, self.lock = node_name(), threading.Lock()
         self.before()
         self.f = open(LOG, "a")
         try:
@@ -243,12 +306,19 @@ class Recorder:
         for l in last:
             print("[RECORDER] before: " + l, flush=True)
 
-    def say(self, text):
-        self.f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + text + "\n")
-        self.f.flush(); os.fsync(self.f.fileno())
+    def say(self, text, event="sys"):
+        t = time.time(); lt = time.localtime(t)
+        with self.lock:                                         # the main loop and the watchers' threads all write here
+            self.f.write("%s.%06d%s %s recorder[%d] thr=%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", lt), int((t % 1) * 1e6), time.strftime("%z", lt), self.node, os.getpid(),
+                                                                       threading.current_thread().name.replace(" ", "_"), event, text))
+            self.f.flush(); os.fsync(self.f.fileno())
+            self._rolled()
+
+    def _rolled(self):
         if self.f.tell() > MOST:
             self.f.close(); os.replace(LOG, LOG + ".1"); self.f = open(LOG, "a")
-            self.say("START %s (the file before is %s.1), boot %s" % (BUILD, LOG, read("/proc/sys/kernel/random/boot_id").strip()[:8]))
+            self.f.write("%s %s recorder[%d] thr=MainThread sys START %s (the file before is %s.1), boot %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S.000000%z"), self.node, os.getpid(), BUILD, LOG,
+                                                                                                                  read("/proc/sys/kernel/random/boot_id").strip()[:8]))
 
     def kernel(self):
         while self.kmsg is not None:
@@ -261,9 +331,169 @@ class Recorder:
             if not raw:
                 return
             text = raw.decode("utf-8", "replace").split(";", 1)[-1].split("\n", 1)[0]
-            self.say("kmsg: " + text[:400])
+            self.say("kmsg: " + text[:400], "kmsg")
+
+    # ---------------------------------------------------------------- [EVERYTHING_IS_RECORDED_V1] v3
+    def watchers(self):
+        self.hosts_was = hosts_lines()
+        self.pings, self.cap, self.cap_said = {}, None, False
+        for name, fn in (("net-changes", self.net_changes), ("ping", self.ping)):
+            threading.Thread(target=self.guarded, args=(name, fn), name=name, daemon=True).start()
+
+    def guarded(self, name, fn):
+        try:
+            fn()
+        except Exception as e:                                  # a watcher that cannot run says so; the once-a-second line goes on
+            self.say("the %s watcher ended: %s: %r" % (name, type(e).__name__, e), "recorder.WATCHER_ENDED")
+
+    def net_changes(self):
+        """every link, address and route change as the kernel makes it; neighbours too at io"""
+        try:
+            p = subprocess.Popen(["ip", "-o", "monitor", "all"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        except OSError as e:
+            self.say("`ip monitor` could not be started (%s): link, address and route changes are not recorded" % e, "recorder.WATCHER_ENDED")
+            return
+        for ln in p.stdout:
+            ln = " ".join(ln.split())
+            if not ln:
+                continue
+            kind = ln.split("]", 1)[0].lstrip("[").lower() if ln.startswith("[") else "?"
+            if kind.startswith("neigh") and level() < 2:
+                continue
+            self.say(ln[:400], "net.change")
+        self.say("`ip monitor` ended (status %s): link, address and route changes are no longer recorded" % p.wait(), "recorder.WATCHER_ENDED")
+
+    def hosts(self):
+        now = hosts_lines()
+        if now != self.hosts_was:
+            gone, came = [l for l in self.hosts_was if l not in now], [l for l in now if l not in self.hosts_was]
+            self.say("%s rewritten: %d line(s) now; gone: %s; came: %s" % (HOSTS, len(now), " ; ".join(gone)[:900] or "-", " ; ".join(came)[:900] or "-"), "hosts.changed")
+            self.hosts_was = now
+
+    def ping(self):
+        """one ICMP echo a second to every machine /etc/hosts names, from one raw socket"""
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+        except OSError as e:
+            self.say("no raw ICMP socket (%s): the machines in %s are not pinged" % (e, HOSTS), "recorder.WATCHER_ENDED")
+            return
+        s.setblocking(False)
+        ident, seq, mine, mine_at = os.getpid() & 0xffff, 0, set(), 0.0
+        while True:
+            t0 = time.monotonic()
+            if t0 - mine_at > 30:
+                mine, mine_at = my_addresses(), t0
+            peers = []
+            for l in hosts_lines():
+                a = l.split()[0]
+                if a.count(".") == 3 and not a.startswith("127.") and a not in mine and a not in peers:
+                    peers.append(a)
+            peers = peers[:64]
+            seq = (seq + 1) & 0xffff
+            sent = {}
+            for a in peers:
+                body = struct.pack("!d", time.monotonic())
+                pkt = struct.pack("!BBHHH", 8, 0, 0, ident, seq) + body
+                pkt = struct.pack("!BBHHH", 8, 0, checksum(pkt), ident, seq) + body
+                try:
+                    s.sendto(pkt, (a, 0)); sent[a] = None
+                except OSError as e:
+                    sent[a] = "send: %s" % e.strerror
+            end = t0 + 0.9
+            while time.monotonic() < end and any(v is None for v in sent.values()):
+                if not select.select([s], [], [], max(0.0, end - time.monotonic()))[0]:
+                    break
+                try:
+                    data, (frm, _) = s.recvfrom(256)
+                except OSError:
+                    continue
+                ihl = (data[0] & 0xf) * 4
+                if len(data) >= ihl + 16 and data[ihl] == 0 and struct.unpack("!HH", data[ihl + 4:ihl + 8]) == (ident, seq) and sent.get(frm, 0) is None:
+                    sent[frm] = (time.monotonic() - struct.unpack("!d", data[ihl + 8:ihl + 16])[0]) * 1000.0
+            lv = level()
+            with self.lock:
+                for a in peers:
+                    st = self.pings.setdefault(a, {"n": 0, "lost": 0, "sum": 0.0, "max": 0.0, "since": None, "ever": False})
+                    v = sent.get(a)
+                    st["n"] += 1
+                    if isinstance(v, float):
+                        st["sum"] += v; st["max"] = max(st["max"], v)
+                    else:
+                        st["lost"] += 1
+                for a in [a for a in self.pings if a not in peers]:
+                    del self.pings[a]
+            for a in peers:
+                st, v = self.pings[a], sent.get(a)
+                if isinstance(v, float):
+                    if st["since"] is not None:
+                        self.say("peer=%s answers again after %.0f s of not answering (rtt %.1f ms)" % (a, time.monotonic() - st["since"], v), "ping.back")
+                    st["since"], st["ever"] = None, True
+                    if lv >= 2:
+                        self.say("peer=%s rtt_ms=%.2f" % (a, v), "ping")
+                else:
+                    if st["since"] is None:
+                        st["since"] = time.monotonic()
+                        if st["ever"]:
+                            self.say("peer=%s did not answer an echo it had been answering (%s)" % (a, v or "no reply in 0.9 s"), "ping.lost")
+                    if lv >= 2:
+                        self.say("peer=%s %s" % (a, v or "no reply in 0.9 s"), "ping")
+            time.sleep(max(0.0, 1.0 - (time.monotonic() - t0)))
+
+    def ping_summary(self):
+        with self.lock:
+            parts = ["%s %d/%d lost, mean %.1f max %.1f ms%s" % (a, st["lost"], st["n"], st["sum"] / max(1, st["n"] - st["lost"]), st["max"], "" if st["ever"] else " (never answered)")
+                     for a, st in sorted(self.pings.items()) if st["n"]]
+            for st in self.pings.values():
+                st.update(n=0, lost=0, sum=0.0, max=0.0)
+        if parts:
+            self.say("; ".join(parts), "ping.10s")
+
+    def clock(self):
+        for cmd in (["chronyc", "-n", "tracking"], ["timedatectl", "show", "-p", "NTPSynchronized", "-p", "TimeUSec", "-p", "Timezone"]):
+            try:
+                out = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            if out.returncode == 0 and out.stdout.strip():
+                keep = [l for l in out.stdout.split("\n") if l.split(":")[0].strip() in ("Reference ID", "Stratum", "System time", "Last offset", "RMS offset", "Leap status") or "=" in l]
+                self.say("%s: %s" % (cmd[0], " | ".join(" ".join(l.split()) for l in keep)[:500]), "clock")
+                return
+        self.say("neither chronyc nor timedatectl answered: how far this clock is from true time is not known", "clock")
+
+    def ours(self, p0, p1, dt):
+        parts = []
+        for pid, (name, ticks, threads, mb) in p1.items():
+            cmd = read("/proc/%s/cmdline" % pid).replace("\0", " ")
+            if not any(o in cmd or o in name for o in OURS):
+                continue
+            try:
+                fds = len(os.listdir("/proc/%s/fd" % pid))
+            except OSError:
+                fds = -1
+            parts.append("%s/%s %dthr %dMB %dfd %.0f%%" % (named(pid, name), pid, threads, mb, fds, 100.0 * (ticks - p0.get(pid, (0, ticks))[1]) / HZ / dt))
+        self.say(" ".join(sorted(parts))[:3000] or "-", "ours")
+
+    def capture(self):
+        """packet headers at io and calls; nothing at events and off"""
+        want = level() >= 2
+        if want and self.cap is None:
+            try:
+                os.makedirs(FLIGHT_DIR, exist_ok=True)
+                self.cap = subprocess.Popen(["tcpdump", "-i", "any", "-n", "-s", "96", "-C", "20", "-W", "5", "-Z", "root", "-w", os.path.join(FLIGHT_DIR, "packets.pcap")],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.say("packet headers are being kept in %s/packets.pcap* (tcpdump pid %d, 96 bytes a packet, 5 files of 20 MB)" % (FLIGHT_DIR, self.cap.pid), "capture.start")
+            except OSError as e:
+                if not self.cap_said:
+                    self.cap_said = True
+                    self.say("tcpdump could not be started (%s): packets are not kept (apt install tcpdump)" % e, "capture.NOT_STARTED")
+        elif self.cap is not None and (not want or self.cap.poll() is not None):
+            if self.cap.poll() is None:
+                self.cap.terminate()
+            self.say("packet capture ended (status %s)" % self.cap.wait(), "capture.end")
+            self.cap = None
 
     def run(self):
+        self.watchers()
         c0, n0, t0, s0, q0, p0, at, tick = cpu(), interfaces(), tcp(), softnet(), softirq(), processes(), time.monotonic(), 0
         while True:
             time.sleep(max(0.0, 1.0 - (time.monotonic() - at) % 1.0))
@@ -302,10 +532,16 @@ class Recorder:
                        len(p1), sum(v[2] for v in p1.values()), procs or "-", net or "-"))
             self.say(line)
             if tick % 5 == 0:
-                self.say("tcp-by-peer " + tcp_by_peer())
+                self.say("tcp-by-peer " + tcp_by_peer(), "tcp-by-peer")
             if tick % 10 == 0:
                 thr = throttled()
-                self.say("wg %s%s" % (wireguard(), (" | thr " + thr) if thr else ""))
+                self.say("wg %s%s" % (wireguard(), (" | thr " + thr) if thr else ""), "wg")
+                self.ours(p0, p1, dt)
+                self.ping_summary()
+            if tick % 60 == 1:
+                self.clock()
+            self.hosts()
+            self.capture()
             c0, n0, t0, s0, q0, p0 = c1, n1, t1, s1, q1, p1
 
 
