@@ -70,7 +70,7 @@
 #include "flight.h"
 
 #define NOI __attribute__((no_instrument_function))
-#define FLIGHT_BUILD "flight-cpp-v1-20261201d"
+#define FLIGHT_BUILD "flight-cpp-v1-20261201e"
 
 extern "C" {
 int __real_socket(int, int, int);
@@ -334,6 +334,13 @@ __attribute__((constructor(101))) NOI void begin() {   // before every other con
   if ((e = getenv("FROGNET_FLIGHT_MB")) && strtod(e, nullptr) > 0) g_cap = (long)(strtod(e, nullptr) * 1024 * 1024);
   char h[200] = "node"; gethostname(h, sizeof h - 1);
   snprintf(g_node, sizeof g_node, "%.60s", !strncmp(h, "FrogNetHost.", 12) && h[12] ? h + 12 : h);
+  { struct stat me, st;                               // in a named network namespace (a machine of the simulator), that name
+    if (stat("/proc/self/ns/net", &me) == 0) if (DIR* d = opendir("/run/netns")) {
+      while (struct dirent* e = readdir(d)) { char p[400]; snprintf(p, sizeof p, "/run/netns/%.200s", e->d_name);
+        if (e->d_name[0] != '.' && stat(p, &st) == 0 && st.st_dev == me.st_dev && st.st_ino == me.st_ino) {
+          size_t k2 = 0; for (const char* q = e->d_name; *q && k2 < 60; ++q) g_node[k2++] = (isalnum((unsigned char)*q) || *q == '-' || *q == '_') ? *q : '-';
+          g_node[k2] = 0; break; } }
+      closedir(d); } }
   char comm[64] = "native";
   if (FILE* f = fopen("/proc/self/comm", "re")) { if (fgets(comm, sizeof comm, f)) comm[strcspn(comm, "\n")] = 0; fclose(f); }
   size_t k = 0; for (const char* p = comm; *p && k < sizeof g_what - 8; ++p) g_what[k++] = (isalnum((unsigned char)*p) || *p == '-' || *p == '_') ? *p : '-';

@@ -75,6 +75,15 @@ _tl = threading.local()
 
 
 def node_name() -> str:
+    """the node's name; in a named network namespace (a machine of the simulator: `ip netns exec NAME`), that name"""
+    try:
+        me = os.stat("/proc/self/ns/net")
+        for n in os.listdir("/run/netns"):
+            st = os.stat(os.path.join("/run/netns", n))
+            if (st.st_dev, st.st_ino) == (me.st_dev, me.st_ino):
+                return "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in n)[:60]
+    except OSError:
+        pass
     h = _socket.gethostname()
     return h.split(".", 1)[1] if h.startswith("FrogNetHost.") and "." in h else h
 

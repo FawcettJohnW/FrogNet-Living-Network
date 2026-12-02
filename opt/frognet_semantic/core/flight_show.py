@@ -53,8 +53,29 @@ class Rec:
         self.t, self.node, self.what, self.pid, self.thr, self.event, self.text, self.src = t, node, what, pid, thr, event, text, src
 
 
-def parse(path):
-    out = []
+def parse(path, keep=None):
+    """every line of one file, as a list (flight_feed and the tests use this)"""
+    return list(lines_of(path, keep))
+
+
+def lines_of(path, keep=None):
+    """the lines of one file in time order, one at a time: a record of any size is read without being held in memory.
+    Threads of one process write within microseconds of each other, so a file is in order to within a few lines; a
+    window of 4,000 lines puts it exactly in order."""
+    import heapq
+    window, n = [], 0
+    for rec in _raw(path):
+        if keep is not None and not keep(rec):
+            continue
+        n += 1
+        heapq.heappush(window, (rec.t, n, rec))
+        if len(window) > 4000:
+            yield heapq.heappop(window)[2]
+    while window:
+        yield heapq.heappop(window)[2]
+
+
+def _raw(path):
     try:
         if path.endswith(".gz"):          # a record sent in, or kept, compressed
             import gzip
@@ -63,7 +84,7 @@ def parse(path):
             f = open(path, "r", errors="replace")
     except OSError as e:
         print("flight_show: %s: %s" % (path, e), file=sys.stderr)
-        return out
+        return
     with f:
         for ln in f:
             m = LINE.match(ln.rstrip("\n"))
@@ -72,8 +93,7 @@ def parse(path):
             y, mo, d, h, mi, s, us, sign, oh, om = m.group(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
             off = (int(oh) * 3600 + int(om) * 60) * (1 if sign == "+" else -1)
             t = calendar.timegm((int(y), int(mo), int(d), int(h), int(mi), int(s))) - off + int(us) / 1e6
-            out.append(Rec(t, m.group(11), m.group(12), int(m.group(13)), m.group(14), m.group(15), m.group(16), path))
-    return out
+            yield Rec(t, m.group(11), m.group(12), int(m.group(13)), m.group(14), m.group(15), m.group(16), path)
 
 
 def files_of(paths):
@@ -216,37 +236,62 @@ def main():
     ap.add_argument("--trouble", action="store_true"); ap.add_argument("--counts", action="store_true"); ap.add_argument("--pair", action="store_true")
     ap.add_argument("--slow", type=float, default=200.0); ap.add_argument("--names")
     a = ap.parse_args()
-    recs = []
-    spans = []
-    for p in files_of(a.paths):
-        rs = parse(p)
-        if rs:
-            spans.append((p, len(rs), rs[0].t, rs[-1].t))
-        recs.extend(rs)
+    import heapq
     t0, t1 = when(a.t0), when(a.t1)
     only = re.compile(a.only) if a.only else None
-    recs = [r for r in recs if (t0 is None or r.t >= t0) and (t1 is None or r.t <= t1) and (not a.node or a.node in r.node) and (not a.what or a.what in r.what)
-            and (only is None or only.search(r.event) or only.search(r.text))]
-    recs.sort(key=lambda r: r.t)
+
+    def keep(r):
+        return ((t0 is None or r.t >= t0) and (t1 is None or r.t <= t1) and (not a.node or a.node in r.node) and (not a.what or a.what in r.what)
+                and (only is None or only.search(r.event) or only.search(r.text)) and (not a.pair or r.event.startswith("sock.")))
+    paths = list(files_of(a.paths))
+    def unordered():                                           # one file after another: only one is open at a time
+        for p in paths:
+            for r in _raw(p):
+                if keep(r):
+                    yield r
     if a.counts:
-        c = collections.Counter((r.node, r.what, r.event) for r in recs)
+        c, spans, total = collections.Counter(), collections.OrderedDict(), 0
+        for r in unordered():
+            c[(r.node, r.what, r.event)] += 1
+            sp = spans.setdefault(r.src, [0, r.t, r.t])
+            sp[0] += 1; sp[1] = min(sp[1], r.t); sp[2] = max(sp[2], r.t)
+            total += 1
         for (node, what, ev), n in sorted(c.items()):
             print("%8d  %s %s %s" % (n, node, what, ev))
-        for p, n, x, y in spans:
+        for p, (n, x, y) in spans.items():
             print("%s: %d line(s), %s .. %s" % (p, n, stamp(x), stamp(y)))
-        print("%d line(s) from %d file(s)" % (len(recs), len(spans)))
+        print("%d line(s) from %d file(s)" % (total, len(spans)))
         return 0
     if a.pair:
-        pair(recs, a.slow)
+        pair(sorted(unordered(), key=lambda r: r.t), a.slow)       # the socket lines only
         return 0
     names = symbols(a.names) if a.names else None
+    # Time order over any number of files of any size, in bounded memory: each kept line goes, with its true time as
+    # the key, through sort(1), which spills to disk past 256 MB.
+    srt = subprocess.Popen(["sort", "-t", "\t", "-k1,1n", "-S", "256M", "-s"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, errors="replace", env=dict(os.environ, LC_ALL="C"))
+
+    def feed():
+        try:
+            for r in unordered():
+                if a.trouble and not TROUBLE.search(r.event) and not (r.event in ("child.end", "script.end", "php.end") and not re.search(r"\bstatus=(0|200|204|30\d)\b", r.text)):
+                    continue
+                srt.stdin.write("%d\t%s\n" % (int(r.t * 1e6), show(r, names)))
+        except BrokenPipeError:
+            pass
+        finally:
+            try:
+                srt.stdin.close()
+            except OSError:
+                pass
+    import threading
+    th = threading.Thread(target=feed, daemon=True)
+    th.start()
     try:
-        for r in recs:
-            if a.trouble and not TROUBLE.search(r.event) and not (r.event in ("child.end", "script.end", "php.end") and not re.search(r"\bstatus=(0|200|204|30\d)\b", r.text)):
-                continue
-            print(show(r, names))
+        for ln in srt.stdout:
+            sys.stdout.write(ln.split("\t", 1)[1])
     except BrokenPipeError:
-        pass
+        srt.kill()
+    th.join(timeout=5)
     return 0
 
 

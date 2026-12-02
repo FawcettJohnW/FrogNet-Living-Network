@@ -50,6 +50,8 @@ __fl_on=1
 __fl_dir=${FROGNET_FLIGHT_DIR:-/var/lib/frognet/flight}
 __fl_switch=${FROGNET_FLIGHT_SWITCH:-/etc/frognet/flight}
 __fl_node=${HOSTNAME:-node}; case $__fl_node in FrogNetHost.?*) __fl_node=${__fl_node#FrogNetHost.};; esac
+if [ -d /run/netns ]; then for __fl_n in /run/netns/*; do      # in a named network namespace (a machine of the simulator), that name
+    if [ /proc/self/ns/net -ef "$__fl_n" ]; then __fl_node=${__fl_n##*/}; __fl_node=${__fl_node//[^A-Za-z0-9_-]/-}; break; fi; done; unset __fl_n; fi
 __fl_what=${0##*/}; __fl_what=${__fl_what%.sh}; __fl_what=${__fl_what%.bash}; __fl_what=${__fl_what//[^A-Za-z0-9_-]/-}; __fl_what=${__fl_what:0:40}
 __fl_pid=$$
 __fl_file=$__fl_dir/$__fl_node.$__fl_what.$__fl_pid.log
