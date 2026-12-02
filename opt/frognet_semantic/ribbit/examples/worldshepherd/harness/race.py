@@ -322,8 +322,8 @@ def controller(a):
         if store.status(t).get("consumed"): says.append(t)
     if hasattr(store, "status_many"):
         # [THE_ISSUER_REGISTERS_IN_LOTS_V1] the memory's own store: every ticket's status from two reads of its cells by family
-        says = [t for t, st in store.status_many(tickets).items() if st.get("consumed")]
-        print("[race] the controller's asking: %d ticket(s); %d it had read consumed already and %d asked for, one after another" % (len(tickets), len(tickets) - store.asked_for, store.asked_for), flush=True)
+        says = [t for t, st in store.status_many(tickets, each=lambda items, fn: run_each(items, fn, 0, "the controller's asking")).items() if st.get("consumed")]
+        print("[race] the controller's asking: %d ticket(s); %d it had read consumed already and %d asked for" % (len(tickets), len(tickets) - store.asked_for, store.asked_for), flush=True)
     else:
         run_each(tickets, ask, 0, "the controller's asking")
     consumed = len(says)

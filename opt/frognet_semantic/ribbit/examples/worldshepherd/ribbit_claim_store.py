@@ -73,7 +73,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.18 2026-12-02e [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.18 2026-12-02f [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -523,7 +523,7 @@ class RibbitClaimStore:
                     return dict(c["bag"], won="", wn=0, at=0)
         return self.status_of(ticket_id, self._in_the_memory(read))
 
-    def status_many(self, ticket_ids):
+    def status_many(self, ticket_ids, each=None):
         """[THE_ISSUER_REGISTERS_IN_LOTS_V1] the status of many tickets with no call for those this SARA has already read
         consumed: it holds a read on every ticket's cells (_see_the_tickets), a ticket consumed stays consumed, and what
         it read is those cells. A ticket it has not read consumed is asked for from its cells, as `status` does.
@@ -533,9 +533,13 @@ class RibbitClaimStore:
             st = seen.get(t)
             if st and st.get("won") and "sha" in st: out[t] = self.status_of(t, st)
             else: ask.append(t)
-        for t in ask:
-            out[t] = self.status(t)
         self.asked_for = len(ask)
+        if ask:
+            # (John's nodes, 2 Dec 2026: the controller's session had been ended eleven times in the race, its read of the
+            # tickets with it; it had read none consumed and asked for all 40,000 one after another, 374 s.) Those not read
+            # consumed are asked for on as many threads as the calls need, one more when a call has waited, as `ask` is given.
+            each = each or (lambda items, fn: [fn(x) for x in items])
+            for t, st in each(ask, lambda t: (t, self.status(t))): out[t] = st
         return out
 
     @staticmethod
