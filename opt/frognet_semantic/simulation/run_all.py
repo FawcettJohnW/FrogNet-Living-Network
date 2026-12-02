@@ -602,6 +602,8 @@ def main():
     # machines: a memory for the Role on each other machine, traffic throughout, the settings, the three refusals,
     # the keys of its part L, one change made from another machine; then with one machine holding another secret,
     # where it must say FAIL and name that machine. About four minutes.
+    results.append(_run_proc("a switch of key or algorithm is completed where it is read: nothing lost, nothing ended, whichever end is ahead (test_a_switch_is_completed_where_it_is_read_oracle)",
+                             ["core/test_a_switch_is_completed_where_it_is_read_oracle.py"], retry=False))
     results.append(_run_proc("the full test for a real network, between machines, passing and failing (roles_exercise_tier --step test)",
                              ["simulation/roles_exercise_tier.py", "--step", "test"], retry=False))
     # [A_ROLE_WITH_A_SETTING_TRAVELS_IN_THE_FRAME_V1] the same with every machine's transport file saying only `auto`,

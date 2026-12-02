@@ -80,6 +80,16 @@ whatever Role it is for and whatever protocol that Role's channel is set to.
 
 A frame that does not open ends the connection with the reason (no fallback): the threads with requests on it retry
 with CACHE_MISS on the connection that replaces it, which starts from the setting's count.
+
+v17, 2 Dec 2026, [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1]. John: "The key is switched inline and there is no
+resend." "Fire and forget." "If there is a switch, you do the switch then and there and do not return from that call
+until you do." The switch call still says only "switch". The end that reads it completes the switch on the thread
+that reads the connection, before anything more is read: the new key is computed from the secret THAT SIDE OF THE
+CONNECTION is using, moved forward a step at a time, under each algorithm (each receiving side keeps its secret in
+memory for this). Until v17 it was looked for from the secret the PROCESS is on, which the process's own copy of the
+setting moves by another path; when that copy was already a step past the sender's switch nothing opened, HERE was
+said, the connection ended and every request on it failed (the simulator's Roles test, 1 Dec 2026, 3 round trips lost
+at an algorithm switch). core/test_a_switch_is_completed_where_it_is_read_oracle.py fails on v16 and passes here.
 """
 import hashlib
 import hmac
@@ -93,7 +103,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from core import channel_protection as CP
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-frame-v16-20261129a"
+BUILD = "channel-frame-v17-20261202a"
 SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 SWITCH_PROTOCOL = b"SWP\x01"
 SWITCH_ENCRYPTION = b"SWE\x01"
@@ -482,13 +492,14 @@ def _varint(z: int) -> bytes:
 class _Side:
     """One Role, one direction of one connection: the protocol in use, the key, and what the key was computed at."""
     __slots__ = ("role", "word", "number", "key", "protection", "state", "named", "count", "step", "unsure",
-                 "lost", "got", "skip", "kept", "base", "since")
+                 "lost", "got", "skip", "kept", "base", "since", "secret")
 
     def __init__(self, role: str):
         self.role, self.word, self.number, self.key = role, None, 0, None
         self.protection, self.state, self.named = DEFAULT_PROTECTION, {}, False
         self.count = 0                  # sending: the last counter of this Role's sequence of requests
         self.step = None                # the step of the Role's secret this side's key was computed at
+        self.secret = None              # [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] that secret, in memory: a receiving side moves it forward at a switch
         self.unsure = False             # receiving: a switch of encryption was read; the next frame says what to
         self.lost = False               # receiving: a plain message was rejected; nothing is taken until the sender starts again
         self.got = 0                    # receiving: messages taken, in order
@@ -654,7 +665,8 @@ class Link:
             raise DoesNotOpen("the channel of %r names the algorithm %r, which this machine has not registered" % (side.role, protection))
         side.number, side.protection = number, protection
         side.step = self._step(side.role) if number else None
-        side.key = key_for(self._secret(side.role), side.role.lower()) if number else None
+        side.secret = self._secret(side.role) if number else None
+        side.key = key_for(side.secret, side.role.lower()) if number else None
 
     def _out_side(self, role: str, stream: Optional[int]) -> Tuple[int, _Side]:
         """This end's sending side for a Role, named on the connection before its first frame. The name is a frame of
@@ -940,6 +952,25 @@ class Link:
             if inner is not None:
                 self._opened_last = side
                 return side.role, inner, None
+        # [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] (v17, 2 Dec 2026) A switch of encryption was read on a sequence, and
+        # this is what follows it. The switch is completed here, on the thread that reads the connection, before
+        # anything more is read: the new key is computed from the secret THAT SIDE OF THE CONNECTION is using, moved
+        # forward, under each algorithm. John: "The key is switched inline and there is no resend." "If there is a
+        # switch, you do the switch then and there and do not return from that call until you do." Until v17 the new
+        # key was looked for from the secret this PROCESS is on, which its own copy of the Role's setting moves by
+        # another path: when that copy was already a step past the sender's switch, nothing this end could still
+        # compute opened what followed, HERE was said, the connection was ended and every request on it failed.
+        for side in [x for x in self._in.values() if x.unsure and x.key is not None and x.secret is not None]:
+            secret, at = side.secret, int(side.step or 0)
+            for ahead in range(self.MAX_STEPS_AHEAD + 1):
+                if ahead:
+                    secret = next_secret(secret, side.role.lower(), at + ahead)
+                key = key_for(secret, side.role.lower())
+                for protection in CP.PROTECTIONS:
+                    inner = self._try(key, protection, nonce, sealed)
+                    if inner is not None:
+                        self._opened_last = side
+                        return side.role, inner, (inner, key, protection, at + ahead, secret, ahead)
         seen = set()
         for role in [x.role for x in self._in.values()] + list(self._roles()):
             if role in seen:
@@ -962,7 +993,7 @@ class Link:
         _inner, key, protection, step, secret, ahead = found
         self._proved[role] = (protection, step, secret)
         if side is not None:
-            side.key, side.protection, side.step, side.unsure = key, protection, step, False
+            side.key, side.protection, side.step, side.unsure, side.secret = key, protection, step, False, secret
             self._opened_last = side
         self._say("from %s:%d for %r: its frame opens with this machine's secret moved forward %d step(s), %s"
                   % (self.far[0], self.far[1], role, ahead, protection))
@@ -1008,7 +1039,7 @@ class Link:
                 self._found(role, side, found)
             elif body[:1] == SEALED:                         # (a sequence of a Role another sequence here is already on)
                 was = self._opened_last
-                side.key, side.protection, side.step = was.key, was.protection, was.step
+                side.key, side.protection, side.step, side.secret = was.key, was.protection, was.step, was.secret
                 self._opened_last = side
             self._say("from %s:%d, sequence %d is %r%s" % (self.far[0], self.far[1], stream, role,
                       ", sealed with " + side.protection if side.key else ", not sealed"))

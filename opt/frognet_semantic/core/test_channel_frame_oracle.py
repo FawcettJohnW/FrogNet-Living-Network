@@ -210,6 +210,6 @@ body = F.PLAIN + W.link._id_out(F.packet_id(1, 0, False)) + b"TCP\x01plain after
 W.link.sock.sendall(F._varint(len(body)) + body)
 g3 = get(X, 0.8)
 check(g3 is None and X.link.rejected == 1 and X.why is None, "16 a switch call that is not under the key changes nothing: the plain message after it is rejected")
-check(F.BUILD.startswith("channel-frame-v16"), "the build is named (%s)" % F.BUILD)
+check(F.BUILD.startswith("channel-frame-v17"), "the build is named (%s)" % F.BUILD)
 print("RESULT", "PASS" if ok else "FAIL", F.BUILD)
 sys.exit(0 if ok else 1)

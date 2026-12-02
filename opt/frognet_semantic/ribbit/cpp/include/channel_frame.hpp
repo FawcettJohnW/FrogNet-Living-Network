@@ -60,7 +60,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v13-20261201g (the frame of channel-frame-v16-20261129a)";
+constexpr const char* BUILD = "channel-frame-cpp-v14-20261202a (the frame of channel-frame-v17-20261202a) [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1]";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -196,6 +196,7 @@ private:
         bool unsure = false;                        // receiving: a switch of encryption was read
         long step = -1;                             // the step of the Role's secret this side's key was computed at
         Bytes key;
+        Bytes secret;                               // [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] that secret, in memory: a receiving side moves it forward at a switch
         DriverState state;
         // [A_REJECTED_MESSAGE_IS_SEALED_AND_SENT_AGAIN_V1] receiving:
         bool lost = false;                          // a plain message was rejected; nothing is taken until the sender starts again

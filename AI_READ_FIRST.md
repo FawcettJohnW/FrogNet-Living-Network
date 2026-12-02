@@ -922,6 +922,13 @@ switched, the design as built, and in its section 11.3 what is built and what is
   it, and each connection's writer puts a call in its stream that says only "switch protocol" or "switch
   encryption", never what from or to. Everything after the call is the new way. No connection is closed, no session
   is moved, nothing is negotiated. A protocol and an encryption are never switched in one write.
+- **A switch is completed where it is read** (`[A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1]`, 2 Dec 2026; frame v17,
+  library v14). John: "The key is switched inline and there is no resend." "Fire and forget." "If there is a switch,
+  you do the switch then and there and do not return from that call until you do." The call says only "switch". The
+  reader completes it before it reads another byte, computing the new key from the secret THAT SIDE OF THE CONNECTION
+  is using, moved forward; never from the process's own copy of the setting, which moves by another path and can be a
+  step ahead or behind. Do not make a switch depend on anything that arrives outside the stream, and do not add an
+  ack, a retry or a resend around it. `core/test_a_switch_is_completed_where_it_is_read_oracle.py`.
 - **There is only the current key, and it is computed** (John, 2026-11-21 16:49 to 17:00). For a Role, in one
   direction of a connection: the first 32 bytes of `HMAC-SHA384(the Role's secret on the machine, the SENDING node's FNID, the Role's name,
   the number in the Role's setting)` (`channel_frame.key_for`). One file is staged for a Role, offline:
