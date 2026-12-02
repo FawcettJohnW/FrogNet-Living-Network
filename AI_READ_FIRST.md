@@ -940,16 +940,11 @@ switched, the design as built, and in its section 11.3 what is built and what is
   order delivery, so knock off shit not needed. The key is switched inline and there is no resend." "Fire and
   forget." There is no RECEIVED, REJECTED, AGAIN or NOT OPENED, a sender keeps no copy of what it sent, and a receiver
   counts nothing. **A plain message for a Role the receiver holds sealed is an attack** (John: "That is a hacker
-  trying to break in"): it is not taken, and the connection it came on is ended, HERE said first under each sealed
-  Role's key, exactly as for a sealed frame that opens under nothing
-  (`[A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_ENDS_THE_CONNECTION_V1]`, frame v19, library v16). Nobody without the secret
-  can read HERE; an honest end that is behind (a machine back from being away, an end whose held read wakes a moment
-  late) reads it, is in step, and its requests on that connection fail at once and are made again by their callers on a
-  new one. v18 dropped the message and went on: such an end was never answered, never caught up, and each of its
-  requests waited out a 20 s timeout (simulator: admin_state_tier step 3 failed every time; the Roles tiers failed
-  when the sandbox was slow). Do not bring back an acknowledgement, a retry by the frame, or a kept copy. (Before v16
-  a frame that did not open went back for a retry; v16 and v17 still acknowledged and re-sent plain messages for a
-  sealed Role. All of that is gone.)
+  trying to break in"): it is not taken and NOTHING is said back to its sender
+  (`[A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1]`); it is counted and said in the receiver's
+  own log. Do not bring back an acknowledgement, a retry, a kept copy or a reason sent to a sender whose message was
+  refused. (Before v16 a frame that did not open went back for a retry; v16 and v17 still acknowledged and re-sent
+  plain messages for a sealed Role. All of that is gone.)
 - **The full test for a real network** is `core/channel_test.py` (John, 2026-11-23: "a test that proves it works,
   both positive and negative"; "Make this a full test. I should be able to change the protocol and force a change
   of encryption during the run"). One command on any node holding the test Role's own secret. It is a distributed

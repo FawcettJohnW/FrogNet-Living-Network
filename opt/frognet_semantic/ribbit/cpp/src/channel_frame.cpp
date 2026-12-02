@@ -1102,17 +1102,15 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
         // A sender that holds the Role's secret and goes plain says so first, under the key: the switch call is the point
         // in the stream, and what follows it on that sequence is taken plain. Nobody without the secret can make that call.
         if (wanted(setting_of(side.role)).first && counter && !side.unsure) {
-            // [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_ENDS_THE_CONNECTION_V1] (2 Dec 2026) John: "That is a hacker trying to
-            // break in." It is not taken, and the connection it came on is ended, as for a frame that opens under no key:
-            // HERE is said first, one call under each sealed Role's key, which nobody without the secret can read.
-            // Nothing is acknowledged and nothing is sent again. (The build before dropped it and went on: a machine
-            // back from being away, still holding the Role unsealed, asked the Role's memory for the newer setting in
-            // plain, was never answered and never caught up: simulator, admin_state_tier step 3.)
+            // [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1] (2 Dec 2026) John: "That is a
+            // hacker trying to break in." It is not taken, and nothing is said back to whoever sent it: no REJECTED,
+            // no reason. It is counted and said here, the first on a sequence and then each time the count doubles.
+            // (Until this its sender was told REJECTED under the Role's key and sent it again sealed.)
             rejected_++;
             side.plain_refused++;
-            ended_ = "[SEALED_IS_SEALED_V1] from " + far_ + " for '" + side.role + "', which is sealed: a plain message, NOT TAKEN; HERE is said and this connection is ended";
-            say(ended_);
-            hand(Item{SAY_HERE, 0, 0, ""});
+            if ((side.plain_refused & (side.plain_refused - 1)) == 0)
+                say("[SEALED_IS_SEALED_V1] from " + far_ + " for '" + side.role + "', which is sealed: a plain message, NOT TAKEN and not answered ("
+                    + std::to_string(side.plain_refused) + " on this sequence so far). Nothing sealed is affected");
             return;
         }
         side.sealed = false; side.key.clear();
