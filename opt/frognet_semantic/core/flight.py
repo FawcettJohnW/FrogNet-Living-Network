@@ -1,0 +1,416 @@
+#!/usr/bin/env python3
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+#  See COPYRIGHT and LICENSE at the root of this tree.         #
+################################################################
+"""core/flight.py -- [EVERYTHING_IS_RECORDED_V1] the flight record of one Python process.
+
+John, 1 Dec 2026: "I am not putting in another change until you stick in enough logging that you can tell what the
+fuck is going on at any given point in time from the logs alone. Put them on a fucking switch." And: "Don't just
+instrument what you *think* the problem is, because you're wrong. When I say I want you to instrument EVERYTHING, I
+mean fucking EVERYTHING."
+
+So nothing here is chosen by a guess at the fault. What is recorded is recorded by mechanism, for every FrogNet
+Python process that calls start(), whatever the process does:
+
+  level     what is written                                                                    how
+  events    the process starting and ending; every thread starting and ending; every            hooks on the
+            exception that ends a thread or the process; every socket opened, connected,        interpreter and on
+            accepted and closed, with the kernel's own counters for it (TCP_INFO) at the        the socket class:
+            close; every read that found the far end gone (end of stream, reset, timed out);    no call site is
+            every time the process did not run when it was due (a stall), with how long;        picked by hand
+            once a second: its threads, memory, descriptors and CPU; and whatever a caller
+            says with ev()
+  io        events, and every send and receive on every socket: bytes, how long it took,        the same hook
+            what it raised
+  calls     io, and every call and return of every function in FrogNet's own files, with        sys.setprofile on
+            its arguments and how long it ran                                                   every thread
+
+THE SWITCH is the first word of /etc/frognet/flight (FROGNET_FLIGHT_SWITCH names another file): off, events, io or
+calls. No file: events. It is read again whenever the file changes (looked at no more than once a second), so the
+level is changed on a running node with no restart:   echo calls > /etc/frognet/flight
+
+WHERE: /var/lib/frognet/flight/<node>.<what>.<pid>.log (FROGNET_FLIGHT_DIR), one file a process, so that nothing two
+processes write is ever interleaved; core/flight_show.py merges the files of a node, and of several nodes, into one
+record in time order. A file is closed at FROGNET_FLIGHT_MB (64) megabytes and one earlier one kept (.1): at "calls"
+that is the last seconds, at "events" days. A line:
+    2026-12-01 16:14:51.123456 Seattle3B proxy[1511] thr=reader-10.28.28.1 sock.eof fd=41 peer=10.28.28.1:9009 ...
+
+SECRETS ARE NOT WRITTEN. A value is written only when it is a number, a truth value, None, or a short text whose
+name and content do not look like a secret; every other value (bytes, long text, anything named key, secret, pass,
+token, mac, seed, verifier, admin) is written as its type, its length and the first 8 characters of its SHA-256.
+What a socket carries is never written: only how many bytes.
+"""
+from __future__ import annotations
+
+import atexit
+import hashlib
+import os
+import socket as _socket
+import struct
+import sys
+import threading
+import time
+
+BUILD = "flight-v1-20261201a"
+LEVELS = {"off": 0, "events": 1, "io": 2, "calls": 3}
+SWITCH = os.environ.get("FROGNET_FLIGHT_SWITCH", "/etc/frognet/flight")
+DIR = os.environ.get("FROGNET_FLIGHT_DIR", "/var/lib/frognet/flight")
+CAP = int(float(os.environ.get("FROGNET_FLIGHT_MB", "64")) * 1024 * 1024)
+ROOTS = tuple(x for x in (os.environ.get("FROGNET_FLIGHT_ROOTS") or "/opt/frognet_semantic:/opt/fdf").split(":") if x)
+_SECRET = ("key", "secret", "pass", "pw", "token", "mac", "seed", "verifier", "admin", "auth", "cred", "priv")
+
+_level = 0
+_what = ""
+_node = ""
+_fd = -1
+_size = 0
+_path = ""
+_lock = threading.Lock()
+_switch_seen = (0.0, None)          # (when looked, its mtime)
+_started = False
+_real_socket = _socket.socket
+_tl = threading.local()
+
+
+def node_name() -> str:
+    h = _socket.gethostname()
+    return h.split(".", 1)[1] if h.startswith("FrogNetHost.") and "." in h else h
+
+
+def _read_switch() -> int:
+    env = os.environ.get("FROGNET_FLIGHT")
+    if env:
+        return LEVELS.get(env.strip().lower(), 1)
+    try:
+        with open(SWITCH) as f:
+            return LEVELS.get((f.read().split() or ["events"])[0].lower(), 1)
+    except OSError:
+        return 1
+
+
+def level() -> int:
+    """the level now; the switch file is looked at when it has changed, at most once a second"""
+    global _level, _switch_seen
+    now = time.monotonic()
+    if now - _switch_seen[0] >= 1.0:
+        try:
+            m = os.stat(SWITCH).st_mtime
+        except OSError:
+            m = None
+        changed = m != _switch_seen[1]
+        _switch_seen = (now, m)
+        if changed and _started:
+            new = _read_switch()
+            if new != _level:
+                was, _level = _level, new
+                _apply_profile()
+                _write("flight.level", "was=%s now=%s switch=%s" % (_name(was), _name(new), SWITCH), force=True)
+    return _level
+
+
+def _name(n: int) -> str:
+    return next((k for k, v in LEVELS.items() if v == n), str(n))
+
+
+def val(name: str, v) -> str:
+    """a value as it may be written: itself when it cannot be a secret, else its type, length and fingerprint"""
+    if v is None or isinstance(v, (bool, int, float)):
+        return repr(v)
+    low = (name or "").lower()
+    if isinstance(v, str) and len(v) <= 120 and not any(s in low for s in _SECRET) and not any(s in v.lower() for s in ("pass", "secret", "token", "-----begin")):
+        return repr(v)
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        b = bytes(v)
+        return "<%s %dB %s>" % (type(v).__name__, len(b), hashlib.sha256(b).hexdigest()[:8])
+    if isinstance(v, str):
+        return "<str %d %s>" % (len(v), hashlib.sha256(v.encode("utf-8", "replace")).hexdigest()[:8])
+    if isinstance(v, (list, tuple, set, frozenset, dict)):
+        return "<%s %d>" % (type(v).__name__, len(v))
+    return "<%s>" % type(v).__name__
+
+
+def _open() -> None:
+    global _fd, _size, _path
+    os.makedirs(DIR, exist_ok=True)
+    _path = os.path.join(DIR, "%s.%s.%d.log" % (_node, _what, os.getpid()))
+    _fd = os.open(_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    _size = os.fstat(_fd).st_size
+
+
+def _write(event: str, text: str = "", force: bool = False) -> None:
+    global _fd, _size
+    if _fd < 0 or (not force and _level < 1):
+        return
+    t = time.time()
+    line = ("%s.%06d %s %s[%d] thr=%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)), int((t % 1) * 1e6), _node, _what,
+                                                 os.getpid(), threading.current_thread().name, event, text)).encode("utf-8", "replace")
+    with _lock:
+        try:
+            if _size + len(line) > CAP:                   # this file is full: it becomes .1 and a new one begins
+                os.close(_fd)
+                os.replace(_path, _path + ".1")
+                _open()
+            os.write(_fd, line)
+            _size += len(line)
+        except OSError:
+            pass                                          # the record must never end the process it records
+
+
+def ev(event: str, **kv) -> None:
+    """One thing that happened, said by the code it happened in: ev("held.taken", service=..., at=...)."""
+    if level() >= 1:
+        _write(event, " ".join("%s=%s" % (k, val(k, v)) for k, v in kv.items()))
+
+
+# ---------------------------------------------------------------------------------------------------- sockets
+_TCP_INFO = struct.Struct("B B B B B B B B I I I I I I I I I I I I I I I I I I I I I I I I")
+_TCP_NAMES = ("state", "ca_state", "retransmits", "probes", "backoff", "options", "wscale", "flags", "rto_us", "ato_us", "snd_mss", "rcv_mss",
+              "unacked", "sacked", "lost", "retrans", "fackets", "last_data_sent_ms", "last_ack_sent_ms", "last_data_recv_ms", "last_ack_recv_ms",
+              "pmtu", "rcv_ssthresh", "rtt_us", "rttvar_us", "snd_ssthresh", "snd_cwnd", "advmss", "reordering", "rcv_rtt_us", "rcv_space",
+              "total_retrans")
+_TCP_KEEP = ("state", "retransmits", "backoff", "rto_us", "unacked", "lost", "retrans", "last_data_sent_ms", "last_data_recv_ms",
+             "last_ack_recv_ms", "rtt_us", "rttvar_us", "snd_cwnd", "total_retrans")
+
+
+def tcp(sock) -> str:
+    """the kernel's own counters for a TCP socket, as text ("" when it is not one or is closed already)"""
+    try:
+        if sock.family not in (_socket.AF_INET, _socket.AF_INET6) or sock.type != _socket.SOCK_STREAM:
+            return ""
+        raw = _real_socket.getsockopt(sock, _socket.IPPROTO_TCP, _socket.TCP_INFO, _TCP_INFO.size)
+        d = dict(zip(_TCP_NAMES, _TCP_INFO.unpack(raw[:_TCP_INFO.size])))
+        try:
+            import fcntl
+            import termios
+            outq = struct.unpack("i", fcntl.ioctl(sock.fileno(), termios.TIOCOUTQ, b"\0\0\0\0"))[0]
+            inq = struct.unpack("i", fcntl.ioctl(sock.fileno(), termios.FIONREAD, b"\0\0\0\0"))[0]
+        except Exception:
+            outq = inq = -1
+        return "tcp[" + " ".join("%s=%d" % (k, d[k]) for k in _TCP_KEEP) + " unsent_B=%d unread_B=%d]" % (outq, inq)
+    except (OSError, ValueError, struct.error):
+        return ""
+
+
+def _ends(sock) -> str:
+    def one(get):
+        try:
+            a = get()
+            return "%s:%s" % (a[0], a[1]) if isinstance(a, tuple) and len(a) >= 2 else (a if isinstance(a, str) and a else "-")
+        except (OSError, ValueError):
+            return "-"
+    return "local=%s peer=%s" % (one(lambda: _real_socket.getsockname(sock)), one(lambda: _real_socket.getpeername(sock)))
+
+
+class FlightSocket(_real_socket):
+    """socket.socket for this process: the same socket, with what happens on it recorded. Nothing it carries is."""
+
+    def _fl(self, event, text="", lvl=1):
+        if _level >= lvl:
+            try:
+                fd = _real_socket.fileno(self)
+            except Exception:
+                fd = -1
+            _write(event, "fd=%d %s%s" % (fd, _ends(self), (" " + text) if text else ""))
+
+    def _timed(self, event, call, lvl, size=None):
+        if _level < 1:
+            return call()
+        t0 = time.monotonic()
+        try:
+            r = call()
+        except BlockingIOError:
+            raise
+        except (TimeoutError, _socket.timeout) as e:
+            self._fl(event + ".timeout", "after_ms=%.1f %r %s" % ((time.monotonic() - t0) * 1000, e, tcp(self)), 1)
+            raise
+        except OSError as e:
+            self._fl(event + ".error", "after_ms=%.1f errno=%s %r %s" % ((time.monotonic() - t0) * 1000, e.errno, e, tcp(self)), 1)
+            raise
+        if _level >= lvl:
+            n = size(r) if size else None
+            self._fl(event, "ms=%.2f%s" % ((time.monotonic() - t0) * 1000, "" if n is None else " B=%d" % n), lvl)
+        return r
+
+    def connect(self, address):
+        if _level >= 1:
+            _write("sock.connecting", "fd=%d to=%s" % (_real_socket.fileno(self), val("address", address if not isinstance(address, tuple) else "%s:%s" % address[:2])))
+        return self._timed("sock.connected", lambda: _real_socket.connect(self, address), 1)
+
+    def connect_ex(self, address):
+        r = self._timed("sock.connect_ex", lambda: _real_socket.connect_ex(self, address), 1)
+        if r and _level >= 1:
+            self._fl("sock.connect_ex.error", "errno=%d" % r)
+        return r
+
+    def accept(self):
+        conn, addr = _real_socket.accept(self)
+        if _level >= 1:
+            _write("sock.accepted", "listen_fd=%d fd=%d %s" % (_real_socket.fileno(self), conn.fileno(), _ends(conn)))
+        return conn, addr
+
+    def _gone(self, r, what):
+        if _level >= 1 and self.type == _socket.SOCK_STREAM and (r == b"" or r == 0):
+            self._fl("sock.eof", "the far end closed its side (%s returned nothing) %s" % (what, tcp(self)))
+        return r
+
+    def recv(self, bufsize, *a):
+        return self._gone(self._timed("sock.recv", lambda: _real_socket.recv(self, bufsize, *a), 2, len), "recv") if bufsize else _real_socket.recv(self, bufsize, *a)
+
+    def recv_into(self, buffer, *a):
+        return self._gone(self._timed("sock.recv", lambda: _real_socket.recv_into(self, buffer, *a), 2, int), "recv_into") if len(buffer) else _real_socket.recv_into(self, buffer, *a)
+
+    def recvfrom(self, bufsize, *a):
+        return self._timed("sock.recvfrom", lambda: _real_socket.recvfrom(self, bufsize, *a), 2, lambda r: len(r[0]))
+
+    def send(self, data, *a):
+        return self._timed("sock.send", lambda: _real_socket.send(self, data, *a), 2, int)
+
+    def sendall(self, data, *a):
+        n = len(data)
+        return self._timed("sock.sendall", lambda: _real_socket.sendall(self, data, *a), 2, lambda r: n)
+
+    def sendto(self, data, *a):
+        return self._timed("sock.sendto", lambda: _real_socket.sendto(self, data, *a), 2, int)
+
+    def shutdown(self, how):
+        self._fl("sock.shutdown", "how=%d %s" % (how, tcp(self)))
+        return _real_socket.shutdown(self, how)
+
+    def close(self):
+        try:
+            if _level >= 1 and _real_socket.fileno(self) >= 0:
+                self._fl("sock.close", "this end closes it %s" % tcp(self))
+        except Exception:
+            pass
+        return _real_socket.close(self)
+
+    def detach(self):
+        self._fl("sock.detach")
+        return _real_socket.detach(self)
+
+
+# ------------------------------------------------------------------------------------- calls (sys.setprofile)
+def _ours(filename: str) -> bool:
+    return filename.startswith(ROOTS) and not filename.endswith("core/flight.py")
+
+
+def _profile(frame, event, arg):
+    if _level < 3 or event not in ("call", "return"):
+        return
+    code = frame.f_code
+    if not _ours(code.co_filename):
+        return
+    if getattr(_tl, "busy", False):
+        return
+    _tl.busy = True
+    try:
+        where = "%s:%s:%d" % (code.co_filename[len(os.path.commonprefix([code.co_filename, ROOTS[0]])):].lstrip("/") or code.co_filename, code.co_name, frame.f_lineno)
+        stack = getattr(_tl, "t0", None)
+        if stack is None:
+            stack = _tl.t0 = []
+        if event == "call":
+            stack.append(time.monotonic())
+            args = " ".join("%s=%s" % (n, val(n, frame.f_locals.get(n))) for n in code.co_varnames[:code.co_argcount + code.co_kwonlyargcount][:12] if n != "self")
+            _write("call", "%s depth=%d %s" % (where, len(stack), args))
+        else:
+            t0 = stack.pop() if stack else None
+            _write("ret", "%s ms=%s -> %s" % (where, "?" if t0 is None else "%.3f" % ((time.monotonic() - t0) * 1000), val("", arg)))
+    except Exception:
+        pass
+    finally:
+        _tl.busy = False
+
+
+def _apply_profile() -> None:
+    on = _level >= 3
+    threading.setprofile(_profile if on else None)
+    try:
+        if hasattr(threading, "setprofile_all_threads"):          # Python 3.12 and later: the threads already running too
+            threading.setprofile_all_threads(_profile if on else None)
+        else:
+            sys.setprofile(_profile if on else None)              # 3.11: this thread now, every thread started from here on
+    except Exception:
+        pass
+
+
+# ------------------------------------------------------------------- threads, exceptions, stalls, the process
+def _hooks() -> None:
+    real_start, real_run = threading.Thread.start, threading.Thread.run
+
+    def start(self):
+        ev("thread.start", name=self.name, daemon=self.daemon, target=getattr(getattr(self, "_target", None), "__qualname__", None) or type(self).__name__)
+        return real_start(self)
+
+    def run(self):
+        level()
+        try:
+            return real_run(self)
+        finally:
+            ev("thread.end", name=self.name)
+    threading.Thread.start, threading.Thread.run = start, run
+
+    import traceback
+    was_thread, was_sys = threading.excepthook, sys.excepthook
+
+    def thread_hook(a):
+        _write("thread.EXCEPTION", "thread=%s %s: %s | %s" % (getattr(a.thread, "name", "?"), a.exc_type.__name__, val("", str(a.exc_value)[:300]),
+                                                                " <- ".join("%s:%d:%s" % (os.path.basename(f.filename), f.lineno, f.name) for f in reversed(traceback.extract_tb(a.exc_traceback)[-12:]))), force=True)
+        was_thread(a)
+
+    def sys_hook(t, v, tb):
+        _write("process.EXCEPTION", "%s: %s | %s" % (t.__name__, val("", str(v)[:300]),
+                                                      " <- ".join("%s:%d:%s" % (os.path.basename(f.filename), f.lineno, f.name) for f in reversed(traceback.extract_tb(tb)[-12:]))), force=True)
+        was_sys(t, v, tb)
+    threading.excepthook, sys.excepthook = thread_hook, sys_hook
+    atexit.register(lambda: _write("process.end", "the interpreter is exiting", force=True))
+
+
+def _self_watch() -> None:
+    """Once a second: what this process is; and whenever it did not run when it was due, how late it was. A thread of
+    its own that sleeps 100 ms at a time: when it wakes later than that by half a second, the process (or the whole
+    machine) was not running Python for that long, whatever the reason, and that is said."""
+    page = os.sysconf("SC_PAGE_SIZE")
+    last, tick = time.monotonic(), 0
+    while True:
+        time.sleep(0.1)
+        now = time.monotonic()
+        late = now - last - 0.1
+        last = now
+        if late > 0.5 and level() >= 1:
+            _write("process.STALLED", "ms=%.0f this process ran no Python for that long (its watch thread sleeps 100 ms and woke that late)" % (late * 1000))
+        tick += 1
+        if tick % 10 == 0 and level() >= 1:
+            try:
+                with open("/proc/self/statm") as f:
+                    rss = int(f.read().split()[1]) * page // (1024 * 1024)
+                t = os.times()
+                _write("process.is", "threads=%d rss_MB=%d fds=%d cpu_user_s=%.2f cpu_sys_s=%.2f level=%s" % (threading.active_count(), rss, len(os.listdir("/proc/self/fd")), t.user, t.system, _name(_level)))
+            except OSError:
+                pass
+
+
+def start(what: str) -> None:
+    """This process is recorded from here on, as `what` (daemon, proxy, tunnel-daemon, fdf-app, race, ...). Called
+    once, first thing, by every FrogNet Python program. It can never end the program: whatever fails here is said on
+    stderr and the program goes on unrecorded."""
+    global _started, _what, _node, _level
+    if _started:
+        return
+    try:
+        _what, _node = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in what)[:40] or "python", node_name()
+        _level = _read_switch()
+        _open()
+        _started = True
+        _socket.socket = FlightSocket
+        _hooks()
+        _apply_profile()
+        _write("process.start", "%s level=%s switch=%s file=%s argv=%s python=%s" % (BUILD, _name(_level), SWITCH, _path, val("argv", " ".join(sys.argv)[:120]),
+                                                                                     sys.version.split()[0]), force=True)
+        real = threading.Thread(target=_self_watch, name="flight-watch", daemon=True)
+        real.start()
+        print("[FLIGHT] %s %s is recorded at level %s in %s; the switch is %s (off | events | io | calls)" % (BUILD, _what, _name(_level), _path, SWITCH),
+              file=sys.stderr, flush=True)
+    except Exception as e:
+        print("[FLIGHT] %s NOT RECORDED: %s: %r" % (what, type(e).__name__, e), file=sys.stderr, flush=True)
