@@ -584,12 +584,13 @@ static Secret secret_now(const std::string& role, long want, const std::string& 
 void Codec::key_now(Side& s, const std::optional<Setting>& held) {
     const auto want = wanted(held);
     if (want.first && !protection_known(want.second)) throw DoesNotOpen("the channel of '" + s.role + "' names the algorithm '" + want.second + "', which this machine has not registered");
-    s.number = want.first; s.protection = want.second; s.key.clear(); s.sealed = false; s.step = -1;
+    s.number = want.first; s.protection = want.second; s.key.clear(); s.secret.clear(); s.sealed = false; s.step = -1;
     if (!want.first) return;
     long step = -1;
     const Secret at = secret_now(lower(s.role), held ? held->step : -1, secrets_, step);
     s.step = step;
     s.key = key_for(at.value, lower(s.role));
+    s.secret = at.value;
     s.sealed = true;
 }
 
@@ -864,7 +865,7 @@ bool Codec::search(const std::string& role, const Bytes& body, Bytes& inner, Sid
         const Bytes key = key_for(secret, lower(role));
         for (auto& kv : protections()) {
             if (!try_open(key, kv.first, body, inner)) continue;
-            found.role = role; found.key = key; found.protection = kv.first; found.sealed = true; found.step = base + ahead;
+            found.role = role; found.key = key; found.secret = secret; found.protection = kv.first; found.sealed = true; found.step = base + ahead;
             ahead_out = ahead;
             return true;
         }
@@ -975,7 +976,7 @@ bool Codec::search_every_role(const std::vector<std::string>& roles, const Bytes
 }
 
 void Codec::found(const std::string& role, Side* side, const Side& f, int ahead) {
-    if (side) { side->key = f.key; side->protection = f.protection; side->step = f.step; side->sealed = true; side->unsure = false; }
+    if (side) { side->key = f.key; side->secret = f.secret; side->protection = f.protection; side->step = f.step; side->sealed = true; side->unsure = false; }
     say("from " + far_ + " for '" + role + "': its frame opens with this machine's secret moved forward " + std::to_string(ahead) + " step(s), " + f.protection);
 }
 
@@ -1053,6 +1054,37 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
             if (try_open(x.key, x.protection, body, inner)) { role = x.role; opened_last_ = st; f = x; opened = true; break; }
         }
         if (!opened) {
+            // [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] (2 Dec 2026) A switch of encryption was read on a sequence, and
+            // this is what follows it. The switch is completed here, on the thread that reads the connection, before
+            // anything more is read: the new key is computed from the secret THAT SIDE OF THE CONNECTION is using,
+            // moved forward, under each algorithm. John: "The key is switched inline and there is no resend." "If
+            // there is a switch, you do the switch then and there and do not return from that call until you do."
+            // Until this the new key was looked for from the secret this PROCESS is on, which its own copy of the
+            // Role's setting moves by another path: when that copy was already a step past the sender's switch (two
+            // switches close together, this machine quicker to wake), no key this end could still compute opened
+            // what followed, HERE was said, the connection was ended and every request on it failed.
+            for (auto& kv : in_) {
+                Side& x = kv.second;
+                if (!x.unsure || !x.sealed || x.secret.empty()) continue;
+                Bytes secret = x.secret;
+                for (int a = 0; a <= MAX_STEPS_AHEAD && !opened; ++a) {
+                    if (a) secret = next_secret(secret, lower(x.role), x.step + a);
+                    const Bytes key = key_for(secret, lower(x.role));
+                    for (auto& p : protections()) {
+                        if (!try_open(key, p.first, body, inner)) continue;
+                        f = Side(); f.role = x.role; f.key = key; f.secret = secret; f.protection = p.first; f.sealed = true; f.step = x.step + a;
+                        role = x.role; ahead = a; opened = searched = true; opened_last_ = kv.first;
+                        break;
+                    }
+                }
+                if (opened) {
+                    try { learn(role, f, ahead); }               // this process's own sending for the Role moves to it too, as when any frame proves it
+                    catch (const std::exception& e) { say("from " + far_ + " for '" + role + "': what the switch proved could not be recorded: " + e.what()); }
+                    break;
+                }
+            }
+        }
+        if (!opened) {
             std::vector<std::string> roles;
             for (auto& kv : in_) roles.push_back(kv.second.role);
             { std::lock_guard<std::mutex> g(guard_); for (auto& kv : settings_) roles.push_back(kv.first); for (auto& kv : learned_) roles.push_back(kv.first); }
@@ -1106,7 +1138,7 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
         else if (name != role) throw Gone("a sequence from " + far_ + " named '" + name + "' in a frame that the key of '" + role + "' opened: refused");
         Side& s = in_[stream] = Side();
         s.role = role; s.named = true;
-        if (sealed) { s.key = f.key; s.protection = f.protection; s.step = f.step; s.sealed = true; opened_last_ = stream; }
+        if (sealed) { s.key = f.key; s.secret = f.secret; s.protection = f.protection; s.step = f.step; s.sealed = true; opened_last_ = stream; }
         { std::lock_guard<std::mutex> g(guard_); named_in_[stream] = role; }
         hand(Item{NAMED, stream, 0, role});
         if (searched) found(role, &s, f, ahead);
