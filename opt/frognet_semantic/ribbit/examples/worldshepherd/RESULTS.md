@@ -43,14 +43,6 @@ In run `de0ca632` Seattle7's window grew 15 times and shrank 11 times, its slowe
 calls was made again. A slow machine gets fewer tickets (Seattle7: 158,578); nothing fails from being slow. The code
 is `Pace` in `ribbit_claim_store.py` (`[THE_SENDER_PACES_ITSELF_V1]`, `[SLOW_IS_NOT_GONE_V1]`); `DESIGN.md`, "0.22".
 
-What went wrong on the way that day, and what was changed (all in `DESIGN.md`):
-- A 2,000,000-ticket run failed at 1,609,997: every ticket carried one expiry, 300 s from the start of the run, and
-  registering took 322 s. Each part of 20,000 tickets now carries its own expiry.
-- A claimant whose session ended lost track of what it held; it is now kept by the memory's number.
-- BABox locked up after three large runs and stayed in the list of claimants, and later runs waited for it without
-  end. 0.23 answers that (a candidate is a machine that is up; a claimant that is there and silent is not waited
-  for). 0.23 has passed the simulator and has not yet been run on the nodes.
-
 Not measured: Brandon Davis's database-backed SARA at 2,000,000 tickets across the same machines. There is no
 side-by-side number for this scale.
 
