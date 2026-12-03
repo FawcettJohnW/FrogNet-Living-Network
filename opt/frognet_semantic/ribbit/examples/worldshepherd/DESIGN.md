@@ -100,12 +100,26 @@ John re-specified the model on 2 December 2026 (his words are quoted in the code
   reader of the tickets. Resumed, it reads on from where it stopped.
 - **No reader means no claimant is available** (`[WHEN_NO_READER_V1]`, a platform feature, below). What `op=issue`
   does then is the ticket family's policy, chosen by the Role's admin: hold (the ticket is created and given to the
-  first claimant back), drop (not created; the caller is told `"dropped": true`), error (not created; 409 `ENOREADER`).
+  first claimant back, and counted as waiting), drop (not created; the caller is told `"dropped": true`), error (not
+  created; 409 `ENOREADER`). The ticket family's default is hold. A family a Role does not name is *No action*.
 - **After a failover only tickets somebody holds are brought forward**
   (`[ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1]`): each claimant says the tickets it owns again (`op=again`,
   one line a ticket, from its local copies). "Tickets not claimed are not brought forward after a split or merge. Why
-  would they be?" The creator asserts nothing. A ticket not there in the new memory answers a claim `unknown`
+  would they be?" A ticket not there in the new memory answers a claim `unknown`
   (`[A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1]`).
+- **The creator's own tuple says who it saw granted** (`[THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1]`, 0.20 2026-12-02d; John:
+  "Put that into the JSON that is the value of the tuple."). The creator holds a read on `ticketmanager`, so it saw
+  each of its tickets granted. In a memory that replaces the one it was on it writes, like everything else of its
+  own, `(worldshepherd, created.<creator>, <ticket>)` `{"sha","exp","bn","won","claim","at"}`. Only the session that
+  owns `<creator>` writes it. The ticket takes it: not there yet, it is made consumed by that winner; there already on
+  a holder's word that names this creator, the creator's word stands and the other's granted tuple is written empty.
+  Nobody is granted anything new by it. What stays open: a ticket whose creator did not see it won (its link was down)
+  has only its claimant's word (`ACCEPTANCE.md`, `access:restored-winner(creator-did-not-see)`).
+- **A registration sent again to another memory is not a new ticket**
+  (`[A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1]`). A registration in flight when the memory goes
+  may have made the ticket there, and it may have been won there. The store sends it to the next memory marked
+  `"again"`, and the ticket is made there as brought from an earlier memory: nobody new is granted it. Found by
+  `test_the_apphost_moves.py` (a claimant and the tickets disagreed on one ticket in 6 of 10 runs; 15 of 15 pass after).
 - **Nothing is retried** above TCP (`[A_CALL_IS_MADE_ONCE_V1]`).
 
 | truth | owner (its one writer) | where it lives | readers, and their trigger |
@@ -137,6 +151,10 @@ none available'."
 - `fdf-app` writes `app-<app>-<ram>.families` (the definition's, overlaid by the configuration's own setting
   `families: {"SERVICE.VARIABLE": "hold|drop|error"}`), starts the RAM host with `RIBBIT_FAMILIES=<that file>`, and on
   adopting a configuration that changes it rewrites the file and sends the RAM host SIGHUP. The memory is kept.
+- There are four policies: **none** (No action: a write like any other, nothing is looked at; the default, and every
+  family a Role does not name -- John: "writing into memory that nobody reads is not an error. They may be
+  intermediate values, or ones to be consumed later, perhaps by a dashboard"), **hold**, **drop**, **error**. Hold
+  writes the tuple as none does and also counts the writes that found no reader (stats `families.<f>.held`).
 - The memory counts the reads on each family (`ram_memory.hpp`: a held read while it is parked, a standing read while
   it is not suspended). A client's write into a family with no read is written (hold), not written and answered as
   written (drop), or refused 409 `ENOREADER` (error). Something said again as it was before a failover is written
@@ -151,6 +169,54 @@ A reader suspends and resumes its standing read: wire op `0x7A` (u8 on, u16 serv
 `frogram::Memory::follow_hold`, library `kr_follow` / `kr_follow_next` / `kr_follow_hold`, Python
 `Memory.standing(service, variable, after)` -> `Standing.cells() / suspend() / resume()`. The answer to a suspend is
 sent after any rows the read was already giving. Measured: 218 microseconds a suspend/resume pair on one machine.
+
+### The Admin app (role-admin-2026-12-02-r3): three tabs
+
+John, 2 Dec 2026: "For the GUI, separate into tabs. One for config, one for Tuple Config, and one for Metrics."
+
+- **Config**: Role, Machines, RAM host.
+- **Tuple Config**: Tuple families.
+- **Metrics**: Nodes, Stats, Export, and the Role's own panels (WorldShepherd: Participants, Tickets).
+
+Everything on Metrics is read from memory; nothing is asked of a machine or a program.
+
+- *Nodes*: what each machine says of itself in its capability tuple (cores, memory, disk, load), with when it wrote
+  it. Each machine writes its own on its own schedule. The door (`dc/ram.php`, `dc-door-2026-12-02-nodefacts1`) passes
+  it through as `node`.
+- *Stats*: the RAM host's own cell, with what each number did per second (from the two last cells the page was given).
+- *Participants* (`[A_TEST_SAYS_WHAT_IT_IS_DOING_V1]`): each SARA's own cell `(worldshepherd, sara, <who>)`. The page asks
+  the core to hold a read on that family (`RA.follow('sara')`, core op `follow`). The race's controller says its
+  phase there (`registering`, `claiming`, `gathering`, `checking`, `done`) and each claimant what it is doing and, at
+  the end, its claims, wins and claim p50/p99.
+- *Export*: the builds, configuration, machines, where the RAM is served, every number and what each participant
+  said, as one JSON text. No credential is in it.
+
+What Brandon Davis asked to see (1 Dec 2026), and where it is. Where his metric assumes a queue or a retry, which this
+design does not have, the nearest thing that exists is shown instead.
+
+| He asked for | Shown as |
+|---|---|
+| registration attempts / unique completions | `registration_calls` / `tickets_issued` |
+| completed authorizations, apart from restoration of consumption | `executions_authorized` / `consumptions_restored` |
+| refusals, by kind | `claims_refused_already_consumed`, `_expired`, `_other_digest`, `_not_registered` |
+| unresolved (unknown-outcome) holds | `claims_not_granted_outcome_unknown` |
+| repeated authorization attempts | `claims_refused_already_consumed` |
+| pending registrations, queue depth | no queue exists: a call is answered when it is made. Nearest: tickets not yet authorized (issued minus consumed), and for a hold family the writes that found no reader |
+| retries / timeouts | no retry exists. Nearest: `tickets_brought_from_an_earlier_memory`, and sessions ever against sessions now |
+| throughput | the per-second figure beside each counter |
+| p50/p95/p99 latency | each claimant's own claim p50/p99 in Participants; the race's JSON line. No histogram is kept in the RAM host |
+| per-node CPU/RSS | Nodes (each machine's own values); `rss_mb` and `cpu_s` of the RAM host |
+| host epochs / transitions | the RAM host's `started` (to the microsecond) and where it is served, on Config |
+| duplicate authorizations per ticket (target zero) | not a counter: the RAM host cannot count what its compare-and-swap prevents. The race's verdict and the acceptance study's `second_authorizations` measure it from outside |
+| exportable run / build / configuration identifiers | Export |
+| correlated event traces | the flight record on each node; `worldshepherd-boundary-trace.jsonl` from the acceptance study |
+| same claimant authorized again after the RAM host is replaced | covered: the winner's ticket is brought forward consumed, and its own new claim is refused (`ACCEPTANCE.md`, cases 2, 3, 6, 9) |
+
+### `[A_RAM_HOST_STARTED_IS_SAID_TO_THE_MICROSECOND_V1]` (ribbit-platform 0.80)
+
+When a RAM host started is how a participant tells a new memory from the one it was on. It was said in whole
+seconds: a host killed and started again within the second it first started in was taken for the same memory, and
+the SARAs did not say their tickets again. Found by `test_the_apphost_moves.py` check 6.
 
 ## Before 0.19 (kept for the reasoning; superseded where it differs from the section above)
 

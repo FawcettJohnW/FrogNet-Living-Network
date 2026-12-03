@@ -5,7 +5,7 @@
 The rule changed (`DESIGN.md`, section "0.20"): only a ticket somebody holds is brought into a new memory, by its
 holder; the creator asserts nothing. The study's expectations were brought to that rule
 (`simulation/worldshepherd_acceptance.py`); what it measures is unchanged. Run of 2 December 2026, link `lan`,
-`--skip-long`: 34 PASS, 1 OPEN, `RESULT PASS`.
+`--skip-long`: 36 PASS, 1 OPEN, `RESULT PASS` (34 PASS, 1 OPEN on 0.20c, before the creator's tuple).
 
 - In all nine boundary cases: 0 granted where the outcome was unknown, 0 second authorizations, 0 raised.
 - A ticket nobody has brought into a memory is not in it. A SARA that was on a memory before is answered *unknown*; a
@@ -14,10 +14,14 @@ holder; the creator asserts nothing. The study's expectations were brought to th
   *expired* there).
 - A ticket stands consumed as soon as its winner is back, whether or not its creator is (case 2).
 - `access:granted-cell` (new): a SARA that writes `(ticketmanager, <itself>, <ticket>)` is refused.
-- `access:restored-winner` is **OPEN**: a member that said, in a new memory before the winner returned, that it held
-  4 tickets another SARA had won was answered that it holds 4 of 4, and they stand won by it. The memory has only a
-  claimant's word for what it holds. Before 0.19 the creator said who it had seen win, which closed this when the
-  creator had seen it.
+- `access:restored-winner`, on 0.20 2026-12-02d, with the creator's own tuple
+  (`[THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1]`), run of 2 December 2026: 36 PASS, 1 OPEN.
+  - *creator-first* PASS: the creator's tuples were in the new memory before the member spoke; the member was
+    answered that it holds 0 of 4.
+  - *member-first* PASS: the member spoke first and was answered 4 of 4; the creator's tuples then arrived and all 4
+    stand won by the true winner.
+  - *creator-did-not-see* **OPEN**: the creator's link was down while the tickets were won; the member was given 4 of
+    4. Nobody but the claimant can say.
 
 Everything below describes the study on the earlier builds.
 

@@ -1345,8 +1345,10 @@ participant to the next memory (`[A_CALL_IS_MADE_ONCE_V1]`, WorldShepherd's `rib
 definition, identify the tuple families it sets, and those can be designated by the admin as 'Hold for first
 available', 'Drop if none available', and 'Error if none available'."). A Role's `role.json` names the tuple families
 it sets (`"families"`, `fdf_role.Role.families`). The memory counts the reads on each family (`ram_memory.hpp`); a
-client's write into a family nobody reads is held (written; the default and what every family did before), dropped
-(not written, the writer told nothing) or refused (409 `ENOREADER`). The writer never learns who reads. `fdf-app`
+client's write into a family nobody reads is one of four things: **none** (no action: a write like any other; the
+default, and every family a Role does not name -- John: "writing into memory that nobody reads is not an error"),
+**hold** (written, and counted as waiting for the first reader), **drop** (not written, the writer told nothing) or
+**error** (409 `ENOREADER`). The writer never learns who reads. `fdf-app`
 gives the RAM host the policies in the file named by `RIBBIT_FAMILIES` and sends it SIGHUP when the admin changes one;
 the RAM host says them in its stats cell; the Admin app's **Tuple families** panel (`role-admin/ui/admin.js`) is where
 the admin chooses. Do not build a producer that looks up its consumers: this is the one thing a writer may know, and
@@ -1359,6 +1361,11 @@ counted a reader, so the work goes to whoever is free and "nobody available" is 
 how work is shared with no dispatcher. WorldShepherd's tickets are the worked example
 (`ribbit/examples/worldshepherd/DESIGN.md`, section "0.20"): a ticket is created by a call to the RAM manager, given to
 every claimant with a standing read, claimed by a call, and the first claim wins.
+
+The Admin app of any Role (`opt/fdf/src/role-admin`, 2 Dec 2026) has three tabs: Config, Tuple Config, Metrics. A
+Role's layer shows a family of its own service by `RA.follow(variable)`: the core holds a read on it as it does on the
+stats. A program that wants its state seen writes it in its own cell and the page reads it there; nothing asks the
+program. A machine's own values (memory, disk, load) come from its capability tuple, written on its own schedule.
 
 | You want | Read |
 |---|---|
