@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
+#
 """[A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] the race controller's rule for who is a candidate, and fdfram's rule for which
 machine is up, against capability tuples as the SystemRam hands them out. No network: the two rules are pure.
 
