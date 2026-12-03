@@ -43,6 +43,8 @@ In run `de0ca632` Seattle7's window grew 15 times and shrank 11 times, its slowe
 calls was made again. A slow machine gets fewer tickets (Seattle7: 158,578); nothing fails from being slow. The code
 is `Pace` in `ribbit_claim_store.py` (`[THE_SENDER_PACES_ITSELF_V1]`, `[SLOW_IS_NOT_GONE_V1]`); `DESIGN.md`, "0.22".
 
+The record of what went wrong on the way and what it changed: `docs/history/WORLDSHEPHERD-LOAD-20261203.md`.
+
 Not measured: Brandon Davis's database-backed SARA at 2,000,000 tickets across the same machines. There is no
 side-by-side number for this scale.
 

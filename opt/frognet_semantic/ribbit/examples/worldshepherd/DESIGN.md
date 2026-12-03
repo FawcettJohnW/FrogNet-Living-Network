@@ -81,10 +81,9 @@ greenfield. Write it like a single machine multithreaded lockless system."
 
 ## 0.23 (3 December 2026, 2026-12-03b): a candidate is a machine that is up -- read this first
 
-What happened on John's nodes: BABox locked up during a 2,000,000-ticket race. Nobody could log in to it. It stayed in
-the list of claimants and every later run hung waiting for it. John: "Its system status should be out of date. Its
-capability tuple or whatever the base heartbeat in the system ram is. That's how you tell if the other machine is up and
-should be included as a candidate."
+John, 3 Dec 2026: "Its system status should be out of date. Its capability tuple or whatever the base heartbeat in the
+system ram is. That's how you tell if the other machine is up and should be included as a candidate." What led to it
+is in `docs/history/WORLDSHEPHERD-LOAD-20261203.md`.
 
 What the code said before this: nothing in the SystemRam was written on a schedule by a machine. A capability tuple is
 written at start and when its slow part changes. The daemon and the proxy call `frognet_tuples.heartbeat`
@@ -114,10 +113,8 @@ There are three rules now.
    written its result 10 s after the last one that did, it is printed as `NOT HEARD FROM`, the controller says how
    many tickets the tickets themselves say it was granted, and the verdict is given from the tickets.
 
-And one repair: `[A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1]`. A claimant kept its own copy of every
-ticket it was granted for the life of its process (to say it again in a memory that replaces this one). BABox had
-been granted about 1,200,000 over three runs. A copy is now let go ten minutes after its ticket's expiry. Whether
-this is what locked BABox up is not confirmed: nobody could get into it.
+And `[A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1]`: a claimant keeps its own copy of a ticket it was
+granted, to say it again in a memory that replaces this one. A copy is let go ten minutes after its ticket's expiry.
 
 Tests: `rinab/tools/test_fdf_app.py` check 14b (a machine's fdf-app stopped with SIGSTOP, sockets left up, is not up
 three periods later and up again when continued; the period is 2 s in the test); `harness/test_a_candidate_is_a_machine_that_is_up.py`.
