@@ -364,12 +364,14 @@ def controller(a):
     if hasattr(store, "register_many"):
         # [THE_ISSUER_REGISTERS_IN_LOTS_V1] the memory's own store: lots of 1,000, each lot in flight together on the one
         # session, no thread for any ticket
+        shown = [0]
         def said(n):
             doing("registering: %d of %d tickets" % (n, len(tickets)))
-            if n % step == 0 or n == len(tickets):
+            if n // step > shown[0] or n == len(tickets):
+                shown[0] = n // step
                 print("[race] controller: %d of %d registered, %.1f s" % (n, len(tickets), time.perf_counter() - t0), flush=True)
         store.register_many([(t, hashlib.sha256(t.encode()).hexdigest(), now + 300) for t in tickets], said=said)
-        print("[race] the controller's registering: %d call(s) in lots of 1000 on one session, one lot after another, no thread for each" % len(tickets), flush=True)
+        print("[race] the controller's registering: %d call(s) a window of them at a time on one session (the window ended at %d at once), no thread for each" % (len(tickets), store.pace.window), flush=True)
     else:
         run_each(tickets, register_one, 0, "the controller's registering")
     reg_s = time.perf_counter() - t0
