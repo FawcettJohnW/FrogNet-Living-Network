@@ -79,7 +79,35 @@ which kept the ticket as bookkeeping cells and read its state back as text on ev
 No acks, no copying things around." "Stop now and restart. You have the contract and the validation. The rest is now
 greenfield. Write it like a single machine multithreaded lockless system."
 
-## 0.21 (2 December 2026, 2026-12-02e): a ticket is unassigned until it is assigned -- read this first; it stands over everything below
+## 0.22 (3 December 2026, 2026-12-03a): slow is not gone, and the sender paces itself -- read this first
+
+John, 3 Dec 2026: "If we miss one, we miss it and the test fails. However, we didn't change RAM. ... the RAM host is
+only down when the permanent socket to the other computer is down, or when the program on the other side is not
+running fast enough ... In that case, the failure is not a failure but we're treating it like one. ... If it's slow
+but still answering, it's just slow and we need to back off. If it's not there at all, we need to abort." "The timeout
+to the RAM host is probably way too short, but also too long. If it goes past a few seconds, that means we have to back
+off the requests to that machine ... deterministically and from the reference of the machine making the requests."
+
+- **The window** (`Pace`, `[THE_SENDER_PACES_ITSELF_V1]`). A participant has so many calls in flight at once: it begins
+  at 32, doubles after a full lot answered within 0.5 s (to 1,000), halves after a lot that took over 2 s (to 1). It
+  measures with its own clock only. Registering, claiming by name and asking for the next ticket all go through it.
+- **Slow** (`[SLOW_IS_NOT_GONE_V1]`). A call not answered in its time on a session that is up is made again after a
+  pause: a quarter second, doubling to 8 s, for as long as the session is up. `op=next` made again says `"again": 1`
+  and is given the ticket it was given the first time.
+- **Gone.** The session's socket ended: pause a quarter second, reconnect. The same RAM host (same start time): the
+  same memory, carried on. Another: the next memory. Nothing there: `NoRamManager`.
+- **What a claimant holds** is what its granted tuples say (`holds`), whatever became of an answer.
+
+Measured in the sandbox (40,000 tickets, one claimant beside the RAM host, one 100 ms away; the RAM host's program
+stopped with SIGSTOP, its socket up):
+
+| RAM host | run took | verdict | near's window | far's window | calls made again |
+|---|---|---|---|---|---|
+| never stopped | 6.6 s | PASS | grew to 1,000, never shrank | grew to 1,000, never shrank | 0 |
+| stopped 4 s | 10.9 s | PASS | halved once (1,000 to 500), back to 1,000 | halved once (256 to 128), back to 1,000 | 0 |
+| stopped 20 s | 26.9 s | PASS | halved once, back to 1,000 | halved once (64 to 32), back to 1,000 | 0 |
+
+## 0.21 (2 December 2026, 2026-12-02e): a ticket is unassigned until it is assigned
 
 John, 2 Dec 2026, on 0.20 (where every claimant's read was given every ticket and each made a claim for it): "Every
 claimant gets a held read that says there is a new ticket. Not the other way around. The ticket exists, therefore the
@@ -161,7 +189,7 @@ John re-specified the model on 2 December 2026 (his words are quoted in the code
   may have made the ticket there, and it may have been won there. The store sends it to the next memory marked
   `"again"`, and the ticket is made there as brought from an earlier memory: nobody new is granted it. Found by
   `test_the_apphost_moves.py` (a claimant and the tickets disagreed on one ticket in 6 of 10 runs; 15 of 15 pass after).
-- **Nothing is retried** above TCP (`[A_CALL_IS_MADE_ONCE_V1]`).
+- (0.20's "nothing is retried above TCP" was replaced on 3 December 2026: see the section "0.22" at the top.)
 
 | truth | owner (its one writer) | where it lives | readers, and their trigger |
 |---|---|---|---|

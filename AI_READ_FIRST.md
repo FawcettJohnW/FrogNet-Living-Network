@@ -1337,9 +1337,24 @@ host built every such answer whole (2.9 GB in one second). A reader must hold th
 it; it must never take one read after an id for everything there is. A read of a family as it stands (no id) is
 still whole.
 
-No retries above TCP (John, 2 Dec 2026: "There shouldn't be anymore retries in the system, aside from the TCP
-retries."): a call that is not answered in its time is its caller's to know, once. Only a memory that is gone sends a
-participant to the next memory (`[A_CALL_IS_MADE_ONCE_V1]`, WorldShepherd's `ribbit_claim_store.py`).
+Slow is not gone, and the sender paces itself (John, 3 Dec 2026; this replaces his 2 Dec "no retries above TCP", which
+handed a call not answered in time to its caller and failed the run though the RAM had not changed). "The RAM host is
+only down when the permanent socket to the other computer is down ... If it's slow but still answering, it's just slow
+and we need to back off. If it's not there at all, we need to abort." "It needs to be done deterministically and from
+the reference of the machine making the requests, not the one running them."
+- A timer is not a verdict. A call fails only when its session's socket has ended. Then: pause a quarter second,
+  reconnect, carry on in the same memory if it is the same RAM host (its start time, said to the microsecond), go to
+  the next memory if it was replaced, abort (`NoRamManager`) if nothing is there.
+- `[THE_SENDER_PACES_ITSELF_V1]` (`Pace` in WorldShepherd's `ribbit_claim_store.py`): each participant has a window, how
+  many calls it has in flight at once. It times its own lots with its own clock: a full lot back within 0.5 s doubles
+  the window (to 1,000), a lot over 2 s halves it (to 1). Nothing the RAM host says enters into it, and there is no
+  chance in it. Never a fixed "1,000 at once".
+- `[SLOW_IS_NOT_GONE_V1]`: a call not answered in its time on a session that is up is made again after a pause that
+  starts at a quarter second and doubles to 8 s. A call that is not idempotent says it is made again (`"again": 1`)
+  and the RAM manager gives it what it gave the first time (`op=next`: `Given` in `worldshepherd_ram.cpp`).
+- What a participant holds is what its tuples say (`RibbitClaimStore.holds`), not what its answers said.
+The home for the window is the session layer (`frogram.cpp`), so every Role has it; it is in WorldShepherd's store
+first, to be measured on the nodes.
 
 `[WHEN_NO_READER_V1]` (2 Dec 2026, ribbit-platform 0.78; John: "It kind of makes sense for the Role to, as part of its
 definition, identify the tuple families it sets, and those can be designated by the admin as 'Hold for first

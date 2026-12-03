@@ -75,7 +75,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.21 2026-12-02e [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.22 2026-12-03a [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -84,6 +84,44 @@ GRANTED = "ticketmanager"                # (ticketmanager, <winner>, <ticket>): 
 
 class NoRamManager(Exception):
     pass
+
+
+class Pace:
+    """[THE_SENDER_PACES_ITSELF_V1] (John, 3 Dec 2026: "the timeout to the RAM host is probably way too short, but also too
+    long. If it goes past a few seconds, that means we have to back off the requests to that machine, which means
+    slowing down how quickly we throw things onto the wire. ... it needs to be done deterministically and from the
+    reference of the machine making the requests, not the one running them.")
+    How many calls this participant has in flight to the RAM host at once: its window. It times each lot it sends with
+    its own clock, from the first call sent to the last answer read, and nothing the RAM host says enters into it:
+        a full lot answered within FAST_S: the window doubles, to MOST at most
+        a lot that took longer than SLOW_S: the window halves, to 1 at least
+        between the two: it stays
+    The same times give the same windows: there is no chance in it. It begins at BEGINS and finds its size. A call is
+    never failed for being slow: only a session that has ended is a failure ([SLOW_IS_NOT_GONE_V1])."""
+    FAST_S, SLOW_S, BEGINS, MOST = 0.5, 2.0, 32, 1000
+
+    def __init__(self, who):
+        self.who, self.window, self.grew, self.shrank, self.slowest = who, self.BEGINS, 0, 0, 0.0
+
+    def took(self, calls, seconds):
+        """a lot of `calls` took `seconds`: the window for the next one"""
+        self.slowest = max(self.slowest, seconds)
+        if seconds > self.SLOW_S and self.window > 1:
+            was, self.window, self.shrank = self.window, max(1, self.window // 2), self.shrank + 1
+            print(time.strftime("%H:%M:%S ") + "[WS-PACE] %s: %d call(s) at once took %.1f s, more than %.1f s: the RAM host is slow or the way to it is. %d at once from now"
+                  % (self.who, calls, seconds, self.SLOW_S, self.window), file=sys.stderr, flush=True)
+        elif seconds < self.FAST_S and calls >= self.window and self.window < self.MOST:
+            self.window, self.grew = min(self.MOST, self.window * 2), self.grew + 1
+
+    def lots(self, items):
+        """`items` a window at a time: yields each lot; time it and tell took()"""
+        at = 0
+        while at < len(items):
+            lot = items[at:at + self.window]
+            at += len(lot)
+            began = time.monotonic()
+            yield lot
+            self.took(len(lot), time.monotonic() - began)
 
 
 class RibbitClaimStore:
@@ -115,6 +153,9 @@ class RibbitClaimStore:
         self._where = None                                    # where the one before this was
         self._host_started = None                             # and when its RAM host said it started (its stats cell)
         self.memory = None
+        self.slow = 0                                         # calls made again because the RAM host was there and slow
+        self.pace = Pace(self.who)                            # [THE_SENDER_PACES_ITSELF_V1] how many calls it has in flight at once
+        self._granted_read, self._granted_seen = threading.Condition(), (None, 0)
         self._says = {}                                       # what this SARA says of itself in its presence cell, beside its build (say)
         self._creator = threading.Lock()                      # taken once, by the first ticket this SARA creates: its creator's read begins
         self._attach("opened")
@@ -319,6 +360,7 @@ class RibbitClaimStore:
                     for c in memory.read(SERVICE, "sara", after=last, wait_s=ribbit.HOLD_S):
                         last = max(last, c["id"])
             except ribbit.RibbitError as gone:
+                time.sleep(0.25)                              # [SLOW_IS_NOT_GONE_V1] "pause a quarter second and try again"
                 try:
                     self._attach("the memory it was reading is gone: %s" % str(gone).split(": ", 1)[-1])
                 except ribbit.RibbitError as e:               # a named address with nothing there: said, and this SARA's calls say it too
@@ -328,21 +370,42 @@ class RibbitClaimStore:
                     return
 
     def _in_the_memory(self, call):
-        """make `call(memory)`. If the memory is gone under it, wait for this SARA to be on the next one and make it there."""
+        """make `call(memory)`. If the memory is gone under it, wait for this SARA to be on the next one and make it there.
+        If the memory is there and slow, back off and make it again."""
+        slow = 0
         while True:
             memory = self.memory
             try:
                 return call(memory)
             except ribbit.RibbitError as e:
-                # [A_CALL_IS_MADE_ONCE_V1] (2 Dec 2026, John: "There shouldn't be anymore retries in the system, aside from the
-                # TCP retries.") A call not answered within its time on a session that has not ended is NOT made again
-                # (0.17 made it again, at once and without end: New-York-1 said so 4,507 times in two seconds). It is
-                # the caller's to know, as any refusal is. Only a memory that is gone sends a call to the next memory.
-                if "ESTALE" not in str(sys.exc_info()[1]) and memory is self.memory and not self._session_ended(memory):
+                # [SLOW_IS_NOT_GONE_V1] (John, 3 Dec 2026: "If we miss one, we miss it and the test fails. However, we didn't
+                # change RAM. ... If you get a failure, pause a quarter second and try again. Really, the RAM host is
+                # only down when the permanent socket to the other computer is down ... We need to be smarter about
+                # this and not just drop because the other side is slow. If it's slow but still answering, it's just
+                # slow and we need to back off. If it's not there at all, we need to abort." This replaces
+                # of 2 Dec, which handed a call not answered in time to its caller.)
+                #   the memory is gone (its session ended, or it was replaced): the call waits for this SARA to be on
+                #       a memory again -- the same one on a new session, or the next -- and is made there. No RAM
+                #       manager at all: NoRamManager, the abort.
+                #   the session is up and the call was not answered in its time: the RAM host is there and slow. This
+                #       SARA backs off -- a quarter second, then twice that each time, to 8 s -- and makes the call
+                #       again, for as long as the session stays up. Said once each time the pause grows.
+                #   the RAM host answered and refused the call: the caller's to know.
+                if "ESTALE" in str(e) or memory is not self.memory or self._session_ended(memory):
+                    slow = 0
+                    memory.replaced.wait()
+                    if getattr(memory, "nothing_there", None):
+                        raise NoRamManager("%s: no RAM manager at %s: %s" % (self.who, self.fixed, memory.nothing_there))
+                    continue
+                if "no reply within the timeout" not in str(e):
                     raise                                     # the memory is there and refused this call: the caller's to know
-                memory.replaced.wait()
-                if getattr(memory, "nothing_there", None):
-                    raise NoRamManager("%s: no RAM manager at %s: %s" % (self.who, self.fixed, memory.nothing_there))
+                pause = min(0.25 * (2 ** slow), 8.0)
+                if slow < 6:
+                    print(time.strftime("%H:%M:%S ") + "[WS-SLOW] %s: %s did not answer a call in its time and its session is up: it is slow, not gone. Pausing %.2f s and making the call again (%d time(s) so far)"
+                          % (self.who, memory.where, pause, slow + 1), file=sys.stderr, flush=True)
+                slow += 1
+                self.slow += 1
+                time.sleep(pause)
 
     @staticmethod
     def _session_ended(memory):
@@ -398,9 +461,9 @@ class RibbitClaimStore:
         are registered."""
         done = 0
         self._creates()
-        for a in range(0, len(tickets), at_once):
+        for some in self.pace.lots(tickets):                  # [THE_SENDER_PACES_ITSELF_V1] its window of them at once, not a fixed 1,000
             lot = []
-            for ticket_id, sha, exp in tickets[a:a + at_once]:
+            for ticket_id, sha, exp in some:
                 if ("issue", ticket_id) in self._mine:
                     raise ValueError("duplicate ticket_id")
                 lot.append({"who": self.who, "ticket": ticket_id, "sha": sha, "exp": float(exp), "n": next(self._n)})
@@ -446,6 +509,12 @@ class RibbitClaimStore:
         read this SARA holds on its own family, (ticketmanager, <this SARA>): each ticket it was granted, as the ticket
         wrote it. From it this SARA makes its own copy of the ticket -- the copy it says again in a memory that replaces
         this one. A claim whose answer never reached it (its session ended) is known here all the same."""
+        with self._granted_read:
+            if cells is None or again:
+                self._granted_seen = (memory, 0)
+            if cells:
+                self._granted_seen = (memory, max([self._granted_seen[1]] + [c["id"] for c in cells]))
+            self._granted_read.notify_all()
         for c in cells or ():
             bag = c["bag"]
             if not bag:                                       # [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] its creator saw it granted to another: it is not this SARA's
@@ -492,9 +561,16 @@ class RibbitClaimStore:
         ([the tickets it was given, each as its granted tuple says it: {"ticket","sha","exp","by","bn","claim","at"}],
         [how long each call took, ms]). Fewer than asked: there were no more when the rest were answered. Each one given
         is this SARA's: its own copy is made here, as its granted tuple makes it."""
-        bodies = [json.dumps({"who": self.who, "n": next(self._n)}) for _ in range(how_many)]
+        how_many = min(how_many, self.pace.window)            # [THE_SENDER_PACES_ITSELF_V1] never more in flight than its window
+        ns = [next(self._n) for _ in range(how_many)]
+        made, began = [0], time.monotonic()
+        def call(m):
+            # made again (the RAM host was slow, or the session ended under it): each call says so, and the RAM
+            # manager gives back the ticket it gave that call the first time, if it gave one
+            made[0] += 1
+            return m.call_many("POST", m.api + "?op=next", [json.dumps({"who": self.who, "n": n} if made[0] == 1 else {"who": self.who, "n": n, "again": 1}) for n in ns])
         given, took = [], []
-        for ms, r in self._in_the_memory(lambda m: m.call_many("POST", m.api + "?op=next", bodies)):
+        for ms, r in self._in_the_memory(call):
             if not r.get("ok"):
                 raise RuntimeError("%s refused next: %s" % (self.memory.where, r.get("error", r)))
             took.append(ms)
@@ -502,7 +578,20 @@ class RibbitClaimStore:
             if t:
                 self._mine[("claim", t["ticket"])] = {"ticket": t["ticket"], "sha": t["sha"], "exp": t["exp"], "by": t["by"], "bn": t["bn"], "n": t["claim"], "at": float(t["at"])}
                 given.append(t)
+        if len(given) == how_many:                            # a lot with nothing to give says nothing of the way there
+            self.pace.took(how_many, time.monotonic() - began)
         return given, took
+
+    def holds(self, tickets):
+        """which of `tickets` this SARA holds, by its granted tuples -- the truth of it, whatever became of the answer to
+        the call that got each (an answer lost when a session ended, or one that came after the call was made again).
+        Waits until its read on (ticketmanager, <this SARA>) has read everything written there so far."""
+        while True:
+            memory, newest = self._in_the_memory(lambda m: (m, m.newest(GRANTED, self.who)))
+            with self._granted_read:
+                if newest == 0 or (self._granted_seen[0] is memory and self._granted_seen[1] >= newest):
+                    return [t for t in tickets if ("claim", t) in self._mine]
+                self._granted_read.wait(ribbit.HOLD_S)
 
     def unassigned(self):
         """the tickets nobody has been assigned, as the family says now: {ticket: {"sha","exp","by","bn"}}. To see
@@ -582,8 +671,8 @@ class RibbitClaimStore:
         are in flight together on this SARA's one session; no thread waits on any one.
         Returns [(TicketClaim, milliseconds it took)] in order."""
         out = []
-        for a in range(0, len(claims), at_once):
-            lot = [(t, sha, float(now), next(self._n)) for t, sha, now in claims[a:a + at_once]]
+        for some in self.pace.lots(claims):                   # [THE_SENDER_PACES_ITSELF_V1]
+            lot = [(t, sha, float(now), next(self._n)) for t, sha, now in some]
             made, began = [], time.monotonic()
             def call(memory):
                 made.append(memory)

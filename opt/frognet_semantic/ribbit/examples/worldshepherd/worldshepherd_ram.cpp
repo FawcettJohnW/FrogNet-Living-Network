@@ -91,7 +91,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.21 2026-12-02e [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.22 2026-12-03a [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -131,7 +131,24 @@ template <class K, class R> struct Table {
 // ---- who may call: [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] ----------------------------------------------------------
 struct Session { const uint64_t id; const std::string peer; Session* next = nullptr; std::atomic<bool> up{true};
                  Session(uint64_t i, const std::string& p) : id(i), peer(p) {} };
-struct Name    { const std::string id; const std::string peer; Name* next = nullptr; std::atomic<uint64_t> session;
+// [SLOW_IS_NOT_GONE_V1] the tickets op=next gave a SARA, in the order it was given them: so that a call for the next ticket
+// made again (its caller was not answered in time, or its session ended) is given the ticket it was given the first
+// time. Appended once each; looked through from the newest back, only for a call that says it is made again.
+class Ticket;
+struct Given {
+    static constexpr uint64_t CH = 4096, DIR = 4096;
+    std::atomic<std::atomic<Ticket*>*> dir[DIR] = {};
+    std::atomic<uint64_t> n{0};
+    std::atomic<Ticket*>* slot(uint64_t i, bool make) {
+        if (i / CH >= DIR) return nullptr;
+        std::atomic<std::atomic<Ticket*>*>& d = dir[i / CH]; std::atomic<Ticket*>* c = d.load(std::memory_order_acquire);
+        if (!c && make) { auto* m = new std::atomic<Ticket*>[CH](); if (d.compare_exchange_strong(c, m, std::memory_order_acq_rel)) c = m; else delete[] m; }
+        return c ? &c[i % CH] : nullptr;
+    }
+    void put(Ticket* t) { if (auto* s = slot(n.fetch_add(1, std::memory_order_acq_rel), true)) s->store(t, std::memory_order_release); }
+    Ticket* by_claim(const std::string& who, uint64_t claim);    // below, where a ticket's winner can be read
+};
+struct Name    { const std::string id; const std::string peer; Name* next = nullptr; std::atomic<uint64_t> session; Given given;
                  Name(const std::string& w, const std::string& p, uint64_t s) : id(w), peer(p), session(s) {} };
 static Table<uint64_t, Session> g_sessions;
 static Table<std::string, Name> g_names;
@@ -168,7 +185,7 @@ static std::string owns(uint64_t session, const std::string& who) {
 // completed authorizations, refusals and unresolved outcomes"; "distinguish execution authorization from restoration of
 // consumption".) Counted where each is decided; said in the stats cell.
 static std::atomic<uint64_t> g_issue_calls{0}, g_claim_calls{0}, g_authorized{0}, g_said_consumed{0}, g_said_digest{0}, g_said_expired{0}, g_said_absent{0};
-static std::atomic<uint64_t> g_next_calls{0}, g_next_none{0};   // op=next: calls, and those answered that there is none
+static std::atomic<uint64_t> g_next_calls{0}, g_next_none{0}, g_next_again{0};   // op=next: calls, and those answered that there is none
 static std::atomic<uint64_t> g_dropped{0};            // tickets not created: no claimant held a read on the tickets, and their policy is drop
 static std::atomic<uint64_t> g_issued{0}, g_again{0}, g_consumed{0}, g_unknown{0}, g_calls{0}; static std::atomic<int64_t> g_told{0};
 static void count() {                                             // at most once a second, by whichever call notices
@@ -402,6 +419,15 @@ void Ticket::its_creator_saw(const std::string& creator, const std::string& sha,
     }
 }
 
+Ticket* Given::by_claim(const std::string& who, uint64_t claim) {
+    const uint64_t top = n.load(std::memory_order_acquire);
+    for (uint64_t k = top; k > 0 && top - k < 16384; --k) {
+        std::atomic<Ticket*>* s = slot(k - 1, false); Ticket* t = s ? s->load(std::memory_order_acquire) : nullptr;
+        const Claim* w = t ? t->winner() : nullptr;
+        if (w && w->n == claim && w->who == who) return t;
+    }
+    return nullptr;
+}
 void Ticket::count_authorized() { g_authorized.fetch_add(1, std::memory_order_relaxed); }
 static long rss_mb() { long pages = 0, res = 0; if (FILE* f = fopen("/proc/self/statm", "r")) { if (fscanf(f, "%ld %ld", &pages, &res) != 2) res = 0; fclose(f); } return res * sysconf(_SC_PAGESIZE) / (1024 * 1024); }
 static long cpu_s() { struct rusage u; if (getrusage(RUSAGE_SELF, &u) != 0) return 0; return long(u.ru_utime.tv_sec + u.ru_stime.tv_sec); }
@@ -422,7 +448,7 @@ public:
              + ",\"executions_authorized\":" + std::to_string(g_authorized.load()) + ",\"consumptions_restored\":" + std::to_string(g_consumed.load() - g_authorized.load())
              + ",\"claims_refused_already_consumed\":" + std::to_string(g_said_consumed.load()) + ",\"claims_refused_expired\":" + std::to_string(g_said_expired.load())
              + ",\"claims_refused_other_digest\":" + std::to_string(g_said_digest.load()) + ",\"claims_refused_not_registered\":" + std::to_string(g_said_absent.load())
-             + ",\"next_calls\":" + std::to_string(g_next_calls.load()) + ",\"next_answered_none\":" + std::to_string(g_next_none.load())
+             + ",\"next_calls\":" + std::to_string(g_next_calls.load()) + ",\"next_answered_none\":" + std::to_string(g_next_none.load()) + ",\"next_made_again_given_the_same\":" + std::to_string(g_next_again.load())
              + ",\"tickets_unassigned\":" + std::to_string(g_issued.load() - g_again.load() - g_authorized.load() > 0 ? g_issued.load() - g_again.load() - g_authorized.load() : 0)
              + ",\"rss_mb\":" + std::to_string(rss_mb()) + ",\"cpu_s\":" + std::to_string(cpu_s());
     }
@@ -479,11 +505,15 @@ public:
             if (!mine.empty()) { said("refused next from session " + std::to_string(ses) + " at " + peer_of(ses) + ": " + mine); return ribbit::error_reply(403, mine); }
             count(); g_next_calls.fetch_add(1, std::memory_order_relaxed);
             const double at = now_s();
+            Name* me = g_names.find(b["who"].s);
+            auto grant = [](Ticket* x, const Issue* xi, const Claim* c) {
+                return ribbit::Reply{200, "{\"ok\":true,\"ticket\":{\"ticket\":" + Json::quote(x->id) + ",\"sha\":" + Json::quote(xi->sha) + ",\"exp\":" + num(xi->exp) + ",\"by\":" + Json::quote(xi->who)
+                                          + ",\"bn\":" + std::to_string(xi->n) + ",\"claim\":" + std::to_string(c->n) + ",\"at\":" + num(c->at) + "}}"}; };
+            if (me && is_true(b["again"]))                       // [SLOW_IS_NOT_GONE_V1] this call, made again: what it was given the first time
+                if (Ticket* x = me->given.by_claim(b["who"].s, uint64_t(b["n"].n))) { g_next_again.fetch_add(1, std::memory_order_relaxed); return grant(x, x->issue(), x->winner()); }
             while (Ticket* x = g_unassigned.take()) {
                 const Issue* xi = nullptr;
-                if (const Claim* c = x->assigned_to(b["who"].s, uint64_t(b["n"].n), at, xi))
-                    return ribbit::Reply{200, "{\"ok\":true,\"ticket\":{\"ticket\":" + Json::quote(x->id) + ",\"sha\":" + Json::quote(xi->sha) + ",\"exp\":" + num(xi->exp) + ",\"by\":" + Json::quote(xi->who)
-                                              + ",\"bn\":" + std::to_string(xi->n) + ",\"claim\":" + std::to_string(c->n) + ",\"at\":" + num(c->at) + "}}"};
+                if (const Claim* c = x->assigned_to(b["who"].s, uint64_t(b["n"].n), at, xi)) { if (me) me->given.put(x); return grant(x, xi, c); }
             }
             g_next_none.fetch_add(1, std::memory_order_relaxed);
             return ribbit::Reply{200, "{\"ok\":true,\"ticket\":null}"};

@@ -215,9 +215,8 @@ def claimant(a):
                     since = store.here_now()
                     # after a wait, one call first: woken by something that was not a ticket, it asks once, not a lot
                     given, took = store.next_tickets(lot_n if full else 1)
-                    if given and not full and lot_n > 1:
-                        more, took2 = store.next_tickets(lot_n - 1); given += more; took += took2
-                    calls += len(took); none += len(took) - len(given); full = len(given) == len(took)
+                    full = len(given) == len(took)           # given all it asked for: there are more; it asks for its window of them next
+                    calls += len(took); none += len(took) - len(given)
                     if given:
                         t0 = t0 or time.perf_counter() - max(took) / 1000.0
                         answers += [(t["ticket"], True, "", ms / 1000.0) for t, ms in zip(given, took) if t["ticket"] in mine]
@@ -233,16 +232,20 @@ def claimant(a):
                     if not registered:
                         store.wait_for_something(since)        # the held read: something was written (a ticket, or the controller saying all are created)
                 not_claimed = none
+                # what it holds is what its granted tuples say: an answer lost under a session that ended, or one that
+                # came after the call was made again, changes nothing
+                held = set(store.holds(tickets))
+                answers = [a_ for a_ in answers if a_[0] in held] + [(t, True, "", 0.0) for t in held - {a_[0] for a_ in answers}]
                 dt = (t1 - t0) if t0 else 0.0
                 won, reasons, each = [t for t, ok, _, _ in answers if ok], {}, sorted(d for _, _, _, d in answers) or [0.0]
                 for _, ok, why, _ in answers:
                     if not ok: reasons[why] = reasons.get(why, 0) + 1
-                p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": calls, "s": dt, "memories": p.replaced - on, "answered_here": 0, "answered_none": none,
+                p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": calls, "s": dt, "memories": p.replaced - on, "answered_here": 0, "answered_none": none, "window": store.pace.window, "window_shrank": store.pace.shrank, "slowest_lot_s": round(store.pace.slowest, 3), "made_again_slow": store.slow,
                        "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
                 p.say(doing="done: %d call(s) for the next ticket in %.1f s, given %d; a call took p50 %.1f ms, p99 %.1f ms" % (calls, dt, len(won), 1000 * each[len(each) // 2], 1000 * each[min(len(each) - 1, (99 * len(each)) // 100)]),
                       run=g["run"], at=time.time(), claims=calls, won=len(won), claim_p50_ms=round(1000 * each[len(each) // 2], 2), claim_p99_ms=round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2))
-                print("[race] claimant %s: run %s (%s): %d call(s) for the next ticket in %.3f s, given %d, told there was none %d time(s); %d at once%s"
-                      % (who, g["run"], g["store"], calls, dt, len(won), none, lot_n, "; the memory was replaced %d time(s) during it" % (p.replaced - on) if p.replaced > on else ""), flush=True)
+                print("[race] claimant %s: run %s (%s): %d call(s) for the next ticket in %.3f s, given %d, told there was none %d time(s); its window ended at %d at once (grew %d time(s), shrank %d, its slowest lot %.2f s; %d call(s) made again for a slow RAM host)%s"
+                      % (who, g["run"], g["store"], calls, dt, len(won), none, store.pace.window, store.pace.grew, store.pace.shrank, store.pace.slowest, store.slow, "; the memory was replaced %d time(s) during it" % (p.replaced - on) if p.replaced > on else ""), flush=True)
                 continue
             def claim_one(t):
                 t1 = time.perf_counter()
