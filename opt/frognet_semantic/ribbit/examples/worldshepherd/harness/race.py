@@ -370,7 +370,14 @@ def controller(a):
             if n // step > shown[0] or n == len(tickets):
                 shown[0] = n // step
                 print("[race] controller: %d of %d registered, %.1f s" % (n, len(tickets), time.perf_counter() - t0), flush=True)
-        store.register_many([(t, hashlib.sha256(t.encode()).hexdigest(), now + 300) for t in tickets], said=said)
+        # [A_TICKET_LIVES_FROM_ITS_OWN_CREATION_V1] (John's nodes, 3 Dec 2026: 2,000,000 tickets, 1,609,997 won and then none: every
+        # ticket had been given one expiry, 300 s after the run began, and registering 2,000,000 took 322 s.) A ticket's
+        # life is counted from when it is created: the tickets are registered a part at a time, each part's expiry
+        # set when that part is sent.
+        PART = 20000
+        for k in range(0, len(tickets), PART):
+            ends = time.time() + a.ttl
+            store.register_many([(t, hashlib.sha256(t.encode()).hexdigest(), ends) for t in tickets[k:k + PART]], said=lambda n, k=k: said(k + n))
         print("[race] the controller's registering: %d call(s) a window of them at a time on one session (the window ended at %d at once), no thread for each" % (len(tickets), store.pace.window), flush=True)
     else:
         run_each(tickets, register_one, 0, "the controller's registering")
@@ -467,7 +474,7 @@ def controller(a):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("role", choices=["claimant", "controller"]); p.add_argument("ram", nargs="?", default="", help="RAM_HOST:PORT; none: WorldShepherd's RAM, found and followed")
     p.add_argument("--name", default="sara"); p.add_argument("--claimants", type=int, default=0)
-    p.add_argument("--tickets", type=int, default=200); p.add_argument("--work-ms", type=float, default=0.0, help="what taking in one ticket costs a claimant, ms (it holds no read and asks for nothing meanwhile)"); p.add_argument("--lot", type=int, default=0, help="how many next tickets a claimant asks for at once; 0: 1 with --work-ms, else 1000"); p.add_argument("--store", default="memory")
+    p.add_argument("--tickets", type=int, default=200); p.add_argument("--work-ms", type=float, default=0.0, help="what taking in one ticket costs a claimant, ms (it holds no read and asks for nothing meanwhile)"); p.add_argument("--ttl", type=float, default=300.0, help="how long a ticket lives from its creation, s"); p.add_argument("--lot", type=int, default=0, help="how many next tickets a claimant asks for at once; 0: 1 with --work-ms, else 1000"); p.add_argument("--store", default="memory")
     p.add_argument("--label", default=""); p.add_argument("--store-ram", default=""); p.add_argument("--threads", type=int, default=0, help="claims a SARA makes at once; 0: all of them"); p.add_argument("--end", action="store_true")
     a = p.parse_args()
     if a.role == "claimant":
