@@ -75,7 +75,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.22 2026-12-03a [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.22 2026-12-03a [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -155,7 +155,7 @@ class RibbitClaimStore:
         self.memory = None
         self.slow = 0                                         # calls made again because the RAM host was there and slow
         self.pace = Pace(self.who)                            # [THE_SENDER_PACES_ITSELF_V1] how many calls it has in flight at once
-        self._granted_read, self._granted_seen = threading.Condition(), (None, 0)
+        self._granted_read, self._granted_seen = threading.Condition(), (0, 0)
         self._says = {}                                       # what this SARA says of itself in its presence cell, beside its build (say)
         self._creator = threading.Lock()                      # taken once, by the first ticket this SARA creates: its creator's read begins
         self._attach("opened")
@@ -509,11 +509,15 @@ class RibbitClaimStore:
         read this SARA holds on its own family, (ticketmanager, <this SARA>): each ticket it was granted, as the ticket
         wrote it. From it this SARA makes its own copy of the ticket -- the copy it says again in a memory that replaces
         this one. A claim whose answer never reached it (its session ended) is known here all the same."""
+        # how far this read has got, by the memory's number: the same memory on a new session has the same number and
+        # its ids go on, so what was read before its session ended is still read
+        # [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] (Seattle7, 3 Dec 2026: its session ended after it was given its last
+        # ticket, it was on the same RAM host again at once, and it never said what it had won: this was kept by the
+        # session, a new one had read nothing, and nothing more was written for it to read. The run did not complete.)
         with self._granted_read:
-            if cells is None or again:
-                self._granted_seen = (memory, 0)
-            if cells:
-                self._granted_seen = (memory, max([self._granted_seen[1]] + [c["id"] for c in cells]))
+            if memory is not None:
+                seen = 0 if again or self._granted_seen[0] != memory.number else self._granted_seen[1]
+                self._granted_seen = (memory.number, max([seen] + [c["id"] for c in cells or ()]))
             self._granted_read.notify_all()
         for c in cells or ():
             bag = c["bag"]
@@ -589,7 +593,7 @@ class RibbitClaimStore:
         while True:
             memory, newest = self._in_the_memory(lambda m: (m, m.newest(GRANTED, self.who)))
             with self._granted_read:
-                if newest == 0 or (self._granted_seen[0] is memory and self._granted_seen[1] >= newest):
+                if newest == 0 or (self._granted_seen[0] == memory.number and self._granted_seen[1] >= newest):
                     return [t for t in tickets if ("claim", t) in self._mine]
                 self._granted_read.wait(ribbit.HOLD_S)
 
