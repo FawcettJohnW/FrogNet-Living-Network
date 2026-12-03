@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-03-r66"   # [A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-03-r66"   # [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -584,33 +584,23 @@ class Server:
                 changed = True
         return changed
 
-    # ---- how this machine is now, said on its own schedule
-    def say_status(self):
-        """[A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1] (John, 3 Dec 2026: "Its system status should be out of date. Its
+    # ---- this machine's capability, said again every minute
+    def reassert_capability(self):
+        """[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] (John, 3 Dec 2026: "Its system status should be out of date. Its
         capability tuple or whatever the base heartbeat in the system ram is. That's how you tell if the other machine
-        is up and should be included as a candidate." BABox had locked up: its programs had stopped and its kernel
-        still held its permanent socket, so everything that stands on that socket still said it was there. Its
-        capability tuple is written at start and when it changes, so its age said nothing.)
-        (fdf-app, status, <guid>) in the SystemRam: this machine's load, free memory and free disk, written again every
-        fdfram.STATUS_S by this program. A machine whose programs run writes it; one that has stopped does not, and
-        every reader sees that from the tuple's age (fdfram.machines_now). Nothing is asked of the machine."""
-        said = [None]
+        is up and should be included as a candidate." and: "It needs to reassert the capability tuple once a minute.
+        That should be a REQ_SAME and RESP_SAME almost every time.") BABox had locked up: its programs had stopped and
+        its kernel still held its permanent socket, so its capability tuple stood, written once at start.
+        Every fdfram.CAPABILITY_S this machine writes its capability tuples again, as they are. The write is the same
+        request and gets the same answer; the SystemRam renews the tuple's written time, and no held read is woken
+        (what the tuple holds has not changed). A machine whose programs have stopped does not write, and every reader
+        sees that from the tuple's age (fdfram.machines_now). Nothing is asked of the machine."""
         while True:
-            try:
-                rm = fdfram.system_ram()
-                bag = dict(fdfram.status_of_this_machine(), guid=self.me, name=self.f.get("name") or "", addr=self.addr, every=fdfram.STATUS_S, build=BUILD_TAG)
-                rm.write(SVC, "status", self.me, bag)
-                if said[0] != rm.host:
-                    log("how this machine is (load, free memory, free disk) is written to the SystemRam %s every %d s: (fdf-app, status, %s)" % (rm.host, fdfram.STATUS_S, self.me))
-                    said[0] = rm.host
-            except (fdfram.RamError, OSError) as e:
-                if said[0] != "not":
-                    log("how this machine is was not written to the SystemRam (%s); written again in %d s" % (e, fdfram.STATUS_S))
-                    said[0] = "not"
-            time.sleep(fdfram.STATUS_S)
+            time.sleep(fdfram.CAPABILITY_S)
+            self.hold_capability(again=True)
 
     # ---- this machine's capability, announced
-    def hold_capability(self):
+    def hold_capability(self, again=False):
         """[CAPABILITY_ANNOUNCED_V1 - John 2026-11-07] (fdf-app, can, <app>.<ram>.<guid>) in the SystemRam for every AppRam
         this machine offers: this machine's own tuples, plain writes to the SystemRam's api.php. They are this machine's
         for as long as it is on the network: when it leaves, the SystemRam removes what it wrote ([WRITER_GONE_V1]: its
@@ -636,8 +626,10 @@ class Server:
         try:
             have = {c["instance"]: c for c in rm.read(SVC, "can") if of_this_service(c["instance"], self.me)}   # another app's are its own service's
             for inst, bag in want.items():
-                if (have.get(inst) or {}).get("bag") != bag:
+                same = (have.get(inst) or {}).get("bag") == bag
+                if not same or again:                         # again: said as it is, once a minute; its written time is what readers judge
                     rm.write(SVC, "can", inst, bag)
+                if not same:
                     log("%s's capability for %s announced in the SystemRam %s" % (inst.split(".")[0], inst.split(".")[1], rm.host))
             for inst, c in have.items():
                 if inst not in want:
@@ -810,7 +802,7 @@ class Server:
         threading.Thread(target=self.watch_hosts, daemon=True).start()
         threading.Thread(target=self.watch_config, daemon=True).start()
         threading.Thread(target=self.watch_capability, daemon=True).start()
-        threading.Thread(target=self.say_status, daemon=True).start()
+        threading.Thread(target=self.reassert_capability, daemon=True).start()
         self.decide("again: start")
         while True:
             why = self.events.get()
@@ -826,9 +818,6 @@ class Server:
             try:
                 for c in rm.read(SVC, "can") + rm.read(SVC, "serving"):
                     if of_this_service(c["instance"], self.me):
-                        rm.remove(c)
-                if not [c for c in rm.read(SVC, "can") if c["instance"].endswith("." + self.me)]:   # no app's service left on this machine writes its status
-                    for c in rm.read(SVC, "status", self.me):
                         rm.remove(c)
             except fdfram.RamError as e:
                 log("the capability tuples not withdrawn at stop (%s)" % e)

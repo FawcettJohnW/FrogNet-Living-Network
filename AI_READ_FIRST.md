@@ -1349,13 +1349,13 @@ the reference of the machine making the requests, not the one running them."
   many calls it has in flight at once. It times its own lots with its own clock: a full lot back within 0.5 s doubles
   the window (to 1,000), a lot over 2 s halves it (to 1). Nothing the RAM host says enters into it, and there is no
   chance in it. Never a fixed "1,000 at once".
-- `[A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1]` (fdf-app r66, 3 Dec 2026): whether a MACHINE is up is read from the age
-  of its `(fdf-app, status, <guid>)` tuple in the SystemRam, which its fdf-app writes every 5 s. Use
-  `fdfram.machines_now()`. Do not decide it from a capability tuple (written at start and on change: its age says
-  nothing) or from a session being up (a locked-up machine's kernel keeps its sockets up: BABox, 3 Dec 2026). Anything
-  that chooses among machines (candidates for a race, a role's election input) leaves out a machine that is not up
-  and says so by name. `frognet_tuples.heartbeat` (`[NODE_HEARTBEAT_TS_V1]`) is called by the daemon and proxy and
-  does not exist in core.
+- `[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1]` (fdf-app r66, 3 Dec 2026): whether a MACHINE is up is read from the
+  age of its capability tuple in the SystemRam, which its fdf-app writes again every 60 s as it is (the same request,
+  the same answer; it wakes no held read). Use `fdfram.machines_now()`: three writes behind the newest capability tuple
+  there (180 s) is not up. Do not decide it from a session being up: a locked-up machine's kernel keeps its sockets up
+  (BABox, 3 Dec 2026). Anything that chooses among machines (candidates for a race, a role's election input) leaves
+  out a machine that is not up and says so by name. Do not add a second heartbeat tuple: John replaced one with this.
+  `frognet_tuples.heartbeat` (`[NODE_HEARTBEAT_TS_V1]`) is called by the daemon and proxy and does not exist in core.
 - `[SLOW_IS_NOT_GONE_V1]`: a call not answered in its time on a session that is up is made again after a pause that
   starts at a quarter second and doubles to 8 s. A call that is not idempotent says it is made again (`"again": 1`)
   and the RAM manager gives it what it gave the first time (`op=next`: `Given` in `worldshepherd_ram.cpp`).

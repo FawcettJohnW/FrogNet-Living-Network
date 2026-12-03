@@ -47,6 +47,7 @@ sys.path.insert(0, os.path.join(F, "lib", "python"))
 sys.path.insert(0, FN)
 os.environ["FROGNET_CORE"] = os.path.normpath(os.path.join(FN, "core"))
 sys.path.insert(0, os.environ["FROGNET_CORE"])
+os.environ["FDF_CAPABILITY_S"] = "2"      # [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] a minute, in this test
 import fdfram  # noqa: E402
 
 FAILS = []
@@ -295,27 +296,27 @@ try:
     check(p.returncode != 0 and not os.listdir(T + "/e/apps") and "databasehost-control" in p.stdout,
           "13 install with no databasehost-control named: nothing installed (%s)" % p.stdout.strip().splitlines()[-1:])
 
-    # [A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1] each machine's fdf-app writes (fdf-app, status, <guid>) to the SystemRam
-    # every fdfram.STATUS_S. A machine whose program has stopped (SIGSTOP: its sockets stay up, as a locked-up
-    # machine's do) stops writing, and fdfram.machines_now says it is not up; continued, it is up again.
+    # [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] each machine's fdf-app writes its capability tuples again every
+    # fdfram.CAPABILITY_S (60; 2 in this test), as they are. A machine whose program has stopped (SIGSTOP: its sockets
+    # stay up, as a locked-up machine's do) stops writing, and fdfram.machines_now says it is not up; continued, it is.
+    def of(app, v): return {c["instance"]: c["bag"] for c in live(sysr(), v, app + ".")}
     import signal as _sig
-    victim = sorted(k for k in members if "/" not in k)[-1]; vg = "guid-" + victim
+    P = fdfram.CAPABILITY_S
+    victim = sorted(k for k in members if "/" not in k and [i for i in of("openeoc", "can") if i.endswith(".guid-" + k)])[-1]; vg = "guid-" + victim   # an installed machine
     st0, _ = wait_for(lambda: (lambda m: m if len(m) >= 2 and vg in m and all(v["up"] for v in m.values()) else None)(fdfram.machines_now(sysr())), 20)
-    w0 = (st0 or {}).get(vg, {}).get("written", 0)
-    st1, _ = wait_for(lambda: (lambda m: m if m.get(vg, {}).get("written", 0) > w0 else None)(fdfram.machines_now(sysr())), 3 * fdfram.STATUS_S)
+    w0 = (st0 or {}).get(vg, {}).get("written", 0); bag0 = of("openeoc", "can")
+    st1, _ = wait_for(lambda: (lambda m: m if m.get(vg, {}).get("written", 0) > w0 else None)(fdfram.machines_now(sysr())), 3 * P + 2)
     members[victim].send_signal(_sig.SIGSTOP)
-    down, down_s = wait_for(lambda: (lambda m: m if vg in m and not m[vg]["up"] and any(v["up"] for v in m.values()) else None)(fdfram.machines_now(sysr())), 6 * fdfram.STATUS_S)
+    down, down_s = wait_for(lambda: (lambda m: m if vg in m and not m[vg]["up"] and any(v["up"] for v in m.values()) else None)(fdfram.machines_now(sysr())), 6 * P + 4)
     members[victim].send_signal(_sig.SIGCONT)
-    back, _ = wait_for(lambda: (lambda m: m if m.get(vg, {}).get("up") else None)(fdfram.machines_now(sysr())), 4 * fdfram.STATUS_S)
-    check(bool(st0) and bool(st1) and bool(down) and bool(back) and isinstance((st0 or {}).get(vg, {}).get("mem_available_kb"), int),
-          "14b a machine says how it is every %d s: %d machines' status in the SystemRam, all up; %s's written again within %d s; its program stopped "
-          "with its sockets left up, it is not up %.0f s later (%s s behind the newest), the others still up; continued, it is up again (%s)"
-          % (fdfram.STATUS_S, len(st0 or {}), victim, 3 * fdfram.STATUS_S, down_s, (down or {}).get(vg, {}).get("age_s"), bool(back))
-          + ("" if st0 and st1 and down and back else " [first read %s; written again %s; not up %s; up again %s; members %s]" % (st0, bool(st1), bool(down), bool(back), sorted(members))))
+    back, _ = wait_for(lambda: (lambda m: m if m.get(vg, {}).get("up") else None)(fdfram.machines_now(sysr())), 4 * P + 4)
+    check(bool(st0) and bool(st1) and bool(down) and bool(back) and of("openeoc", "can") == bag0,
+          "14b a machine writes its capability again every %g s (60 on a node), as it is: %d machines up; %s's written time renewed with what it holds "
+          "unchanged; its program stopped with its sockets left up, it is not up %.0f s later (%s s behind the newest), the others still up; "
+          "continued, it is up again (%s)" % (P, len(st0 or {}), victim, down_s, (down or {}).get(vg, {}).get("age_s"), bool(back)))
 
     # [EACH_APP_ITS_OWN_SERVICE_V1] a second app on machine a, under its own service: it starts, stops and starts again,
     # and nothing of openeoc's on that machine changes -- not its RAMs' processes, not its tuples
-    def of(app, v): return {c["instance"]: c["bag"] for c in live(sysr(), v, app + ".")}
     serving0, can0 = of("openeoc", "serving"), of("openeoc", "can")
     rc, out = run("a", "config", "second", "general", "--admin", "boss:adm-2026")
     serve("a", "second", key="a/second")

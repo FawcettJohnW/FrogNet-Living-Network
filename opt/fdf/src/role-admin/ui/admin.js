@@ -137,12 +137,11 @@ RA.panel('Tuple families', 'The tuple families this Role sets, and what a write 
       <td>${want === now ? esc(WHEN[now] || now) : '<span class="wait">' + esc(WHEN[now] || now) + '</span>'}${now === 'hold' && fams[k].held ? ' <span class="mu">· ' + esc(fams[k].held) + ' written with no reader</span>' : ''}</td></tr>` }).join('')}</table>
     <div class="row"><button class="go" data-act="families">Apply</button></div>`
 }, true, 'Tuple Config')
-// ---- Nodes: what each machine says of itself: its capability tuple (written when it changes) and its status tuple
-// (load, free memory, free disk: written by the machine every few seconds). A machine whose status is three writes
-// behind the newest one is not up. Nothing here is asked of a machine.
+// ---- Nodes: what each machine says of itself in its capability tuple, which it writes again every minute as it is. A
+// machine three of those writes behind the newest one is not up. Nothing here is asked of a machine.
 const NODE = [['cores', 'Cores', v => v], ['mem_total_kb', 'Memory', v => (v / 1048576).toFixed(1) + ' GB'], ['mem_available_kb', 'Memory free', v => (v / 1048576).toFixed(1) + ' GB'],
   ['disk_free_gb', 'Disk free', v => v + ' GB'], ['disk_class', 'Disk', v => v], ['loadavg', 'Load', v => v], ['temps_c', 'Temp', v => v + ' C']]
-RA.panel('Nodes', 'What each machine last said of itself. Each writes its load, free memory and free disk every few seconds; one that has stopped writing is not up.', S => {
+RA.panel('Nodes', 'What each machine last said of itself. Each writes its capability again every minute; one that has stopped writing is not up. The last column is when it last wrote.', S => {
   const cols = NODE.filter(c => S.machines.some(m => (m.node || {})[c[0]] != null))
   if (!cols.length) return '<div class="mu">No machine has said anything of itself yet.</div>'
   return `<table id="nodes"><tr><th>Machine</th><th>Up</th>${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}<th>As of</th></tr>${S.machines.map(m => { const n = m.node || {}

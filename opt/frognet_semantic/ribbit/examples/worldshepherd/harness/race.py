@@ -187,10 +187,11 @@ def this_machine():
         return ""
 
 
-def not_up(cans, machines):
+def not_up(cans, machines, every=60):
     """[A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] (John, 3 Dec 2026: "Its system status should be out of date. ... That's how
     you tell if the other machine is up and should be included as a candidate.") {claimant: why it is not a candidate}
-    from each claimant's machine and the machines' status tuples in the SystemRam (fdfram.machines_now). A claimant
+    from each claimant's machine and the machines' capability tuples in the SystemRam, which each machine writes
+    again every minute (fdfram.machines_now). A claimant
     that names no machine, when others do, is a claimant from before 0.23 (which did not name its machine): whether
     its machine is up cannot be read, so it is not a candidate either. When none names one (run off a node, against a
     RAM named on the command line) nothing is judged here."""
@@ -202,9 +203,9 @@ def not_up(cans, machines):
             continue
         m = machines.get(g)
         if m is None:
-            out[who] = "its machine %s has no status in the SystemRam" % g
+            out[who] = "its machine %s has no capability tuple in the SystemRam" % g
         elif not m["up"]:
-            out[who] = "its machine %s last wrote its status to the SystemRam %d s before the newest one there (written every %s s): the machine is not up" % (m.get("name") or g, m["age_s"], m.get("every"))
+            out[who] = "its machine %s last wrote its capability tuple to the SystemRam %d s before the newest one there (each machine writes its own again every %d s): the machine is not up" % (m.get("name") or g, m["age_s"], every)
     return out
 
 
@@ -341,12 +342,12 @@ def controller(a):
         import fdfram
         try: machines = fdfram.machines_now()
         except fdfram.RamError as e:
-            print("[race] controller: NOT RUN: which machines are up is read from their status in the SystemRam, and that read was not answered (%s)" % e, flush=True)
+            print("[race] controller: NOT RUN: which machines are up is read from their capability tuples in the SystemRam, and that read was not answered (%s)" % e, flush=True)
             return 2
         if not machines:
-            print("[race] controller: NOT RUN: no machine has written its status to the SystemRam. fdf-app r66 or later writes it; these nodes' fdf-app is older", flush=True)
+            print("[race] controller: NOT RUN: no machine has a capability tuple in the SystemRam", flush=True)
             return 2
-        for who, why in sorted(not_up(cans, machines).items()):
+        for who, why in sorted(not_up(cans, machines, fdfram.CAPABILITY_S).items()):
             print("[race] controller: NOT A CANDIDATE: %s: %s" % (who, why), flush=True)
             cans.pop(who)
         if not cans:

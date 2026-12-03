@@ -84,16 +84,17 @@ and follows it when it moves.
 ## Which claimants a run is run with (0.23)
 
 A claimant is a candidate when its machine is up. Each node's fdf-app (r66 or later, from the platform installer)
-writes its status to the SystemRam every 5 s; a machine whose status is 15 s behind the newest one is not up. The
+writes its capability tuple to the SystemRam again every minute; a machine three minutes behind the newest one is
+not up. The
 controller prints one line for each claimant it leaves out, and why:
 
-    [race] controller: NOT A CANDIDATE: <claimant>: its machine <name> last wrote its status ... the machine is not up
+    [race] controller: NOT A CANDIDATE: <claimant>: its machine <name> last wrote its capability tuple ... the machine is not up
     [race] controller: NOT IN THIS RUN: <claimant>. It is present ... and has not said it is ready 10 s after the others did
     [race] controller: NOT HEARD FROM: <claimant>. Every ticket is granted and it has not said what it holds ...
 
 The first is a machine that has stopped. The other two are a machine that is up with a claimant program that is not
-answering. With fdf-app older than r66 on the nodes there is no status to read and the controller says so and does
-not run. The Admin app's Nodes tab shows the same status, with an Up column.
+answering. A node whose fdf-app is older than r66 does not write its tuple again and reads as not up. The Admin
+app's Nodes tab shows the same, with an Up column.
 
 ## What is not in this tarball
 

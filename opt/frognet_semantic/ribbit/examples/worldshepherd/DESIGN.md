@@ -93,17 +93,21 @@ socket, and a machine whose programs have stopped still has a kernel that keeps 
 
 There are three rules now.
 
-1. `[A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1]` (platform, fdf-app r66). Each machine's fdf-app writes
-   `(fdf-app, status, <guid>)` to the SystemRam every `fdfram.STATUS_S` (5 s): load, free memory, free disk, its name
-   and address. `fdfram.machines_now()` reads them. A tuple's age is taken against the newest status tuple in the same
-   memory, on the SystemRam's clock, so no machine's clock is compared with another's. A machine `STATUS_MISSED` (3)
-   writes behind the newest is not up. The door (`ram.php`) puts the same values and `up` in each machine's `node`,
-   and the Admin app's Nodes tab shows them with an Up column.
+1. `[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1]` (platform, fdf-app r66). John: "It needs to reassert the
+   capability tuple once a minute. That should be a REQ_SAME and RESP_SAME almost every time." Each machine's fdf-app
+   writes its capability tuples `(fdf-app, can, <app>.<ram>.<guid>)` again every `fdfram.CAPABILITY_S` (60 s), as they
+   are. The request is the same bytes and the answer (`{ok, sensor_id}`) is the same bytes. api.php renews the row's
+   written time on every write; a held read's signature does not include the time, so no reader is woken.
+   `fdfram.machines_now()` takes each machine's newest capability tuple and its age against the newest capability
+   tuple in the same memory, on the SystemRam's clock, so no machine's clock is compared with another's. A machine
+   `CAPABILITY_MISSED` (3) writes behind the newest, 180 s, is not up. The door (`ram.php`) puts `up`, `age_s` and
+   `written` in each machine's `node`, and the Admin app's Nodes tab shows an Up column. (A first version of this
+   wrote a separate status tuple every 5 s; John replaced it with this the same morning.)
 2. `[A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1]` (`harness/race.py`). A claimant names its machine (its guid, from the
    node's facts) in its `can` cell. The controller reads `fdfram.machines_now()` and a claimant whose machine is not
-   up, or has no status, or that names no machine while others do (a claimant from before 0.23), is printed as
-   `NOT A CANDIDATE` with the reason and left out. With no status tuple in the SystemRam at all the run is refused:
-   the nodes' fdf-app is older than r66.
+   up, or has no capability tuple, or that names no machine while others do (a claimant from before 0.23), is printed as
+   `NOT A CANDIDATE` with the reason and left out. A machine whose fdf-app is older than r66 does not write its
+   tuple again, so beside r66 machines it reads as not up 180 s after it started.
 3. `[THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1]` (`harness/race.py`). The machine being up does not say the claimant
    program is working. A claimant that has not said it is ready `SILENT_S` (10 s) after the last one that did is
    printed as `NOT IN THIS RUN` and the run goes on. After the go, when every ticket is granted and a claimant has not
@@ -116,7 +120,7 @@ been granted about 1,200,000 over three runs. A copy is now let go ten minutes a
 this is what locked BABox up is not confirmed: nobody could get into it.
 
 Tests: `rinab/tools/test_fdf_app.py` check 14b (a machine's fdf-app stopped with SIGSTOP, sockets left up, is not up
-20 s later and up again when continued); `harness/test_a_candidate_is_a_machine_that_is_up.py`.
+three periods later and up again when continued; the period is 2 s in the test); `harness/test_a_candidate_is_a_machine_that_is_up.py`.
 
 ## 0.22 (3 December 2026, 2026-12-03a): slow is not gone, and the sender paces itself
 
