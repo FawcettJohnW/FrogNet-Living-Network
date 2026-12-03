@@ -143,6 +143,9 @@ No address is configured anywhere: `fdf-app where worldshepherd general` prints 
 
 ## The race across real machines
 
+The largest run so far: 2,000,000 tickets, six machines in Seattle and New York, each ticket won exactly once
+(3 December 2026, 0.22). The numbers are at the top of `RESULTS.md`.
+
 On every machine that takes part (add `--name Seattle7` to see the node in each line), with `RAM=` what
 `fdf-app where worldshepherd general` prints:
 

@@ -1,4 +1,65 @@
-# Results -- worldshepherd-ribbit 0.12 (worldshepherd-ram 0.12 2026-11-30b; ribbit-platform 0.74; fdf-app r56), 2026-11-30
+# Results -- worldshepherd-ribbit (newest first: 0.22 on six real nodes, 3 December 2026; then 0.12 of 2026-11-30)
+
+## 0.22 under load on real nodes: 2,000,000 tickets, six machines, two cities (3 December 2026)
+
+What was run: `node/worldshepherd race --tickets 2000000` on John Fawcett's FrogNet nodes. One controller registers
+the tickets; six claimants (Seattle5, Seattle7, Seattle3B in Seattle; New-York-1, New-York-2, BABox in New York, about
+100 ms away) each ask the Role's RAM host for the next available ticket while the tickets are being registered. The
+RAM host was BAMacBook. Seattle7 and Seattle3B reach the network over wifi through Seattle5, and Seattle7's wifi is
+known to be poor. Build: `worldshepherd-ribbit 0.22 2026-12-03a` on every machine (the controller refuses a mix).
+
+| run `de0ca632` | |
+|---|---|
+| tickets registered | 2,000,000 in 404.5 s (4,945 a second) |
+| claim requests, all six machines together | 2,184,636 (5,400 a second) |
+| tickets won exactly once | 2,000,000 |
+| won twice | 0 |
+| never won | 0 |
+| claims whose outcome was unknown | 0 |
+| calls made again for a slow RAM host | 0 |
+| claim time, median / worst machine's 99th percentile | 526 ms / 2,881 ms |
+| the controller's read of every ticket to verify | 203.7 s |
+| verdict | PASS |
+
+| claimant | where | tickets won |
+|---|---|---|
+| BABox | New York | 740,984 |
+| New-York-1 | New York | 355,489 |
+| Seattle5 | Seattle | 293,544 |
+| Seattle3B | Seattle, wifi | 246,084 |
+| New-York-2 | New York | 205,321 |
+| Seattle7 | Seattle, poor wifi | 158,578 |
+| all | | 2,000,000 |
+
+The same day on the same nodes and build: 80,000 tickets PASS; 800,000 tickets PASS in about 123 s (6,831 registered a
+second); and a second 2,000,000-ticket run (`363cf771`, the one in the demonstration video) PASS, with the RAM host at
+3,537 MB at its end.
+
+**The adaptive part.** Each machine throttles its own side from the measured performance of the other side. A machine
+sends its calls in lots and times each lot. A lot answered in under 0.5 s doubles how many it sends at once (from 32,
+to at most 1,000); a lot that takes more than 2 s halves it. Nothing is asked of the other machine, nothing is
+configured for a link, and whether the time is the other machine's or the path's makes no difference to the sender.
+In run `de0ca632` Seattle7's window grew 15 times and shrank 11 times, its slowest lot took 4.98 s, and none of its
+calls was made again. A slow machine gets fewer tickets (Seattle7: 158,578); nothing fails from being slow. The code
+is `Pace` in `ribbit_claim_store.py` (`[THE_SENDER_PACES_ITSELF_V1]`, `[SLOW_IS_NOT_GONE_V1]`); `DESIGN.md`, "0.22".
+
+What went wrong on the way that day, and what was changed (all in `DESIGN.md`):
+- A 2,000,000-ticket run failed at 1,609,997: every ticket carried one expiry, 300 s from the start of the run, and
+  registering took 322 s. Each part of 20,000 tickets now carries its own expiry.
+- A claimant whose session ended lost track of what it held; it is now kept by the memory's number.
+- BABox locked up after three large runs and stayed in the list of claimants, and later runs waited for it without
+  end. 0.23 answers that (a candidate is a machine that is up; a claimant that is there and silent is not waited
+  for). 0.23 has passed the simulator and has not yet been run on the nodes.
+
+Not measured: Brandon Davis's database-backed SARA at 2,000,000 tickets across the same machines. There is no
+side-by-side number for this scale.
+
+Open: Seattle7's window saws between 500 and 1,000, because doubling returns it to the size that was just too slow.
+The pacing is in WorldShepherd's store, not in core, so no other Role has it yet. The 0.5 s and 2 s thresholds are
+constants.
+
+
+## The 0.12 results of 2026-11-30 (worldshepherd-ribbit 0.12 (worldshepherd-ram 0.12 2026-11-30b; ribbit-platform 0.74; fdf-app r56), 2026-11-30)
 
 **Not done: nothing removes a ticket.** An expired or consumed ticket's record and its cell stay for the life of the
 memory; the RAM host grows with every ticket ever issued. Removing them changes what a very late claim is answered
