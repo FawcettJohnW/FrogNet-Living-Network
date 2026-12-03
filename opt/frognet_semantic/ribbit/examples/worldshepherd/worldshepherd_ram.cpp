@@ -81,6 +81,8 @@
 #include "ram_host.hpp"
 #include "ram_memory.hpp"
 #include "frogram.hpp"
+#include <sys/resource.h>
+#include <unistd.h>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -89,7 +91,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.20 2026-12-02c [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.20 2026-12-02d [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -162,6 +164,10 @@ static std::string owns(uint64_t session, const std::string& who) {
 //                                answers "unknown".
 // Either kind keeps the claim its winner brings back (held_before). Nothing tests a flag to decide: the operation that
 // makes the issue makes it of its kind (op=issue, op=again), and the ticket asks its issue.
+// [WHAT_BRANDON_ASKED_TO_SEE_V1] (Brandon Davis, 1 Dec 2026: "distinguish attempted registrations, successful unique registrations,
+// completed authorizations, refusals and unresolved outcomes"; "distinguish execution authorization from restoration of
+// consumption".) Counted where each is decided; said in the stats cell.
+static std::atomic<uint64_t> g_issue_calls{0}, g_claim_calls{0}, g_authorized{0}, g_said_consumed{0}, g_said_digest{0}, g_said_expired{0}, g_said_absent{0};
 static std::atomic<uint64_t> g_dropped{0};            // tickets not created: no claimant held a read on the tickets, and their policy is drop
 static std::atomic<uint64_t> g_issued{0}, g_again{0}, g_consumed{0}, g_unknown{0}, g_calls{0}; static std::atomic<int64_t> g_told{0};
 static void count() {                                             // at most once a second, by whichever call notices
@@ -249,6 +255,9 @@ public:
         return w->who == who && w->n == n ? "claimed" : "consumed";
     }
 
+    // [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] below, where the kinds of issue are known
+    void its_creator_saw(const std::string& creator, const std::string& sha, double exp, uint64_t bn, const std::string& winner, uint64_t claim, double at);
+
     // The ticket is won by this claim if nobody won it first. `winner` is who has it after.
     bool won_by(const Issue& is, const Claim* c, const Claim*& winner) {
         winner = nullptr;
@@ -293,7 +302,9 @@ Ticket* Ticket::find(const std::string& id) { return g_tickets.find(id); }
 class IssuedHere : public Issue {
 public:
     using Issue::Issue;
-    const char* a_new_claim(Ticket& t, const Claim* mine, const Claim*& winner) const override { return t.won_by(*this, mine, winner) ? "claimed" : "consumed"; }
+    const char* a_new_claim(Ticket& t, const Claim* mine, const Claim*& winner) const override {
+        if (!t.won_by(*this, mine, winner)) return "consumed";
+        g_authorized.fetch_add(1, std::memory_order_relaxed); return "claimed"; }   // an execution authorized: only here, once a ticket
 };
 class BroughtFromAnEarlierMemory : public Issue {
 public:
@@ -302,6 +313,38 @@ public:
     const char* in_its_cell() const override { return ",\"again\":1"; }
     void made() const override { Issue::made(); g_again.fetch_add(1, std::memory_order_relaxed); }
 };
+
+// [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] (the acceptance study, 2 Dec 2026, on 0.20c: in a new memory, before the winner
+// returned, a member that said it held 4 tickets another SARA had won was given 4 of 4 -- the memory had only a
+// claimant's word. John: "Put that into the JSON that is the value of the tuple.") A ticket's creator holds a read on
+// ticketmanager and so saw whom each of its tickets was granted to. In a memory that replaces the one it was on it
+// writes its own tuple for each, like everything else of its own:
+//     (worldshepherd, created.<creator>, <ticket>)   {"sha","exp","bn","won","claim","at"}
+// The tuple is the creator's (only the session that owns <creator> writes it), and its value says who won. The ticket
+// takes it: not here yet, it is made as brought from an earlier memory, consumed by that winner, so a member that then
+// says it holds the ticket is not given it. Here already on a holder's word, naming this creator, and that holder is
+// not the one the creator saw: the creator's word stands, the ticket is its winner's, and the other's granted tuple is
+// written empty. A ticket issued in this memory knows its own winner and is not changed. Nobody is granted anything
+// new by this: a ticket brought from an earlier memory is consumed, whoever holds it.
+void Ticket::its_creator_saw(const std::string& creator, const std::string& sha, double exp, uint64_t bn, const std::string& winner, uint64_t claim, double at) {
+    const Issue* is = issue_.load(std::memory_order_acquire);
+    if (!is) is = issued_as(new BroughtFromAnEarlierMemory(sha, creator, exp, bn), new Claim{winner, sha, at, claim});
+    if (!dynamic_cast<const BroughtFromAnEarlierMemory*>(is) || is->who != creator || is->sha != sha) return;
+    const Claim* w = won_.load(std::memory_order_acquire);
+    if (w && w->who == winner) return;
+    const Claim* saw = new Claim{winner, sha, at, claim};
+    if (!won_.compare_exchange_strong(w, saw, std::memory_order_acq_rel)) { delete saw; return; }
+    if (!w) g_consumed.fetch_add(1, std::memory_order_relaxed);
+    tell_won(*is, *saw);
+    if (w) {                                                      // the holder whose word it was: its granted tuple says nothing now
+        ramm::WritingFor mine(0, ramm::LINGER_STAYS); ramm::WrittenAsItWas whoever_reads;
+        MEM().write(GRANTED, w->who, id, "{}", now_s());
+        said("the creator " + creator + " saw " + id + " granted to " + winner + "; " + w->who + " had said it held it and does not");
+    }
+}
+
+static long rss_mb() { long pages = 0, res = 0; if (FILE* f = fopen("/proc/self/statm", "r")) { if (fscanf(f, "%ld %ld", &pages, &res) != 2) res = 0; fclose(f); } return res * sysconf(_SC_PAGESIZE) / (1024 * 1024); }
+static long cpu_s() { struct rusage u; if (getrusage(RUSAGE_SELF, &u) != 0) return 0; return long(u.ru_utime.tv_sec + u.ru_stime.tv_sec); }
 
 class WorldShepherdRam : public ribbit::RamHost {
 public:
@@ -314,7 +357,12 @@ public:
     // [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] WorldShepherd's own numbers in its stats cell, beside the base's
     std::string stats() const override {
         return "\"tickets_issued\":" + std::to_string(g_issued.load()) + ",\"tickets_brought_from_an_earlier_memory\":" + std::to_string(g_again.load())
-             + ",\"tickets_dropped_no_claimant\":" + std::to_string(g_dropped.load()) + ",\"tickets_consumed\":" + std::to_string(g_consumed.load()) + ",\"claims_not_granted_outcome_unknown\":" + std::to_string(g_unknown.load());
+             + ",\"tickets_dropped_no_claimant\":" + std::to_string(g_dropped.load()) + ",\"tickets_consumed\":" + std::to_string(g_consumed.load()) + ",\"claims_not_granted_outcome_unknown\":" + std::to_string(g_unknown.load())
+             + ",\"registration_calls\":" + std::to_string(g_issue_calls.load()) + ",\"claim_calls\":" + std::to_string(g_claim_calls.load())
+             + ",\"executions_authorized\":" + std::to_string(g_authorized.load()) + ",\"consumptions_restored\":" + std::to_string(g_consumed.load() - g_authorized.load())
+             + ",\"claims_refused_already_consumed\":" + std::to_string(g_said_consumed.load()) + ",\"claims_refused_expired\":" + std::to_string(g_said_expired.load())
+             + ",\"claims_refused_other_digest\":" + std::to_string(g_said_digest.load()) + ",\"claims_refused_not_registered\":" + std::to_string(g_said_absent.load())
+             + ",\"rss_mb\":" + std::to_string(rss_mb()) + ",\"cpu_s\":" + std::to_string(cpu_s());
     }
     void listening(const std::string& bound) override { said(std::string(WORLDSHEPHERD_RAM_BUILD) + " listening at " + bound + ", answering " + API); }
     void session_up(uint64_t id, const std::string& peer) override { g_sessions.find_or_add(id, [&] { return new Session(id, peer); }); }
@@ -383,7 +431,13 @@ public:
             each([&](const Json& x) {
                 ++held;
                 t = &Ticket::named(x["ticket"].s);
-                is = t->issued_as(new BroughtFromAnEarlierMemory(x["sha"].s, x["by"].s, x["exp"].n, uint64_t(x["bn"].n)), new Claim{who, x["sha"].s, x["at"].n, uint64_t(x["n"].n)});
+                is = t->issue();
+                if (!is) is = t->issued_as(new BroughtFromAnEarlierMemory(x["sha"].s, x["by"].s, x["exp"].n, uint64_t(x["bn"].n)), new Claim{who, x["sha"].s, x["at"].n, uint64_t(x["n"].n)});
+                // here already and nobody has it (its creator's registration, made again here, arrived first): its
+                // holder's word consumes it, as it would have had it arrived first
+                if (!t->winner() && is->sha == x["sha"].s) {
+                    const Claim* c = new Claim{who, x["sha"].s, x["at"].n, uint64_t(x["n"].n)}; const Claim* now_ = nullptr;
+                    if (!t->won_by(*is, c, now_)) delete c; }
                 const Claim* w = t->winner();
                 if (w && w->who == who && w->n == uint64_t(x["n"].n)) ++kept; });
             said(who + " said again what it holds: " + std::to_string(held) + " ticket(s), " + std::to_string(kept) + " its in this memory");
@@ -394,13 +448,22 @@ public:
             // [WHEN_NO_READER_V1] the ticket family's policy, as its admin set it: with no read on the tickets now, a
             // ticket is held for the first claimant back (the default), or not created and its creator told nothing
             // (drop), or not created and the call fails (error).
-            const int nobody = MEM().no_reader_says(SVC, "ticket");
+            const int nobody = MEM().no_reader_says(SVC, "ticket", false);
             if (nobody == ramm::NO_READER_ERROR) return ribbit::error_reply(409, "ENOREADER: no claimant holds a read on the tickets; tickets are set to 'Error if none available', so " + b["ticket"].s + " was not created");
             if (nobody == ramm::NO_READER_DROP) { g_dropped.fetch_add(1, std::memory_order_relaxed); return ribbit::Reply{200, "{\"ok\":true,\"dropped\":true,\"state\":null}"}; }
-            t = &Ticket::named(b["ticket"].s); is = t->issued_as(new IssuedHere(b["sha"].s, who, b["exp"].n, uint64_t(b["n"].n)));
+            // [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] "again": its creator already sent this
+            // registration to an earlier memory, which may have made the ticket and granted it. Here it is a ticket
+            // brought from an earlier memory: its outcome is unknown, and nobody new is granted it.
+            t = &Ticket::named(b["ticket"].s);
+            is = is_true(b["again"]) ? t->issued_as(new BroughtFromAnEarlierMemory(b["sha"].s, who, b["exp"].n, uint64_t(b["n"].n)))
+                                     : t->issued_as(new IssuedHere(b["sha"].s, who, b["exp"].n, uint64_t(b["n"].n)));
         }
         else if (is_true(b["held"])) { t = &Ticket::named(b["ticket"].s); outcome = t->held_before(who, b["sha"].s, b["at"].n, uint64_t(b["n"].n), is); }
         else { t = Ticket::find(b["ticket"].s); outcome = t ? t->claimed_anew(who, b["sha"].s, b["at"].n, uint64_t(b["n"].n), is) : "absent"; }
+        (issuing ? g_issue_calls : g_claim_calls).fetch_add(1, std::memory_order_relaxed);
+        if (outcome) { const std::string o(outcome);
+            if (o == "consumed") g_said_consumed.fetch_add(1, std::memory_order_relaxed); else if (o == "expired") g_said_expired.fetch_add(1, std::memory_order_relaxed);
+            else if (o == "digest") g_said_digest.fetch_add(1, std::memory_order_relaxed); else if (o == "absent") g_said_absent.fetch_add(1, std::memory_order_relaxed); }
         return ribbit::Reply{200, std::string("{\"ok\":true,") + (outcome ? std::string("\"outcome\":\"") + outcome + "\"," : std::string())
                                   + "\"state\":" + (is ? t->state(*is) : std::string("null")) + "}"};
     }
@@ -410,8 +473,19 @@ public:
         (void)bag_text;
         if (s == GRANTED) return "(ticketmanager, " + v + ", " + i + ") is written by the ticket when it is won; nobody else writes there";
         if (s != SVC) return "";
+        if (v.rfind("created.", 0) == 0) {                        // [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] a creator's own tuple
+            std::string no = owns(session, v.substr(8));
+            if (no.empty()) {
+                Json b; try { b = Json::parse(bag_text); } catch (const std::exception&) { }
+                if (b.type == Json::Obj && b["sha"].type == Json::Str && !b["sha"].s.empty() && is_number(b["exp"]) && is_number(b["bn"]) && !b["won"].s.empty() && is_number(b["claim"]) && is_number(b["at"]))
+                    Ticket::named(i).its_creator_saw(v.substr(8), b["sha"].s, b["exp"].n, uint64_t(b["bn"].n), b["won"].s, uint64_t(b["claim"].n), b["at"].n);
+                else no = "(worldshepherd, " + v + ", " + i + ") says \"sha\", \"exp\", \"bn\", \"won\", \"claim\" and \"at\"";
+            }
+            if (!no.empty()) said("refused (" + v + ", " + i + ") from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no);
+            return no;
+        }
         const std::string no = v == "sara" ? owns(session, i)
-                             : "(worldshepherd, " + v + ") is written by the ticket; a SARA writes (worldshepherd, sara, <who>) and calls issue and claim";
+                             : "(worldshepherd, " + v + ") is written by the ticket; a SARA writes (worldshepherd, sara, <who>) and (worldshepherd, created.<who>) and calls issue and claim";
         if (!no.empty()) said("refused (" + v + ", " + i + ") from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no);
         return no;
     }

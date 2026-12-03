@@ -46,7 +46,8 @@ import java.util.Map;
  *         changeRamHost {ram, guid}                                guid "": given back to the calculation
  *         refresh
  * Events: status {text}, error {text}, connected {role, user, door, build},
- *         state {current, machines, applied, served, sent}, stats {ram, at, cells}
+ *         state {current, machines, applied, served, sent}, stats {ram, at, cells}, cells {ram, variable, at, cells}
+ *         (op follow {variable}: the page asks for a family of the Role's own service to be read as the stats are)
  *
  * A Role's own Admin derives from this class: it adds its own ops (own) and what it follows in the Role's RAM
  * (followed). OpenEOC's admin core (net.frognet.openeoc.admin.AdminCore) is from before this base and is not yet
@@ -54,7 +55,7 @@ import java.util.Map;
  */
 public class RoleAdminCore {
     public interface Ui { void deliver(String json); }
-    public static final String BUILD = "role-admin-2026-12-02-r2";
+    public static final String BUILD = "role-admin-2026-12-02-r3";
     /** the RAM hosts' API on a node (fdfram.API) */
     public static final String API = "/FawcettInnovations.RINA.ram_interface.php";
     /** what `fdf-app` ranks by when a Role has no selection (fdf_select.DEFAULT) */
@@ -69,6 +70,11 @@ public class RoleAdminCore {
     protected volatile Map<String, Object> current = Json.o();
     private final Map<String, Follower> stats = new HashMap<String, Follower>();   // RAM -> its follower
     private final Map<String, String> statsAt = new HashMap<String, String>();     // RAM -> where it is followed
+    // [THE_PAGE_FOLLOWS_A_FAMILY_V1] families of the Role's own service the page asked to be shown (op follow), read as the
+    // stats are: one held read on each, at each RAM host, where the door says the RAM is served now
+    private final java.util.Set<String> also = new java.util.LinkedHashSet<String>();
+    private final Map<String, Follower> said = new HashMap<String, Follower>();    // RAM + "\n" + variable -> its follower
+    private Map<String, Object> servedNow = new HashMap<String, Object>();
 
     public RoleAdminCore(Ui ui) { this.ui = ui; }
     protected final void out(Object... kv) { ui.deliver(Json.write(Json.o(kv))); }
@@ -90,6 +96,7 @@ public class RoleAdminCore {
             if (op.equals("connect")) connect(m);
             else if (op.equals("refresh")) read(false);
             else if (op.equals("set")) set(m);
+            else if (op.equals("follow")) { String v = Json.str(m.get("variable")); if (!v.isEmpty() && also.add(v)) followStats(servedNow); }
             else if (op.equals("changeRamHost")) changeRamHost(Json.str(m.get("ram")), Json.str(m.get("guid")));
             else if (!own(op, m)) throw new Exception("unknown op " + op);
         } catch (Exception e) {
@@ -184,7 +191,9 @@ public class RoleAdminCore {
         List<Object> machines = new ArrayList<Object>();
         for (Object c0 : Json.arr(st.get("configs"))) {
             Map<String, Object> c = Json.obj(c0);
-            machines.add(Json.o("guid", Json.str(c.get("guid")), "member", Json.str(c.get("member")), "addr", Json.str(c.get("addr")), "seq", c.get("seq")));
+            // "node": what the machine says of itself in its capability tuple (memory, disk, load ...), as of when it wrote it
+            machines.add(Json.o("guid", Json.str(c.get("guid")), "member", Json.str(c.get("member")), "addr", Json.str(c.get("addr")), "seq", c.get("seq"),
+                                "node", c.get("node") == null ? Json.o() : c.get("node")));
         }
         Map<String, Object> served = st.get("served") == null ? Json.o() : Json.obj(st.get("served"));
         out("ev", "state", "current", shown(current), "machines", machines, "applied", st.get("applied"), "served", served, "sent", sent);
@@ -222,18 +231,31 @@ public class RoleAdminCore {
     // ------------------------------------------------------------------ [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] the stats
     /** a read held on each RAM host's own stats cell, where the door says the RAM is served now */
     private synchronized void followStats(Map<String, Object> served) {
+        servedNow = new HashMap<String, Object>(served);
         for (String ram : new ArrayList<String>(stats.keySet()))
             if (!Json.str(served.get(ram)).equals(statsAt.get(ram))) {
+                for (String k : new ArrayList<String>(said.keySet())) if (k.startsWith(ram + "\n")) {
+                    said.remove(k).stop(); out("ev", "cells", "ram", ram, "variable", k.substring(ram.length() + 1), "at", "", "cells", Json.o()); }
                 stats.remove(ram).stop(); statsAt.remove(ram); unfollowed(ram);
                 out("ev", "stats", "ram", ram, "at", "", "cells", Json.o());
             }
         // [EVENTS_NOT_TIMERS_V1] a follower whose RAM host was not answering opens its session again now: what the door
         // just said (a machine's answer, a RAM served, a RAM host started) is the event. Nothing retries on a timer.
         for (Follower f : stats.values()) if (!f.up()) f.again();
+        for (Follower f : said.values()) if (!f.up()) f.again();
         for (Map.Entry<String, Object> e : served.entrySet()) {
             final String ram = e.getKey(), at = Json.str(e.getValue());
-            if (at.isEmpty() || stats.containsKey(ram)) continue;
+            if (at.isEmpty()) continue;
             final String h = at.substring(0, at.lastIndexOf(':')); final int pt = Integer.parseInt(at.substring(at.lastIndexOf(':') + 1));
+            for (final String v : also) {
+                final String k = ram + "\n" + v;
+                if (said.containsKey(k)) continue;
+                said.put(k, new Follower("role-admin-" + v, h, pt, API, role, v, new Follower.Log() { public void say(String l) { } }, null, new Runnable() { public void run() {
+                    Follower f; synchronized (RoleAdminCore.this) { f = said.get(k); }
+                    if (f != null) out("ev", "cells", "ram", ram, "variable", v, "at", at, "cells", new HashMap<String, Object>(f.family(v)));
+                } }));
+            }
+            if (stats.containsKey(ram)) continue;
             // a RAM host that stops answering is said once, as what is so; where the RAM is served next comes from the door
             final Follower.Log lg = new Follower.Log() { public void say(String l) {
                 boolean mine; synchronized (RoleAdminCore.this) { mine = at.equals(statsAt.get(ram)); }
@@ -249,6 +271,8 @@ public class RoleAdminCore {
     }
     private synchronized void stopStats() {
         for (Follower f : stats.values()) f.stop();
+        for (Follower f : said.values()) f.stop();
+        said.clear();
         for (String ram : stats.keySet()) unfollowed(ram);
         stats.clear(); statsAt.clear();
     }
@@ -257,7 +281,7 @@ public class RoleAdminCore {
     /** the configuration's own keys as they were read: everything but what the door added to it */
     private Map<String, Object> text() {
         Map<String, Object> c = new LinkedHashMap<String, Object>(current);
-        for (String k : new String[] { "seq", "admin", "places", "guid", "member", "addr", "_bag" }) c.remove(k);
+        for (String k : new String[] { "seq", "admin", "places", "guid", "member", "addr", "node", "_bag" }) c.remove(k);
         return c;
     }
 

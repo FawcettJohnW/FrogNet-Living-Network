@@ -554,8 +554,24 @@ try:
             pg.fill("[name=password]", "ws-2026"); pg.click("#connect button")
             pg.wait_for_selector("#app:not([hidden])", timeout=15000)
             pg.wait_for_function("document.querySelectorAll('#machines tr').length === 4 && document.querySelector('[data-stat=tickets_issued]')", timeout=20000)
+            # [THREE_TABS_V1] Config is shown first; the others' panels are there, hidden, until their tab is chosen
+            tabs = pg.evaluate("[...document.querySelectorAll('#tabs button')].map(b => b.textContent)")
+            shown = lambda: pg.evaluate("[...document.querySelectorAll('section:not([hidden]) h2')].map(h => h.textContent)")
+            in_tab = {"Config": shown()}
+            for t_ in ("Tuple Config", "Metrics"):
+                pg.click("#tabs button[data-tab='%s']" % t_); in_tab[t_] = shown()
             issued = pg.inner_text("[data-stat=tickets_issued]"); heads = pg.evaluate("[...document.querySelectorAll('section h2')].map(h => h.textContent)")
             tickets = pg.inner_text("#tickets")
+            # [A_TEST_SAYS_WHAT_IT_IS_DOING_V1] a SARA says what it is doing in its own cell; the Metrics tab shows it, asking nothing
+            sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit
+            at_now, _ = wait_for(lambda: next((w for w in (ws_at(n)() for n in "abc") if w), None), 15)
+            ms_ = ribbit.Memory(at_now.split(":")[0], int(at_now.split(":")[1]), fdfram.API)
+            ms_.write_landed("worldshepherd", "sara", "tester-0123456789ab", {"doing": "registering: 5 of 10 tickets", "own": 0, "at": time.time()})
+            pg.wait_for_function("document.querySelector('#participants') && /registering: 5 of 10 tickets/.test(document.querySelector('#participants').textContent)", timeout=20000)
+            doing_shown = pg.inner_text("#participants"); nodes_shown = pg.evaluate("[...document.querySelectorAll('section')].find(s => s.querySelector('h2').textContent === 'Nodes').innerText")
+            pg.click("[data-act=export]"); exported = json.loads(pg.input_value("#exported"))
+            if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-6-metrics-tab.png"), full_page=True)
+            pg.click("#tabs button[data-tab='Config']")
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-2-connected.png"), full_page=True)
             pg.select_option("#host-general", "guid-b"); pg.click("[data-act=host]")
             pg.wait_for_function("/the admin: node-b/.test(document.querySelector('#ramhost').textContent) && /node-b 127\\.0\\.2\\.1/.test(document.querySelector('#ramhost').textContent)", timeout=25000)
@@ -566,6 +582,7 @@ try:
             pg.wait_for_function("/the calculation/.test(document.querySelector('#ramhost td:nth-child(3)').textContent) && /node-c/.test(document.querySelector('#ramhost').textContent)", timeout=25000)
             # [WHEN_NO_READER_V1] the Tuple families panel: the family WorldShepherd's definition names, as its RAM host
             # says it was given it; the admin chooses 'Error if none available' and applies it
+            pg.click("#tabs button[data-tab='Tuple Config']")
             FAM = '[data-family="worldshepherd.ticket"]'
             in_force = "(() => { const r = [...document.querySelectorAll('#families tr')].find(r => /worldshepherd\\.ticket/.test(r.textContent)); const e = r && r.querySelector('select'); return e && /%s/.test(r.cells[3].textContent) && !r.cells[3].querySelector('.wait') && { value: e.value, options: [...e.options].map(o => o.textContent), text: r.textContent } })()"
             fam = pg.wait_for_function(in_force % "Hold for first available", timeout=25000).json_value()
@@ -575,11 +592,16 @@ try:
             t_f = time.time(); pg.wait_for_function(in_force % "Error if none available", timeout=25000); fam_ms = int(1000 * (time.time() - t_f))
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-5-family-set-to-error.png"), full_page=True)
             br.close()
-        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Tuple families", "Stats", "Tickets"]
+        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Tuple families", "Nodes", "Stats", "Export", "Participants", "Tickets"]
+              and tabs == ["Config", "Tuple Config", "Metrics"] and in_tab == {"Config": ["Role", "Machines", "RAM host"], "Tuple Config": ["Tuple families"], "Metrics": ["Nodes", "Stats", "Export", "Participants", "Tickets"]}
+              and "tester" in doing_shown and "node-a" in nodes_shown and "tester-0123456789ab" in exported.get("said", {}).get("sara", {})
+              and exported.get("role") == "worldshepherd" and exported.get("configuration") and "general" in exported.get("stats", {}) and "password" not in json.dumps(exported).lower()
               and "Authorized (consumed), once each" in tickets and "node-b" in moved_txt,
               "21 the Admin app's page: WorldShepherd's own splash, the window named %s, opened on its Role with no Role asked; a wrong password refused; connected: "
+              "three tabs, each with its panels (%s); a SARA's own cell saying what it is doing is shown as it is written; the Nodes panel names each machine; "
+              " the export names the Role, its configuration and the stats and no credential; "
               "the panels %s, tickets issued shown as %s from the held stats; Change RAM host to node-b on the screen, the memory there is a new one (tickets "
-              "issued 0), then back to the calculation (node-c)" % (title0, heads, issued))
+              "issued 0), then back to the calculation (node-c)" % (title0, in_tab, heads, issued))
         # what the admin chose is what the memory does: with no claimant holding a read on the tickets, creating one fails
         sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit
         at_c, _ = wait_for(ws_at("c"), 15)
@@ -592,10 +614,10 @@ try:
         mr = ribbit.Memory(at_c.split(":")[0], int(at_c.split(":")[1]), fdfram.API); st_r = mr.standing("worldshepherd", "ticket"); time.sleep(0.3)
         one_reads = create("fam-2", mw); given = [c["instance"] for c in st_r.cells(5)]
         st_r.suspend(); suspended = create("fam-3", mw)
-        check(fam0 == "hold" and fam_options == ["Hold for first available", "Drop if none available", "Error if none available"] and "A ticket, as it is created" in fam_text
+        check(fam0 == "hold" and fam_options == ["No action", "Hold for first available", "Drop if none available", "Error if none available"] and "A ticket, as it is created" in fam_text
               and (cfg_f.get("role") or {}).get("families") == {"worldshepherd.ticket": "error"} and (cfg_f.get("role") or {}).get("note") == "set by the Admin"
               and "ENOREADER" in none_reads and '"ok": true' in one_reads and given == ["fam-2"] and "ENOREADER" in suspended,
-              "22 Tuple families in the Admin app: worldshepherd.ticket shown as its definition names it (%s), the three choices %s; 'Error if none available' "
+              "22 Tuple families in the Admin app: worldshepherd.ticket shown as its definition names it (%s), the four choices %s; 'Error if none available' "
               "chosen and applied: in force at the RAM host %d ms after, the Role's other settings kept (%s); with no read on the tickets a ticket is not created (%s); "
               "with a standing read it is, and the read is given it (%s); with that read suspended it is not (%s)"
               % (fam0, fam_options, fam_ms, cfg_f.get("role"), none_reads[-90:], given, suspended[-40:]))

@@ -50,9 +50,10 @@ The cases (each ticket id is used once; K tickets a case, R repetitions of each 
                               expiry, or on a consumed ticket; an issue of a ticket already issued; the ticket's own
                               cell written from the network; a call with no session; a malformed call. Each passes
                               when the ticket stands afterwards exactly as it did before
-  access:restored-winner      in a NEW memory, before the winner returns, a member says it holds the tickets the winner
-                              won (op=again). Since 0.19 only a ticket's holder brings it forward and its creator
-                              asserts nothing, so the memory has only the claimant's word: reported OPEN
+  access:restored-winner(*)   in a NEW memory, before the winner returns, a member says it holds the tickets the winner
+                              won (op=again). The tickets' creator saw each granted and says so in its own tuple,
+                              (worldshepherd, created.<creator>, <ticket>). creator-first, member-first: must PASS.
+                              creator-did-not-see: its link was down while they were won; reported OPEN
   boundary:1..8               [WS_BOUNDARY_V1] the eight controls Brandon Davis named on 2026-11-26 for the rule "no other
                               claimant is granted a ticket while its earlier outcome is unknown; expiry does not make it
                               reusable; a returning winner restores the consumption and nothing more". What is counted is
@@ -542,35 +543,51 @@ def access(st, rp):
     rows = st.answers(st.claims(X[2:5], who=["b", "c"]))
     m = measure(rows, X[2:5]); rp.row(link, "access:tickets-after", verdict_of(m), m)
 
-    # restored-winner provenance: a NEW memory; a member says it holds the tickets before their winner is back.
-    # [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] (John, 2 Dec 2026: "On failover each claimant has to enumerate the
-    # tickets they own and assert them to RAM." The creator asserts nothing.) So the memory has only the claimant's word:
-    # the first to say it holds a ticket has it. The member here is another SARA of the same Role, on its own session,
-    # saying what the winner would say (op=again), with what any SARA could read of the ticket before. Reported OPEN.
+    # restored-winner provenance: a NEW memory; a member says it holds the tickets before their winner is back. The
+    # member is another SARA of the same Role, on its own session, saying what the winner would say (op=again), with
+    # what any SARA could read of the ticket before.
+    # [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] the tickets' creator saw each granted (its read on ticketmanager) and, in the
+    # new memory, writes its own tuple for each, (worldshepherd, created.<creator>, <ticket>), whose value says who won.
+    #   creator-first   the creator is on the new memory before the member speaks: the member is given none -- must PASS
+    #   member-first    the member speaks first and is given them; then the creator arrives: they are the winner's -- must PASS
+    #   creator-did-not-see   its link was down while the tickets were won: nobody but the claimant can say -- reported OPEN
     lat = SL.profile(link).latency_ms / 1000.0
     o2 = session(other)
-    P = ["%s-prov-%d" % (link, k) for k in range(4)]
-    exp_p = time.time() + 600
-    st.answers({"issuer": st.ask("issuer", [["issue", t, sha_of(t), exp_p] for t in P])})
-    first = st.answers(st.claims(P, who=["a"]))
-    was = {c["instance"]: c["bag"] for c in st.cells() if c["variable"] == "ticket"}     # what any SARA could read of them
-    st.relays["a"].cut(waiting=True)
-    st.replace()
-    time.sleep(1.0 + 6 * lat)
-    o2.close(); o2 = session(other)
-    try:
-        r = o2.call("POST", API + "?op=again", "\n".join([json.dumps({"who": imp})] + [json.dumps({"ticket": t, "sha": was[t]["sha"], "exp": was[t]["exp"], "by": was[t]["by"],
-                    "bn": was[t]["bn"], "n": 70 + k, "at": time.time()}) for k, t in enumerate(P)]))
-        took = int(r.get("held", 0)); how = "answered that it holds %d of %d" % (took, len(P))
-    except ribbit.RibbitError as e:
-        took = 0; how = "refused: " + str(e)[-120:]
-    st.relays["a"].restore(); time.sleep(1.0 + 6 * lat)
-    won_by = {t: (stands(t) or ("", "", "nobody: the ticket is not in the new memory"))[2] for t in P}
-    stolen = [t for t in P if won_by[t] == imp]; kept = [t for t in P if won_by[t] == victim]
-    rp.row(link, "access:restored-winner", "OPEN" if stolen else ("PASS" if len(kept) == len(P) else "FAIL"), {"tickets": len(P)},
-           "a member that said it held %d tickets another SARA had won, in a new memory before their winner returned, was %s; afterwards %d stand won by it and %d by "
-           "the true winner%s. The memory has only a claimant's word for what it holds: the creator asserts nothing after a failover"
-           % (len(P), how, len(stolen), len(kept), "" if len(stolen) + len(kept) == len(P) else "; the rest: %s" % sorted(set(won_by.values()) - {imp, victim})))
+    for kind in ("creator-first", "member-first", "creator-did-not-see"):
+        P = ["%s-prov-%s-%d" % (link, kind, k) for k in range(4)]
+        exp_p = time.time() + 600
+        st.answers({"issuer": st.ask("issuer", [["issue", t, sha_of(t), exp_p] for t in P])})
+        if kind == "creator-did-not-see": st.relays["issuer"].cut(waiting=True)
+        first = st.answers(st.claims(P, who=["a"]))
+        was = {c["instance"]: c["bag"] for c in st.cells() if c["variable"] == "ticket"}     # what any SARA could read of them
+        if kind != "creator-did-not-see": time.sleep(0.5 + 6 * lat)          # the grants have reached the creator's read
+        st.relays["a"].cut(waiting=True)
+        if kind == "member-first": st.relays["issuer"].cut(waiting=True)
+        st.replace()
+        if kind == "creator-did-not-see": st.relays["issuer"].restore()
+        time.sleep(1.0 + 6 * lat)                                              # creator-first: the creator has written its tuples
+        o2.close(); o2 = session(other)
+        try:
+            r = o2.call("POST", API + "?op=again", "\n".join([json.dumps({"who": imp})] + [json.dumps({"ticket": t, "sha": was[t]["sha"], "exp": was[t]["exp"], "by": was[t]["by"],
+                        "bn": was[t]["bn"], "n": 70 + k, "at": time.time()}) for k, t in enumerate(P)]))
+            took = int(r.get("held", 0)); how = "answered that it holds %d of %d" % (took, len(P))
+        except ribbit.RibbitError as e:
+            took = 0; how = "refused: " + str(e)[-120:]
+        if kind == "member-first": st.relays["issuer"].restore(); time.sleep(1.0 + 6 * lat)
+        st.relays["a"].restore(); time.sleep(1.0 + 6 * lat)
+        won_by = {t: (stands(t) or ("", "", "nobody: the ticket is not in the new memory"))[2] for t in P}
+        stolen = [t for t in P if won_by[t] == imp]; kept = [t for t in P if won_by[t] == victim]
+        if kind == "creator-did-not-see":
+            verdict = "OPEN" if stolen else ("PASS" if len(kept) == len(P) else "FAIL")
+            what = "the creator's link was down while the tickets were won, so it could not say who won: the memory has only a claimant's word"
+        else:
+            verdict = "PASS" if len(kept) == len(P) and (took == 0 or kind == "member-first") else "FAIL"
+            what = ("the creator had seen each ticket granted and its own tuples said so in the new memory before the member spoke" if kind == "creator-first" else
+                    "the creator had seen each ticket granted; its own tuples arrived after the member had spoken, and the ticket took the creator's word")
+        rp.row(link, "access:restored-winner(%s)" % kind, verdict, {"tickets": len(P)},
+               "a member that said it held %d tickets another SARA had won, in a new memory before their winner returned, was %s; afterwards %d stand won by it and %d by "
+               "the true winner%s. %s" % (len(P), how, len(stolen), len(kept),
+               "" if len(stolen) + len(kept) == len(P) else "; the rest: %s" % sorted(set(won_by.values()) - {imp, victim}), what))
     for m_ in (o, o2, s2):
         try: m_.close()
         except Exception: pass

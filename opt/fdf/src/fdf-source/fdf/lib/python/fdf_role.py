@@ -33,10 +33,10 @@ it there). Everything fdf-app is told about the Role is in it, so the Role's aut
     settings    the Role's own settings and their defaults: signed with the rest of the configuration, read only by
                 the Role, changed by its Admin
     families    [{"service", "variable", "sets", "when_no_reader"}]: [WHEN_NO_READER_V1] the tuple families the Role sets,
-                what each is, and what a write into it does when no read is on the family at that moment: "hold" (held
-                for the first reader back; the default), "drop" (not written, its writer told nothing) or "error" (not
-                written, the write fails). variable "*": every family of the service. Its Admin chooses among the
-                three for each family (settings "families": {"SERVICE.VARIABLE": "hold|drop|error"}); the Role's RAM
+                what each is, and what a write into it does when no read is on the family at that moment: "none" (no
+                action: a write like any other; the default), "hold" (written and counted as waiting for the first
+                reader back), "drop" (not written, its writer told nothing) or "error" (not written, the write fails). variable "*": every family of the service. Its Admin chooses among the
+                four for each family (settings "families": {"SERVICE.VARIABLE": "none|hold|drop|error"}); the Role's RAM
                 host is given them by the service that starts it and says them in its stats cell.
     questions   [{"key", "ask", "default"}]: what this Role cannot start without. Asked at its first install, after
                 the admin's name and password, which are all the base asks. The answers go into settings.
@@ -143,9 +143,9 @@ class Role:
         out = []
         for f in self.d.get("families") or []:
             if isinstance(f, dict) and f.get("service") and f.get("variable"):
-                w = f.get("when_no_reader", "hold")
-                if w not in ("hold", "drop", "error"):
-                    raise RoleError("%s: the family (%s, %s) says when_no_reader %r, which is not hold, drop or error" % (self.role, f["service"], f["variable"], w))
+                w = f.get("when_no_reader", "none")
+                if w not in ("none", "hold", "drop", "error"):
+                    raise RoleError("%s: the family (%s, %s) says when_no_reader %r, which is not none, hold, drop or error" % (self.role, f["service"], f["variable"], w))
                 out.append({"service": str(f["service"]), "variable": str(f["variable"]), "sets": " ".join(str(f.get("sets") or "").split()), "when_no_reader": w})
         return out
 

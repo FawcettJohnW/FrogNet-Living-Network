@@ -49,7 +49,7 @@
 // the network, typed by nobody. A device this node gave no lease has none here, and is told so.
 header('Content-Type: application/json');
 // [DOOR_SAYS_ITS_BUILD_V1] every answer says which door answered: the header, and "door" in the admin and roles answers
-const DOOR_BUILD = 'dc-door-2026-11-15-sensorshosts1';   // [ROLE_ADMIN_V1]   // [COMMAND_CENTER_V1] the EOC is the Command Center in what it says   // [ROLES_ON_API_V1] [EOC_LEADS_V1] [TEAM_ON_SYSTEMRAM_V1]
+const DOOR_BUILD = 'dc-door-2026-12-02-nodefacts1';   // [ROLE_ADMIN_V1]   // [COMMAND_CENTER_V1] the EOC is the Command Center in what it says   // [ROLES_ON_API_V1] [EOC_LEADS_V1] [TEAM_ON_SYSTEMRAM_V1]
 // [SENSORS_BY_THE_DOOR_V1] the sensor store (api.php on databasehost.frognet) by the address this node's /etc/hosts gives
 // it: an app through the tunnel has no .frognet names (the phone's DNS is its carrier's), the address routes
 // [DOOR_SENSORS_FROM_HOSTS_V1] host_ip() reads the election's hosts file (FDF_HOSTS), the one source; the resolver is not
@@ -505,7 +505,11 @@ if ($op === 'read') {
     foreach ($all as $c) {
         if (($c['variable'] ?? '') !== 'can' || strpos($c['instance'] ?? '', $app . '.') !== 0 || !is_array($c['bag'] ?? null)) continue;
         $g = (string)($c['bag']['guid'] ?? ''); if ($g === '' || isset($machines[$g])) continue;
-        $machines[$g] = $pub + ['guid' => $g, 'member' => (string)($c['bag']['member'] ?? $g), 'addr' => (string)($c['bag']['addr'] ?? '')];
+        // 'node': what the machine says of itself in its capability tuple (cores, memory, disk, load ...), as it wrote it
+        // last: each machine writes its own on its own schedule
+        $node = array_filter($c['bag'], function ($v, $k) { return is_scalar($v) && !in_array($k, ['guid', 'member', 'addr', 'placed_here'], true); }, ARRAY_FILTER_USE_BOTH);
+        $machines[$g] = $pub + ['guid' => $g, 'member' => (string)($c['bag']['member'] ?? $g), 'addr' => (string)($c['bag']['addr'] ?? ''),
+                                'node' => (object)($node + ['written' => intval($c['updated'] ?? 0)])];
     }
     $applied = [];
     foreach ($all as $c) if (($c['variable'] ?? '') === 'applied' && strpos($c['instance'] ?? '', $app . '.') === 0 && is_array($c['bag'] ?? null)) $applied[] = $c['bag'];

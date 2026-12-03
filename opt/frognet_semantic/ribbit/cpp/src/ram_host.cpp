@@ -222,7 +222,7 @@ std::string ok_rows(const std::vector<Cell>& rows) { std::string o = "{\"ok\":tr
              ",\"instance\":" + Json::quote(c.instance) + ",\"bag\":" + (c.gone ? std::string("null,\"gone\":true") : c.text()) + ",\"updated_epoch\":" + u + "}"; }
     return o + "]}"; }
 }  // (anonymous) -- the platform's public functions are outside it
-#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.79"   // 0.79: [A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1] a reader suspends and resumes its standing read. 0.78: [WHEN_NO_READER_V1] (a family holds, drops or fails a write when no read is on it), [A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1]. 0.77: [A_DRAIN_GIVES_ITS_CORE_UP_V1] (a session's drain yields after each task). 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
+#define RIBBIT_PLATFORM_VERSION "ribbit-platform 0.80"   // 0.80: [WHEN_NO_READER_V1] none (no action) is the default; hold counts its waiting writes. 0.79: [A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1] a reader suspends and resumes its standing read. 0.78: [WHEN_NO_READER_V1] (a family holds, drops or fails a write when no read is on it), [A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1]. 0.77: [A_DRAIN_GIVES_ITS_CORE_UP_V1] (a session's drain yields after each task). 0.76: [A_SESSION_SAYS_WHY_IT_ENDED_V1] (a host's "session down" line says what ended it). 0.75: [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (every host keeps its stats cell in its own memory; RamHost::stats() is a host's own numbers). 0.74: [THE_REPLY_TEMPLATE_IS_THE_ONE_IN_WIRE_ORDER_V1] (the session library decodes an answer with the template it holds when the answer is applied, not the one it sent the request with); 0.73: a stored bag is ASCII; 0.72: [NOBODY_IS_ASKED_V1] (both reclaimers: a thread counts itself into an epoch; no record of a thread, nothing walked) [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]; 0.71: [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] [NOT_THIS_MEMORY_V1]; 0.70: [FAMILY_LOG_V1] (no locks, no claimed ids: each family read by its own log; remove names service and variable); 0.69: [LINGER_BY_FAMILY_V1] (F_LINGER on a cell write); 0.68: [GONE_WITH_ITS_WRITER_V1] (a gone row on the wire); 0.67: [NUMBER_DELTA_V1] [ROW_REFERENCE_OF_K_V1] [ROW_RECORD_COMPACT_V1] [REPEAT_REPLAYS_VALUES_V1]; 0.66: [ROWS_ON_THE_SEMANTIC_WIRE_V1] [MOVING_WINDOW_REFERENCE_V1] [STRING_SPLICE_V1]; 0.65: [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] [JSON_SURROGATE_PAIRS_V1]; 0.64: [NO_WRITE_ACK_V1] [FOLLOW_STREAM_V1] -- every node at 0.69 together
 namespace ribbit {
 Reply error_reply(int status, const std::string& msg) { return Reply{status, "{\"ok\":false,\"error\":" + Json::quote(msg) + "}"}; }
 const char* platform_version() { return RIBBIT_PLATFORM_VERSION; }
@@ -380,12 +380,17 @@ static std::atomic<uint64_t> ST_SESSIONS{0}, ST_SESSIONS_EVER{0}, ST_OPERATIONS{
 static std::atomic<int64_t> ST_WRITTEN_MS{0};
 static std::atomic<bool> ST_LATER{false};
 static double ST_STARTED = 0;
+// [A_RAM_HOST_STARTED_IS_SAID_TO_THE_MICROSECOND_V1] (test_the_apphost_moves, 2 Dec 2026: a RAM host killed and started again
+// within the second it had first started in said the same whole-second start time; the SARAs took the new, empty
+// memory for the one they had been on and did not say their tickets again -- T1, consumed before, was answered "not
+// registered".) When a host started is which memory it is: said to the microsecond.
+static std::string started_text() { char b[40]; snprintf(b, sizeof b, "%.6f", ST_STARTED); return b; }
 static std::string ST_AT;
 static std::mutex ST_MU; static std::string ST_LAST;
 static int64_t st_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 // [WHEN_NO_READER_V1] The families this host's Role sets, and what a write into each does when no read is on it. They are
 // the Role's (role.json "families"), chosen by its admin, and given to this host by the service that started it: a file
-// named in RIBBIT_FAMILIES, one family a line -- service, variable ("*": every family of the service), hold|drop|error,
+// named in RIBBIT_FAMILIES, one family a line -- service, variable ("*": every family of the service), none|hold|drop|error,
 // what the family is -- read at start and again whenever the host is sent SIGHUP (its admin changed a policy: the
 // memory stays as it is). The host says them in its stats cell, where the Admin app reads them.
 struct FamilyPolicy { std::string sv, var, policy, sets; };
@@ -395,7 +400,8 @@ static std::string families_json() {
     if (FAMILIES.empty()) return "";
     std::string o = ",\"families\":{";
     for (size_t k = 0; k < FAMILIES.size(); ++k) { const FamilyPolicy& f = FAMILIES[k];
-        o += (k ? "," : "") + Json::quote(f.sv + "." + f.var) + ":{\"when_no_reader\":" + Json::quote(f.policy) + ",\"sets\":" + Json::quote(f.sets) + "}"; }
+        o += (k ? "," : "") + Json::quote(f.sv + "." + f.var) + ":{\"when_no_reader\":" + Json::quote(f.policy) + ",\"sets\":" + Json::quote(f.sets)
+             + (f.policy == "hold" && f.var != "*" ? ",\"held\":" + std::to_string(MEM.held_no_reader(f.sv, f.var)) : std::string()) + "}"; }
     return o + "}";
 }
 static void stats_changed();
@@ -403,10 +409,10 @@ static void families_read() {
     const char* path = getenv("RIBBIT_FAMILIES");
     if (!path || !*path) return;
     FILE* f = fopen(path, "r");
-    if (!f) { fprintf(stderr, "[RAM-HOST] the families file %s cannot be read (%s): every family holds, as before\n", path, strerror(errno)); return; }
+    if (!f) { fprintf(stderr, "[RAM-HOST] the families file %s cannot be read (%s): no action on any family, as before\n", path, strerror(errno)); return; }
     std::vector<FamilyPolicy> now; char line[2048];
     { std::lock_guard<std::mutex> g(FAM_MU);            // a family the file no longer names has no policy of its own again
-      for (const FamilyPolicy& was : FAMILIES) MEM.when_no_reader(was.sv, was.var == "*" ? std::string() : was.var, was.var == "*" ? ramm::NO_READER_HOLD : ramm::NO_READER_UNSET); }
+      for (const FamilyPolicy& was : FAMILIES) MEM.when_no_reader(was.sv, was.var == "*" ? std::string() : was.var, was.var == "*" ? ramm::NO_READER_NONE : ramm::NO_READER_UNSET); }
     while (fgets(line, sizeof line, f)) {
         std::string l(line); while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
         std::vector<std::string> part; size_t a = 0;
@@ -414,12 +420,12 @@ static void families_read() {
         part.push_back(l.substr(a));
         if (part.size() < 3 || part[0].empty() || part[0][0] == '#') continue;
         const std::string& pol = part[2];
-        const int p = pol == "drop" ? ramm::NO_READER_DROP : pol == "error" ? ramm::NO_READER_ERROR : pol == "hold" ? ramm::NO_READER_HOLD : -2;
-        if (p == -2) { fprintf(stderr, "[RAM-HOST] the families file %s: (%s, %s) says '%s', which is not hold, drop or error: it holds\n", path, part[0].c_str(), part[1].c_str(), pol.c_str()); continue; }
+        const int p = pol == "drop" ? ramm::NO_READER_DROP : pol == "error" ? ramm::NO_READER_ERROR : pol == "hold" ? ramm::NO_READER_HOLD : pol == "none" ? ramm::NO_READER_NONE : -2;
+        if (p == -2) { fprintf(stderr, "[RAM-HOST] the families file %s: (%s, %s) says '%s', which is not none, hold, drop or error: no action\n", path, part[0].c_str(), part[1].c_str(), pol.c_str()); continue; }
         MEM.when_no_reader(part[0], part[1] == "*" ? std::string() : part[1], p);
         now.push_back(FamilyPolicy{part[0], part[1], pol, part.size() > 3 ? part[3] : std::string()});
         fprintf(stderr, "[RAM-HOST] [WHEN_NO_READER_V1] (%s, %s): when no read is on it, a write %s\n", part[0].c_str(), part[1].c_str(),
-                p == ramm::NO_READER_DROP ? "is dropped" : p == ramm::NO_READER_ERROR ? "fails" : "is held for the first reader");
+                p == ramm::NO_READER_DROP ? "is dropped" : p == ramm::NO_READER_ERROR ? "fails" : p == ramm::NO_READER_HOLD ? "is held for the first reader, and counted" : "is a write like any other (no action)");
     }
     fclose(f);
     { std::lock_guard<std::mutex> g(FAM_MU); FAMILIES.swap(now); }
@@ -438,7 +444,7 @@ static void stats_write() {
     if (!HOST || ST_AT.empty()) return;
     std::string own = HOST->stats();
     std::string bag = "{\"build\":" + Json::quote(HOST->vendor_version()) + ",\"platform\":" + Json::quote(RIBBIT_PLATFORM_VERSION)
-        + ",\"at\":" + Json::quote(ST_AT) + ",\"started\":" + std::to_string(int64_t(ST_STARTED))
+        + ",\"at\":" + Json::quote(ST_AT) + ",\"started\":" + started_text()   /* [A_RAM_HOST_STARTED_IS_SAID_TO_THE_MICROSECOND_V1] */
         + ",\"sessions\":" + std::to_string(ST_SESSIONS.load()) + ",\"sessions_ever\":" + std::to_string(ST_SESSIONS_EVER.load())
         + ",\"operations\":" + std::to_string(ST_OPERATIONS.load()) + ",\"writes\":" + std::to_string(ST_WRITES.load())
         + ",\"writes_refused\":" + std::to_string(ST_REFUSED.load()) + (own.empty() ? "" : "," + own) + families_json() + "}";
