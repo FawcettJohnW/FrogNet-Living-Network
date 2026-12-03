@@ -567,7 +567,12 @@ try:
             at_now, _ = wait_for(lambda: next((w for w in (ws_at(n)() for n in "abc") if w), None), 15)
             ms_ = ribbit.Memory(at_now.split(":")[0], int(at_now.split(":")[1]), fdfram.API)
             ms_.write_landed("worldshepherd", "sara", "tester-0123456789ab", {"doing": "registering: 5 of 10 tickets", "own": 0, "at": time.time()})
+            # [A_PANEL_IS_REDRAWN_ONLY_WHEN_IT_CHANGED_V1] the RAM host panel's dropdown is the same element after other panels were drawn again
+            pg.evaluate("document.querySelector('[id^=host-]').__same = 1")
             pg.wait_for_function("document.querySelector('#participants') && /registering: 5 of 10 tickets/.test(document.querySelector('#participants').textContent)", timeout=20000)
+            ms_.write_landed("worldshepherd", "sara", "tester-0123456789ab", {"doing": "registering: 9 of 10 tickets", "own": 0, "at": time.time()})
+            pg.wait_for_function("/registering: 9 of 10 tickets/.test(document.querySelector('#participants').textContent)", timeout=20000)
+            dropdown_kept = pg.evaluate("document.querySelector('[id^=host-]').__same === 1")
             doing_shown = pg.inner_text("#participants"); nodes_shown = pg.evaluate("[...document.querySelectorAll('section')].find(s => s.querySelector('h2').textContent === 'Nodes').innerText")
             pg.click("[data-act=export]"); exported = json.loads(pg.input_value("#exported"))
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-6-metrics-tab.png"), full_page=True)
@@ -594,11 +599,11 @@ try:
             br.close()
         check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Tuple families", "Nodes", "Stats", "Export", "Participants", "Tickets"]
               and tabs == ["Config", "Tuple Config", "Metrics"] and in_tab == {"Config": ["Role", "Machines", "RAM host"], "Tuple Config": ["Tuple families"], "Metrics": ["Nodes", "Stats", "Export", "Participants", "Tickets"]}
-              and "tester" in doing_shown and "node-a" in nodes_shown and "tester-0123456789ab" in exported.get("said", {}).get("sara", {})
+              and "tester" in doing_shown and "node-a" in nodes_shown and dropdown_kept and "tester-0123456789ab" in exported.get("said", {}).get("sara", {})
               and exported.get("role") == "worldshepherd" and exported.get("configuration") and "general" in exported.get("stats", {}) and "password" not in json.dumps(exported).lower()
               and "Authorized (consumed), once each" in tickets and "node-b" in moved_txt,
               "21 the Admin app's page: WorldShepherd's own splash, the window named %s, opened on its Role with no Role asked; a wrong password refused; connected: "
-              "three tabs, each with its panels (%s); a SARA's own cell saying what it is doing is shown as it is written; the Nodes panel names each machine; "
+              "three tabs, each with its panels (%s); a SARA's own cell saying what it is doing is shown as it is written, and the RAM host dropdown is not replaced when it is; the Nodes panel names each machine; "
               " the export names the Role, its configuration and the stats and no credential; "
               "the panels %s, tickets issued shown as %s from the held stats; Change RAM host to node-b on the screen, the memory there is a new one (tickets "
               "issued 0), then back to the calculation (node-c)" % (title0, in_tab, heads, issued))

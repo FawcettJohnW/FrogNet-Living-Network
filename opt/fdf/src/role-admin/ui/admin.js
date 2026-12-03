@@ -56,16 +56,36 @@ const DIRTY = {}
 const keyOf = el => el.id || (el.dataset.own ? 'own:' + el.dataset.own : '')
 document.addEventListener('input', e => { const k = keyOf(e.target); if (k) DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
 document.addEventListener('change', e => { const k = keyOf(e.target); if (k) DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+// [A_PANEL_IS_REDRAWN_ONLY_WHEN_IT_CHANGED_V1] (John, 3 Dec 2026: "While the test is running, I don't seem to be able to change the
+// RAM host in the GUI. I select the host I want in the dropdown, but it never selects." Every event redrew the whole
+// page, and during a race there are several a second: the open dropdown was replaced under his finger.) A panel is
+// drawn again only when what it shows changed, and never while the admin is in one of its controls: then it is drawn
+// when they leave it. The RAM host panel does not change when a statistic does, so its dropdown stays as it is.
+const DRAWN = []; let LATER = false, TABS = ''
 function draw() {
-  const main = $('#main'), keep = document.activeElement && keyOf(document.activeElement)
+  const main = $('#main')
   // [THREE_TABS_V1] (John, 2 Dec 2026: "For the GUI, separate into tabs. One for config, one for Tuple Config, and one for
-  // Metrics.") Every panel is drawn; the ones of the other tabs are hidden, so what the admin typed there is kept.
-  $('#tabs').innerHTML = RA.tabs.map(t => `<button data-tab="${esc(t)}"${t === RA.tab ? ' class="on"' : ''}>${esc(t)}</button>`).join('')
-  main.innerHTML = RA.panels.map((p, i) => `<section id="p${i}" data-in="${esc(p.tab)}"${p.tab === RA.tab ? '' : ' hidden'}${p.wide ? ' class="wide"' : ''}><h2>${esc(p.title)}</h2><p class="why">${esc(p.why)}</p>${p.draw(RA.state)}</section>`).join('')
-  main.querySelectorAll('input, select').forEach(el => { const k = keyOf(el); if (!(k in DIRTY)) return
-    if (el.type === 'checkbox') el.checked = DIRTY[k]; else el.value = DIRTY[k]
-    if (k === keep) el.focus() })
+  // Metrics.") Every panel is there; the ones of the other tabs are hidden, so what the admin typed there is kept.
+  const tabs = RA.tabs.map(t => `<button data-tab="${esc(t)}"${t === RA.tab ? ' class="on"' : ''}>${esc(t)}</button>`).join('')
+  if (tabs !== TABS) { TABS = tabs; $('#tabs').innerHTML = tabs }
+  if (main.children.length !== RA.panels.length) {
+    DRAWN.length = 0
+    main.innerHTML = RA.panels.map((p, i) => `<section id="p${i}" data-in="${esc(p.tab)}"${p.wide ? ' class="wide"' : ''}><h2>${esc(p.title)}</h2><p class="why">${esc(p.why)}</p><div class="body"></div></section>`).join('')
+  }
+  const at = document.activeElement
+  RA.panels.forEach((p, i) => {
+    const sec = $('#p' + i); sec.hidden = p.tab !== RA.tab
+    const html = p.draw(RA.state)
+    if (html === DRAWN[i]) return
+    if (at && sec.contains(at) && /^(SELECT|INPUT|TEXTAREA|BUTTON)$/.test(at.tagName)) { LATER = true; return }
+    DRAWN[i] = html; sec.querySelector('.body').innerHTML = html
+    sec.querySelectorAll('input, select').forEach(el => { const k = keyOf(el); if (!(k in DIRTY)) return
+      if (el.type === 'checkbox') el.checked = DIRTY[k]; else el.value = DIRTY[k] })
+  })
 }
+// the admin left a control: a panel that was waiting for that is drawn (after the click that took them out of it)
+document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement
+  if (LATER && !(a && /^(SELECT|INPUT|TEXTAREA|BUTTON)$/.test(a.tagName))) { LATER = false; draw() } }, 150))
 const memberOf = g => (RA.state.machines.find(x => x.guid === g) || {}).member || g
 const nodeAt = at => { const ip = String(at || '').split(':')[0]; return (RA.state.machines.find(x => x.addr === ip) || {}).member || ip }
 
@@ -155,7 +175,8 @@ RA.exported = S => ({ exported_at: new Date().toISOString(), role: S.cfg.role, n
 RA.panel('Export', 'The run as one JSON text: the builds, the configuration, the machines, where the RAM is served and every number above. Copy it.', S =>
   `<div class="row"><button data-act="export">Make the export</button></div>${RA.exportText ? '<textarea id="exported" readonly>' + esc(RA.exportText) + '</textarea>' : ''}`, true, 'Metrics')
 
-document.addEventListener('click', e => {
+document.addEventListener('click', e => { const b_ = e.target.closest('button')
+  if (b_ && !b_.dataset.tab) setTimeout(() => { b_.blur(); LATER = false; draw() }, 0)   // its click handled: its panel may be drawn again
   const t = e.target.closest('[data-tab]'); if (t) { RA.tab = t.dataset.tab; draw(); return }
   const b = e.target.closest('[data-act]'); if (!b) return
   if (b.dataset.act === 'export') { RA.exportText = JSON.stringify(RA.exported(RA.state), null, 1); draw(); const x = $('#exported'); if (x) x.select(); return }
