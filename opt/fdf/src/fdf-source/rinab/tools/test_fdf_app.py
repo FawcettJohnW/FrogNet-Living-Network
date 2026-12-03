@@ -295,6 +295,24 @@ try:
     check(p.returncode != 0 and not os.listdir(T + "/e/apps") and "databasehost-control" in p.stdout,
           "13 install with no databasehost-control named: nothing installed (%s)" % p.stdout.strip().splitlines()[-1:])
 
+    # [A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1] each machine's fdf-app writes (fdf-app, status, <guid>) to the SystemRam
+    # every fdfram.STATUS_S. A machine whose program has stopped (SIGSTOP: its sockets stay up, as a locked-up
+    # machine's do) stops writing, and fdfram.machines_now says it is not up; continued, it is up again.
+    import signal as _sig
+    victim = sorted(k for k in members if "/" not in k)[-1]; vg = "guid-" + victim
+    st0, _ = wait_for(lambda: (lambda m: m if len(m) >= 2 and vg in m and all(v["up"] for v in m.values()) else None)(fdfram.machines_now(sysr())), 20)
+    w0 = (st0 or {}).get(vg, {}).get("written", 0)
+    st1, _ = wait_for(lambda: (lambda m: m if m.get(vg, {}).get("written", 0) > w0 else None)(fdfram.machines_now(sysr())), 3 * fdfram.STATUS_S)
+    members[victim].send_signal(_sig.SIGSTOP)
+    down, down_s = wait_for(lambda: (lambda m: m if vg in m and not m[vg]["up"] and any(v["up"] for v in m.values()) else None)(fdfram.machines_now(sysr())), 6 * fdfram.STATUS_S)
+    members[victim].send_signal(_sig.SIGCONT)
+    back, _ = wait_for(lambda: (lambda m: m if m.get(vg, {}).get("up") else None)(fdfram.machines_now(sysr())), 4 * fdfram.STATUS_S)
+    check(bool(st0) and bool(st1) and bool(down) and bool(back) and isinstance((st0 or {}).get(vg, {}).get("mem_available_kb"), int),
+          "14b a machine says how it is every %d s: %d machines' status in the SystemRam, all up; %s's written again within %d s; its program stopped "
+          "with its sockets left up, it is not up %.0f s later (%s s behind the newest), the others still up; continued, it is up again (%s)"
+          % (fdfram.STATUS_S, len(st0 or {}), victim, 3 * fdfram.STATUS_S, down_s, (down or {}).get(vg, {}).get("age_s"), bool(back))
+          + ("" if st0 and st1 and down and back else " [first read %s; written again %s; not up %s; up again %s; members %s]" % (st0, bool(st1), bool(down), bool(back), sorted(members))))
+
     # [EACH_APP_ITS_OWN_SERVICE_V1] a second app on machine a, under its own service: it starts, stops and starts again,
     # and nothing of openeoc's on that machine changes -- not its RAMs' processes, not its tuples
     def of(app, v): return {c["instance"]: c["bag"] for c in live(sysr(), v, app + ".")}

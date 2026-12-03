@@ -6,7 +6,7 @@
 #   remove DELETE ?op=remove&id=N -> {"ok":true,"removed":0|1}   (needs the fdf-ram with "DELE" in the HTTP front)
 #   rina   POST ?op=rina {"op":"participants"} -> {"ok":true,"participants":[...]}
 # Errors are raised, never swallowed: the caller says what failed.
-import http.client, json, os, socket, sys, urllib.parse, urllib.request
+import http.client, json, os, socket, sys, time, urllib.parse, urllib.request
 
 API = "/FawcettInnovations.RINA.ram_interface.php"
 HOLD_S = 30.0
@@ -152,6 +152,36 @@ def role_ram(name, env_var):
     except FileNotFoundError:
         pass
     raise RamError("%s names no %s yet (the election has not run on this node)" % (hosts, name))
+
+
+STATUS_S = 5          # [A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1] how often a machine writes (fdf-app, status, <guid>)
+STATUS_MISSED = 3     # a machine whose status is this many writes older than the newest one in the same memory is not up
+
+
+def status_of_this_machine():
+    """how this machine is now: load, free memory, free disk, and its own clock"""
+    import shutil
+    mem = 0
+    with open("/proc/meminfo") as f:
+        for line in f:
+            if line.startswith("MemAvailable:"):
+                mem = int(line.split()[1])
+    return {"loadavg": round(os.getloadavg()[0], 2), "mem_available_kb": mem,
+            "disk_free_gb": round(shutil.disk_usage("/").free / 1e9, 1), "at": round(time.time(), 3)}
+
+
+def machines_now(rm=None):
+    """[A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1] {guid: its status, with "age_s" and "up"} from the (fdf-app, status)
+    tuples in the SystemRam. A tuple's age is taken on the SystemRam's own clock, against the newest status tuple there
+    (no machine's clock is compared with another's): a machine STATUS_MISSED writes behind the newest is not up."""
+    rm = rm or system_ram()
+    cells = [c for c in rm.read("fdf-app", "status") if c["bag"]]
+    newest = max([c["updated"] for c in cells] or [0])
+    out = {}
+    for c in cells:
+        age = newest - c["updated"]
+        out[c["instance"]] = dict(c["bag"], age_s=age, up=age <= STATUS_S * STATUS_MISSED, written=c["updated"])
+    return out
 
 
 def system_ram():

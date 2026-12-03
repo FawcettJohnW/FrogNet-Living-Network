@@ -54,6 +54,7 @@
 # and the tests; when nothing answers there it says so and its calls raise.
 #
 # A failure raises (ribbit.RibbitError names the RAM manager, the call and the cause). There is no second way to claim.
+import collections
 import contextlib
 import itertools
 import json
@@ -75,7 +76,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.22 2026-12-03a [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.23 2026-12-03b [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -153,6 +154,7 @@ class RibbitClaimStore:
         self._where = None                                    # where the one before this was
         self._host_started = None                             # and when its RAM host said it started (its stats cell)
         self.memory = None
+        self._kept = collections.deque()                      # (expiry, ticket) of each copy kept, in the order they were made
         self.slow = 0                                         # calls made again because the RAM host was there and slow
         self.pace = Pace(self.who)                            # [THE_SENDER_PACES_ITSELF_V1] how many calls it has in flight at once
         self._granted_read, self._granted_seen = threading.Condition(), (0, 0)
@@ -333,7 +335,7 @@ class RibbitClaimStore:
         self._cells[(service, variable, instance)] = (bag, own)
         self._in_the_memory(lambda m: m.write(service, variable, instance, bag, own=own))
 
-    def cells_after(self, service, variable, marks, wait_s=None):
+    def cells_after(self, service, variable, marks, wait_s=None, once=False):
         """the family's cells this participant has not been given yet, held until there are some (wait_s 0: what is
         there now). `marks` is the caller's: how far it has read in each memory this participant has been on. In a
         memory it has not read it begins at the beginning: what the others wrote again there is what it looks for."""
@@ -344,7 +346,7 @@ class RibbitClaimStore:
             return cells
         while True:
             cells = self._in_the_memory(read)
-            if cells or wait_s == 0:
+            if cells or wait_s == 0 or once:                  # once: one held read of wait_s, and what it brought (nothing, if nothing was written)
                 return cells
 
     def in_the_memory(self, call):
@@ -524,7 +526,7 @@ class RibbitClaimStore:
             if not bag:                                       # [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] its creator saw it granted to another: it is not this SARA's
                 self._mine.pop(("claim", c["instance"]), None)
             if bag and ("claim", bag["ticket"]) not in self._mine:
-                self._mine[("claim", bag["ticket"])] = {"ticket": bag["ticket"], "sha": bag["sha"], "exp": bag["exp"], "by": bag["by"], "bn": bag["bn"], "n": bag["claim"], "at": bag["at"]}
+                self._keeps({"ticket": bag["ticket"], "sha": bag["sha"], "exp": bag["exp"], "by": bag["by"], "bn": bag["bn"], "n": bag["claim"], "at": bag["at"]})
 
     def _creates(self):
         """this SARA creates tickets: from its first, it holds a read on ticketmanager and is told who each went to"""
@@ -580,11 +582,29 @@ class RibbitClaimStore:
             took.append(ms)
             t = r.get("ticket")
             if t:
-                self._mine[("claim", t["ticket"])] = {"ticket": t["ticket"], "sha": t["sha"], "exp": t["exp"], "by": t["by"], "bn": t["bn"], "n": t["claim"], "at": float(t["at"])}
+                self._keeps({"ticket": t["ticket"], "sha": t["sha"], "exp": t["exp"], "by": t["by"], "bn": t["bn"], "n": t["claim"], "at": float(t["at"])})
                 given.append(t)
         if len(given) == how_many:                            # a lot with nothing to give says nothing of the way there
             self.pace.took(how_many, time.monotonic() - began)
         return given, took
+
+    def _keeps(self, copy):
+        """[A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] (BABox, 3 Dec 2026: it had been given 1,200,000 tickets over
+        three races, kept its own copy of every one for the life of the process, and stopped answering.) This SARA's
+        own copy of a ticket it holds: kept to say the ticket again in a memory that replaces this one. A ticket past
+        its expiry is refused by any memory whoever holds it, so its copy is let go: ten minutes after its expiry."""
+        self._mine[("claim", copy["ticket"])] = copy
+        self._kept.append((float(copy["exp"]), copy["ticket"]))
+        past = time.time() - 600.0
+        while self._kept and self._kept[0][0] < past:
+            _, t = self._kept.popleft()
+            c = self._mine.get(("claim", t))
+            if c is not None and float(c["exp"]) < past:
+                del self._mine[("claim", t)]
+
+    def granted_so_far(self):
+        """how many of the tickets this SARA created it has read as granted (its read on ticketmanager)"""
+        return len(self._seen[1])
 
     def holds(self, tickets):
         """which of `tickets` this SARA holds, by its granted tuples -- the truth of it, whatever became of the answer to

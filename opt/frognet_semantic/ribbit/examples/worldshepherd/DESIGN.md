@@ -79,7 +79,46 @@ which kept the ticket as bookkeeping cells and read its state back as text on ev
 No acks, no copying things around." "Stop now and restart. You have the contract and the validation. The rest is now
 greenfield. Write it like a single machine multithreaded lockless system."
 
-## 0.22 (3 December 2026, 2026-12-03a): slow is not gone, and the sender paces itself -- read this first
+## 0.23 (3 December 2026, 2026-12-03b): a candidate is a machine that is up -- read this first
+
+What happened on John's nodes: BABox locked up during a 2,000,000-ticket race. Nobody could log in to it. It stayed in
+the list of claimants and every later run hung waiting for it. John: "Its system status should be out of date. Its
+capability tuple or whatever the base heartbeat in the system ram is. That's how you tell if the other machine is up and
+should be included as a candidate."
+
+What the code said before this: nothing in the SystemRam was written on a schedule by a machine. A capability tuple is
+written at start and when its slow part changes. The daemon and the proxy call `frognet_tuples.heartbeat`
+(`[NODE_HEARTBEAT_TS_V1]`), which is not in core. Everything that said "this machine is here" stood on its permanent
+socket, and a machine whose programs have stopped still has a kernel that keeps that socket up.
+
+There are three rules now.
+
+1. `[A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1]` (platform, fdf-app r66). Each machine's fdf-app writes
+   `(fdf-app, status, <guid>)` to the SystemRam every `fdfram.STATUS_S` (5 s): load, free memory, free disk, its name
+   and address. `fdfram.machines_now()` reads them. A tuple's age is taken against the newest status tuple in the same
+   memory, on the SystemRam's clock, so no machine's clock is compared with another's. A machine `STATUS_MISSED` (3)
+   writes behind the newest is not up. The door (`ram.php`) puts the same values and `up` in each machine's `node`,
+   and the Admin app's Nodes tab shows them with an Up column.
+2. `[A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1]` (`harness/race.py`). A claimant names its machine (its guid, from the
+   node's facts) in its `can` cell. The controller reads `fdfram.machines_now()` and a claimant whose machine is not
+   up, or has no status, or that names no machine while others do (a claimant from before 0.23), is printed as
+   `NOT A CANDIDATE` with the reason and left out. With no status tuple in the SystemRam at all the run is refused:
+   the nodes' fdf-app is older than r66.
+3. `[THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1]` (`harness/race.py`). The machine being up does not say the claimant
+   program is working. A claimant that has not said it is ready `SILENT_S` (10 s) after the last one that did is
+   printed as `NOT IN THIS RUN` and the run goes on. After the go, when every ticket is granted and a claimant has not
+   written its result 10 s after the last one that did, it is printed as `NOT HEARD FROM`, the controller says how
+   many tickets the tickets themselves say it was granted, and the verdict is given from the tickets.
+
+And one repair: `[A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1]`. A claimant kept its own copy of every
+ticket it was granted for the life of its process (to say it again in a memory that replaces this one). BABox had
+been granted about 1,200,000 over three runs. A copy is now let go ten minutes after its ticket's expiry. Whether
+this is what locked BABox up is not confirmed: nobody could get into it.
+
+Tests: `rinab/tools/test_fdf_app.py` check 14b (a machine's fdf-app stopped with SIGSTOP, sockets left up, is not up
+20 s later and up again when continued); `harness/test_a_candidate_is_a_machine_that_is_up.py`.
+
+## 0.22 (3 December 2026, 2026-12-03a): slow is not gone, and the sender paces itself
 
 John, 3 Dec 2026: "If we miss one, we miss it and the test fails. However, we didn't change RAM. ... the RAM host is
 only down when the permanent socket to the other computer is down, or when the program on the other side is not

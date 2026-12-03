@@ -81,6 +81,20 @@ p99. `--store sql` runs Brandon's own `PostgresClaimStore` on the same memory. `
 A SARA of your own on a node: `W python your_program.py`, in which `RibbitClaimStore()` with no address finds the RAM
 and follows it when it moves.
 
+## Which claimants a run is run with (0.23)
+
+A claimant is a candidate when its machine is up. Each node's fdf-app (r66 or later, from the platform installer)
+writes its status to the SystemRam every 5 s; a machine whose status is 15 s behind the newest one is not up. The
+controller prints one line for each claimant it leaves out, and why:
+
+    [race] controller: NOT A CANDIDATE: <claimant>: its machine <name> last wrote its status ... the machine is not up
+    [race] controller: NOT IN THIS RUN: <claimant>. It is present ... and has not said it is ready 10 s after the others did
+    [race] controller: NOT HEARD FROM: <claimant>. Every ticket is granted and it has not said what it holds ...
+
+The first is a machine that has stopped. The other two are a machine that is up with a claimant program that is not
+answering. With fdf-app older than r66 on the nodes there is no status to read and the controller says so and does
+not run. The Admin app's Nodes tab shows the same status, with an Up column.
+
 ## What is not in this tarball
 
 The acceptance study's failure injections (the memory replaced, a link split, two memories) run in the simulator

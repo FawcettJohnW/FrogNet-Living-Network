@@ -49,7 +49,7 @@
 // the network, typed by nobody. A device this node gave no lease has none here, and is told so.
 header('Content-Type: application/json');
 // [DOOR_SAYS_ITS_BUILD_V1] every answer says which door answered: the header, and "door" in the admin and roles answers
-const DOOR_BUILD = 'dc-door-2026-12-02-nodefacts1';   // [ROLE_ADMIN_V1]   // [COMMAND_CENTER_V1] the EOC is the Command Center in what it says   // [ROLES_ON_API_V1] [EOC_LEADS_V1] [TEAM_ON_SYSTEMRAM_V1]
+const DOOR_BUILD = 'dc-door-2026-12-03-nodestatus1';   // [ROLE_ADMIN_V1]   // [COMMAND_CENTER_V1] the EOC is the Command Center in what it says   // [ROLES_ON_API_V1] [EOC_LEADS_V1] [TEAM_ON_SYSTEMRAM_V1]
 // [SENSORS_BY_THE_DOOR_V1] the sensor store (api.php on databasehost.frognet) by the address this node's /etc/hosts gives
 // it: an app through the tunnel has no .frognet names (the phone's DNS is its carrier's), the address routes
 // [DOOR_SENSORS_FROM_HOSTS_V1] host_ip() reads the election's hosts file (FDF_HOSTS), the one source; the resolver is not
@@ -502,6 +502,14 @@ if ($op === 'read') {
     $last = role_sig($rows);
     // one row per installed machine (its capability tuples), each showing the one configuration; its answer in applied
     $pub = $best; unset($pub['_bag']); $machines = [];
+    // [A_MACHINE_SAYS_HOW_IT_IS_EVERY_FEW_SECONDS_V1] (fdf-app, status, <guid>): each machine's load, free memory and free disk,
+    // written by its own fdf-app every few seconds. Its age is taken against the newest status tuple in this memory (the
+    // SystemRam's own clock): a machine three writes behind the newest is not up.
+    $status = []; $newest = 0;
+    foreach ($all as $c) {
+        if (($c['variable'] ?? '') !== 'status' || !is_array($c['bag'] ?? null)) continue;
+        $status[(string)$c['instance']] = $c; $newest = max($newest, intval($c['updated'] ?? 0));
+    }
     foreach ($all as $c) {
         if (($c['variable'] ?? '') !== 'can' || strpos($c['instance'] ?? '', $app . '.') !== 0 || !is_array($c['bag'] ?? null)) continue;
         $g = (string)($c['bag']['guid'] ?? ''); if ($g === '' || isset($machines[$g])) continue;
@@ -510,6 +518,14 @@ if ($op === 'read') {
         $node = array_filter($c['bag'], function ($v, $k) { return is_scalar($v) && !in_array($k, ['guid', 'member', 'addr', 'placed_here'], true); }, ARRAY_FILTER_USE_BOTH);
         $machines[$g] = $pub + ['guid' => $g, 'member' => (string)($c['bag']['member'] ?? $g), 'addr' => (string)($c['bag']['addr'] ?? ''),
                                 'node' => (object)($node + ['written' => intval($c['updated'] ?? 0)])];
+        if (isset($status[$g])) {
+            $st = $status[$g]; $age = $newest - intval($st['updated'] ?? 0); $every = max(1, intval($st['bag']['every'] ?? 5));
+            $now = array_filter($st['bag'], function ($v, $k) { return is_scalar($v) && in_array($k, ['loadavg', 'mem_available_kb', 'disk_free_gb'], true); }, ARRAY_FILTER_USE_BOTH);
+            $machines[$g]['node'] = (object)($now + (array)$machines[$g]['node']);
+            $machines[$g]['node']->written = intval($st['updated'] ?? 0);
+            $machines[$g]['node']->up = $age <= 3 * $every ? 1 : 0;
+            $machines[$g]['node']->age_s = $age;
+        }
     }
     $applied = [];
     foreach ($all as $c) if (($c['variable'] ?? '') === 'applied' && strpos($c['instance'] ?? '', $app . '.') === 0 && is_array($c['bag'] ?? null)) $applied[] = $c['bag'];
