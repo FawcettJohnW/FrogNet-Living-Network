@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory -- design (0.12, 2026-11-30; first written for 0.9, 2026-11-25)
+# WorldShepherd SARA on the memory -- design (0.20, 2026-12-02: the section "0.20 ... the ticket model now" is current; first written for 0.9, 2026-11-25)
 
 Incumbent: Brandon Ray Davis's SARA, `github.com/Bdavis1390/Sara_pro`.
 - `main` (234ef0c, 7 Oct 2026): `deployments/sara_verified_local_v1`, three services on one machine. No network code.
@@ -78,6 +78,81 @@ can derive or just write your own thing. You can combine things so there's only 
 which kept the ticket as bookkeeping cells and read its state back as text on every call: "There should be no walks.
 No acks, no copying things around." "Stop now and restart. You have the contract and the validation. The rest is now
 greenfield. Write it like a single machine multithreaded lockless system."
+
+## 0.20 (2 December 2026): the ticket model now -- read this first; where the text below differs, this stands
+
+John re-specified the model on 2 December 2026 (his words are quoted in the code at each tag):
+
+- **A request for a ticket is an API call to the RAM manager** (`op=issue`). The caller "is nothing at that point --
+  not a claimant or anything". The call creates the ticket object in `worldshepherd-ram` and writes
+  `(worldshepherd, ticket, <ticket>)`.
+- **Claimants hold a standing read on the tickets** (`[A_CLAIMANT_HOLDS_A_STANDING_READ_ON_THE_TICKETS_V1]`,
+  `ribbit_claim_store.Offered`, the platform's standing read: one request, the memory gives each ticket as it is
+  created). Every claimant with a standing read is given the ticket.
+- **A claim is another API call** (`op=claim`). The ticket takes the first; every later call fails. No claim is
+  answered from a local copy (`[NOBODY_READS_EVERY_TICKET_V1]`).
+- **The winner is granted its ticket** (`[THE_WINNER_IS_GRANTED_ITS_TICKET_V1]`): the ticket writes
+  `(ticketmanager, <winner>, <ticket>)` `{"ticket","sha","exp","by","bn","claim","at"}`. The winner's read on
+  `(ticketmanager, <itself>)` gives it "just enough to construct the object": its local copy exists only once it owns
+  the ticket. The creator reads `ticketmanager` to learn who won. Nobody but the ticket writes there.
+- **While a claimant takes in what it won, its standing read is suspended** (`with offers.working():`): "giving other
+  machines a chance and evening out processing". Suspended, it is given nothing and the memory does not count it a
+  reader of the tickets. Resumed, it reads on from where it stopped.
+- **No reader means no claimant is available** (`[WHEN_NO_READER_V1]`, a platform feature, below). What `op=issue`
+  does then is the ticket family's policy, chosen by the Role's admin: hold (the ticket is created and given to the
+  first claimant back), drop (not created; the caller is told `"dropped": true`), error (not created; 409 `ENOREADER`).
+- **After a failover only tickets somebody holds are brought forward**
+  (`[ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1]`): each claimant says the tickets it owns again (`op=again`,
+  one line a ticket, from its local copies). "Tickets not claimed are not brought forward after a split or merge. Why
+  would they be?" The creator asserts nothing. A ticket not there in the new memory answers a claim `unknown`
+  (`[A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1]`).
+- **Nothing is retried** above TCP (`[A_CALL_IS_MADE_ONCE_V1]`).
+
+| truth | owner (its one writer) | where it lives | readers, and their trigger |
+|---|---|---|---|
+| the ticket: digest, expiry, creator, winner | the ticket | one record in `worldshepherd-ram`, found by its id | `op=status` |
+| that a ticket was created | the ticket | `(worldshepherd, ticket, <ticket>)` `{"sha","exp","by","bn"}` | every claimant: a standing read on the service |
+| that a ticket was granted | the ticket | `(ticketmanager, <winner>, <ticket>)` | its winner (read on its own family) and its creator (read on `ticketmanager`) |
+| the tickets I own | the claimant | in its own process, made from the grant | itself, to say them again after a failover |
+| what a write does when nobody reads the family | the Role's admin | the Role's setting `families`, given to the RAM host by fdf-app | the memory, at each write |
+
+Measured in the sandbox (one RAM host, one claimant beside it, one 100 ms away, `harness/race.py`):
+
+| | near claimant | far claimant |
+|---|---|---|
+| 40,000 tickets, taking one in costs nothing | won 40,000 in 7.8 s | won 0 in 10.5 s |
+| 4,000 tickets, taking one in costs 1 ms (`--work-ms 1`) | won 2,374 in 2.9 s | won 1,626 in 3.0 s |
+
+The share follows who is free, not equal counts: a machine beside the RAM host hears of a ticket first and wins it
+whenever it is not working.
+
+### `[WHEN_NO_READER_V1]`: a Role names the families it sets; its admin says what a write does when nobody reads
+
+John, 2 Dec 2026: "It kind of makes sense for the Role to, as part of its definition, identify the tuple families it
+sets, and those can be designated by the admin as 'Hold for first available', 'Drop if none available', and 'Error if
+none available'."
+
+- `role.json` `"families": [{"service","variable" ("*": every family of the service),"sets","when_no_reader"}]`
+  (`fdf_role.Role.families`).
+- `fdf-app` writes `app-<app>-<ram>.families` (the definition's, overlaid by the configuration's own setting
+  `families: {"SERVICE.VARIABLE": "hold|drop|error"}`), starts the RAM host with `RIBBIT_FAMILIES=<that file>`, and on
+  adopting a configuration that changes it rewrites the file and sends the RAM host SIGHUP. The memory is kept.
+- The memory counts the reads on each family (`ram_memory.hpp`: a held read while it is parked, a standing read while
+  it is not suspended). A client's write into a family with no read is written (hold), not written and answered as
+  written (drop), or refused 409 `ENOREADER` (error). Something said again as it was before a failover is written
+  whoever reads (`ramm::WrittenAsItWas`).
+- The RAM host says its families in its stats cell (`"families"`). The Admin app's **Tuple families** panel
+  (`role-admin/ui/admin.js`) lists them with the three choices and what is in force; Apply sets the Role's setting.
+- Tests: `rinab/tools/test_fdf_app.py` check 22 (through the Admin page, checked at the RAM host).
+
+### `[A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1]` (ribbit-platform 0.79)
+
+A reader suspends and resumes its standing read: wire op `0x7A` (u8 on, u16 service, u16 variable), C++
+`frogram::Memory::follow_hold`, library `kr_follow` / `kr_follow_next` / `kr_follow_hold`, Python
+`Memory.standing(service, variable, after)` -> `Standing.cells() / suspend() / resume()`. The answer to a suspend is
+sent after any rows the read was already giving. Measured: 218 microseconds a suspend/resume pair on one machine.
+
+## Before 0.19 (kept for the reasoning; superseded where it differs from the section above)
 
 | truth | owner (its one writer) | where it lives | how it changes |
 |---|---|---|---|

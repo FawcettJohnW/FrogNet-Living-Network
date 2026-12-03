@@ -1341,6 +1341,25 @@ No retries above TCP (John, 2 Dec 2026: "There shouldn't be anymore retries in t
 retries."): a call that is not answered in its time is its caller's to know, once. Only a memory that is gone sends a
 participant to the next memory (`[A_CALL_IS_MADE_ONCE_V1]`, WorldShepherd's `ribbit_claim_store.py`).
 
+`[WHEN_NO_READER_V1]` (2 Dec 2026, ribbit-platform 0.78; John: "It kind of makes sense for the Role to, as part of its
+definition, identify the tuple families it sets, and those can be designated by the admin as 'Hold for first
+available', 'Drop if none available', and 'Error if none available'."). A Role's `role.json` names the tuple families
+it sets (`"families"`, `fdf_role.Role.families`). The memory counts the reads on each family (`ram_memory.hpp`); a
+client's write into a family nobody reads is held (written; the default and what every family did before), dropped
+(not written, the writer told nothing) or refused (409 `ENOREADER`). The writer never learns who reads. `fdf-app`
+gives the RAM host the policies in the file named by `RIBBIT_FAMILIES` and sends it SIGHUP when the admin changes one;
+the RAM host says them in its stats cell; the Admin app's **Tuple families** panel (`role-admin/ui/admin.js`) is where
+the admin chooses. Do not build a producer that looks up its consumers: this is the one thing a writer may know, and
+the memory tells it.
+
+`[A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1]` (2 Dec 2026, ribbit-platform 0.79). A participant that takes work from
+a family holds a standing read on it (`Memory.standing()` in `rinab/kart/ribbit.py`, `frogram::Memory::follow`) and
+suspends it while it works (`Standing.suspend()` / `resume()`, `follow_hold`): suspended it is given nothing and is not
+counted a reader, so the work goes to whoever is free and "nobody available" is something the memory can see. That is
+how work is shared with no dispatcher. WorldShepherd's tickets are the worked example
+(`ribbit/examples/worldshepherd/DESIGN.md`, section "0.20"): a ticket is created by a call to the RAM manager, given to
+every claimant with a standing read, claimed by a call, and the first claim wins.
+
 | You want | Read |
 |---|---|
 | The normative contract | `technicalhome.html` and the twenty `spec-*.html` documents |

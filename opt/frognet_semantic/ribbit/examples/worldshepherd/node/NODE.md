@@ -46,6 +46,12 @@ name and password, which are checked on the device. It shows the configuration, 
 the RAM is served, and the RAM host's stats as they change; **Change RAM host** names the machine that serves the
 RAM, or gives it back to the calculation.
 
+**Tuple families** (since 0.20) lists the tuple families WorldShepherd sets -- `worldshepherd.ticket`, a ticket as it
+is created -- and for each what happens when no claimant holds a read on it at that moment: *Hold for first
+available* (the ticket is created and the first claimant back is given it; the default), *Drop if none available*
+(it is not created, and its creator is told so), *Error if none available* (creating it fails). Apply sends the
+choice to every machine; the column "In force at the RAM host" shows when the RAM host has it. The memory is kept.
+
 `W` below is `/opt/frognet_semantic/ribbit/examples/worldshepherd/node/worldshepherd`.
 
 ## Run
