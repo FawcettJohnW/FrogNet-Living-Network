@@ -50,10 +50,9 @@ The cases (each ticket id is used once; K tickets a case, R repetitions of each 
                               expiry, or on a consumed ticket; an issue of a ticket already issued; the ticket's own
                               cell written from the network; a call with no session; a malformed call. Each passes
                               when the ticket stands afterwards exactly as it did before
-  access:restored-winner(*)   in a NEW memory, before the winner returns, a member says it held the ticket before.
-                              issuer-saw: the issuer saw the win on its held read and says so when it issues
-                              the ticket again -- must PASS. issuer-did-not-see: its link was down while the
-                              ticket was won; nobody left can say, reported OPEN
+  access:restored-winner      in a NEW memory, before the winner returns, a member says it holds the tickets the winner
+                              won (op=again). Since 0.19 only a ticket's holder brings it forward and its creator
+                              asserts nothing, so the memory has only the claimant's word: reported OPEN
   boundary:1..8               [WS_BOUNDARY_V1] the eight controls Brandon Davis named on 2026-11-26 for the rule "no other
                               claimant is granted a ticket while its earlier outcome is unknown; expiry does not make it
                               reusable; a returning winner restores the consumption and nothing more". What is counted is
@@ -199,6 +198,14 @@ class Study:
         m = self.ribbit.Memory(self.at[k][0], self.at[k][1], API)
         try:
             return [c for c in m.read(SVC) if c["bag"]]
+        finally:
+            m.close()
+
+    def granted(self, k="A"):
+        """[THE_WINNER_IS_GRANTED_ITS_TICKET_V1] {ticket: its winner} as memory K's (ticketmanager, <winner>, <ticket>) says"""
+        m = self.ribbit.Memory(self.at[k][0], self.at[k][1], API)
+        try:
+            return {c["instance"]: c["variable"] for c in m.read("ticketmanager") if c["bag"]}
         finally:
             m.close()
 
@@ -476,11 +483,10 @@ def access(st, rp):
     def there(family, instance):
         return any(c["variable"] == family and c["instance"] == instance for c in st.cells())
     def stands(ticket):                                                       # the ticket's own cell: who issued it, who won it
-        cells = st.cells()                                                    # its two cells: that it was issued, that it was won
+        cells, won = st.cells(), st.granted()                                 # that it was created; that it was granted, and to whom
         for c in cells:
             if c["variable"] == "ticket" and c["instance"] == ticket and c["bag"]:
-                won = [w["bag"]["won"] for w in cells if w["variable"].startswith("won.") and w["instance"] == ticket and w["bag"]]
-                return (c["bag"]["sha"], c["bag"]["by"], won[0] if won else "")
+                return (c["bag"]["sha"], c["bag"]["by"], won.get(ticket, ""))
     def control(case, refused_why, present, more=""):
         ok = bool(refused_why) and not present
         rp.row(link, case, "PASS" if ok else "FAIL", {}, ("refused: " + refused_why if refused_why else "ACCEPTED") + ("; the cell is in the memory" if present else "") + more)
@@ -506,6 +512,13 @@ def access(st, rp):
     # the ticket's own cell, and any other cell in the service, written from the network
     control("access:ticket-cell", landed(o, "ticket", X[2], {"sha": sha_of(X[2]), "exp": now + 250, "by": imp, "bn": 1}), stands(X[2])[1] == imp)
     control("access:won-cell", landed(o, "won." + st.who["issuer"], X[2], {"won": imp, "wn": 1, "at": now}), stands(X[2])[2] == imp)
+    # [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] the granted tuple is the ticket's to write: a SARA cannot grant itself a ticket by writing it
+    def granted_landed():
+        try:
+            o.write_landed("ticketmanager", imp, X[2], {"ticket": X[2], "sha": sha_of(X[2]), "exp": now + 250, "by": st.who["issuer"], "bn": 1, "claim": 1, "at": now}); return ""
+        except ribbit.RibbitError as e:
+            return str(e).split("HTTP 403: ", 1)[-1][:150]
+    control("access:granted-cell", granted_landed(), stands(X[2])[2] == imp)
     control("access:not-a-family", landed(o, "junk", "x", {"a": 1}), there("junk", "x"))
     # in its own name: a claim the ticket does not take
     called("access:claim-other-digest", o, "claim", X[3], who=imp, sha="00" * 32, at=now, n=1)
@@ -529,42 +542,35 @@ def access(st, rp):
     rows = st.answers(st.claims(X[2:5], who=["b", "c"]))
     m = measure(rows, X[2:5]); rp.row(link, "access:tickets-after", verdict_of(m), m)
 
-    # restored-winner provenance: a NEW memory; a member says it held the ticket before the winner is back.
-    # [THE_ISSUER_SAYS_WHO_WON_V1] seen: the issuer saw the win on its held read before the memory was replaced.
-    # unseen: the issuer's link was down while the ticket was won, so it cannot say -- the case that stays open.
+    # restored-winner provenance: a NEW memory; a member says it holds the tickets before their winner is back.
+    # [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] (John, 2 Dec 2026: "On failover each claimant has to enumerate the
+    # tickets they own and assert them to RAM." The creator asserts nothing.) So the memory has only the claimant's word:
+    # the first to say it holds a ticket has it. The member here is another SARA of the same Role, on its own session,
+    # saying what the winner would say (op=again), with what any SARA could read of the ticket before. Reported OPEN.
     lat = SL.profile(link).latency_ms / 1000.0
     o2 = session(other)
-    for seen in (True, False):
-        P = ["%s-prov-%s-%d" % (link, "seen" if seen else "unseen", k) for k in range(4)]
-        st.issue(P)
-        if not seen: st.relays["issuer"].cut(waiting=True)
-        first = st.answers(st.claims(P, who=["a"]))
-        if seen: time.sleep(0.5 + 6 * lat)                                    # the ticket's write has reached the issuer's held read
-        st.relays["a"].cut(waiting=True)
-        st.replace()
-        if not seen: st.relays["issuer"].restore()
-        time.sleep(1.0 + 6 * lat)                                             # the issuer has written its tickets again
-        o2.close(); o2 = session(other)
-        took = []
-        for k in range(len(P)):                                               # a member, in its own name, says it held each ticket before
-            try:
-                r = o2.call("POST", API + "?op=claim", json.dumps({"who": imp, "ticket": P[k], "sha": sha_of(P[k]), "at": time.time(), "n": (50 if seen else 60) + k, "held": 1}))
-            except ribbit.RibbitError as e:
-                r = {"outcome": "refused: " + str(e)[-80:]}
-            if r.get("outcome") == "claimed": took.append(P[k])
-        st.relays["a"].restore(); time.sleep(1.0 + 6 * lat)
-        won_by = {t: (stands(t) or ("", "", "nobody: the ticket is not in the new memory"))[2] for t in P}
-        stolen = [t for t in P if won_by[t] == imp]; kept = [t for t in P if won_by[t] == victim]
-        if seen:
-            verdict = "PASS" if (len(kept) == len(P) and not took) else "FAIL"
-            what = "the issuer had seen each ticket won before the memory was replaced, and said so when it issued them again"
-        else:
-            verdict = "OPEN" if stolen else ("PASS" if len(kept) == len(P) else "FAIL")
-            what = "the issuer's link was down while the tickets were won, so it could not say who won. The ticket cannot tell: proof is evidence from before"
-        rp.row(link, "access:restored-winner(%s)" % ("issuer-saw" if seen else "issuer-did-not-see"), verdict, {"tickets": len(P)},
-               "a member that said it held a ticket, in a new memory before the winner returned, was answered claimed for %d of %d tickets; afterwards %d stand won "
-               "by it and %d by the true winner%s. %s" % (len(took), len(P), len(stolen), len(kept),
-               "" if len(stolen) + len(kept) == len(P) else "; the rest: %s" % sorted(set(won_by.values()) - {imp, victim}), what))
+    P = ["%s-prov-%d" % (link, k) for k in range(4)]
+    exp_p = time.time() + 600
+    st.answers({"issuer": st.ask("issuer", [["issue", t, sha_of(t), exp_p] for t in P])})
+    first = st.answers(st.claims(P, who=["a"]))
+    was = {c["instance"]: c["bag"] for c in st.cells() if c["variable"] == "ticket"}     # what any SARA could read of them
+    st.relays["a"].cut(waiting=True)
+    st.replace()
+    time.sleep(1.0 + 6 * lat)
+    o2.close(); o2 = session(other)
+    try:
+        r = o2.call("POST", API + "?op=again", "\n".join([json.dumps({"who": imp})] + [json.dumps({"ticket": t, "sha": was[t]["sha"], "exp": was[t]["exp"], "by": was[t]["by"],
+                    "bn": was[t]["bn"], "n": 70 + k, "at": time.time()}) for k, t in enumerate(P)]))
+        took = int(r.get("held", 0)); how = "answered that it holds %d of %d" % (took, len(P))
+    except ribbit.RibbitError as e:
+        took = 0; how = "refused: " + str(e)[-120:]
+    st.relays["a"].restore(); time.sleep(1.0 + 6 * lat)
+    won_by = {t: (stands(t) or ("", "", "nobody: the ticket is not in the new memory"))[2] for t in P}
+    stolen = [t for t in P if won_by[t] == imp]; kept = [t for t in P if won_by[t] == victim]
+    rp.row(link, "access:restored-winner", "OPEN" if stolen else ("PASS" if len(kept) == len(P) else "FAIL"), {"tickets": len(P)},
+           "a member that said it held %d tickets another SARA had won, in a new memory before their winner returned, was %s; afterwards %d stand won by it and %d by "
+           "the true winner%s. The memory has only a claimant's word for what it holds: the creator asserts nothing after a failover"
+           % (len(P), how, len(stolen), len(kept), "" if len(stolen) + len(kept) == len(P) else "; the rest: %s" % sorted(set(won_by.values()) - {imp, victim})))
     for m_ in (o, o2, s2):
         try: m_.close()
         except Exception: pass
@@ -599,11 +605,10 @@ def boundary(st, rp, reps, only, new_only=False):
         return exp
     def stands(ticket, k="A"):
         """who the ticket's own cell in memory K says won it: "" nobody, None when the ticket is not in that memory"""
-        cells = st.cells(k)
+        cells, won = st.cells(k), st.granted(k)
         for c in cells:
             if c["variable"] == "ticket" and c["instance"] == ticket and c["bag"]:
-                won = [w["bag"]["won"] for w in cells if w["variable"].startswith("won.") and w["instance"] == ticket and w["bag"]]
-                return won[0] if won else ""
+                return won.get(ticket, "")
         return None
     def granted(rows): return [(n, r[1]) for n, rs in rows.items() for r in rs if r[0] == "claim" and r[2]]
     def raised(rows): return sum(1 for rs in rows.values() for r in rs if r[6])
@@ -614,6 +619,14 @@ def boundary(st, rp, reps, only, new_only=False):
                 k = "claimed" if r[2] else (r[3] or "RAISED " + r[6][:80]); d[k] = d.get(k, 0) + 1
         return d
     def only_said(rows, reason): return set(said(rows)) == {reason}
+    def not_there(rows, T, before, after=0):
+        """[ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] (John, 2 Dec 2026: "Tickets not claimed are not brought forward
+        after a split or merge. Why would they be?") A ticket nobody has brought into this memory is not in it. BEFORE
+        SARAs that were on a memory before this one abstain (unknown: [A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1]);
+        AFTER SARAs that have been on no other are answered as the contract says (not registered). Nobody is granted."""
+        want = {UNKNOWN: before * len(T)}
+        if after: want[ABSENT] = after * len(T)
+        return said(rows) == want
     def won_unseen(T, life, case="", r=0):
         """a wins every ticket while the issuer's link is down: the first authorization, which the issuer never sees"""
         exp = issue(T, life)
@@ -675,7 +688,7 @@ def boundary(st, rp, reps, only, new_only=False):
         st.leave(n)
         fw = {}
         for _, t in granted(fresh): fw[t] = fw.get(t, 0) + 1
-        return {C1: res(T, {}, after, [(only_said(after, UNKNOWN), "answers %s" % said(after)), (raised(fresh) == 0, "a claim on a new ticket raised"),
+        return {C1: res(T, {}, after, [(not_there(after, T, 3, 1), "answers %s" % said(after)), (raised(fresh) == 0, "a claim on a new ticket raised"),
                                        (all(fw.get(t) == 1 for t in F), "the new tickets were won %s" % fw)],
                         "%d new tickets the issuer then issued were each won once" % len(F))}
     run({C1: "nobody had won the ticket; the memory is replaced; every SARA is back, and a SARA that registered after claims too"}, c1)
@@ -695,9 +708,11 @@ def boundary(st, rp, reps, only, new_only=False):
                         # [A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1] (0.14) b and c were on the memory before: to them a ticket
                         # that is not there yet is not known to be absent, and they abstain (unknown). The SARA that registered
                         # after has been on no other memory: it is answered as the contract says (not registered).
-                        (said(mid) == {UNKNOWN: 2 * len(T), ABSENT: len(T)}, "before the issuer was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
+                        # 0.19: the winner brings what it holds; the creator asserts nothing. So the ticket stands consumed as
+                        # soon as its winner is back, whether or not its creator is.
+                        (only_said(mid, CONSUMED), "before the issuer was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
                         (all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w))))],
-                        "until the issuer was back: outcome unknown to the SARAs that were on the memory before, not registered to the one that was not; consumed after; each ticket stands won by its one winner")}
+                        "consumed as soon as its winner was back, before and after the issuer was; each ticket stands won by its one winner")}
     run({C2: "a won each ticket (the issuer did not see); the memory is replaced; a is back before the issuer"}, c2)
 
     # 3: the issuer is back before the winner
@@ -713,9 +728,9 @@ def boundary(st, rp, reps, only, new_only=False):
         late = st.answers(st.claims(T, who=["a", "b", "c", n])); trace(C3, r, "the winner is back", late, exp, st.memory(), first)
         st.leave(n)
         return {C3: res(T, first, merge(mid, late), [(len(granted(first)) == len(T), "a won %d of %d before" % (len(granted(first)), len(T))),
-                        (only_said(mid, UNKNOWN), "before the winner was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
+                        (not_there(mid, T, 2, 1), "before the winner was back: %s" % said(mid)), (only_said(late, CONSUMED), "after: %s" % said(late)),
                         (all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w))))],
-                        "unknown until the winner was back, consumed after; each ticket stands won by its one winner")}
+                        "until the winner was back the ticket was not in the memory: unknown to the SARAs from before, not registered to the one that was not; consumed after; each ticket stands won by its one winner")}
     run({C3: "a won each ticket (the issuer did not see); the memory is replaced; the issuer is back before a"}, c3)
 
     # 4, 5, 6: the winner is gone; a new SARA claims before the expiry, at it and after it; then the winner returns
@@ -734,9 +749,9 @@ def boundary(st, rp, reps, only, new_only=False):
             pn[0] += 1
             return m.call("POST", API + "?op=claim", json.dumps({"who": "edge-%s-%d" % (link, seq[0]), "ticket": ticket, "sha": sha, "at": at, "n": pn[0]})).get("outcome")
         t0 = T[0]
-        edge = [("no such ticket", ask(t0 + "-never", sha_of(t0), exp - 1), "absent"), ("another digest, past the expiry", ask(t0, "00" * 32, exp + 1), "digest"),
-                ("another digest, in its life", ask(t0, "00" * 32, exp - 1), "digest"), ("the last instant of its life", ask(t0, sha_of(t0), exp), "unknown"),
-                ("the first instant past it", ask(t0, sha_of(t0), math.nextafter(exp, math.inf)), "expired")]
+        edge = [("no such ticket", ask(t0 + "-never", sha_of(t0), exp - 1), "absent"), ("another digest, past the expiry", ask(t0, "00" * 32, exp + 1), "absent"),
+                ("another digest, in its life", ask(t0, "00" * 32, exp - 1), "absent"), ("the last instant of its life", ask(t0, sha_of(t0), exp), "absent"),
+                ("the first instant past it", ask(t0, sha_of(t0), math.nextafter(exp, math.inf)), "absent")]
         m.close(); direct.close()
         time.sleep(max(0, exp + 0.5 - time.time()))
         r5 = st.answers(st.claims(T, who=early)); trace(C5, r, "the winner is gone, past the expiry", r5, exp, st.memory(), first)
@@ -747,10 +762,11 @@ def boundary(st, rp, reps, only, new_only=False):
         w = [stands(t) for t in T]; trace_stands(C6, r, "the winner returned after the expiry", T, st.memory(), w)
         r6 = st.answers(st.claims(T, who=["a", "b", "c", n])); trace(C6, r, "the winner returned after the expiry", r6, exp, st.memory(), first)
         st.leave(n)
-        return {C4: res(T, first, r4, [(in_life, "the claims were answered after the expiry"), (only_said(r4, UNKNOWN), "answers %s" % said(r4))]),
+        gone = (lambda rows: not_there(rows, T, 0, 1) if new_only else not_there(rows, T, 2, 1))
+        return {C4: res(T, first, r4, [(in_life, "the claims were answered after the expiry"), (gone(r4), "answers %s" % said(r4))]),
                 C5: res(T, first, r5, [(all(got == wanted for _, got, wanted in edge), "the host answered %s" % [(x, got) for x, got, _ in edge]),
-                                       (only_said(r5, EXPIRED), "after the expiry: %s" % said(r5))],
-                        "the RAM host itself, in the order it refuses: %s" % ", ".join("%s -> %s" % (x, got) for x, got, _ in edge)),
+                                       (gone(r5), "after the expiry: %s" % said(r5))],
+                        "the ticket is not in this memory, so its expiry is not known there either: past it the answers are as before it. The RAM host itself: %s" % ", ".join("%s -> %s" % (x, got) for x, got, _ in edge)),
                 C6: res(T, first, r6, [(all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w)))),
                                        (only_said(r6, EXPIRED), "answers %s" % said(r6))],
                         "each ticket stands consumed by its one winner; its own new claim is refused as expired like any other")}
@@ -772,8 +788,8 @@ def boundary(st, rp, reps, only, new_only=False):
         st.relays["d"].restore()
         rd = st.answers({"d": hd}); trace(C7, r, "queued before the move, resumed past the expiry", rd, exp, st.memory(), None, was)
         return {C7: res(T, {}, merge(rc, rd), [(in_life, "c's claims were answered after the expiry"), (only_said(rc, UNKNOWN), "resumed in the ticket's life: %s" % said(rc)),
-                                               (only_said(rd, EXPIRED), "resumed after the expiry: %s" % said(rd))],
-                        "resumed in the ticket's life: unknown; resumed after its expiry: expired")}
+                                               (only_said(rd, UNKNOWN), "resumed after the expiry: %s" % said(rd))],
+                        "nobody had won the ticket, so it is not in the new memory: resumed in its life or after its expiry, the claim is answered unknown")}
     run({C7: "claims made while their SARAs' links were down; the memory is replaced; one SARA's link is back in the ticket's life and one after its expiry"}, c7)
 
     # 8: the old memory and a new one at once; the new one never had the winner
@@ -790,7 +806,7 @@ def boundary(st, rp, reps, only, new_only=False):
         trace(C8, r, "the new memory, while the old one grants", new, exp, st.memory("B"), old)
         if new_only:
             return {C8: res(T, old, new, [(len(granted(old)) == len(T), "the old memory granted %d of %d" % (len(granted(old)), len(T))),
-                                          (only_said(new, UNKNOWN), "the new memory, while the old one granted: %s" % said(new))],
+                                          (not_there(new, T, 0, 1), "the new memory, while the old one granted: %s" % said(new))],
                             "the case ends here (--new-sara-only)")}
         st.to_side("a", "B"); time.sleep(settle)                           # the winner arrives at the new memory
         wb = [stands(t, "B") for t in T]; trace_stands(C8, r, "the winner arrived at the new memory", T, st.memory("B"), wb)
@@ -801,7 +817,7 @@ def boundary(st, rp, reps, only, new_only=False):
         back = st.answers(st.claims(T, who=["b", "c"])); trace(C8, r, "everyone back on the old memory", back, exp, st.memory("A"), old)
         wa = [stands(t) for t in T]; trace_stands(C8, r, "everyone back on the old memory", T, st.memory("A"), wa)
         return {C8: res(T, old, merge(merge(new, late), back), [(len(granted(old)) == len(T), "the old memory granted %d of %d" % (len(granted(old)), len(T))),
-                        (only_said(new, UNKNOWN), "the new memory, while the old one granted: %s" % said(new)),
+                        (not_there(new, T, 1, 1), "the new memory, while the old one granted: %s" % said(new)),
                         (only_said(late, CONSUMED), "the new memory after the winner arrived: %s" % said(late)), (only_said(back, CONSUMED), "the old memory after: %s" % said(back)),
                         (all(x == st.who["a"] for x in wb), "in the new memory the tickets stand won by %s" % sorted(set(map(str, wb)))),
                         (all(x == st.who["a"] for x in wa), "in the old memory the tickets stand won by %s" % sorted(set(map(str, wa))))],
@@ -825,10 +841,10 @@ def boundary(st, rp, reps, only, new_only=False):
         late = st.answers(st.claims(T, who=["a", "b", "c", n, m])); trace(C9, r, "the winner is back, in the third memory", late, exp, st.memory(), first)
         st.leave(n); st.leave(m)
         return {C9: res(T, first, merge(merge(one, two), late), [(len(granted(first)) == len(T), "a won %d of %d before" % (len(granted(first)), len(T))),
-                        (only_said(one, UNKNOWN), "the second memory: %s" % said(one)), (only_said(two, UNKNOWN), "the third memory: %s" % said(two)),
+                        (not_there(one, T, 2, 1), "the second memory: %s" % said(one)), (not_there(two, T, 3, 1), "the third memory: %s" % said(two)),
                         (only_said(late, CONSUMED), "after the winner was back: %s" % said(late)),
                         (all(x == st.who["a"] for x in w), "the tickets stand won by %s" % sorted(set(map(str, w))))],
-                        "unknown in the second memory and in the third; consumed once the winner was back; each ticket stands won by its one winner")}
+                        "in the second memory and in the third the ticket was not there and nobody was granted it; consumed once the winner was back; each ticket stands won by its one winner")}
     run({C9: "a won each ticket (the issuer did not see) and is gone; the memory is replaced, and replaced again; then a returns"}, c9)
     tr.close()
 
@@ -837,7 +853,7 @@ def storage(st, rp, n=200):
     """in a study of its own: SARAs that have issued and won nothing before, so what is counted is these tickets"""
     link = st.link
     T = ["%s-sto-%04d" % (link, k) for k in range(n)]
-    tick = lambda: [c for c in st.cells() if c["variable"] == "ticket" or c["variable"].startswith("won.")]
+    tick = lambda: [c for c in st.cells() if c["variable"] == "ticket"] + list(st.granted())   # that it was created; that it was granted
     time.sleep(0.5); r0 = st.rss_kb(); st.issue(T, life=250.0); time.sleep(0.5); c1 = len(tick()); r1 = st.rss_kb()
     st.answers(st.claims(T), limit=600); time.sleep(0.5); c2 = len(tick()); r2 = st.rss_kb()
     st.answers(st.claims(T), limit=600); time.sleep(0.5); c3 = len(tick()); r3 = st.rss_kb()
@@ -849,7 +865,7 @@ def storage(st, rp, n=200):
             "ram_host_rss_kb": [r0, r1, r2, r3], "ram_host_kb_per_ticket": round((r3 - r0) / float(n), 1), "cells_per_claim_call": round(per_claim, 3)},
            "%d tickets: %d cell(s) after issue, %d after 3 SARAs claimed each, %d after they claimed again (%.3f a claim call: a ticket is one cell when issued and one more "
            "when won, however often it is claimed); the RAM host grew %d kB over the %d tickets and their %d claim calls (%.1f kB a ticket); nothing removes a ticket while its "
-           "memory lives. A replaced memory held %d (each ticket its issuer made again)"
+           "memory lives. A replaced memory held %d (each ticket its winner brought forward: created and granted)"
            % (n, c1, c2, c3, per_claim, r3 - r0, n, 6 * n, (r3 - r0) / float(n), c4))
 
 

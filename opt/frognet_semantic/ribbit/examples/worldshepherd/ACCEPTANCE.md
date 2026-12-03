@@ -1,5 +1,26 @@
 # WorldShepherd on the memory: the acceptance study
 
+## 0.20 (2 December 2026): the study on the re-specified ticket model
+
+The rule changed (`DESIGN.md`, section "0.20"): only a ticket somebody holds is brought into a new memory, by its
+holder; the creator asserts nothing. The study's expectations were brought to that rule
+(`simulation/worldshepherd_acceptance.py`); what it measures is unchanged. Run of 2 December 2026, link `lan`,
+`--skip-long`: 34 PASS, 1 OPEN, `RESULT PASS`.
+
+- In all nine boundary cases: 0 granted where the outcome was unknown, 0 second authorizations, 0 raised.
+- A ticket nobody has brought into a memory is not in it. A SARA that was on a memory before is answered *unknown*; a
+  SARA that has been on no other is answered *not registered*. Neither is granted. This holds past the ticket's
+  expiry too, because the memory that does not have the ticket does not have its expiry (cases 5 and 7 used to say
+  *expired* there).
+- A ticket stands consumed as soon as its winner is back, whether or not its creator is (case 2).
+- `access:granted-cell` (new): a SARA that writes `(ticketmanager, <itself>, <ticket>)` is refused.
+- `access:restored-winner` is **OPEN**: a member that said, in a new memory before the winner returned, that it held
+  4 tickets another SARA had won was answered that it holds 4 of 4, and they stand won by it. The memory has only a
+  claimant's word for what it holds. Before 0.19 the creator said who it had seen win, which closed this when the
+  creator had seen it.
+
+Everything below describes the study on the earlier builds.
+
 This is the study Brandon Davis (WorldShepherd Research & Development) asked for on 2026-11-25 after reading the
 published branch: continuity of SARA's read-ticket ledger when the memory is replaced, a link splits, an issuer is
 absent or a writer is late, with the measurements he named; and the access-control negative controls, made through
