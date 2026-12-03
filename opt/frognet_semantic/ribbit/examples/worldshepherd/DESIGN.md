@@ -83,7 +83,7 @@ greenfield. Write it like a single machine multithreaded lockless system."
 
 John, 3 Dec 2026: "Its system status should be out of date. Its capability tuple or whatever the base heartbeat in the
 system ram is. That's how you tell if the other machine is up and should be included as a candidate." What led to it
-is in `docs/history/WORLDSHEPHERD-LOAD-20261203.md`.
+is in `ARCHITECTURAL-HISTORY.md`.
 
 What the code said before this: nothing in the SystemRam was written on a schedule by a machine. A capability tuple is
 written at start and when its slow part changes. The daemon and the proxy call `frognet_tuples.heartbeat`

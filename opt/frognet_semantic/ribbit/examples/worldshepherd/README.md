@@ -17,6 +17,8 @@ creating a ticket does when no claimant is waiting is the unassigned family's po
 chosen in the Admin app's **Tuple Config** tab. After a failover only tickets somebody holds are brought forward, by
 their holders, and a ticket's creator says who it saw granted in its own tuple.
 
+Why it is built this way, incident by incident: `ARCHITECTURAL-HISTORY.md`.
+
 Read `WHAT-CHANGED-FROM-SARA.md` first (each difference from SARA's stores and why), then `DESIGN.md`, then
 `ACCEPTANCE.md` (the acceptance study of 2026-11-25: what was injected, what was measured, what it found), then `RESULTS.md`.
 

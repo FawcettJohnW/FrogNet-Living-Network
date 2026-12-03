@@ -1,9 +1,10 @@
-# WorldShepherd under load on the nodes: the record of 2 and 3 December 2026
+# WorldShepherd on the memory: architectural history
 
-This is the record of what went wrong on the way to the 2,000,000-ticket run, and what each thing changed in the
-architecture. It is kept here and nowhere else. The result is in
-`opt/frognet_semantic/ribbit/examples/worldshepherd/RESULTS.md`; the rules that came out of it are in that directory's
-`DESIGN.md` (sections 0.21, 0.22 and 0.23) and in `AI_READ_FIRST.md`.
+Why this Role is built the way it is, beyond the comments in the code. Each entry is something that happened, its
+cause, and what it changed in the architecture. The current design is in `DESIGN.md`, the results are in
+`RESULTS.md`, and neither repeats this. Newest last.
+
+## 2 and 3 December 2026: under load on the nodes, on the way to 2,000,000 tickets
 
 Each entry: what happened, the cause, what changed.
 
