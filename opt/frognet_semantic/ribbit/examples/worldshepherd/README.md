@@ -9,12 +9,13 @@ record there, issued and won by one compare-and-swap each, and a SARA issues or 
 ticket is one record"). 0.9, where a ticket was cells that every reader derived, is what `WHAT-CHANGED-FROM-SARA.md`
 sections 1 and 2 and the older sections of `RESULTS.md` and `ACCEPTANCE.md` describe; each says so where it does.
 
-**Since 0.20 (2 December 2026) the ticket model is the one in `DESIGN.md`, section "0.20 ... the ticket model now":**
-a ticket is created by a call to the RAM manager, given to every claimant that has a standing read on the tickets,
-claimed by a call (the first wins, the rest fail), and granted to its winner in `(ticketmanager, <winner>, <ticket>)`.
-A claimant suspends its standing read while it takes in what it won. What creating a ticket does when no claimant
-has a read is the ticket family's policy (hold, drop or error), chosen by the admin in the Admin app's **Tuple
-families** panel. After a failover only tickets somebody holds are brought forward, by their holders.
+**Since 0.21 (2 December 2026) the ticket model is the one in `DESIGN.md`, section "0.21":** a ticket is a tuple in
+`(worldshepherd, unassigned)` from its creation until it is assigned, then `(ticketmanager, <winner>, <ticket>)`. A
+claimant asks the RAM manager for the next available ticket (`op=next`) and is given one or told there is none; with
+none to be had it holds a read on the service, which is its trigger. Nobody asks for a ticket that is taken. What
+creating a ticket does when no claimant is waiting is the unassigned family's policy (No action, Hold, Drop, Error),
+chosen in the Admin app's **Tuple Config** tab. After a failover only tickets somebody holds are brought forward, by
+their holders, and a ticket's creator says who it saw granted in its own tuple.
 
 Read `WHAT-CHANGED-FROM-SARA.md` first (each difference from SARA's stores and why), then `DESIGN.md`, then
 `ACCEPTANCE.md` (the acceptance study of 2026-11-25: what was injected, what was measured, what it found), then `RESULTS.md`.
@@ -151,9 +152,8 @@ Then on one machine:
 
     KARTRAM_LIB=$PWD/lib PYTHONPATH=$PWD/harness:$PWD:$PWD/lib:$SARA python3 harness/race.py controller $RAM --claimants N --tickets 400 --store memory
 
-`--work-ms N` on the controller gives taking in one won ticket a cost of N ms at each claimant (its standing read is
-suspended meanwhile, so the others are given what is created). With no cost the claimant nearest the RAM host wins
-every ticket; the share follows who is free.
+`--work-ms N` on the controller gives taking in one ticket a cost of N ms at each claimant; `--lot N` is how many
+next tickets a claimant asks for at once (default 1 with `--work-ms`, else 1000).
 
 `--store sql` runs it on his `PostgresClaimStore` on the memory; `--store postgres` on a PostgreSQL (every participant
 then needs `WS_PG_DSN`). `controller $RAM --end` tells the claimants to stop. The controller prints one JSON line with

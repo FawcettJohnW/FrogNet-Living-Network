@@ -583,8 +583,8 @@ try:
             # [WHEN_NO_READER_V1] the Tuple families panel: the family WorldShepherd's definition names, as its RAM host
             # says it was given it; the admin chooses 'Error if none available' and applies it
             pg.click("#tabs button[data-tab='Tuple Config']")
-            FAM = '[data-family="worldshepherd.ticket"]'
-            in_force = "(() => { const r = [...document.querySelectorAll('#families tr')].find(r => /worldshepherd\\.ticket/.test(r.textContent)); const e = r && r.querySelector('select'); return e && /%s/.test(r.cells[3].textContent) && !r.cells[3].querySelector('.wait') && { value: e.value, options: [...e.options].map(o => o.textContent), text: r.textContent } })()"
+            FAM = '[data-family="worldshepherd.unassigned"]'
+            in_force = "(() => { const r = [...document.querySelectorAll('#families tr')].find(r => /worldshepherd\\.unassigned/.test(r.textContent)); const e = r && r.querySelector('select'); return e && /%s/.test(r.cells[3].textContent) && !r.cells[3].querySelector('.wait') && { value: e.value, options: [...e.options].map(o => o.textContent), text: r.textContent } })()"
             fam = pg.wait_for_function(in_force % "Hold for first available", timeout=25000).json_value()
             fam0, fam_options, fam_text = fam["value"], fam["options"], fam["text"]
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-4-tuple-families.png"), full_page=True)
@@ -611,13 +611,13 @@ try:
             except ribbit.RibbitError as e: return str(e)
         mw = ribbit.Memory(at_c.split(":")[0], int(at_c.split(":")[1]), fdfram.API)
         none_reads = create("fam-1", mw)
-        mr = ribbit.Memory(at_c.split(":")[0], int(at_c.split(":")[1]), fdfram.API); st_r = mr.standing("worldshepherd", "ticket"); time.sleep(0.3)
+        mr = ribbit.Memory(at_c.split(":")[0], int(at_c.split(":")[1]), fdfram.API); st_r = mr.standing("worldshepherd", "unassigned"); time.sleep(0.3)
         one_reads = create("fam-2", mw); given = [c["instance"] for c in st_r.cells(5)]
         st_r.suspend(); suspended = create("fam-3", mw)
-        check(fam0 == "hold" and fam_options == ["No action", "Hold for first available", "Drop if none available", "Error if none available"] and "A ticket, as it is created" in fam_text
-              and (cfg_f.get("role") or {}).get("families") == {"worldshepherd.ticket": "error"} and (cfg_f.get("role") or {}).get("note") == "set by the Admin"
+        check(fam0 == "hold" and fam_options == ["No action", "Hold for first available", "Drop if none available", "Error if none available"] and "A ticket nobody has been assigned" in fam_text
+              and (cfg_f.get("role") or {}).get("families") == {"worldshepherd.unassigned": "error"} and (cfg_f.get("role") or {}).get("note") == "set by the Admin"
               and "ENOREADER" in none_reads and '"ok": true' in one_reads and given == ["fam-2"] and "ENOREADER" in suspended,
-              "22 Tuple families in the Admin app: worldshepherd.ticket shown as its definition names it (%s), the four choices %s; 'Error if none available' "
+              "22 Tuple families in the Admin app: worldshepherd.unassigned shown as its definition names it (%s), the four choices %s; 'Error if none available' "
               "chosen and applied: in force at the RAM host %d ms after, the Role's other settings kept (%s); with no read on the tickets a ticket is not created (%s); "
               "with a standing read it is, and the read is given it (%s); with that read suspended it is not (%s)"
               % (fam0, fam_options, fam_ms, cfg_f.get("role"), none_reads[-90:], given, suspended[-40:]))

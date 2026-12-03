@@ -75,7 +75,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.20 2026-12-02d [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_CLAIMANT_HOLDS_A_STANDING_READ_ON_THE_TICKETS_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.21 2026-12-02e [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -84,59 +84,6 @@ GRANTED = "ticketmanager"                # (ticketmanager, <winner>, <ticket>): 
 
 class NoRamManager(Exception):
     pass
-
-
-class Offered:
-    """[A_CLAIMANT_HOLDS_A_STANDING_READ_ON_THE_TICKETS_V1] (John, 2 Dec 2026: "all of the systems with a held read on the family
-    are notified. The first one to claim the ticket ... wins." "To make things even, when a claimant starts the process
-    of assimilating a ticket they have won, they need to suspend their shared read, giving other machines a chance and
-    evening out processing." "What no held reads means is that there are no registered claimants ready to accept the
-    ticket at the moment.") A claimant's standing read on WorldShepherd's service -- the platform's, one request: the
-    memory gives it each ticket as it is created. Iterating it yields, each time something is written there, (the
-    tickets created: [(ticket_id, ticket_sha256, expires_at)], what SARAs said of themselves: {who: its presence
-    cell}). The read stands while this claimant claims what it was given; `with offers.working():` suspends it while
-    the claimant takes in what it won -- suspended it is given nothing and the memory does not count it a reader of the
-    tickets ([WHEN_NO_READER_V1]: that is what "no claimant available" is) -- and resumes it after, from where it
-    stopped: a ticket created meanwhile and still unclaimed is given to it then. stop(): suspended until offered() is
-    called again. It begins with what is written from now on; in a memory that replaced the one it was on, at that
-    memory's beginning."""
-    def __init__(self, store):
-        self.store, self._on, self._standing = store, None, None
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        def read(m):
-            if self._on is not m:
-                self._standing = m.standing(SERVICE, "", after=(-1 if self._on is None else 0))
-                self._on = m
-            return self._standing.cells()
-        cells = [c for c in self.store._in_the_memory(read) if c["bag"]]
-        return ([(c["instance"], c["bag"]["sha"], c["bag"]["exp"]) for c in cells if c["variable"] == "ticket"],
-                {c["instance"]: c["bag"] for c in cells if c["variable"] == "sara"})
-
-    def _hold(self, on):
-        """suspend or resume it in the memory it stands in; in a memory that replaced that one it is made anew by the
-        next read, standing"""
-        def hold(m):
-            if self._on is m and self._standing is not None:
-                self._standing.resume() if on else self._standing.suspend()
-        self.store._in_the_memory(hold)
-
-    def resume(self):
-        self._hold(True)
-
-    def stop(self):
-        self._hold(False)
-
-    @contextlib.contextmanager
-    def working(self):
-        self._hold(False)
-        try:
-            yield
-        finally:
-            self._hold(True)
 
 
 class RibbitClaimStore:
@@ -168,7 +115,6 @@ class RibbitClaimStore:
         self._where = None                                    # where the one before this was
         self._host_started = None                             # and when its RAM host said it started (its stats cell)
         self.memory = None
-        self._offers = None                                   # its standing read on the tickets (offered)
         self._says = {}                                       # what this SARA says of itself in its presence cell, beside its build (say)
         self._creator = threading.Lock()                      # taken once, by the first ticket this SARA creates: its creator's read begins
         self._attach("opened")
@@ -536,13 +482,51 @@ class RibbitClaimStore:
         self._says.update(what)
         self._in_the_memory(lambda m: m.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": sum(1 for op, _ in list(self._mine) if op == "claim")}, **self._says), own=True))
 
-    def offered(self):
-        """[A_CLAIMANT_HOLDS_A_STANDING_READ_ON_THE_TICKETS_V1] this SARA's standing read on WorldShepherd's service, resumed: see
-        Offered. One for the life of this SARA."""
-        if self._offers is None:
-            self._offers = Offered(self)
-        self._offers.resume()
-        return self._offers
+    # ---- [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] (John, 2 Dec 2026: "Every claimant gets a held read that says there is a new
+    # ticket. Not the other way around. The ticket exists, therefore the claimant can see it." "Have an API that gives
+    # you the next available ticket, or NULL.") A ticket is a tuple in (worldshepherd, unassigned) from its creation
+    # until it is assigned; then it is (ticketmanager, <winner>, <ticket>). A claimant asks for the next one and is
+    # given it or told there is none; a ticket that is taken is in nobody's sight, so nobody asks for it.
+    def next_tickets(self, how_many=1):
+        """`how_many` calls for the next available ticket, in flight together on this SARA's one session. Returns
+        ([the tickets it was given, each as its granted tuple says it: {"ticket","sha","exp","by","bn","claim","at"}],
+        [how long each call took, ms]). Fewer than asked: there were no more when the rest were answered. Each one given
+        is this SARA's: its own copy is made here, as its granted tuple makes it."""
+        bodies = [json.dumps({"who": self.who, "n": next(self._n)}) for _ in range(how_many)]
+        given, took = [], []
+        for ms, r in self._in_the_memory(lambda m: m.call_many("POST", m.api + "?op=next", bodies)):
+            if not r.get("ok"):
+                raise RuntimeError("%s refused next: %s" % (self.memory.where, r.get("error", r)))
+            took.append(ms)
+            t = r.get("ticket")
+            if t:
+                self._mine[("claim", t["ticket"])] = {"ticket": t["ticket"], "sha": t["sha"], "exp": t["exp"], "by": t["by"], "bn": t["bn"], "n": t["claim"], "at": float(t["at"])}
+                given.append(t)
+        return given, took
+
+    def unassigned(self):
+        """the tickets nobody has been assigned, as the family says now: {ticket: {"sha","exp","by","bn"}}. To see
+        whether there are any; a claimant asks for the next one (next_tickets), it does not pick from these."""
+        return {c["instance"]: c["bag"] for c in self._in_the_memory(lambda m: m.read(SERVICE, "unassigned")) if c["bag"]}
+
+    def here_now(self):
+        """where WorldShepherd's service stands now: pass it to wait_for_something after finding nothing to do"""
+        return self._in_the_memory(lambda m: (m.number, m.newest(SERVICE, "")))
+
+    def wait_for_something(self, since):
+        """the held read that says there is a new ticket (or that a SARA said something of itself): returns when
+        anything is written in WorldShepherd's service after `since` (here_now()), or at once in another memory.
+        While it is held, this SARA is a reader of the tickets: an available claimant ([WHEN_NO_READER_V1])."""
+        def read(m):
+            if m.number != since[0]:
+                return True
+            return bool(m.read(SERVICE, "", "", after=since[1], wait_s=ribbit.HOLD_S))
+        while not self._in_the_memory(read):
+            pass
+
+    def said(self):
+        """what each SARA on this memory says of itself now: {who: its presence cell}"""
+        return {c["instance"]: c["bag"] for c in self._in_the_memory(lambda m: m.read(SERVICE, "sara")) if c["bag"]}
 
     def won_of_mine(self, at_least):
         """{ticket: who won it} for the tickets this SARA issued, as its own family says, once it has read at least that

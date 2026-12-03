@@ -49,7 +49,7 @@ RAM, or gives it back to the calculation.
 Since `role-admin-2026-12-02-r3` it has three tabs.
 
 - **Config**: the configuration, every machine and its answer, where the RAM is served, Change RAM host.
-- **Tuple Config**: the tuple families WorldShepherd sets -- `worldshepherd.ticket`, a ticket as it is created -- and
+- **Tuple Config**: the tuple families WorldShepherd sets -- `worldshepherd.unassigned`, a ticket nobody has been assigned -- and
   for each what a write does when no claimant holds a read on it at that moment: *No action* (a write like any other;
   the default for a family), *Hold for first available* (written and counted as waiting; what tickets are set to),
   *Drop if none available* (not created, and its creator is told so), *Error if none available* (creating it fails).

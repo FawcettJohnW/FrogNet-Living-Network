@@ -79,7 +79,48 @@ which kept the ticket as bookkeeping cells and read its state back as text on ev
 No acks, no copying things around." "Stop now and restart. You have the contract and the validation. The rest is now
 greenfield. Write it like a single machine multithreaded lockless system."
 
-## 0.20 (2 December 2026): the ticket model now -- read this first; where the text below differs, this stands
+## 0.21 (2 December 2026, 2026-12-02e): a ticket is unassigned until it is assigned -- read this first; it stands over everything below
+
+John, 2 Dec 2026, on 0.20 (where every claimant's read was given every ticket and each made a claim for it): "Every
+claimant gets a held read that says there is a new ticket. Not the other way around. The ticket exists, therefore the
+claimant can see it." "When you create the tickets, you add them to a family tickets.unassigned.ticketnumber. Then when
+you assign it, you remove it from tickets.unassigned.ticketnumber and put it where it belongs. To find out if there
+are any tickets, you query ticket.unassigned.*" "Have an API that gives you the next available ticket, or NULL."
+"They don't need to scan the list of registrations or anything like that. It's a FIFO."
+
+| truth | owner (its one writer) | where it lives | readers, and their trigger |
+|---|---|---|---|
+| a ticket nobody has been assigned | the ticket | `(worldshepherd, unassigned, <ticket>)` `{"sha","exp","by","bn"}`, from its creation until it is assigned or its time is past | anyone, to see whether there are any; a waiting claimant's held read on the service is its trigger |
+| a ticket assigned | the ticket | `(ticketmanager, <winner>, <ticket>)` `{"ticket","sha","exp","by","bn","claim","at"}` | its winner and its creator |
+| which ticket is next | the RAM manager | a first-in-first-out list of the tickets created here (`Unassigned` in `worldshepherd_ram.cpp`: appended once each, taken once each, lock-free) | `op=next` |
+
+- `op=next {"who","n"}` -> `{"ticket": the caller's granted tuple, or null}`. The next ticket to be had is the
+  caller's. Nobody else is given it, so nobody asks for a ticket that is taken. `null`: there is none now.
+- A claimant (`RibbitClaimStore.next_tickets(n)`: n calls in flight on its one session) asks; given none, it holds a
+  read on WorldShepherd's service (`wait_for_something`) and asks again when something is written. While that read is
+  held it is an available claimant (`[WHEN_NO_READER_V1]`: the family is `worldshepherd.unassigned`). While it takes
+  in what it was given it holds no read and asks for nothing.
+- `op=claim` by a ticket's name is still there (it is SARA's contract, and Brandon's tests use it); a ticket claimed
+  that way leaves the unassigned family the same way.
+- A ticket past its expiry by the RAM host's own clock leaves the unassigned family when it is next met. A caller's
+  stated time does not remove it (`access:claim-past-expiry`).
+- The platform's suspended standing read (below) is no longer what WorldShepherd uses; it stays a platform feature.
+- Everything else of 0.20 below stands: the granted tuple, the creator's own tuple, what is brought forward after a
+  failover, the policies, the Admin app.
+
+Measured in the sandbox (one RAM host, one claimant beside it, one 100 ms away), 0.20 against 0.21:
+
+| run | 0.20: near | 0.20: far | 0.21: near | 0.21: far |
+|---|---|---|---|---|
+| 40,000 tickets | won 40,000 in 7.8 s | won 0 in 10.5 s, 40,000 claims refused | given 34,773 in 5.6 s | given 5,227 in 5.4 s, none refused |
+| 200,000 tickets | not run | not run | given 163,432 in 28.6 s | given 36,568 in 28.0 s |
+| 4,000 tickets, 1 ms to take one in | won 2,374 in 2.9 s | won 1,626 in 3.0 s (4,000 claims) | given 3,640 in 4.2 s | given 360 in 3.9 s (381 calls, 20 at once) |
+
+In 0.21 the claimants finish together and the run takes as long as registering the tickets does (about 7,000 a
+second from one controller here). A claimant that asks for 1,000 at once when fewer are there is told "none" for the
+rest: 20,241 and 6,776 such answers in the 40,000 run.
+
+## 0.20 (2 December 2026): the ticket model now -- superseded by 0.21 above where the two differ
 
 John re-specified the model on 2 December 2026 (his words are quoted in the code at each tag):
 

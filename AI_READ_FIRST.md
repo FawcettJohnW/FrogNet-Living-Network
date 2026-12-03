@@ -1359,8 +1359,11 @@ a family holds a standing read on it (`Memory.standing()` in `rinab/kart/ribbit.
 suspends it while it works (`Standing.suspend()` / `resume()`, `follow_hold`): suspended it is given nothing and is not
 counted a reader, so the work goes to whoever is free and "nobody available" is something the memory can see. That is
 how work is shared with no dispatcher. WorldShepherd's tickets are the worked example
-(`ribbit/examples/worldshepherd/DESIGN.md`, section "0.20"): a ticket is created by a call to the RAM manager, given to
-every claimant with a standing read, claimed by a call, and the first claim wins.
+(`ribbit/examples/worldshepherd/DESIGN.md`, section "0.21"). Do not stream work to every worker and let them fight
+over each item (0.20 did: the far machines made 400,000 refused claims). The work that exists is a family
+(`unassigned`); assigning an item removes it from there and puts it under its taker; a worker's held read is only the
+trigger that something is there, and it asks the manager for the next one (`op=next`: one first-in-first-out list in
+the RAM manager, the next item or null).
 
 The Admin app of any Role (`opt/fdf/src/role-admin`, 2 Dec 2026) has three tabs: Config, Tuple Config, Metrics. A
 Role's layer shows a family of its own service by `RA.follow(variable)`: the core holds a read on it as it does on the

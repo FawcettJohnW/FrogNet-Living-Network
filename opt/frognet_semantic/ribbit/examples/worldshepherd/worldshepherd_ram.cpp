@@ -91,7 +91,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.20 2026-12-02d [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.21 2026-12-02e [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -168,6 +168,7 @@ static std::string owns(uint64_t session, const std::string& who) {
 // completed authorizations, refusals and unresolved outcomes"; "distinguish execution authorization from restoration of
 // consumption".) Counted where each is decided; said in the stats cell.
 static std::atomic<uint64_t> g_issue_calls{0}, g_claim_calls{0}, g_authorized{0}, g_said_consumed{0}, g_said_digest{0}, g_said_expired{0}, g_said_absent{0};
+static std::atomic<uint64_t> g_next_calls{0}, g_next_none{0};   // op=next: calls, and those answered that there is none
 static std::atomic<uint64_t> g_dropped{0};            // tickets not created: no claimant held a read on the tickets, and their policy is drop
 static std::atomic<uint64_t> g_issued{0}, g_again{0}, g_consumed{0}, g_unknown{0}, g_calls{0}; static std::atomic<int64_t> g_told{0};
 static void count() {                                             // at most once a second, by whichever call notices
@@ -188,8 +189,42 @@ public:
     // A claim nobody made before, on a ticket nobody has won in this memory. The answer, and `winner` as it then stands.
     virtual const char* a_new_claim(Ticket& t, const Claim* mine, const Claim*& winner) const = 0;
     virtual const char* in_its_cell() const { return ""; }        // what its cell and its state say of its kind
+    virtual bool offered() const { return false; }                // is it there for whoever asks for the next ticket
     virtual void made() const { g_issued.fetch_add(1, std::memory_order_relaxed); }
 };
+
+// [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] (John, 2 Dec 2026: "When you create the tickets, you add them to a family
+// tickets.unassigned.ticketnumber. Then when you assign it, you remove it from tickets.unassigned.ticketnumber and put it
+// where it belongs. To find out if there are any tickets, you query ticket.unassigned.*" "Every claimant gets a held
+// read that says there is a new ticket. Not the other way around. The ticket exists, therefore the claimant can see
+// it." "Have an API that gives you the next available ticket, or NULL.")
+//     (worldshepherd, unassigned, <ticket>)   {"sha","exp","by","bn"}   there from its creation until it is assigned
+//     (ticketmanager, <winner>, <ticket>)                                 where it belongs after
+// The tickets created here, in the order they were made, for op=next: appended once each, taken once each. Lock-free:
+// a slot is filled after its place is reserved, and a taker that meets a place not yet filled is told there is none
+// (the ticket's tuple, written after, is the trigger that brings it back).
+class Ticket;
+struct Unassigned {
+    static constexpr uint64_t CH = 4096, DIR = 1 << 16;
+    std::atomic<std::atomic<Ticket*>*> dir[DIR] = {};
+    std::atomic<uint64_t> tail{0}, head{0};
+    std::atomic<Ticket*>* chunk(uint64_t i, bool make) {
+        if (i / CH >= DIR) return nullptr;
+        std::atomic<std::atomic<Ticket*>*>& d = dir[i / CH]; std::atomic<Ticket*>* c = d.load(std::memory_order_acquire);
+        if (!c && make) { auto* n = new std::atomic<Ticket*>[CH](); if (d.compare_exchange_strong(c, n, std::memory_order_acq_rel)) c = n; else delete[] n; }
+        return c;
+    }
+    void put(Ticket* t) { const uint64_t i = tail.fetch_add(1, std::memory_order_acq_rel); if (auto* c = chunk(i, true)) c[i % CH].store(t, std::memory_order_release); }
+    Ticket* take() {
+        for (;;) {
+            uint64_t h = head.load(std::memory_order_acquire);
+            std::atomic<Ticket*>* c = chunk(h, false); if (!c) return nullptr;
+            Ticket* t = c[h % CH].load(std::memory_order_acquire); if (!t) return nullptr;
+            if (head.compare_exchange_weak(h, h + 1, std::memory_order_acq_rel)) return t;
+        }
+    }
+};
+static Unassigned g_unassigned;
 
 class Ticket {
 public:
@@ -223,7 +258,7 @@ public:
     // A claim made now: claimed | consumed | digest | expired | absent | unknown. `is`: its issue as the claim found it.
     const char* claimed_anew(const std::string& who, const std::string& sha, double at, uint64_t n, const Issue*& is) {
         is = issue_.load(std::memory_order_acquire);
-        if (const char* no = refuses(is, sha, at)) return no;
+        if (const char* no = refuses(is, sha, at)) { if (is && now_s() > is->exp) not_unassigned(); return no; }   // past its expiry by this host's own clock (not the caller's word): not listed
         const Claim* w = won_.load(std::memory_order_acquire);
         if (!w) {
             const Claim* mine = new Claim{who, sha, at, n};
@@ -280,11 +315,34 @@ private:
     // [EACH_FACT_ITS_OWN_CELL_V1] In its own space, two cells, each written once by the call that made the fact:
     //   (worldshepherd, ticket, <ticket>)        {"sha","exp","by","bn"[,"again":1]}   that it was issued: read by its name alone
     //   (ticketmanager, <winner>, <ticket>)      {"ticket","sha","exp","by","bn","claim","at"}   "ticket granted": the winner's family
-    void tell_issued(const Issue& is) const {
-        ramm::WritingFor mine(0, ramm::LINGER_STAYS);
-        MEM().write(SVC, "ticket", id, "{\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who) + ",\"bn\":" + std::to_string(is.n) + is.in_its_cell() + "}", now_s());
+    void tell_issued(const Issue& is) {
+        if (!is.offered()) return;                                // brought from an earlier memory: nobody new is given it, so it is not listed
+        {   ramm::WritingFor mine(0, ramm::LINGER_STAYS);
+            cell_.store(MEM().write(SVC, "unassigned", id, "{\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who) + ",\"bn\":" + std::to_string(is.n) + "}", now_s()),
+                        std::memory_order_release); }
+        g_unassigned.put(this);
+        if (won_.load(std::memory_order_acquire)) not_unassigned();   // claimed by its name while its tuple was being written
     }
-    void tell_won(const Issue& is, const Claim& w) const {
+public:
+    // it is assigned (or can no longer be): its tuple leaves the unassigned family. Whoever gets there first removes it.
+    void not_unassigned() {
+        const uint64_t was = cell_.exchange(0, std::memory_order_acq_rel);
+        if (was) MEM().remove(SVC, "unassigned", was, true);
+    }
+    // op=next: this ticket to `who`, if it is still to be had. nullptr: it was assigned already, or its time is past.
+    const Claim* assigned_to(const std::string& who, uint64_t n, double at, const Issue*& is) {
+        is = issue_.load(std::memory_order_acquire);
+        if (!is || !is->offered()) return nullptr;
+        if (at > is->exp) { not_unassigned(); return nullptr; }   // past its expiry: nobody is given it, and it is not listed
+        const Claim* mine = new Claim{who, is->sha, at, n}; const Claim* w = nullptr;
+        if (won_by(*is, mine, w)) { count_authorized(); return mine; }
+        delete mine; return nullptr;
+    }
+    static void count_authorized();
+private:
+    std::atomic<uint64_t> cell_{0};                               // its tuple in (worldshepherd, unassigned), while it is there
+    void tell_won(const Issue& is, const Claim& w) {
+        not_unassigned();                                         // removed from where it was, then put where it belongs
         ramm::WritingFor mine(0, ramm::LINGER_STAYS);
         // [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] (John, 2 Dec 2026: "The first one to claim the ticket, done through another
         // call to the API on the RAM manager, wins and gets the held read on his 'Ticket granted' tuple set." "...with a
@@ -302,6 +360,7 @@ Ticket* Ticket::find(const std::string& id) { return g_tickets.find(id); }
 class IssuedHere : public Issue {
 public:
     using Issue::Issue;
+    bool offered() const override { return true; }
     const char* a_new_claim(Ticket& t, const Claim* mine, const Claim*& winner) const override {
         if (!t.won_by(*this, mine, winner)) return "consumed";
         g_authorized.fetch_add(1, std::memory_order_relaxed); return "claimed"; }   // an execution authorized: only here, once a ticket
@@ -343,6 +402,7 @@ void Ticket::its_creator_saw(const std::string& creator, const std::string& sha,
     }
 }
 
+void Ticket::count_authorized() { g_authorized.fetch_add(1, std::memory_order_relaxed); }
 static long rss_mb() { long pages = 0, res = 0; if (FILE* f = fopen("/proc/self/statm", "r")) { if (fscanf(f, "%ld %ld", &pages, &res) != 2) res = 0; fclose(f); } return res * sysconf(_SC_PAGESIZE) / (1024 * 1024); }
 static long cpu_s() { struct rusage u; if (getrusage(RUSAGE_SELF, &u) != 0) return 0; return long(u.ru_utime.tv_sec + u.ru_stime.tv_sec); }
 
@@ -362,6 +422,8 @@ public:
              + ",\"executions_authorized\":" + std::to_string(g_authorized.load()) + ",\"consumptions_restored\":" + std::to_string(g_consumed.load() - g_authorized.load())
              + ",\"claims_refused_already_consumed\":" + std::to_string(g_said_consumed.load()) + ",\"claims_refused_expired\":" + std::to_string(g_said_expired.load())
              + ",\"claims_refused_other_digest\":" + std::to_string(g_said_digest.load()) + ",\"claims_refused_not_registered\":" + std::to_string(g_said_absent.load())
+             + ",\"next_calls\":" + std::to_string(g_next_calls.load()) + ",\"next_answered_none\":" + std::to_string(g_next_none.load())
+             + ",\"tickets_unassigned\":" + std::to_string(g_issued.load() - g_again.load() - g_authorized.load() > 0 ? g_issued.load() - g_again.load() - g_authorized.load() : 0)
              + ",\"rss_mb\":" + std::to_string(rss_mb()) + ",\"cpu_s\":" + std::to_string(cpu_s());
     }
     void listening(const std::string& bound) override { said(std::string(WORLDSHEPHERD_RAM_BUILD) + " listening at " + bound + ", answering " + API); }
@@ -375,7 +437,7 @@ public:
     // replaced went from 0.9's 0.7 s to 10-33 s on a 100 ms link.) op=again is every issue and every won claim of one
     // SARA in one call: a line {"who"}, then a line {"ticket","sha","exp","n"} for each issue and a line
     // {"ticket","sha","at","n"} for each won claim. Its claims are held claims.
-    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "status"; }
+    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "status" || op == "next"; }
     bool coalesces(const std::string& op) const override { (void)op; return false; }
     bool inline_operation(const std::string& op) const override { return handles(op); }
     static bool says(const Json& b, bool issuing) {
@@ -406,6 +468,25 @@ public:
             if (b.type != Json::Obj || b["ticket"].s.empty()) return ribbit::error_reply(400, "status says \"ticket\"");
             Ticket* st = Ticket::find(b["ticket"].s); const Issue* si = st ? st->issue() : nullptr;
             return ribbit::Reply{200, std::string("{\"ok\":true,\"state\":") + (si ? st->state(*si) : std::string("null")) + "}"};
+        }
+        if (op == "next") {
+            // [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] op=next {"who","n"} -> {"ticket": the caller's granted tuple, or null}.
+            // The next ticket to be had is the caller's: nobody else is given it, so nobody asks for a ticket that
+            // is taken. null: there is none now. The caller's held read on the unassigned family says when there is.
+            if (b.type != Json::Obj || b["who"].s.empty() || !is_number(b["n"])) return ribbit::error_reply(400, "next says \"who\" and \"n\"");
+            const uint64_t ses = ribbit::current_session();
+            const std::string mine = owns(ses, b["who"].s);
+            if (!mine.empty()) { said("refused next from session " + std::to_string(ses) + " at " + peer_of(ses) + ": " + mine); return ribbit::error_reply(403, mine); }
+            count(); g_next_calls.fetch_add(1, std::memory_order_relaxed);
+            const double at = now_s();
+            while (Ticket* x = g_unassigned.take()) {
+                const Issue* xi = nullptr;
+                if (const Claim* c = x->assigned_to(b["who"].s, uint64_t(b["n"].n), at, xi))
+                    return ribbit::Reply{200, "{\"ok\":true,\"ticket\":{\"ticket\":" + Json::quote(x->id) + ",\"sha\":" + Json::quote(xi->sha) + ",\"exp\":" + num(xi->exp) + ",\"by\":" + Json::quote(xi->who)
+                                              + ",\"bn\":" + std::to_string(xi->n) + ",\"claim\":" + std::to_string(c->n) + ",\"at\":" + num(c->at) + "}}"};
+            }
+            g_next_none.fetch_add(1, std::memory_order_relaxed);
+            return ribbit::Reply{200, "{\"ok\":true,\"ticket\":null}"};
         }
         if (b.type != Json::Obj || b["who"].s.empty() || (!again && !says(b, issuing)))
             return ribbit::error_reply(400, op + " says \"who\", \"ticket\", \"sha\", \"n\" and " + (issuing ? "\"exp\"" : "\"at\""));
@@ -448,7 +529,7 @@ public:
             // [WHEN_NO_READER_V1] the ticket family's policy, as its admin set it: with no read on the tickets now, a
             // ticket is held for the first claimant back (the default), or not created and its creator told nothing
             // (drop), or not created and the call fails (error).
-            const int nobody = MEM().no_reader_says(SVC, "ticket", false);
+            const int nobody = MEM().no_reader_says(SVC, "unassigned", false);
             if (nobody == ramm::NO_READER_ERROR) return ribbit::error_reply(409, "ENOREADER: no claimant holds a read on the tickets; tickets are set to 'Error if none available', so " + b["ticket"].s + " was not created");
             if (nobody == ramm::NO_READER_DROP) { g_dropped.fetch_add(1, std::memory_order_relaxed); return ribbit::Reply{200, "{\"ok\":true,\"dropped\":true,\"state\":null}"}; }
             // [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] "again": its creator already sent this

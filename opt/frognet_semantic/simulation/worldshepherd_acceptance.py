@@ -202,11 +202,12 @@ class Study:
         finally:
             m.close()
 
-    def granted(self, k="A"):
-        """[THE_WINNER_IS_GRANTED_ITS_TICKET_V1] {ticket: its winner} as memory K's (ticketmanager, <winner>, <ticket>) says"""
+    def granted(self, k="A", bags=False):
+        """[THE_WINNER_IS_GRANTED_ITS_TICKET_V1] {ticket: its winner} as memory K's (ticketmanager, <winner>, <ticket>) says
+        (bags: {ticket: (its winner, the granted tuple's value)})"""
         m = self.ribbit.Memory(self.at[k][0], self.at[k][1], API)
         try:
-            return {c["instance"]: c["variable"] for c in m.read("ticketmanager") if c["bag"]}
+            return {c["instance"]: ((c["variable"], c["bag"]) if bags else c["variable"]) for c in m.read("ticketmanager") if c["bag"]}
         finally:
             m.close()
 
@@ -484,10 +485,13 @@ def access(st, rp):
     def there(family, instance):
         return any(c["variable"] == family and c["instance"] == instance for c in st.cells())
     def stands(ticket):                                                       # the ticket's own cell: who issued it, who won it
-        cells, won = st.cells(), st.granted()                                 # that it was created; that it was granted, and to whom
-        for c in cells:
-            if c["variable"] == "ticket" and c["instance"] == ticket and c["bag"]:
-                return (c["bag"]["sha"], c["bag"]["by"], won.get(ticket, ""))
+        # [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] where it is: (ticketmanager, <winner>, <ticket>) once assigned, else (worldshepherd, unassigned, <ticket>)
+        won = st.granted(bags=True)
+        if ticket in won:
+            return (won[ticket][1]["sha"], won[ticket][1]["by"], won[ticket][0])
+        for c in st.cells():
+            if c["variable"] == "unassigned" and c["instance"] == ticket and c["bag"]:
+                return (c["bag"]["sha"], c["bag"]["by"], "")
     def control(case, refused_why, present, more=""):
         ok = bool(refused_why) and not present
         rp.row(link, case, "PASS" if ok else "FAIL", {}, ("refused: " + refused_why if refused_why else "ACCEPTED") + ("; the cell is in the memory" if present else "") + more)
@@ -511,7 +515,7 @@ def access(st, rp):
     called("access:other-name(held-claim)", o, "claim", X[2], who=victim, sha=sha_of(X[2]), at=now, n=9002, held=1)
     control("access:other-name(here)", landed(o, "sara", victim, {"x": 1}), False)
     # the ticket's own cell, and any other cell in the service, written from the network
-    control("access:ticket-cell", landed(o, "ticket", X[2], {"sha": sha_of(X[2]), "exp": now + 250, "by": imp, "bn": 1}), stands(X[2])[1] == imp)
+    control("access:ticket-cell", landed(o, "unassigned", X[2], {"sha": sha_of(X[2]), "exp": now + 250, "by": imp, "bn": 1}), stands(X[2])[1] == imp)
     control("access:won-cell", landed(o, "won." + st.who["issuer"], X[2], {"won": imp, "wn": 1, "at": now}), stands(X[2])[2] == imp)
     # [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] the granted tuple is the ticket's to write: a SARA cannot grant itself a ticket by writing it
     def granted_landed():
@@ -559,7 +563,7 @@ def access(st, rp):
         st.answers({"issuer": st.ask("issuer", [["issue", t, sha_of(t), exp_p] for t in P])})
         if kind == "creator-did-not-see": st.relays["issuer"].cut(waiting=True)
         first = st.answers(st.claims(P, who=["a"]))
-        was = {c["instance"]: c["bag"] for c in st.cells() if c["variable"] == "ticket"}     # what any SARA could read of them
+        was = {t: b for t, (_, b) in st.granted(bags=True).items()}       # what any SARA could read of them: their granted tuples
         if kind != "creator-did-not-see": time.sleep(0.5 + 6 * lat)          # the grants have reached the creator's read
         st.relays["a"].cut(waiting=True)
         if kind == "member-first": st.relays["issuer"].cut(waiting=True)
@@ -622,10 +626,12 @@ def boundary(st, rp, reps, only, new_only=False):
         return exp
     def stands(ticket, k="A"):
         """who the ticket's own cell in memory K says won it: "" nobody, None when the ticket is not in that memory"""
-        cells, won = st.cells(k), st.granted(k)
-        for c in cells:
-            if c["variable"] == "ticket" and c["instance"] == ticket and c["bag"]:
-                return won.get(ticket, "")
+        won = st.granted(k)
+        if ticket in won:
+            return won[ticket]
+        for c in st.cells(k):
+            if c["variable"] == "unassigned" and c["instance"] == ticket and c["bag"]:
+                return ""
         return None
     def granted(rows): return [(n, r[1]) for n, rs in rows.items() for r in rs if r[0] == "claim" and r[2]]
     def raised(rows): return sum(1 for rs in rows.values() for r in rs if r[6])
@@ -870,18 +876,18 @@ def storage(st, rp, n=200):
     """in a study of its own: SARAs that have issued and won nothing before, so what is counted is these tickets"""
     link = st.link
     T = ["%s-sto-%04d" % (link, k) for k in range(n)]
-    tick = lambda: [c for c in st.cells() if c["variable"] == "ticket"] + list(st.granted())   # that it was created; that it was granted
+    tick = lambda: [c for c in st.cells() if c["variable"] == "unassigned"] + list(st.granted())   # unassigned, or where it belongs: one tuple a ticket
     time.sleep(0.5); r0 = st.rss_kb(); st.issue(T, life=250.0); time.sleep(0.5); c1 = len(tick()); r1 = st.rss_kb()
     st.answers(st.claims(T), limit=600); time.sleep(0.5); c2 = len(tick()); r2 = st.rss_kb()
     st.answers(st.claims(T), limit=600); time.sleep(0.5); c3 = len(tick()); r3 = st.rss_kb()
     st.replace(); time.sleep(2.0 + 10 * SL.profile(link).latency_ms / 1000.0); c4 = len(tick())
     per_claim = (c3 - c1) / float(6 * n)
     # a ticket is one cell when issued and one more when won; a claim made again adds none
-    rp.row(link, "storage", "PASS" if c1 == n and c2 <= 2 * n and c3 == c2 else "FINDING",
+    rp.row(link, "storage", "PASS" if c1 == n and c2 == n and c3 == c2 else "FINDING",
            {"tickets": n, "cells_after_issue": c1, "cells_after_one_round": c2, "cells_after_two_rounds": c3, "cells_in_replaced_memory": c4,
             "ram_host_rss_kb": [r0, r1, r2, r3], "ram_host_kb_per_ticket": round((r3 - r0) / float(n), 1), "cells_per_claim_call": round(per_claim, 3)},
-           "%d tickets: %d cell(s) after issue, %d after 3 SARAs claimed each, %d after they claimed again (%.3f a claim call: a ticket is one cell when issued and one more "
-           "when won, however often it is claimed); the RAM host grew %d kB over the %d tickets and their %d claim calls (%.1f kB a ticket); nothing removes a ticket while its "
+           "%d tickets: %d cell(s) after issue, %d after 3 SARAs claimed each, %d after they claimed again (%.3f a claim call: a ticket is one tuple, in the unassigned family until it is assigned and "
+           "in its winner's after, however often it is claimed); the RAM host grew %d kB over the %d tickets and their %d claim calls (%.1f kB a ticket); nothing removes a ticket while its "
            "memory lives. A replaced memory held %d (each ticket its winner brought forward: created and granted)"
            % (n, c1, c2, c3, per_claim, r3 - r0, n, 6 * n, (r3 - r0) / float(n), c4))
 

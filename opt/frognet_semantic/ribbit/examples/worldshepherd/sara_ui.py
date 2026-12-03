@@ -46,12 +46,12 @@ def as_it_stands(store, after=-1, memory_id=""):
     memory, cells, top = store._in_the_memory(read)
     now = time.time()
     tickets = []
-    won = {c["instance"]: c["bag"]["won"] for c in cells if c["variable"].startswith("won.") and c["bag"]}
-    for c in cells:                                            # a ticket's two cells, as the ticket wrote them: issued, and won
-        if not (c["variable"] == "ticket" and c["bag"]):
-            continue
+    # [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] a ticket is one tuple: (worldshepherd, unassigned, <ticket>) until it is
+    # assigned, (ticketmanager, <winner>, <ticket>) after
+    assigned = [dict(c, by=c["variable"]) for c in store._in_the_memory(lambda m: m.read("ticketmanager")) if c["bag"]]
+    for c in [dict(c, by="") for c in cells if c["variable"] == "unassigned" and c["bag"]] + assigned:
         ticket_id, t = c["instance"], c["bag"]
-        exp, by = float(t["exp"]), won.get(c["instance"], "")
+        exp, by = float(t["exp"]), c["by"]
         stands = "consumed" if by else ("expired" if now > exp else "issued")
         tickets.append({"id": ticket_id, "stands": stands, "issuer": t["by"].rsplit("-", 1)[0], "ends_in": round(exp - now),
                         "by": by.rsplit("-", 1)[0], "claims": 1 if by else 0})
