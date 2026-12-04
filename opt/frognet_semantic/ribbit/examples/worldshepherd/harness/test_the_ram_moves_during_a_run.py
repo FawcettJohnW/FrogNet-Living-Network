@@ -36,13 +36,12 @@ class Memory:
         return {"ok": True}
 s = RibbitClaimStore.__new__(RibbitClaimStore); s.who, s._again = "me", []
 held = [{"ticket": "t%d" % k, "sha": "x", "exp": 9e9, "at": 1.0, "n": k} for k in range(63450)]
-m = Memory(unanswered=[5, 6]); sleeps = []; real = time.sleep; time.sleep = sleeps.append
-try: s._says_again(m, held)
-finally: time.sleep = real
-windows = [a[1] for a in s._again]
-check(sorted(m.got) == sorted(b["ticket"] for b in held) and len(m.got) == 63450 and set(m.sizes) == {1000, 450} and max(windows) <= 16 and len(sleeps) >= 1,
-      "63,450 held tickets, a memory that does not answer two calls in their time: every ticket is said once; every call but the last is 1,000 lines (sizes %s); calls at once went %s; the calls not answered were made again after a pause (%s s), and the attach was not started over"
-      % (sorted(set(m.sizes)), windows[:8], sleeps))
+m = Memory(unanswered=[5, 6])
+s._says_again(m, held)
+rec = s._again[-1]
+check(len(m.got) == 61450 and set(m.sizes) == {1000, 450} and rec["calls"] == 64 and rec["not_answered_in_their_time"] == 2,
+      "63,450 held tickets, a memory that does not answer two calls in their time: 64 calls launched at once, every one but the last of 1,000 lines (sizes %s); no answer is examined and the attach is not started over (%s)"
+      % (sorted(set(m.sizes)), rec))
 class Ended(Memory):
     def call(self, *a): raise ribbit.RibbitError("a-memory: far end closed")
 try: s._says_again(Ended([]), held); ended = False

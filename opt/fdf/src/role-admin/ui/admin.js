@@ -119,6 +119,25 @@ RA.panel('RAM host', 'Where the Role\'s memory is served now. The machine is cho
     <td><select id="host-${esc(r)}"><option value="">the calculation</option>${S.machines.map(m => `<option value="${esc(m.guid)}"${placed[r] === m.guid ? ' selected' : ''}>${esc(m.member)}</option>`).join('')}</select>
         <button data-act="host" data-ram="${esc(r)}">Change RAM host</button></td></tr>`).join('')}</table>`
 }, true, 'Config')
+// ---- Channel: [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] (John, 4 Dec 2026: "The UIs need to have the ability to change protocols and
+// ciphers, and to switch keys, added to them.") The Role's protocol, its sealing and cipher, and a new key: each is a
+// change to the Role's one configuration. The machine serving the Role's memory makes the change and says so.
+const PROTOCOLS = ['tcp', 'chorus', 'openqasm'], CIPHERS = ['aes-256-gcm', 'chacha20-poly1305']
+RA.panel('Channel', 'The protocol this Role\'s traffic is sent in, whether it is sealed and with which cipher, and its key. A protocol and an encryption are changed one at a time.', S => {
+  const ch = (S.current.channel || {}), protocol = ch.protocol || 'tcp', sealed = !!ch.sealed, cipher = ch.cipher || 'aes-256-gcm'
+  const a = S.applied.filter(x => x.channel).sort((x, y) => (y.channel.at || 0) - (x.channel.at || 0))[0]
+  const said = !a ? '<span class="mu">as installed: nothing has been changed from this app</span>'
+    : `<span class="${a.channel.ok ? 'ok' : 'bad'}">${esc(a.channel.why)}</span> <span class="mu">${esc(a.member || '')}, configuration ${esc(a.seq)}${a.seq < (S.current.seq || 0) ? ' (an earlier one)' : ''}</span>`
+  return `<table id="channel">
+    <tr><td class="mu">Protocol</td><td><select id="channel-protocol">${PROTOCOLS.map(p => `<option value="${p}"${p === protocol ? ' selected' : ''}>${p}</option>`).join('')}</select>
+        <button data-act="channel-protocol">Change protocol</button></td></tr>
+    <tr><td class="mu">Sealed</td><td><input type="checkbox" id="channel-sealed"${sealed ? ' checked' : ''}> with
+        <select id="channel-cipher">${CIPHERS.map(c => `<option value="${c}"${c === cipher ? ' selected' : ''}>${c}</option>`).join('')}</select>
+        <button data-act="channel-seal">Apply</button></td></tr>
+    <tr><td class="mu">Key</td><td><button data-act="channel-key"${sealed ? '' : ' disabled'}>New key now</button> <span class="mu">${sealed ? 'every machine that has the Role computes the next key from the secret it holds; no key is sent' : 'the Role is not sealed'}</span></td></tr>
+    <tr><td class="mu">The serving machine says</td><td>${said}</td></tr>
+  </table><div class="mu">Sealing needs the Role's secret on every machine that carries its traffic. It is placed there by hand and is never sent by this app or by the network.</div>`
+}, false, 'Config')
 // ---- Tuple families: [WHEN_NO_READER_V1] (John, 2 Dec 2026: "It kind of makes sense for the Role to, as part of its definition,
 // identify the tuple families it sets, and those can be designated by the admin as 'Hold for first available', 'Drop
 // if none available', and 'Error if none available'.") The families are the ones the Role's RAM host says it was given
@@ -180,8 +199,11 @@ document.addEventListener('click', e => { const b_ = e.target.closest('button')
   const t = e.target.closest('[data-tab]'); if (t) { RA.tab = t.dataset.tab; draw(); return }
   const b = e.target.closest('[data-act]'); if (!b) return
   if (b.dataset.act === 'export') { RA.exportText = JSON.stringify(RA.exported(RA.state), null, 1); draw(); const x = $('#exported'); if (x) x.select(); return }
-  const sent = () => { for (const k of Object.keys(DIRTY)) if (b.dataset.act === 'families' ? k.startsWith('family-') : b.dataset.act === 'set' ? !k.startsWith('host-') && !k.startsWith('family-') : k === 'host-' + b.dataset.ram) delete DIRTY[k] }
+  const sent = () => { for (const k of Object.keys(DIRTY)) if (b.dataset.act === 'families' ? k.startsWith('family-') : b.dataset.act === 'set' ? !k.startsWith('host-') && !k.startsWith('family-') && !k.startsWith('channel-') : k === 'host-' + b.dataset.ram) delete DIRTY[k] }
   const c = RA.state.current
+  if (b.dataset.act === 'channel-protocol') { RA.send({ op: 'channel', protocol: $('#channel-protocol').value }); delete DIRTY['channel-protocol'] }
+  if (b.dataset.act === 'channel-seal') { RA.send({ op: 'channel', sealed: $('#channel-sealed').checked, cipher: $('#channel-cipher').value }); delete DIRTY['channel-sealed']; delete DIRTY['channel-cipher'] }
+  if (b.dataset.act === 'channel-key') RA.send({ op: 'channel', newKey: true })
   if (b.dataset.act === 'host') { RA.send({ op: 'changeRamHost', ram: b.dataset.ram, guid: document.getElementById('host-' + b.dataset.ram).value }); sent() }
   if (b.dataset.act === 'families') {                    // every family's policy, as chosen: the Role's own setting `families`
     const families = {}

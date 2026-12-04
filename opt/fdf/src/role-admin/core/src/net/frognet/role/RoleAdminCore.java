@@ -44,6 +44,7 @@ import java.util.Map;
  * Ops:    connect {door, role, user, password}
  *         set {partition?, login?, select?, ports?, settings?}     the Admin's changes to the master configuration
  *         changeRamHost {ram, guid}                                guid "": given back to the calculation
+ *         channel {protocol?, sealed?, cipher?, newKey?}           the Role's protocol, its cipher, a new key
  *         refresh
  * Events: status {text}, error {text}, connected {role, user, door, build},
  *         state {current, machines, applied, served, sent}, stats {ram, at, cells}, cells {ram, variable, at, cells}
@@ -55,7 +56,7 @@ import java.util.Map;
  */
 public class RoleAdminCore {
     public interface Ui { void deliver(String json); }
-    public static final String BUILD = "role-admin-2026-12-03-r5";
+    public static final String BUILD = "role-admin-2026-12-04-r6";   // [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
     /** the RAM hosts' API on a node (fdfram.API) */
     public static final String API = "/FawcettInnovations.RINA.ram_interface.php";
     /** what `fdf-app` ranks by when a Role has no selection (fdf_select.DEFAULT) */
@@ -78,7 +79,10 @@ public class RoleAdminCore {
 
     public RoleAdminCore(Ui ui) { this.ui = ui; }
     protected final void out(Object... kv) { ui.deliver(Json.write(Json.o(kv))); }
-    protected final void say(String t) { out("ev", "status", "text", t); }
+    // [THE_APP_SAYS_WHAT_IT_DOES_V1] (John's phone, 4 Dec 2026: its system log had the app's start line and nothing after.)
+    // What the app says and every error also goes to the platform's log (logcat on Android, the console on Windows):
+    // one line each, never a password, a key or a configuration's text.
+    protected final void say(String t) { System.out.println("[role-admin] " + BUILD + " " + t); out("ev", "status", "text", t); }
     protected final boolean isAdmin() { return key != null; }
 
     // ------------------------------------------------------------------ what a Role's own Admin overrides
@@ -98,8 +102,10 @@ public class RoleAdminCore {
             else if (op.equals("set")) set(m);
             else if (op.equals("follow")) { String v = Json.str(m.get("variable")); if (!v.isEmpty() && also.add(v)) followStats(servedNow); }
             else if (op.equals("changeRamHost")) changeRamHost(Json.str(m.get("ram")), Json.str(m.get("guid")));
+            else if (op.equals("channel")) channel(m);
             else if (!own(op, m)) throw new Exception("unknown op " + op);
         } catch (Exception e) {
+            System.out.println("[role-admin] " + BUILD + " ERROR " + op + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()));
             out("ev", "error", "text", op + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()));
         }
     }
@@ -350,6 +356,45 @@ public class RoleAdminCore {
             select.put(ram, Json.o("need", need, "rank", rank));
         }
         c.put("placed", placed); c.put("select", select);
+        send(c);
+    }
+
+    /**
+     * [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] (John, 4 Dec 2026: "The UIs need to have the ability to change protocols and
+     * ciphers, and to switch keys, added to them.") The Role's channel, in its one configuration: the protocol its
+     * traffic is sent in, whether it is sealed and with which cipher, and a number that this app changes to ask for a
+     * new key (it is not the key and no key is made from it: it only says "change"). Every machine adopts the
+     * configuration; the one serving the Role's memory makes the change with the node's own command, which needs
+     * the Role's secret on that node, and says in its answer whether it did. A protocol and an encryption are not
+     * changed in one configuration: the node changes one, then the other.
+     */
+    private void channel(Map<String, Object> m) throws Exception {
+        Map<String, Object> c = text();
+        Map<String, Object> was = Json.obj(c.get("channel")), ch = new LinkedHashMap<String, Object>();
+        ch.put("protocol", was.containsKey("protocol") ? Json.str(was.get("protocol")) : "tcp");
+        ch.put("sealed", Json.bool(was.get("sealed")));
+        ch.put("cipher", Json.str(was.get("cipher")));
+        ch.put("new_key", (long) Json.num(was.get("new_key")));
+        boolean protocol = false, encryption = false;
+        if (m.containsKey("protocol")) {
+            String p = Json.str(m.get("protocol"));
+            if (!p.matches("[a-z0-9]+")) throw new Exception("a protocol is a name");
+            protocol = !p.equals(ch.get("protocol")); ch.put("protocol", p);
+        }
+        if (m.containsKey("sealed")) { boolean b = Json.bool(m.get("sealed")); encryption |= b != Json.bool(ch.get("sealed")); ch.put("sealed", b); }
+        if (m.containsKey("cipher")) {
+            String a = Json.str(m.get("cipher"));
+            if (!a.matches("[a-z0-9-]*")) throw new Exception("a cipher is a name");
+            encryption |= !a.equals(ch.get("cipher")); ch.put("cipher", a);
+        }
+        if (Json.bool(m.get("newKey"))) {
+            if (!Json.bool(ch.get("sealed"))) throw new Exception(role + " is not sealed: seal it, and it has a key");
+            long n; do { n = 1 + new java.security.SecureRandom().nextInt(Integer.MAX_VALUE - 1); } while (n == (long) Json.num(ch.get("new_key")));
+            ch.put("new_key", n); encryption = true;
+        }
+        if (protocol && encryption) throw new Exception("a protocol and an encryption are not changed together: change one, then the other");
+        if (!protocol && !encryption) throw new Exception("the channel is that already");
+        c.put("channel", ch);
         send(c);
     }
 }

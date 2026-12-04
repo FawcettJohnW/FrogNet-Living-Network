@@ -571,6 +571,31 @@ def step_admin(a, check):
     rc, out = admin(by[SITES["A"]], "show", "units")
     check(rc == 0 and "units: protocol openqasm, sealed with chacha20-poly1305" in out and out.count("holds it") == 6,
           "show, from another site: the setting and all six ends holding it (%s)" % out.strip().splitlines()[1][:110])
+    # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] John, 4 Dec 2026: "The UIs need to have the ability to change protocols and ciphers,
+    # and to switch keys, added to them." The Admin app writes the Role's channel into the Role's configuration; the
+    # machine serving the Role's memory makes it so with this same command (fdf-app's channel_made_so, run here as
+    # fdf-app apply-channel on the Role's own site). Units is on openqasm, sealed with chacha20-poly1305, from above.
+    FDF_APP = os.path.join(os.path.dirname(FDF_PY), "..", "bin", "fdf-app")
+    def app_sets(want, last_key):
+        r = on(c, "import subprocess, os\n"
+                  "r = subprocess.run([sys.executable, %r, 'apply-channel', 'units', %r, %r], capture_output=True, text=True, timeout=400,\n"
+                  "                   env=dict(os.environ, FROGNET_PYTHON=sys.executable, FROGNET_CORE=%r))\n"
+                  "line = [l for l in r.stdout.splitlines() if l.startswith('{')]\n"
+                  "print('@@ ' + (line[-1] if line else json.dumps({'ok': False, 'said': [(r.stdout + r.stderr)[-400:]]})))"
+               % (os.path.normpath(FDF_APP), json.dumps(want), str(last_key), os.path.join(SEM, "core")), wait_s=420)
+        return r.get("ok"), "; ".join(r.get("said") or [r.get("error") or ""])
+    for want, last_key, says, shows in (
+            ({"protocol": "tcp", "sealed": True, "cipher": "chacha20-poly1305", "new_key": 0}, 0, "the protocol to tcp: done", "units: protocol tcp, sealed with chacha20-poly1305"),
+            ({"protocol": "tcp", "sealed": True, "cipher": "aes-256-gcm", "new_key": 0}, 0, "the cipher to aes-256-gcm: done", "units: protocol tcp, sealed with aes-256-gcm"),
+            ({"protocol": "tcp", "sealed": True, "cipher": "aes-256-gcm", "new_key": 71}, 0, "a new key: done", "units: protocol tcp, sealed with aes-256-gcm"),
+            ({"protocol": "tcp", "sealed": True, "cipher": "aes-256-gcm", "new_key": 71}, 71, "", "units: protocol tcp, sealed with aes-256-gcm"),
+            ({"protocol": "chorus", "sealed": False, "cipher": "", "new_key": 71}, 71, "the protocol to chorus: done; unsealed: done", "units: protocol chorus"),
+            ({"protocol": "chorus", "sealed": True, "cipher": "", "new_key": 71}, 71, "sealed with aes-256-gcm: done", "units: protocol chorus, sealed with aes-256-gcm")):
+        ok, said = app_sets(want, last_key)
+        rc, out = admin(by[SITES["A"]], "show", "units")
+        check(ok and said == says and rc == 0 and shows in out and out.count("holds it") == 6 and '"number"' not in said and '"check"' not in said,
+              "the Admin app's channel %s, made so by the serving machine: %s; from another site every end holds it (%s)"
+              % (json.dumps(want, sort_keys=True), said or "it is so already: nothing written", (out.strip().splitlines() or [""])[1][:90] if rc == 0 and len(out.strip().splitlines()) > 1 else out[-200:]))
     # [A_ROLES_SETTING_IS_IN_THE_ROLES_OWN_RAM_V1] John, 28 Nov 2026: "That data should not exist in control ram if it is
     # not needed. Ciphers, key, and protocol are local to the role." Units' memory is on New-York-1 and the ControlRam
     # on another machine: after five changes of units' channel the ControlRam's store holds nothing of units.

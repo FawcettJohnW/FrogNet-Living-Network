@@ -81,7 +81,7 @@ p99. `--store sql` runs Brandon's own `PostgresClaimStore` on the same memory. `
 A SARA of your own on a node: `W python your_program.py`, in which `RibbitClaimStore()` with no address finds the RAM
 and follows it when it moves.
 
-## Which claimants a run is run with (0.26)
+## Which claimants a run is run with (0.27)
 
 A claimant is a candidate when its machine is up. Each node's fdf-app (r66 or later, from the platform installer)
 writes its capability tuple to the SystemRam again every minute; a machine three minutes behind the newest one is
@@ -125,11 +125,15 @@ that serves the RAM (`fdf-app status worldshepherd` says which):
 
     session down <address> <session>: <what ended it>; after N requests and M cell writes ... [DIAG-SOCK] ...
 
-## Running a run again from its logs (0.26)
+## Running a run again from its logs (0.27)
 
-Every participant writes `[WS-RECORD]` lines in its log. Given the controller's output and the claimants' logs from
-the nodes, in a source tree:
+Every participant keeps a record of what it was told and did, one JSON line each, in its own file:
+`/var/log/frognet/records/<program>.<pid>.log` on the node it ran on. Its terminal shows only what a person reads.
+`FROGNET_RECORDS=-` before a command puts the record on the terminal too.
 
-    python3 harness/scenario_from_logs.py LOG [LOG ...]                    what happened, in order
-    python3 harness/scenario_from_logs.py --scenario LOG [LOG ...] > s.json
-    SARA=/path/to/Sara_distclaim python3 harness/replay_scenario.py s.json  the same run on one machine
+    worldshepherd what-happened                 every record on this node, in order
+    worldshepherd what-happened LOG [LOG ...]   the records named, from any nodes, in order
+    worldshepherd what-happened --scenario LOG [LOG ...]    the run as JSON
+
+In a source tree, `SARA=/path/to/Sara_distclaim python3 harness/replay_scenario.py s.json` runs that scenario on one
+machine.

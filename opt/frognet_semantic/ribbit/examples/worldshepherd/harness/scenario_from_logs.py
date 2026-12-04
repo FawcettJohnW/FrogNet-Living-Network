@@ -8,11 +8,12 @@ and the scenario that runs it again.
     python3 scenario_from_logs.py LOG [LOG ...]            what happened, in order, one line each
     python3 scenario_from_logs.py --scenario LOG [...]     the scenario, as JSON, for replay_scenario.py
 
-A LOG is what a controller or a claimant printed (its terminal, or journalctl -u worldshepherd-claimant). Only its
+A LOG is a program's record: /var/log/frognet/records/<program>.<pid>.log on the machine it ran on (with no LOG
+named, every record on this machine), or a terminal's output when FROGNET_RECORDS=- was set. Only its
 [WS-RECORD] lines are read; a line cut short by a paste is said and skipped. Each record carries its machine's own
 clock: machines whose clocks differ are said, from the order the RAM host gave their cells.
 """
-import json, sys
+import json, os, sys
 
 def records(paths):
     out, cut = [], 0
@@ -61,7 +62,10 @@ def scenario(recs):
 
 def main():
     args = sys.argv[1:]; want = "--scenario" in args; paths = [a for a in args if a != "--scenario"]
-    if not paths: raise SystemExit(__doc__)
+    if not paths:                                         # none named: every record this machine has kept
+        d = os.environ.get("FROGNET_RECORDS") or "/var/log/frognet/records"
+        paths = sorted(os.path.join(d, f) for f in (os.listdir(d) if os.path.isdir(d) else []) if f.endswith(".log"))
+        if not paths: raise SystemExit(__doc__ + "\nNo record is kept in %s on this machine." % d)
     recs, cut = records(paths)
     if cut: print("%d [WS-RECORD] line(s) were cut short (a paste that wrapped or ended) and are not read" % cut, file=sys.stderr)
     if want:

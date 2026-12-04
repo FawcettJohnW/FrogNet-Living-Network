@@ -26,7 +26,7 @@ def main():
     if not a: raise SystemExit(__doc__)
     sc = json.load(open(a[0])); opt = lambda o, d: a[a.index(o) + 1] if o in a else d
     tickets = int(opt("--tickets", sc["tickets"])); out = opt("--out", "/tmp/replay-" + sc["run"]); os.makedirs(out, exist_ok=True)
-    P = int(opt("--port", 61911)); env = dict(os.environ, PYTHONPATH=":".join(PATHS)); race = W + "/harness/race.py"
+    P = int(opt("--port", 61911)); env = dict(os.environ, PYTHONPATH=":".join(PATHS), FROGNET_RECORDS=out); race = W + "/harness/race.py"   # every participant's record beside its log
     def ram_host(n):
         r = subprocess.Popen([W + "/bin/worldshepherd-ram", "--listen", "127.0.0.1:%d" % P, "--api", "/FawcettInnovations.RINA.ram_interface.php"], stdout=subprocess.DEVNULL, stderr=open("%s/ram-host-%d.log" % (out, n), "w"))
         time.sleep(1); return r

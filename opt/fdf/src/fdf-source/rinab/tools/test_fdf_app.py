@@ -47,7 +47,9 @@ sys.path.insert(0, os.path.join(F, "lib", "python"))
 sys.path.insert(0, FN)
 os.environ["FROGNET_CORE"] = os.path.normpath(os.path.join(FN, "core"))
 sys.path.insert(0, os.environ["FROGNET_CORE"])
-os.environ["FDF_CAPABILITY_S"] = "2"      # [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] a minute, in this test
+os.environ["FDF_CAPABILITY_S"] = "2"
+os.environ.setdefault("FROGNET_PYTHON", sys.executable)
+os.environ.setdefault("FROGNET_CORE", os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "..", "frognet_semantic", "core")))      # [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] a minute, in this test
 import fdfram  # noqa: E402
 
 FAILS = []
@@ -551,6 +553,33 @@ try:
               + ("" if s2 and ok3 else "; NOT SEEN: %s%s; stats events since: %s" % ("" if s2 else "the stats at the new host ", "" if ok3 else "three machines' answers ",
                  [(e.get("at"), len(e.get("cells") or {})) for e in evs[n0:] if e.get("ev") == "stats"])))
 
+        # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] the channel from the Admin app: the protocol, then sealed with a cipher, then a new
+        # key. Each is one configuration every machine adopts; the serving machine runs the core's own command and
+        # says in its answer whether it was done. What the app refuses itself: both kinds at once, a key unsealed.
+        def cfg_now(): return json.loads([c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"][0]["config"])
+        def channel_answer(seq): return next((x["bag"]["channel"] for x in live(sysr(), "applied", "worldshepherd.") if x["bag"].get("channel") and x["bag"].get("seq") == seq), None)
+        def seq_now(): return int([c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"][0]["seq"])
+        n1 = len(evs)
+        tell(op="channel", protocol="chorus", sealed=True)
+        both, _ = wait_for(lambda: ev("error", lambda e: "not changed together" in e["text"], n1), 10)
+        tell(op="channel", newKey=True)
+        unsealed, _ = wait_for(lambda: ev("error", lambda e: "is not sealed" in e["text"], n1), 10)
+        tell(op="channel", protocol="chorus")
+        c1, _ = wait_for(lambda: (lambda c: c if (c.get("channel") or {}).get("protocol") == "chorus" else None)(cfg_now()), 15)
+        a1, _ = wait_for(lambda: channel_answer(seq_now()), 150)
+        tell(op="channel", sealed=True, cipher="chacha20-poly1305")
+        c2, _ = wait_for(lambda: (lambda c: c if (c.get("channel") or {}).get("sealed") else None)(cfg_now()), 15)
+        a2, _ = wait_for(lambda: channel_answer(seq_now()), 150)
+        tell(op="channel", newKey=True)
+        c3, _ = wait_for(lambda: (lambda c: c if (c.get("channel") or {}).get("new_key") else None)(cfg_now()), 15)
+        a3, _ = wait_for(lambda: channel_answer(seq_now()), 150)
+        answers = json.dumps([a1, a2, a3])
+        check(bool(both) and bool(unsealed) and bool(c1) and bool(c2) and (c2 or {}).get("channel", {}).get("cipher") == "chacha20-poly1305" and bool(c3) and bool(a1) and bool(a2) and bool(a3)
+              and '"number"' not in answers and '"check"' not in answers,
+              "20b the channel from the Admin app: a protocol and an encryption together, and a new key for an unsealed Role, are refused by the app; then the protocol (%s), sealed with a cipher (%s), a new key "
+              "(asked with a number that is not the key): each a configuration every machine adopts, and the serving machine's answer to each: %s | %s | %s. No number or check value is in an answer"
+              % ((c1 or {}).get("channel"), {k: v for k, v in (c2 or {}).get("channel", {}).items() if k != "new_key"}, (a1 or {}).get("why"), (a2 or {}).get("why"), (a3 or {}).get("why")))
+
         # [ROLE_ADMIN_BASE_V1] the Admin app's real page in a browser, with WorldShepherd's own splash and layer, on the
         # same core (RoleDevHost): what the admin sees and clicks
         from playwright.sync_api import sync_playwright
@@ -616,8 +645,8 @@ try:
             t_f = time.time(); pg.wait_for_function(in_force % "Error if none available", timeout=25000); fam_ms = int(1000 * (time.time() - t_f))
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-5-family-set-to-error.png"), full_page=True)
             br.close()
-        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Tuple families", "Nodes", "Stats", "Export", "Participants", "Tickets"]
-              and tabs == ["Config", "Tuple Config", "Metrics"] and in_tab == {"Config": ["Role", "Machines", "RAM host"], "Tuple Config": ["Tuple families"], "Metrics": ["Nodes", "Stats", "Export", "Participants", "Tickets"]}
+        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Channel", "Tuple families", "Nodes", "Stats", "Export", "Participants", "Tickets"]
+              and tabs == ["Config", "Tuple Config", "Metrics"] and in_tab == {"Config": ["Role", "Machines", "RAM host", "Channel"], "Tuple Config": ["Tuple families"], "Metrics": ["Nodes", "Stats", "Export", "Participants", "Tickets"]}
               and "tester" in doing_shown and "node-a" in nodes_shown and dropdown_kept and "tester-0123456789ab" in exported.get("said", {}).get("sara", {})
               and exported.get("role") == "worldshepherd" and exported.get("configuration") and "general" in exported.get("stats", {}) and "password" not in json.dumps(exported).lower()
               and "Authorized (consumed), once each" in tickets and "node-b" in moved_txt,

@@ -19,6 +19,10 @@ is running it. It never sends anything to an end and it never touches a connecti
         holds when it is not the ControlRam's, the step of the Role's own secret each end is on, and the setting an
         end IGNORED. Then the step each node is at, which node is at the highest, and whether this node is behind.
 
+    /opt/frognet_semantic/venv/bin/python3 /opt/frognet_semantic/core/channel_admin.py state <role>
+        One line of JSON: the Role's protocol, whether it is sealed, its cipher, how many times its key has been
+        changed, and whether this node holds its secret. fdf-app reads it to apply what the Role's Admin app set.
+
     /opt/frognet_semantic/venv/bin/python3 /opt/frognet_semantic/core/channel_admin.py set <role> --protocol tcp|chorus|openqasm
     /opt/frognet_semantic/venv/bin/python3 /opt/frognet_semantic/core/channel_admin.py set <role> --seal [--algorithm aes-256-gcm|chacha20-poly1305]
     /opt/frognet_semantic/venv/bin/python3 /opt/frognet_semantic/core/channel_admin.py set <role> --new-key
@@ -43,7 +47,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BUILD = "channel-admin-v9-20261129b"
+BUILD = "channel-admin-v10-20261204a"   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] state
 PROTOCOLS = ("tcp", "chorus", "openqasm")
 
 
@@ -390,11 +394,29 @@ def cmd_set(a) -> int:
     return 1
 
 
+def cmd_state(a) -> int:
+    """[THE_ADMIN_APP_SETS_THE_CHANNEL_V1] one line of JSON: the Role's setting as its own memory holds it now, without its
+    number or its check, and whether this node holds a secret for the Role. What fdf-app compares the Admin's
+    configuration with."""
+    from core import channel_frame as F
+    from core import channel_protection as P
+    role = a.role.lower()
+    v = settings().get(role) or {}
+    try:
+        F.secret_of(role); secret = True
+    except Exception:
+        secret = False
+    print(json.dumps({"state": {"role": role, "protocol": v.get("driver") or "tcp", "sealed": bool(v.get("number")), "cipher": v.get("protection") or "",
+                                "key_changes": int(v.get("step") or 0), "secret_here": secret, "ciphers": sorted(P.PROTECTIONS), "protocols": list(PROTOCOLS)}}, sort_keys=True))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="The Admin's acts on a Role's channel (%s)." % BUILD)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("secret"); p.add_argument("role"); p.set_defaults(fn=cmd_secret)
     p = sub.add_parser("show"); p.add_argument("role", nargs="?", default=""); p.set_defaults(fn=cmd_show)
+    p = sub.add_parser("state"); p.add_argument("role"); p.set_defaults(fn=cmd_state)
     p = sub.add_parser("set"); p.add_argument("role")
     p.add_argument("--protocol", choices=PROTOCOLS)
     p.add_argument("--seal", action="store_true"); p.add_argument("--unseal", action="store_true")

@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-04-r67"   # [WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-04-r68"   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -137,6 +137,57 @@ def names_in_hosts(text):
         for n in p[1:]:
             out.setdefault(n, p[0])
     return out
+
+
+def channel_made_so(role, want, last_key, seq=0):
+    """[THE_ADMIN_APP_SETS_THE_CHANNEL_V1] (John, 4 Dec 2026: "The UIs need to have the ability to change protocols and
+    ciphers, and to switch keys, added to them.") The Role's Admin app set its channel in the Role's configuration:
+    WANT is {protocol, sealed, cipher, new_key}. This makes it so with the core's own command (core/channel_admin.py:
+    one write of the Role's setting in the Role's own memory, by a node that holds the Role's secret), one change at a
+    time: the protocol, then the sealing and its cipher, then a new key when new_key is not LAST_KEY (the number
+    this machine last made a key for). A protocol and an encryption are never changed in one write.
+    Returns (it is so, [what was done or why not]). What is said carries no number, key or check."""
+    said = []
+
+    def run(*args):
+        try:
+            r = subprocess.run(CHANNEL_ADMIN + list(args), capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return 1, "%s could not be run: %s" % (" ".join(CHANNEL_ADMIN), e)
+        lines = [l for l in (r.stdout or "").splitlines() if l.strip() and not l.startswith("[CHANNEL-ADMIN] channel-admin")]
+        return r.returncode, "\n".join(lines) or (r.stderr or "").strip()[-300:]
+
+    rc, text = run("state", role)
+    now = None
+    for l in text.splitlines():
+        if l.startswith("{"):
+            try:
+                now = json.loads(l).get("state")
+            except ValueError:
+                pass
+    if now is None:
+        return False, ["the Role's channel could not be read on this machine: %s" % (text.strip().splitlines() or ["nothing was said"])[-1][:240]]
+    steps = []
+    if want["protocol"] != now["protocol"]:
+        steps.append(("the protocol to %s" % want["protocol"], ["--protocol", want["protocol"]]))
+    if want["sealed"] and not now["sealed"]:
+        steps.append(("sealed with %s" % (want["cipher"] or "aes-256-gcm"), ["--seal"] + (["--algorithm", want["cipher"]] if want["cipher"] else [])))
+    elif want["sealed"] and want["cipher"] and want["cipher"] != now["cipher"]:
+        steps.append(("the cipher to %s" % want["cipher"], ["--algorithm", want["cipher"]]))
+    elif not want["sealed"] and now["sealed"]:
+        steps.append(("unsealed", ["--unseal"]))
+    elif want["sealed"] and want["new_key"] != last_key:
+        steps.append(("a new key", ["--new-key"]))
+    for what, args in steps:
+        rc, text = run("set", role, *args)
+        record("channel", role=role, change=what, ok=rc == 0, seq=seq)
+        if rc != 0:
+            # what the command said, without the setting's own text (its number and check stay where they are)
+            why = next((l for l in text.splitlines() if not l.lstrip().startswith(role + ": {")), text)[:300]
+            said.append("%s: NOT done: %s" % (what, why))
+            return False, said
+        said.append("%s: done" % what)
+    return True, said
 
 
 def ctl_ram():
@@ -418,6 +469,8 @@ def save_installed(app, cfg):
 
 # ---------------------------------------------------------------- the one configuration tuple
 TEXT_KEYS = ("rams", "ports", "partition", "login", "roles", "categories", "users", "join", "select")
+CHANNEL_ADMIN = [os.environ.get("FROGNET_PYTHON") or "/opt/frognet_semantic/venv/bin/python3",
+                 os.path.join(os.environ.get("FROGNET_CORE") or "/opt/frognet_semantic/core", "channel_admin.py")]
 
 
 def parse_text(text):
@@ -430,7 +483,7 @@ def parse_text(text):
 
 def sign(app, c, seq):
     """the app's one configuration tuple, as its Admin writes it: the text, its seq, the HMAC under the admin key"""
-    text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ()) + (("role",) if c.get("role") else ()) + (("placed",) if c.get("placed") else ())}, sort_keys=True)   # [A_ROLE_SAYS_WHAT_IT_IS_V1] "role": the Role's own settings   # an app with none: its text as before
+    text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ()) + (("role",) if c.get("role") else ()) + (("placed",) if c.get("placed") else ()) + (("channel",) if c.get("channel") else ())}, sort_keys=True)   # [A_ROLE_SAYS_WHAT_IT_IS_V1] "role": the Role's own settings   # an app with none: its text as before
     a = c.get("admin") or {}
     key = bytes.fromhex(a.get("key") or "")
     mac = hmac.new(key, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest() if key else ""
@@ -482,9 +535,22 @@ def checked(app, bag, mine):
         placed = n.get("placed") or {}                # [THE_ADMIN_CHANGES_THE_RAM_HOST_V1] {RAM: the machine's guid}
         if not isinstance(placed, dict) or not all(r in rams and isinstance(g, str) and g for r, g in placed.items()):
             raise ValueError("placed is RAM: the guid of the machine its Admin named")
+        # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] the Role's channel as its Admin set it: the protocol its traffic is sent in,
+        # whether it is sealed and with which cipher, and a number its Admin changes to change the key.
+        ch = n.get("channel") or {}
+        if ch:
+            if not isinstance(ch, dict) or set(ch) - {"protocol", "sealed", "cipher", "new_key"}:
+                raise ValueError("channel is protocol, sealed, cipher and new_key")
+            if not isinstance(ch.get("protocol", "tcp"), str) or not ch.get("protocol", "tcp").isalnum():
+                raise ValueError("channel's protocol is a name")
+            if not isinstance(ch.get("cipher", ""), str) or not all(c.isalnum() or c == "-" for c in ch.get("cipher", "")):
+                raise ValueError("channel's cipher is a name")
+            if not isinstance(ch.get("new_key", 0), int):
+                raise ValueError("channel's new_key is a number")
+            ch = {"protocol": ch.get("protocol", "tcp"), "sealed": bool(ch.get("sealed")), "cipher": ch.get("cipher", ""), "new_key": int(ch.get("new_key", 0))}
     except (ValueError, TypeError, AttributeError) as e:
         return None, "not adopted: %s" % e
-    return {"rams": rams, "ports": {r: ports[r] for r in rams}, "partition": part, "login": bool(n.get("login")),
+    return {**({"channel": ch} if ch else {}), "rams": rams, "ports": {r: ports[r] for r in rams}, "partition": part, "login": bool(n.get("login")),
             "roles": roles, "categories": cats, "users": users, "select": sel, **({"hosts": hosts} if hosts else {}), **({"role": own} if own else {}), **({"placed": placed} if placed else {})}, ""
 
 
@@ -534,6 +600,7 @@ class Server:
         self.me = self.f.get("guid")
         self.addr = os.environ.get("FDF_APP_LISTEN") or dot1(self.f)
         self.procs = {}                      # (app, ram) -> (Popen, port)
+        self.channel_lock, self.keys_asked = threading.Lock(), {}   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
         self.socks = {}                      # (app, ram) -> its listening socket, kept while served here
         self.events = queue.Queue()
         self.answered = {}                   # app -> the configuration seq this machine has answered
@@ -579,11 +646,18 @@ class Server:
                             ",".join("%s=%d" % kv for kv in sorted(cfg["ports"].items())), len(cfg["users"])))
                     else:
                         log("%s: the Admin's configuration %d %s" % (a, seq, why))
+                    answer = {"seq": seq, "ok": not why, "why": why, "guid": self.me, "member": self.f.get("name") or "", "at": int(time.time())}
                     try:
-                        sys_ram().write(SVC, "applied", "%s.%s" % (a, self.me), {"seq": seq, "ok": not why, "why": why, "guid": self.me,
-                                                                              "member": self.f.get("name") or "", "at": int(time.time())})
+                        sys_ram().write(SVC, "applied", "%s.%s" % (a, self.me), answer)
                     except fdfram.RamError as e:
                         log("%s: the answer to configuration %d not written in the SystemRam (%s)" % (a, seq, e))
+                    if cfg is not None and cfg.get("channel") and (a, "general") in self.procs:
+                        # the machine serving the Role's memory applies its channel: on a thread, this one goes on
+                        threading.Thread(target=self.apply_channel, args=(a, dict(cfg["channel"]), answer), daemon=True).start()
+                    elif cfg is not None and cfg.get("channel"):
+                        # a machine that does not serve the Role's memory keeps the number its Admin last asked a key
+                        # with: should it serve the memory later, it does not take that old asking for a new one
+                        self.keys_asked[a] = cfg["channel"]["new_key"]; self.keep_key(a, cfg["channel"]["new_key"])
             # [GROUP_PLACE_V1] a Team's own configuration tuple, its lead's: where its AppRam lives
             places, signed = dict(mine.get("places") or {}), dict(mine.get("places_signed") or {})
             for r in mine.get("rams") or []:
@@ -601,6 +675,32 @@ class Server:
                 save_installed(a, dict(mine, places=places, places_signed=signed))
                 changed = True
         return changed
+
+    def apply_channel(self, app, want, answer):
+        """the machine serving the Role's memory makes the Role's channel what its Admin app set (channel_made_so), and
+        puts what came of it in its own answer to the configuration, under "channel". No number, key or secret is
+        written there or in this log."""
+        with self.channel_lock:
+            ok, said = channel_made_so(app.lower(), want, self.keys_asked.get(app, self.kept_key(app)), seq=answer["seq"])
+            if ok:
+                self.keys_asked[app] = want["new_key"]; self.keep_key(app, want["new_key"])
+            log("%s: its channel as its Admin set it in configuration %d: %s" % (app, answer["seq"], "; ".join(said) or "it is so already"))
+            try:
+                sys_ram().write(SVC, "applied", "%s.%s" % (app, self.me), dict(answer, channel={"ok": ok, "why": "; ".join(said) or "it is so already", "at": int(time.time())}))
+            except fdfram.RamError as e:
+                log("%s: the channel's answer to configuration %d not written in the SystemRam (%s)" % (app, answer["seq"], e))
+
+    def kept_key(self, app):
+        """the Admin's new_key number this machine last made a key for (kept on this machine: a restart does not make a key)"""
+        try:
+            with open(os.path.join(VAR, "app-%s-channel.json" % app)) as f:
+                return int(json.load(f).get("new_key", 0))
+        except (OSError, ValueError):
+            return 0
+
+    def keep_key(self, app, n):
+        with open(os.path.join(VAR, "app-%s-channel.json" % app), "w") as f:
+            json.dump({"new_key": int(n)}, f)
 
     # ---- this machine's capability, said again every minute
     def reassert_capability(self):
@@ -1422,6 +1522,13 @@ def main(argv):
         return status(argv[2])
     if len(argv) >= 4 and argv[1] == "pack":
         return pack(argv)
+    if len(argv) == 5 and argv[1] == "apply-channel":
+        # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] what the service does when it adopts a configuration with a channel, as a
+        # command: fdf-app apply-channel ROLE '{"protocol","sealed","cipher","new_key"}' LAST_KEY. One line of JSON.
+        w = json.loads(argv[3])
+        ok, said = channel_made_so(argv[2].lower(), {"protocol": w.get("protocol", "tcp"), "sealed": bool(w.get("sealed")), "cipher": w.get("cipher", ""),
+                                                     "new_key": int(w.get("new_key", 0))}, int(argv[4]))
+        print(json.dumps({"ok": ok, "said": said})); return 0 if ok else 1
     if len(argv) == 4 and argv[1] == "where":
         print(where(argv[2], argv[3])); return 0
     if len(argv) == 2 and argv[1] == "serve":      # the unit from before r56: it separates the apps and ends

@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.26, 4 December 2026)
+# WorldShepherd SARA on the memory: the design (0.27, 4 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -117,9 +117,10 @@ Find the current RAM, say your own again, hold your reads again, and proceed. No
 - A new memory is told from the old one by when its RAM host started, said to the microsecond.
 - **Only a ticket somebody holds is brought forward** (`[ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1]`). Each
   claimant says the tickets it holds again (`op=again`), and each creator the tickets it saw granted (`op=saw`):
-  1,000 lines to a call, every call the same size but the last, with a paced window of those calls in flight, 2 to
-  16 (`[WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1]`, `[WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1]`). A call not
-  answered in its time on a session that is up is made again after a pause. A ticket nobody was assigned is not brought forward.
+  1,000 lines to a call, every call launched at once on its one session, and no answer examined
+  (`[ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1]`). The one check is a count, after everything is sent: a claimant compares
+  how many tickets its own family in the new memory holds with how many it said, from the read it already holds,
+  and records it. A ticket nobody was assigned is not brought forward.
 - **A ticket brought into a new memory is not granted again** (`[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]`). It is a
   different kind of ticket (`BroughtFromAnEarlierMemory`) with no way to take a new claim. There is no guard: the
   operation that makes the ticket makes it of its kind. A claim on it is answered `unknown` in its life and `expired`
@@ -181,10 +182,13 @@ reads from that memory's beginning.
 ## What the logs record (`[WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1]`)
 
 Every participant writes one `[WS-RECORD]` line of JSON for each thing that happens to it, with its own clock, its
-name, and every number the event stood on:
+name, and every number the event stood on. The lines go to the program's own record file,
+`/var/log/frognet/records/<program>.<pid>.log`, and not to its terminal (`[RECORDS_ARE_THEIR_OWN_LEVEL_V1]`;
+`FROGNET_RECORDS=-` puts them on the terminal):
 
 | record | written by | carries |
 |---|---|---|
+| `reasserted` | a claimant | how many tickets it said again and how many its family in the new memory holds |
 | `attached` | every participant | how long each part of it took (`phases`), where, where it was, why, which memory, whether it replaced another, when the RAM host started, the round trip in ms, how many tickets it issued and holds, each lot it said again (size, seconds, answered or not), seconds since its session ended |
 | `session-ended` | every participant | where, what the session said, what it held, its window |
 | `attach-not-finished`, `nothing-answers`, `slow` | every participant | what was said, after how long, the pause |

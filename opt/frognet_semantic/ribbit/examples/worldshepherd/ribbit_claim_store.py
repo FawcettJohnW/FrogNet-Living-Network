@@ -77,7 +77,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.26 2026-12-04c [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.27 2026-12-04d [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -91,11 +91,12 @@ class NoRamManager(Exception):
 def record(who, what, **said):
     """[WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] (John, 4 Dec 2026: "You should be able to recreate any scenario from
     the log files and it doesn't look like it.") One line for each thing that happened to this participant, as JSON
-    after [WS-RECORD], on stderr with the rest of its log: when by this machine's clock ("t", seconds), who, what, and
+    after [WS-RECORD], in this program's record (core/pace.py, [RECORDS_ARE_THEIR_OWN_LEVEL_V1]: its own file, not its
+    terminal): when by this machine's clock ("t", seconds), who, what, and
     every number that went into it. harness/scenario_from_logs.py reads these lines from every machine's log and
     writes the scenario they describe; harness/replay_scenario.py runs it. A thing this participant does or
     decides that is not written here cannot be run again: it is added here, not worked out afterwards."""
-    print("[WS-RECORD] " + json.dumps(dict({"t": round(time.time(), 3), "who": who, "what": what}, **said), sort_keys=True, default=str), file=sys.stderr, flush=True)
+    pace.write_record("WS-RECORD", dict({"t": round(time.time(), 3), "who": who, "what": what}, **said))
 
 
 class Pace(pace.Pace):
@@ -148,7 +149,7 @@ class RibbitClaimStore:
         self._kept = collections.deque()                      # (expiry, ticket) of each copy kept, in the order they were made
         self.slow = 0                                         # calls made again because the RAM host was there and slow
         self.pace = Pace(self.who)                            # [THE_SENDER_PACES_ITSELF_V1] how many calls it has in flight at once
-        self._granted_read, self._granted_seen = threading.Condition(), (0, 0)
+        self._granted_read, self._granted_seen, self._granted_count = threading.Condition(), (0, 0), {}
         self._says = {}                                       # what this SARA says of itself in its presence cell, beside its build (say)
         self._creator = threading.Lock()                      # taken once, by the first ticket this SARA creates: its creator's read begins
         self._attach("opened")
@@ -293,7 +294,7 @@ class RibbitClaimStore:
         event = self._what_happened(self._where, where, self._host_started, started); self._where, self._host_started = where, started
         was, self.memory = self.memory, memory                # one store, replaced whole, by this thread only
         print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: %s, %s's RAM at %s (%s)%s; %d of its own issue(s) and won claim(s) and %d other cell(s) of its own made again in this memory; nobody is waited for"
-              % (self.who, BUILD, APP, where, why, event, len(mine), len(self._cells)), file=sys.stderr, flush=True)
+              % (self.who, BUILD.split(" [")[0], APP, where, why, event, len(mine), len(self._cells)), file=sys.stderr, flush=True)
         t = time.time(); rtt = None
         try: memory.newest(SERVICE, "sara"); rtt = round(1000 * (time.time() - t), 1)   # for the record: one small call there and back
         except ribbit.RibbitError: pass
@@ -305,6 +306,9 @@ class RibbitClaimStore:
         self._gone_at = None
         if was is not None:
             was.replaced.set()                                # this SARA's calls proceed
+        holds = sum(a["lines"] for a in getattr(self, "_again", []) if a["what"] == "again")
+        if holds:                                             # [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] the one check, a count, after all of it was sent
+            threading.Thread(target=self._count_what_it_said_again, args=(memory, holds), daemon=True, name="worldshepherd-count-" + self.who).start()
 
     @staticmethod
     def _what_happened(was, now, started_was=None, started=None):
@@ -555,6 +559,9 @@ class RibbitClaimStore:
             if memory is not None:
                 seen = 0 if again or self._granted_seen[0] != memory.number else self._granted_seen[1]
                 self._granted_seen = (memory.number, max([seen] + [c["id"] for c in cells or ()]))
+                if again or memory.number not in self._granted_count:
+                    self._granted_count = {memory.number: 0}  # how many tickets its family in this memory holds
+                self._granted_count[memory.number] += sum(1 for c in cells or () if c["bag"])
             self._granted_read.notify_all()
         for c in cells or ():
             bag = c["bag"]
@@ -636,51 +643,55 @@ class RibbitClaimStore:
     LOT = 1000                                                # lines to a call when this SARA says its own again
 
     def _said_in_lots(self, memory, op, held, what):
-        """[WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] (New-York-2, 4 Dec 2026: the RAM moved during a run, and this node
-        had 63,450 tickets to say again. As one call that was 7.6 MB on a link that carried it in 14 s; a call is given
-        15 s; the store took "no reply within the timeout" for "the memory went", started over, and did so eleven
-        times in a row without ever getting onto the new memory.) What this SARA says again in the memory it is
-        attaching to -- the tickets it holds (op=again), the tickets it created and saw granted (op=saw) -- goes
-        LOT lines to a call, and a window of those calls is in flight at once on its one session
-        ([THE_SENDER_PACES_ITSELF_V1], core/pace.py): the window begins at 2 calls, doubles to 16 at most when a full
-        window is answered within FAST_S, and halves when one took longer than SLOW_S. A call not answered in its
-        time on a session that is up is slow, not gone ([SLOW_IS_NOT_GONE_V1]): the window halves and, after a
-        pause, those lines are said again. Saying a ticket again that this memory already has as said is the same
-        ticket. A session that has ended raises, and the attach is done again.
-        Every call but the last is the same size. (4 Dec 2026, in the sandbox: calls of 2,000, 4,000, 8,000 and
-        16,000 lines from two participants, and the RAM host went from 144 MB to 3 GB and was killed. The session
-        layer keeps a template for each shape of call it has seen, and a call of N lines is a shape of its own.)"""
+        """[ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] (John, 4 Dec 2026: "have the recovery launch the 1,000 at a time as groups in
+        parallel, and they don't need to be checked. Just reassert the memory as quickly as possible. If you must run
+        a check, save it until all the uploads have been completed and check the count of the family.")
+        What this SARA says again in the memory it is attaching to -- the tickets it holds (op=again), the tickets it
+        created and saw granted (op=saw) -- goes LOT lines to a call, and every call is launched at once on its one
+        session. No answer is examined: a call not answered in its time on a session that is up was still sent, and
+        slow is not gone ([SLOW_IS_NOT_GONE_V1]). Only a session that has ended raises, and the attach is done again.
+        The one check is after everything is sent, and it is a count (_count_what_it_said_again).
+        Every call but the last is the same size: the session layer keeps a template for each shape of call it has
+        seen, and a call of N lines is a shape of its own (4 Dec 2026, in the sandbox: calls of 2,000 to 16,000 lines
+        took the RAM host from 144 MB to 3 GB)."""
         lots = [held[k:k + self.LOT] for k in range(0, len(held), self.LOT)]
-        p = pace.Pace(self.who, "the RAM host, saying its own again"); p.window, p.MOST = 2, 16
-        head, pause = json.dumps({"who": self.who}), 0.25
-        while lots:
-            now, out = lots[:p.window], {}
-            def say(k, part):
-                try:
-                    out[k] = memory.call("POST", memory.api + "?op=" + op, "\n".join([head] + [json.dumps(b) for b in part]))
-                except ribbit.RibbitError as e:
-                    out[k] = e
-            began = time.time()
-            ts = [threading.Thread(target=say, args=(k, part), daemon=True) for k, part in enumerate(now)]
-            [t.start() for t in ts]
-            [t.join() for t in ts]
-            took = time.time() - began
-            late = [k for k in range(len(now)) if isinstance(out[k], ribbit.RibbitError)]
-            for k in late:
-                if "no reply within the timeout" not in str(out[k]):
-                    raise out[k]
-            for k in range(len(now)):
-                if k not in late and not out[k].get("ok"):
-                    raise RuntimeError("%s refused the %s: %s" % (memory.where, what, out[k].get("error", out[k])))
-            self._again.append([sum(len(x) for x in now), len(now), round(took, 3), "ok" if not late else "%d call(s) not answered" % len(late)])
-            lots = [now[k] for k in late] + lots[len(now):]
-            p.took(len(now), took if not late else max(took, p.SLOW_S + 0.001))
-            if late:
-                print(time.strftime("%H:%M:%S ") + "[WS-PACE] %s: saying the %s again at %s: %d of %d call(s) not answered in their time: slow, not gone. %d call(s) at once from now, after %.2f s"
-                      % (self.who, what, memory.where, len(late), len(now), p.window, pause), file=sys.stderr, flush=True)
-                time.sleep(pause); pause = min(pause * 2, 8.0)
-            else:
-                pause = 0.25
+        head, out = json.dumps({"who": self.who}), {}
+
+        def say(k, part):
+            try:
+                out[k] = memory.call("POST", memory.api + "?op=" + op, "\n".join([head] + [json.dumps(b) for b in part]))
+            except ribbit.RibbitError as e:
+                out[k] = e
+        began = time.time()
+        ts = [threading.Thread(target=say, args=(k, part), daemon=True) for k, part in enumerate(lots)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        late = [k for k in range(len(lots)) if isinstance(out[k], ribbit.RibbitError) and "no reply within the timeout" in str(out[k])]
+        for k in range(len(lots)):
+            if isinstance(out[k], ribbit.RibbitError) and k not in late:
+                raise out[k]                                  # the session ended: this attach is done again in the memory that answers next
+        self._again.append({"what": op, "lines": len(held), "calls": len(lots), "s": round(time.time() - began, 3), "not_answered_in_their_time": len(late)})
+
+    def _count_what_it_said_again(self, memory, said):
+        """the one check, after everything was sent: how many tickets this SARA's own family in this memory,
+        (ticketmanager, <this SARA>), holds, against how many it said it holds. Read by the read it already holds on
+        that family; nothing is asked. It is said and recorded; nothing is sent again because of it."""
+        while memory is self.memory:
+            try:
+                newest = memory.newest(GRANTED, self.who)
+            except ribbit.RibbitError:
+                return                                        # this memory is gone: the next attach says and counts again
+            with self._granted_read:
+                if self._granted_seen[0] == memory.number and self._granted_seen[1] >= newest:
+                    there = self._granted_count.get(memory.number, 0)
+                    break
+                self._granted_read.wait(ribbit.HOLD_S)
+        else:
+            return
+        record(self.who, "reasserted", memory=memory.number, said=said, in_its_family=there, same=there >= said)
+        if there < said:
+            print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: it said %d ticket(s) it holds again at %s and its family there has %d"
+                  % (self.who, said, memory.where.split("/")[0], there), file=sys.stderr, flush=True)
 
     def _keeps(self, copy):
         """[A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] (BABox, 3 Dec 2026: it had been given 1,200,000 tickets over

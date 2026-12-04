@@ -416,6 +416,29 @@ the same mistake. Entries are in the order they happened.
 - **Recognise it.** A loop that makes one call for each thing it holds. A message whose shape changes with its
   size, sent through a layer that learns shapes.
 
+## 30. Checking every call of a recovery (4 December)
+
+- **Situation.** Entry 29's calls went a paced window at a time, 2 to 16 in flight, each answer examined before
+  the next window was sent.
+- **Verdict.** More care than a recovery needs. John: "have the recovery launch the 1,000 at a time as groups in
+  parallel, and they don't need to be checked. Just reassert the memory as quickly as possible. If you must run a
+  check, save it until all the uploads have been completed and check the count of the family."
+- **Rule now.** Every call is launched at once and no answer is examined; only a session that has ended starts the
+  attach over (`[ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1]`). The one check is a count afterwards, from the read the
+  claimant already holds on its own family. In the replay of entry 29's run: 40,126 tickets said in 1.06 s, the
+  controller on the new memory 2.1 s after losing the old one (7.0 s on 0.25), every claimant's count the same.
+- **Recognise it.** Pacing and checking applied to a step whose only job is to put back what is already known.
+
+## 31. The record printed on the terminal (4 December)
+
+- **Situation.** Entry 26's record lines were printed with everything else. A controller's terminal became JSON
+  with a few sentences in it, and each attach line carried every tag of the build.
+- **Verdict.** Wrong place. John: "put the heavy logging on a separate level. The output of the test program is
+  very difficult to read."
+- **Rule now.** The record goes to the program's own file under `/var/log/frognet/records`
+  (`[RECORDS_ARE_THEIR_OWN_LEVEL_V1]`), and the program says once where. The terminal carries what a person reads.
+- **Recognise it.** One stream serving a person and a program at once.
+
 ---
 
 ## Not determined

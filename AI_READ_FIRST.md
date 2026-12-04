@@ -1356,6 +1356,18 @@ the reference of the machine making the requests, not the one running them."
   it. Timed by the sender's own clock; nothing the far end says enters into it, and there is no chance in it. Only
   calls that entered under the current window count. Every change is a `[PACE-RECORD]` JSON line. Do not add a
   second limiter beside it, a fixed "N at once", or a per-link setting. `core/test_pace_oracle.py` is the gate.
+- `[THE_ADMIN_APP_SETS_THE_CHANNEL_V1]` (4 Dec 2026): "The UIs need to have the ability to change protocols and ciphers,
+  and to switch keys, added to them." The Role Admin app (Windows and Android, one UI: `opt/fdf/src/role-admin`) has a
+  Channel panel: protocol, sealed with a cipher, New key now. Each is a change to the Role's one signed configuration
+  (`channel: {protocol, sealed, cipher, new_key}`); `new_key` is a number the app changes to say "change", never a
+  key. Every machine adopts it; the machine serving the Role's memory makes it so with `core/channel_admin.py`
+  (fdf-app's `channel_made_so`, also `fdf-app apply-channel ROLE JSON LAST_KEY`), one change at a time, and says in
+  its own `applied` answer, under `channel`, whether it did. A protocol and an encryption are never one write. The
+  Role's secret is placed on its nodes by hand and is never sent. Do not add a second path from a UI to a setting.
+- `[RECORDS_ARE_THEIR_OWN_LEVEL_V1]` (4 Dec 2026): "put the heavy logging on a separate level." A program's JSON record
+  lines go to its own file, `/var/log/frognet/records/<program>.<pid>.log` (`FROGNET_RECORDS` names another
+  directory, or `-` for the terminal), by `core/pace.py`'s `write_record`. Its terminal and journal carry what a
+  person reads. Do not print a record line to a terminal.
 - `[WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1]` (4 Dec 2026): "You should be able to recreate any scenario from the
   log files." Whatever a program is told or decides is one JSON line with every number it stood on: `[WS-RECORD]`
   (WorldShepherd's participants), `[PACE-RECORD]` (every window change), `[FDF-RECORD]` (fdf-app r67: what changed in

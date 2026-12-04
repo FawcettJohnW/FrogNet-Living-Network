@@ -27,21 +27,56 @@ random: the same times give the same windows.
 
 A call is never failed here for being slow. What a sender does when its window is full is the sender's.
 
-Every change is one line, as JSON after [PACE-RECORD]: when (this machine's clock), who, the far end, the window
-before and after, and the time that caused it.
+Every change is one line, as JSON after [PACE-RECORD], in the program's record ([RECORDS_ARE_THEIR_OWN_LEVEL_V1],
+below): when (this machine's clock), who, the far end, the window before and after, and the time that caused it.
 """
 import json
+import os
 import sys
 import threading
 import time
 
-BUILD = "pace-v1-20261204a"
+BUILD = "pace-v2-20261204b"
 FAST_S, SLOW_S = 0.5, 2.0
 
 
+# [RECORDS_ARE_THEIR_OWN_LEVEL_V1] (John, 4 Dec 2026: "put the heavy logging on a separate level. The output of the test
+# program is very difficult to read.") What a program says for a person is on its terminal or in its journal. The
+# record -- one JSON line for each thing it was told or did, with every number, for running a scenario again -- is a
+# level of its own and goes to the program's own file: <FROGNET_RECORDS>/<program>.<pid>.log, by default under
+# /var/log/frognet/records. The program says once where that is. FROGNET_RECORDS=- puts the record on the terminal
+# with the rest (the level turned up). A directory that cannot be written is said once, and nothing is recorded.
+RECORDS = os.environ.get("FROGNET_RECORDS") or "/var/log/frognet/records"
+_records = {"file": None, "said": False, "lock": threading.Lock()}
+
+
+def write_record(tag, obj):
+    """one line of the record: [TAG] {json}"""
+    line = "[%s] %s\n" % (tag, json.dumps(obj, sort_keys=True, default=str))
+    if RECORDS == "-":
+        sys.stderr.write(line); sys.stderr.flush()
+        return
+    with _records["lock"]:
+        if _records["file"] is None and not _records["said"]:
+            _records["said"] = True
+            path = os.path.join(RECORDS, "%s.%d.log" % (os.path.basename(sys.argv[0] or "python") or "python", os.getpid()))
+            try:
+                os.makedirs(RECORDS, exist_ok=True)
+                old = time.time() - 14 * 86400                # a record is kept two weeks
+                for f in os.listdir(RECORDS):
+                    q = os.path.join(RECORDS, f)
+                    if f.endswith(".log") and os.path.getmtime(q) < old:
+                        os.remove(q)
+                _records["file"] = open(path, "a", buffering=1)
+                print("[RECORDS] what this program is told and does is recorded in %s (FROGNET_RECORDS=- shows it here)" % path, file=sys.stderr, flush=True)
+            except OSError as e:
+                print("[RECORDS] NOT recorded: %s cannot be written (%s). FROGNET_RECORDS names another directory, or - for here" % (path, e), file=sys.stderr, flush=True)
+        if _records["file"] is not None:
+            _records["file"].write(line)
+
+
 def record(who, far, what, **said):
-    print("[PACE-RECORD] " + json.dumps(dict({"t": round(time.time(), 3), "who": who, "far": far, "what": what}, **said), sort_keys=True, default=str),
-          file=sys.stderr, flush=True)
+    write_record("PACE-RECORD", dict({"t": round(time.time(), 3), "who": who, "far": far, "what": what}, **said))
 
 
 class Pace:

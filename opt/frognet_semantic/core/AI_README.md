@@ -153,3 +153,10 @@ its own templates, so two machines can hold different field orders under one opc
 REQ_REPEAT ends with the asker's request-template and reply-template fingerprints. A daemon whose request order
 differs does not decode or run the request (the proxy then sends it raw); one whose reply order differs answers
 raw. Do not add a positional encode or decode path that skips this comparison.
+
+## `pace.py` (`[THE_SENDER_PACES_ITSELF_V1]`, `[RECORDS_ARE_THEIR_OWN_LEVEL_V1]`, 2026-12-04)
+
+One rule for how much a sender has in flight to a far end: `Window` (the proxy to a peer's daemon, the daemon to its
+upstream) and `Pace` (a Role's store, a lot at a time). It also owns the record file: `write_record(tag, obj)` appends
+one JSON line to `/var/log/frognet/records/<program>.<pid>.log`. Do not print record lines; do not add a second
+limiter or a per-link setting. Gate: `core/test_pace_oracle.py`.
