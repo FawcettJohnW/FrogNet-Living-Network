@@ -1,6 +1,6 @@
 # CroakOS: the network, the operating system, and the security model
 
-John W. Fawcett · 4 December 2026 (revision q)
+John W. Fawcett · 4 December 2026 (revision r)
 
 ## The system in one view
 
@@ -45,6 +45,8 @@ A Role's definition names the tuple families it sets. For each family the Role's
 A machine is up while it keeps saying so. Everything that says a machine is present stands on its permanent socket, and a machine whose programs have stopped still has a kernel that keeps that socket open. Each machine therefore writes its capability tuple again once a minute, unchanged. The request and the answer are the same bytes every time, the RAM renews the tuple's written time, and no held read is woken because what the tuple holds has not changed. A machine three writes behind the newest capability tuple in the same RAM is not up, and anything that chooses among machines leaves it out and names it.
 
 Flow control belongs to the sender. Each machine throttles its own side from the measured performance of the other side. The rule is one piece of the core (`core/pace.py`) and three senders use it: the proxy toward each peer's daemon, the daemon toward its upstream, and a Role's store toward its RAM host. A sender has a window, the number of calls it has in flight to one far end. It times its own calls with its own clock. Answers slower than 2 seconds halve the window; a full window's worth of answers within half a second double it, so it comes back up as the other side recovers. A call unanswered on a session that is still up is slow, not failed. Nothing is asked of the other machine and nothing is configured for a link. On 3 December 2026 the ticket Role, where this rule was first built, registered 2,000,000 single-use tickets while six machines in Seattle and New York, two on wifi, claimed them: each was won exactly once, none twice, none lost.
+
+A Role's administrator changes its channel from the Role's Admin app, on Windows or Android: the protocol its traffic is sent in, whether it is sealed and with which cipher, and its key. Each is a change to the Role's one signed configuration. Every machine that has the Role adopts it, and the machine serving the Role's memory makes the change and says so in the app. A new key is asked for with a number that only says "change"; each machine computes the next key from the secret it already holds, and no key or secret is sent. A protocol and an encryption are changed one at a time.
 
 ## 4. The abstraction points a service author controls
 
