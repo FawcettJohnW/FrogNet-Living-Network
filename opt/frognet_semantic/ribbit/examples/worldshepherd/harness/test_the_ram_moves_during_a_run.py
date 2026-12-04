@@ -19,30 +19,33 @@ def check(ok, what):
     print(("PASS  " if ok else "FAIL  ") + what, flush=True)
     if not ok: FAILS.append(what)
 
-# 1. saying it again, against a memory that answers some lots late and some not in their time
+# 1. saying it again, against a memory that does not answer some calls in their time
+import threading
 class Memory:
     api, where = "/api", "a-memory"
-    def __init__(self, unanswered_above): self.unanswered_above, self.lots, self.got = unanswered_above, [], []
+    def __init__(self, unanswered): self.unanswered, self.calls, self.got, self.lock = set(unanswered), 0, [], threading.Lock()
     def call(self, method, path, body):
-        lines = body.split("\n"); n = len(lines) - 1
+        lines = body.split("\n")
         assert path.endswith("?op=again") and json.loads(lines[0]) == {"who": "me"}
-        self.lots.append(n)
-        if n > self.unanswered_above:
+        with self.lock:
+            self.calls += 1; n = self.calls
+            self.sizes = getattr(self, "sizes", []) + [len(lines) - 1]
+        if n in self.unanswered:
             raise ribbit.RibbitError("a-memory: no reply within the timeout")
-        self.got += [json.loads(l)["ticket"] for l in lines[1:]]
+        with self.lock: self.got += [json.loads(l)["ticket"] for l in lines[1:]]
         return {"ok": True}
 s = RibbitClaimStore.__new__(RibbitClaimStore); s.who, s._again = "me", []
 held = [{"ticket": "t%d" % k, "sha": "x", "exp": 9e9, "at": 1.0, "n": k} for k in range(63450)]
-m = Memory(unanswered_above=600); sleeps = []; real = time.sleep; time.sleep = sleeps.append
+m = Memory(unanswered=[5, 6]); sleeps = []; real = time.sleep; time.sleep = sleeps.append
 try: s._says_again(m, held)
 finally: time.sleep = real
-check(m.got == [b["ticket"] for b in held] and m.lots[:4] == [2000, 1000, 500, 500] and max(m.lots[2:]) == 500 and len(sleeps) == 2,
-      "63,450 held tickets, a memory that does not answer a lot of more than 600 in its time: every ticket is said once, in order, in lots of %s...; the two lots not answered were said again at half the size after a pause (%s s), no lot that large was made again, and the attach was not started over"
-      % (m.lots[:5], sleeps))
-m = Memory(unanswered_above=10**9)
+windows = [a[1] for a in s._again]
+check(sorted(m.got) == sorted(b["ticket"] for b in held) and len(m.got) == 63450 and set(m.sizes) == {1000, 450} and max(windows) <= 16 and len(sleeps) >= 1,
+      "63,450 held tickets, a memory that does not answer two calls in their time: every ticket is said once; every call but the last is 1,000 lines (sizes %s); calls at once went %s; the calls not answered were made again after a pause (%s s), and the attach was not started over"
+      % (sorted(set(m.sizes)), windows[:8], sleeps))
 class Ended(Memory):
     def call(self, *a): raise ribbit.RibbitError("a-memory: far end closed")
-try: s._says_again(Ended(0), held); ended = False
+try: s._says_again(Ended([]), held); ended = False
 except ribbit.RibbitError: ended = True
 check(ended, "a session that has ended while it says them again raises: that attach is done again in the memory that answers next")
 

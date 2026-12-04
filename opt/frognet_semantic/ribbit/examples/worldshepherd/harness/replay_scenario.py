@@ -40,7 +40,7 @@ def main():
         procs.append(subprocess.Popen([sys.executable, race, "claimant", at, "--name", short], env=env, stdout=open("%s/claimant-%s.log" % (out, short), "w"), stderr=subprocess.STDOUT))
         print("replay: claimant %s behind a link of %s ms there and back" % (short, c.get("rtt_ms")), flush=True)
     time.sleep(4)
-    crelay, cat = behind("controller", 0.0)
+    crelay, cat = behind("controller", float(sc.get("controller_rtt_ms") or 0.0))
     began = time.time()
     def at(s, what):
         def run():

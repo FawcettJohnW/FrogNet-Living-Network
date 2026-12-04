@@ -91,7 +91,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.25 2026-12-04b [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.26 2026-12-04c [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -463,14 +463,14 @@ public:
     // replaced went from 0.9's 0.7 s to 10-33 s on a 100 ms link.) op=again is every issue and every won claim of one
     // SARA in one call: a line {"who"}, then a line {"ticket","sha","exp","n"} for each issue and a line
     // {"ticket","sha","at","n"} for each won claim. Its claims are held claims.
-    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "status" || op == "next"; }
+    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "saw" || op == "status" || op == "next"; }
     bool coalesces(const std::string& op) const override { (void)op; return false; }
     bool inline_operation(const std::string& op) const override { return handles(op); }
     static bool says(const Json& b, bool issuing) {
         return b.type == Json::Obj && !b["ticket"].s.empty() && b["sha"].type == Json::Str && !b["sha"].s.empty() && is_number(b["n"]) && is_number(issuing ? b["exp"] : b["at"]);
     }
     ribbit::Reply operation(const std::string& op, const std::string& body) override {
-        const bool issuing = op == "issue", again = op == "again";
+        const bool issuing = op == "issue", saw = op == "saw", again = op == "again" || saw;
         // again: a line for the SARA, then a line for each issue and each won claim. Lines, not one document with
         // lists in it: the wire keeps a list out of line, in a file on this host's disk.
         // [A_WRITE_BACK_IS_APPLIED_LINE_BY_LINE_V1] (Seattle3B, 2 Dec 2026: 400,000 tickets written back took this
@@ -526,6 +526,29 @@ public:
         if (!no.empty()) { said("refused " + op + " from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no); return ribbit::error_reply(403, no); }
         count();
         Ticket* t = nullptr; const Issue* is = nullptr;
+        if (saw) {
+            // [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] (John's nodes, 4 Dec 2026: the RAM was moved under a controller
+            // that had created 23,000 tickets, and it was 11 s getting onto the new memory; under one that had
+            // created 802,000 it had not got there when John stopped it. It wrote its own tuple for every ticket
+            // it had seen granted, one write a ticket.) The same tuples, [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1],
+            // (worldshepherd, created.<creator>, <ticket>), said many to a call: a line {"who"}, then a line
+            // {"ticket","sha","exp","bn","won","claim","at"} a ticket. Each is taken as that tuple written by its
+            // creator is taken, and is that tuple here.
+            bool all_say = true;
+            auto one = [](const Json& x) { return x.type == Json::Obj && !x["ticket"].s.empty() && x["sha"].type == Json::Str && !x["sha"].s.empty() && is_number(x["exp"])
+                                                  && is_number(x["bn"]) && !x["won"].s.empty() && is_number(x["claim"]) && is_number(x["at"]); };
+            try { each([&](const Json& x) { if (!one(x)) all_say = false; }); }
+            catch (const std::exception&) { return ribbit::error_reply(400, "saw: a line is not JSON"); }
+            if (!all_say) return ribbit::error_reply(400, "saw: a line is a ticket its creator saw granted: \"ticket\", \"sha\", \"exp\", \"bn\", \"won\", \"claim\" and \"at\"");
+            uint64_t n = 0;
+            each([&](const Json& x) {
+                ++n;
+                Ticket::named(x["ticket"].s).its_creator_saw(who, x["sha"].s, x["exp"].n, uint64_t(x["bn"].n), x["won"].s, uint64_t(x["claim"].n), x["at"].n);
+                MEM().write(SVC, "created." + who, x["ticket"].s, "{\"sha\":" + Json::quote(x["sha"].s) + ",\"exp\":" + num(x["exp"].n) + ",\"bn\":" + std::to_string(uint64_t(x["bn"].n))
+                            + ",\"won\":" + Json::quote(x["won"].s) + ",\"claim\":" + std::to_string(uint64_t(x["claim"].n)) + ",\"at\":" + num(x["at"].n) + "}", now_s());
+            });
+            return ribbit::Reply{200, "{\"ok\":true,\"saw\":" + std::to_string(n) + "}"};
+        }
         if (again) {
             bool all_say = true;
             try { each([&](const Json& x) { if (!says(x, true) || !is_number(x["at"]) || x["by"].s.empty() || !is_number(x["bn"])) all_say = false; }); }

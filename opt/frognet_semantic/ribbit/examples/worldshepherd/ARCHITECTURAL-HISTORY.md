@@ -397,6 +397,25 @@ the same mistake. Entries are in the order they happened.
 - **Recognise it.** A change whose effect begins only after some time has passed. Test it with the clock moved,
   not by waiting for a run long enough.
 
+## 29. A write a ticket, and calls of every size (4 December)
+
+- **Situation.** When the memory is replaced, a creator writes its own tuple for each ticket it saw granted
+  (entry 15). It made one write for each. And entry 24's lots doubled in size as they went: 2,000, 4,000, 8,000,
+  16,000 lines.
+- **What happened, on the nodes.** John changed the RAM host from the Admin app during a 100,000-ticket run. The
+  controller, which had created 23,000 tickets, was 11.1 s getting onto the new memory, 9.7 s of it after the new
+  RAM host was serving. In the run before, with 802,000 created, it had not got there when John stopped it.
+- **What happened, in the sandbox.** Sending those tuples in lots like entry 24's, the replacement RAM host went
+  from 144 MB to 3 GB in seconds and the kernel killed it. Its session layer keeps a template for each shape of
+  call it has seen, and copies them as it answers; a call of N lines is a shape of its own, so four sizes from two
+  participants were eight very large templates. 0.24 and 0.25 carry this hazard in entry 24's lots.
+- **Rule now.** What a participant says again goes 1,000 lines to a call, every call the same size but the last,
+  with a paced window of those calls in flight at once, 2 to 16 (`[WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1]`;
+  the RAM host's `op=saw` takes the creator's lines and writes its tuples). Measured in the replay of that run,
+  the controller 97 ms from the RAM host: 7.0 s to get onto the new memory on 0.25, 2.8 s on 0.26.
+- **Recognise it.** A loop that makes one call for each thing it holds. A message whose shape changes with its
+  size, sent through a layer that learns shapes.
+
 ---
 
 ## Not determined
@@ -407,8 +426,8 @@ the same mistake. Entries are in the order they happened.
   back at 12:19:00, to Seattle3B again at 12:20:12).
 - Why Seattle7's session to the RAM host on Seattle3B ended three times, 6 seconds apart, after a 200-ticket run on
   4 December 2026 (09:35:22, 09:35:28, 09:35:34 Pacific), while it was idle.
-- Why registering 2,000,000 tickets took 1,101 s on 4 December 2026 with the RAM on Seattle3B, against 404 s on
-  3 December with it on BAMacBook, and how much of that is the RAM host's machine.
+- Why the controller's read of who won took 41.4 s after the RAM host was changed during the 100,000-ticket run of
+  4 December 2026 (5 s in the replay).
 
 ## The rules that came up more than once
 

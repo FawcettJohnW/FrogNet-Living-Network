@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.25, 4 December 2026)
+# WorldShepherd SARA on the memory: the design (0.26, 4 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -116,10 +116,10 @@ Find the current RAM, say your own again, hold your reads again, and proceed. No
 - A participant holds a read on the participants' family. That read ending is the event.
 - A new memory is told from the old one by when its RAM host started, said to the microsecond.
 - **Only a ticket somebody holds is brought forward** (`[ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1]`). Each
-  claimant says the tickets it holds again (`op=again`), a lot at a time, each lot timed with its own clock
-  (`[WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1]`): it begins at 2,000, a lot answered within 0.5 s doubles the next,
-  one that took more than 2 s halves it, and a lot not answered in its time on a session that is up is said again at
-  half the size, which is then the most for that attach. A ticket nobody was assigned is not brought forward.
+  claimant says the tickets it holds again (`op=again`), and each creator the tickets it saw granted (`op=saw`):
+  1,000 lines to a call, every call the same size but the last, with a paced window of those calls in flight, 2 to
+  16 (`[WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1]`, `[WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1]`). A call not
+  answered in its time on a session that is up is made again after a pause. A ticket nobody was assigned is not brought forward.
 - **A ticket brought into a new memory is not granted again** (`[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]`). It is a
   different kind of ticket (`BroughtFromAnEarlierMemory`) with no way to take a new claim. There is no guard: the
   operation that makes the ticket makes it of its kind. A claim on it is answered `unknown` in its life and `expired`
@@ -185,7 +185,7 @@ name, and every number the event stood on:
 
 | record | written by | carries |
 |---|---|---|
-| `attached` | every participant | where, where it was, why, which memory, whether it replaced another, when the RAM host started, the round trip in ms, how many tickets it issued and holds, each lot it said again (size, seconds, answered or not), seconds since its session ended |
+| `attached` | every participant | how long each part of it took (`phases`), where, where it was, why, which memory, whether it replaced another, when the RAM host started, the round trip in ms, how many tickets it issued and holds, each lot it said again (size, seconds, answered or not), seconds since its session ended |
 | `session-ended` | every participant | where, what the session said, what it held, its window |
 | `attach-not-finished`, `nothing-answers`, `slow` | every participant | what was said, after how long, the pause |
 | `window` | every participant | the window before and after, the lot's size and time |
