@@ -51,9 +51,8 @@ claim.
   to that thread's next statement, so the reason matches the verdict. It is a copy held between two statements. It
   exists only in the shim that runs his store unmodified; `RibbitClaimStore` gets the verdict and the reason in one
   answer. Its build line still says 0.11.
-- **`harness/race.py`, `SILENT_S` (10 s).** The controller stops waiting for a claimant that is present and has said
-  nothing 10 s after the last one that spoke. That is a timer, in the test harness. A program that has stopped writes
-  nothing, so there is no event to wait for.
+- **`harness/race.py`.** 0.23 had a 10 s timer on a silent claimant (`SILENT_S`). 0.24 has none: the controller waits
+  for a claimant while its machine is up, read from the capability tuples when its held read ends with nothing new.
 - **Each machine reasserts its capability tuple once a minute** (platform, `fdf-app`). A timer, by John's ruling of
   3 December 2026, for the same reason.
 

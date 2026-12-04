@@ -81,7 +81,7 @@ p99. `--store sql` runs Brandon's own `PostgresClaimStore` on the same memory. `
 A SARA of your own on a node: `W python your_program.py`, in which `RibbitClaimStore()` with no address finds the RAM
 and follows it when it moves.
 
-## Which claimants a run is run with (0.23)
+## Which claimants a run is run with (0.24)
 
 A claimant is a candidate when its machine is up. Each node's fdf-app (r66 or later, from the platform installer)
 writes its capability tuple to the SystemRam again every minute; a machine three minutes behind the newest one is
@@ -89,11 +89,12 @@ not up. The
 controller prints one line for each claimant it leaves out, and why:
 
     [race] controller: NOT A CANDIDATE: <claimant>: its machine <name> last wrote its capability tuple ... the machine is not up
-    [race] controller: NOT IN THIS RUN: <claimant>. It is present ... and has not said it is ready 10 s after the others did
-    [race] controller: NOT HEARD FROM: <claimant>. Every ticket is granted and it has not said what it holds ...
+    [race] controller: NO LONGER WAITED FOR: <claimant>: its machine ... the machine is not up
+    [race] controller: NOT HEARD FROM: <claimant>: its machine is no longer up ...
 
-The first is a machine that has stopped. The other two are a machine that is up with a claimant program that is not
-answering. A node whose fdf-app is older than r66 does not write its tuple again and reads as not up. The Admin
+The first is a machine that was not up when the run began. The other two are a machine that stopped being up during
+it. A claimant is waited for as long as its machine is up. Every claimant must be on the controller's build: one that
+is not stops the run, named. A node whose fdf-app is older than r66 does not write its tuple again and reads as not up. The Admin
 app's Nodes tab shows the same, with an Up column.
 
 ## What is not in this tarball
@@ -123,3 +124,12 @@ A RAM host writes one line for every session that ends, in `/opt/fdf/var/app-wor
 that serves the RAM (`fdf-app status worldshepherd` says which):
 
     session down <address> <session>: <what ended it>; after N requests and M cell writes ... [DIAG-SOCK] ...
+
+## Running a run again from its logs (0.24)
+
+Every participant writes `[WS-RECORD]` lines in its log. Given the controller's output and the claimants' logs from
+the nodes, in a source tree:
+
+    python3 harness/scenario_from_logs.py LOG [LOG ...]                    what happened, in order
+    python3 harness/scenario_from_logs.py --scenario LOG [LOG ...] > s.json
+    SARA=/path/to/Sara_distclaim python3 harness/replay_scenario.py s.json  the same run on one machine

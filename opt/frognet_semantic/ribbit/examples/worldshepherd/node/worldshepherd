@@ -12,6 +12,7 @@
 #   worldshepherd claimant [--name NAME]   this node takes part in the race (it holds a read; leave it running)
 #   worldshepherd race [--tickets 400] [--store memory|sql]    on one node: the race among the claimants that are there; one JSON line
 #   worldshepherd end                      tell every claimant to stop
+#   worldshepherd what-happened LOG...     the [WS-RECORD] lines of the logs given, from any machines, in order (--scenario: as JSON)
 #   worldshepherd his-tests                SARA's own 31 tests and the race, on this node alone (no network)
 #   worldshepherd python ARGS...           python3 with a SARA's paths set: RibbitClaimStore() finds the RAM by itself
 set -eu
@@ -31,7 +32,8 @@ case "${1:-}" in
 claimant) shift; exec python3 "$H/harness/race.py" claimant "$@" ;;
 race)     shift; exec python3 "$H/harness/race.py" controller "$@" ;;
 end)      exec python3 "$H/harness/race.py" controller --end ;;
+what-happened) shift; exec python3 "$H/harness/scenario_from_logs.py" "$@" ;;
 his-tests) exec python3 "$H/harness/run_his_tests.py" --sara "$H/Sara_pro" ;;
 python)   shift; exec python3 "$@" ;;
-*) sed -n '5,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+*) sed -n '5,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

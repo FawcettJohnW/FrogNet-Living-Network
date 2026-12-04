@@ -270,8 +270,8 @@ the same mistake. Entries are in the order they happened.
   are the same bytes each time, so they cost almost nothing on the wire, and no held read is woken. A machine three
   writes behind the newest capability tuple in the SystemRam is not up
   (`[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1]`). A claimant on a machine that is not up is not a candidate
-  (`[A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1]`). A claimant that is present and silent is named and not waited for
-  (`[THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1]`).
+  (`[A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1]`). (A third rule added the same day, a 10-second timer on a silent
+  claimant, was wrong: entry 22.)
 - **Not determined.** Why BABox locked up. A guess was offered (the claimant kept a copy of every ticket it ever
   won) and the next run weakened it. Say "not determined" when it is not.
 - **Recognise it.** "Connected" used to mean "working". A wait with no end on a participant you cannot see. A new
@@ -302,12 +302,81 @@ the same mistake. Entries are in the order they happened.
 - **Recognise it.** A results page or a design that tells the story of how it got there. A design document with a
   section per version, each saying which earlier sections it supersedes.
 
+## 22. A 10-second timer on a silent claimant (3 and 4 December)
+
+- **Situation.** With entry 19's rule in place, a claimant on a machine that is up could still be a program that had
+  stopped. A timer was added: a claimant that said nothing for 10 s after the last one that spoke was left out.
+- **What happened.** On 4 December the RAM moved during a run on six nodes. Three live claimants (BABox, New-York-1,
+  New-York-2) were busy saying their tickets again and were dropped by the timer.
+- **Verdict.** Wrong. It was a guess at how long "busy" lasts, and John's rule already answered the question.
+- **Rule now.** No timer on a claimant. The controller waits for a claimant while its machine is up and stops when
+  it is not, read from the capability tuples each time its held read ends with nothing new.
+- **Recognise it.** A constant number of seconds standing in for "it has stopped". Busy and stopped look the same
+  to a timer.
+
+## 23. Leaving a claimant out without telling it (4 December)
+
+- **Situation.** The controller decided which claimants a run was run with and kept the list to itself.
+- **What happened.** A claimant it had left out (on another build) read the go, raced, took 352,878 tickets, and
+  its result was counted in place of a racer's. Two racers were then printed as not heard from without being waited
+  for.
+- **Verdict.** Wrong. A decision that lives in one process is not a fact anybody else can act on.
+- **Rule now.** The go names the racers (`[THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1]`). One not named sits out. A result
+  counts only from one named. A claimant on another build stops the run, as before 0.23.
+- **Recognise it.** One participant holding a list the others need. Put it in the tuple they all read.
+
+## 24. Saying 63,450 tickets again in one call (4 December)
+
+- **Situation.** Entry 12 made the write-back one call so the RAM host would not hold every line as an object. The
+  RAM moved during a run and New-York-2, 100 ms away, had 63,450 tickets to say again: one call of 7.6 MB.
+- **What happened.** Its link carried that in about 14 s. A call is given 15 s. The store read "no reply within the
+  timeout" as "the memory went", started the attach over, and did so at least eleven times, every 18 s. It never got
+  onto the new memory. Entry 16's rule (slow is not gone) had been applied to ordinary calls and not to this one.
+- **Verdict.** Wrong twice: a call whose size grows with the run, and a rule applied in one place and not another.
+- **Rule now.** Held tickets are said again a lot at a time, each lot timed by the sender; a lot not answered on a
+  live session is said again at half the size and that size is not tried again
+  (`[WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1]`).
+- **Tried and withdrawn the same day.** "An expired ticket is not said again." It broke an accepted case: a winner
+  that returns after its ticket's expiry must still find the ticket consumed by itself. The lots solve the problem
+  without it.
+- **Recognise it.** Any single call, read or write, whose size is "everything so far". Ask what it is at two million.
+
+## 25. A read that began at the beginning of the memory (4 December)
+
+- **Situation.** A creator holds a read on the granted tickets to learn who won each of its own. It began that read
+  at the beginning of the memory.
+- **What happened.** A 200-ticket run on six nodes had all six results in under a second and then took 766.8 s to
+  give its verdict. Its controller was in New York and the memory, in Seattle, held the tickets of the run before.
+  Measured on one machine: 200 tickets in 0.4 s in an empty memory, 5.8 s in one holding 300,000, and 0.5 s there
+  after the change.
+- **Rule now.** The read begins at what is newest when the creator creates its first ticket
+  (`[THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1]`). Still open: in a memory it comes to afterwards it reads from that
+  memory's beginning, which holds every ticket every claimant said again.
+- **Recognise it.** The same as entry 24, on the read side.
+
+## 26. Logs that could not be run again (4 December)
+
+- **Situation.** The logs were sentences. After the failover of 4 December they did not say why the RAM moved three
+  times, how the run ended, or what each link was carrying. John: "You should be able to recreate any scenario from
+  the log files and it doesn't look like it."
+- **Rule now.** Each participant writes a `[WS-RECORD]` line of JSON for everything that happens to it, with every
+  number it stood on. `harness/scenario_from_logs.py` turns the logs of all machines into a scenario and
+  `harness/replay_scenario.py` runs it (`[WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1]`). A thing that cannot be
+  replayed is a record that is missing: add the record.
+- **Not yet recorded.** Why the platform moved a RAM (fdf-app's log says that it serves or stops serving, not what
+  changed in the hosts file), and the RAM host's side of a session ending.
+- **Recognise it.** A log line a person can read and a program cannot. A cause that is "not in the logs".
+
 ---
 
 ## Not determined
 
 - Why Seattle7's session to the RAM host ended three times about 5 seconds apart at 07:55 on 3 December 2026.
 - Why BABox locked up on 3 December 2026.
+- Why the RAM moved three times in three minutes on 4 December 2026 (BAMacBook to Seattle3B at 12:17:21 Eastern,
+  back at 12:19:00, to Seattle3B again at 12:20:12).
+- Why Seattle7's session to the RAM host on Seattle3B ended three times, 6 seconds apart, after a 200-ticket run on
+  4 December 2026 (09:35:22, 09:35:28, 09:35:34 Pacific), while it was idle.
 
 ## The rules that came up more than once
 
@@ -319,3 +388,4 @@ the same mistake. Entries are in the order they happened.
 6. Make a thing a kind that cannot do the wrong thing. Do not put a check in front of it.
 7. When the cause is not known, say so, instrument, and run until it shows.
 8. The incumbent's tests judge the work. A failing test after a rule change means the test changes.
+9. No call, read or write, may grow with everything so far. No number of seconds may stand for "it has stopped".

@@ -2,6 +2,12 @@
 
 The newest run is first. Each later section is the study as it was run on the build it names, kept as measured.
 
+## The study on 0.24 (4 December 2026)
+
+`simulation/worldshepherd_acceptance.py --link lan --skip-long` on the build delivered as r66g: 36 PASS, 1 OPEN,
+`RESULT PASS`. `harness/test_the_ram_moves_during_a_run.py`, `harness/test_the_apphost_moves.py` (8 of 8) and SARA's
+own tests pass on it.
+
 ## The study on 0.23 (3 December 2026)
 
 `simulation/worldshepherd_acceptance.py --link lan --skip-long`, run twice on the build delivered as r66f: 36 PASS,

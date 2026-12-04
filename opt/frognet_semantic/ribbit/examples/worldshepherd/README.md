@@ -9,7 +9,7 @@ A ticket is an object in that memory. From its creation until it is assigned it 
 unassigned tickets. A machine that wants work asks for the next available ticket and is given one or told there is
 none. Nobody asks for a ticket that is taken. Each machine sets how fast it sends from how long its own calls take.
 
-Build 0.23 (3 December 2026). The largest run: 2,000,000 tickets on six machines in Seattle and New York, each won
+Build 0.24 (4 December 2026). The largest run: 2,000,000 tickets on six machines in Seattle and New York, each won
 exactly once (`RESULTS.md`).
 
 | read | for |
@@ -33,6 +33,8 @@ exactly once (`RESULTS.md`).
 | `harness/run_his_tests.py` | one command: Brandon's own tests, unmodified, on the memory with both stores |
 | `harness/race.py` | the load test: one controller registers tickets, claimants on many machines take them, coordinated through the memory |
 | `harness/test_the_apphost_moves.py` | the service: configured, elected, served; the serving machine stops and then its RAM host is killed, with claims in flight |
+| `harness/scenario_from_logs.py`, `harness/replay_scenario.py` | the `[WS-RECORD]` lines of every machine's log into what happened, in order, and into a scenario; the scenario run again on one machine |
+| `harness/test_the_ram_moves_during_a_run.py` | held tickets said again a lot at a time through a memory that answers late; a claimant the go does not name sits out |
 | `harness/test_*.py` | one rule each: a session ended, a candidate is a machine that is up, many threads on one session, and others |
 | `harness/acceptance_sara.py`, `../../../simulation/worldshepherd_acceptance.py` | the acceptance study |
 | `../../../simulation/worldshepherd_slow_tier.py` | the simulator tier: the race with every SARA on its own shaped link, against the Postgres store |

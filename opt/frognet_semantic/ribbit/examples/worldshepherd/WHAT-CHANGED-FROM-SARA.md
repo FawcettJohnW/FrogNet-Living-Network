@@ -155,7 +155,7 @@ participants present. When the memory goes away (the serving machine stops, or i
 the network elects another machine, whose memory is empty. Then each participant does three things, in this order:
 
 1. It finds the RAM where it is served now.
-2. It says its own again in one call: a claimant the tickets it holds, a creator who it saw granted.
+2. It says its own again: a claimant the tickets it holds, a lot at a time, a creator who it saw granted.
 3. It holds its read again, and its calls proceed. A call that was in flight when the memory went away is made
    again in the new memory. It does not raise. Nobody waits for anybody else.
 

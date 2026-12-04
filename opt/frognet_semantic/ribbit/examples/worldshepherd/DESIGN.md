@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.23, 3 December 2026)
+# WorldShepherd SARA on the memory: the design (0.24, 4 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -116,8 +116,10 @@ Find the current RAM, say your own again, hold your reads again, and proceed. No
 - A participant holds a read on the participants' family. That read ending is the event.
 - A new memory is told from the old one by when its RAM host started, said to the microsecond.
 - **Only a ticket somebody holds is brought forward** (`[ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1]`). Each
-  claimant says the tickets it holds again in one call (`op=again`). A ticket nobody was assigned is not brought
-  forward.
+  claimant says the tickets it holds again (`op=again`), a lot at a time, each lot timed with its own clock
+  (`[WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1]`): it begins at 2,000, a lot answered within 0.5 s doubles the next,
+  one that took more than 2 s halves it, and a lot not answered in its time on a session that is up is said again at
+  half the size, which is then the most for that attach. A ticket nobody was assigned is not brought forward.
 - **A ticket brought into a new memory is not granted again** (`[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]`). It is a
   different kind of ticket (`BroughtFromAnEarlierMemory`) with no way to take a new claim. There is no guard: the
   operation that makes the ticket makes it of its kind. A claim on it is answered `unknown` in its life and `expired`
@@ -159,10 +161,43 @@ The pacing is in this Role's store. It is not in the core session layer.
   capability tuple in the SystemRam, on the SystemRam's clock. Three writes behind (180 s) is not up.
 - **The race's controller** (`harness/race.py`) reads that. A claimant names its machine in its `can` cell. One whose
   machine is not up is printed as `NOT A CANDIDATE` and left out.
-- **There and silent is not waited for** (`[THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1]`). A machine being up does not say a
-  claimant program is working. A claimant that has not said it is ready 10 s after the last one that did is printed
-  as `NOT IN THIS RUN`. After the go, with every ticket granted, one that has not written its result 10 s after the
-  last one that did is printed as `NOT HEARD FROM`, and the verdict is given from the tickets.
+- **The go names who is in the run** (`[THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1]`). The controller's go cell carries the list
+  of claimants the run is run with. A claimant it does not name sits that run out, and a result is counted only from
+  a claimant it names.
+- **A claimant is waited for while its machine is up.** There is no timer on a claimant. While the controller waits
+  for a claimant to say it is ready, or to say what it won, it reads which machines are up again each time its held
+  read ends with nothing new. A claimant whose machine is no longer up is printed as `NO LONGER WAITED FOR` and
+  the run goes on; one that had not written its result is printed as `NOT HEARD FROM`, and the verdict is given
+  from the tickets.
+- **One build.** A claimant on another build stops the run before it starts, named, with what differs.
+
+## The creator's read (`[THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1]`)
+
+A participant that creates tickets holds a read on `ticketmanager` and is told whom each of its tickets was granted
+to. That read begins at what is newest there when it creates its first ticket. In a memory it comes to afterwards it
+reads from that memory's beginning.
+
+## What the logs record (`[WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1]`)
+
+Every participant writes one `[WS-RECORD]` line of JSON for each thing that happens to it, with its own clock, its
+name, and every number the event stood on:
+
+| record | written by | carries |
+|---|---|---|
+| `attached` | every participant | where, where it was, why, which memory, whether it replaced another, when the RAM host started, the round trip in ms, how many tickets it issued and holds, each lot it said again (size, seconds, answered or not), seconds since its session ended |
+| `session-ended` | every participant | where, what the session said, what it held, its window |
+| `attach-not-finished`, `nothing-answers`, `slow` | every participant | what was said, after how long, the pause |
+| `window` | every participant | the window before and after, the lot's size and time |
+| `creates` | a creator | where its read of granted tickets begins |
+| `claimant`, `go`, `ready`, `given` (each 50,000), `result`, `sits-out` | a claimant | its machine, the go as read, its progress and rate, its result |
+| `machines`, `not-a-candidate`, `run`, `ready-read`, `racing`, `registered`, `no-longer-waited-for`, `result-read`, `verdict` | the controller | every machine's capability age, the run's arguments and racers, each step, the whole result |
+
+`harness/scenario_from_logs.py LOG...` reads these lines from any number of machines' logs and prints what happened
+in order; with `--scenario` it writes the run as JSON: its tickets, each claimant's round trip, when each session
+ended, when the memory was replaced. `harness/replay_scenario.py scenario.json` runs that on one machine: each
+claimant behind a link as slow as its own, its session ended when it ended, the RAM host replaced when it was.
+A RAM that moved to another machine is replayed as its RAM host ended and an empty one answering at the same
+address. Why a RAM moved is the platform's to say (fdf-app's log) and is not in these records.
 
 ## The Admin app (`opt/fdf/src/role-admin`, with WorldShepherd's `admin/role.js`)
 

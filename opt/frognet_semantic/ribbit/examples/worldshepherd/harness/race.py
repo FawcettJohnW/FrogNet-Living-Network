@@ -32,7 +32,7 @@
 import argparse, collections, hashlib, json, os, random, re, secrets, sys, threading, time
 
 import ribbit
-from ribbit_claim_store import BUILD, RibbitClaimStore
+from ribbit_claim_store import BUILD, RibbitClaimStore, record
 
 from ribbit_claim_store import API
 S = "ws.race"
@@ -192,14 +192,12 @@ def not_up(cans, machines, every=60):
     you tell if the other machine is up and should be included as a candidate.") {claimant: why it is not a candidate}
     from each claimant's machine and the machines' capability tuples in the SystemRam, which each machine writes
     again every minute (fdfram.machines_now). A claimant
-    that names no machine, when others do, is a claimant from before 0.23 (which did not name its machine): whether
-    its machine is up cannot be read, so it is not a candidate either. When none names one (run off a node, against a
-    RAM named on the command line) nothing is judged here."""
+    that names no machine is not judged here: off a node nobody names one, and on a node it is a claimant from before
+    0.23, which the build check names and stops the run for (it cannot be told to sit a run out)."""
     out = {}
     for who, bag in cans.items():
         g = bag.get("machine")
         if not g:
-            out[who] = "it does not name its machine (a claimant from before 0.23: %s). Whether its machine is up cannot be read" % str(bag.get("build")).split(" [")[0]
             continue
         m = machines.get(g)
         if m is None:
@@ -213,6 +211,7 @@ def claimant(a):
     p = participant(a, a.name); who = p.who
     p.keep(S, "can", who, {"build": BUILD, "pid": os.getpid(), "machine": this_machine()}, own=True)
     print("[race] claimant %s: %s, RAM %s; holding a read on the go" % (who, BUILD.split(" [")[0], a.ram or "found and followed"), flush=True)
+    record(who, "claimant", machine=this_machine(), pid=os.getpid(), ram=a.ram or "found and followed", build=BUILD.split(" [")[0], argv=sys.argv[1:])
     marks = {p.memory.number: max([c["id"] for c in p.in_the_memory(lambda m: m.read(S, "go"))] + [0])}   # a go from before this claimant is not its
     stores, done = {}, set()
     while True:
@@ -222,7 +221,15 @@ def claimant(a):
                 print("[race] claimant %s: told to end" % who, flush=True); return
             if not g or g["run"] in done:
                 continue                               # its controller wrote it again in a new memory: this run is run
+            # [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] (John's nodes, 4 Dec 2026: a claimant the controller had left out raced
+            # anyway, took 352,878 tickets, and its result was counted in place of a racer's.) A go names the
+            # claimants its run is run with. One it does not name sits that run out.
+            if "racers" in g and who not in g["racers"]:
+                done.add(g["run"]); record(who, "sits-out", run=g["run"], racers=g["racers"])
+                print("[race] claimant %s: run %s is run without this claimant (its controller did not name it): sitting it out" % (who, g["run"]), flush=True)
+                continue
             done.add(g["run"]); on = p.replaced
+            record(who, "go", go=g, cell=go["id"], memory=p.memory.number)
             here = getattr(p, "answered_here", 0)      # [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] claims answered with no call
             if g["store"] == "memory" and not a.store_ram:
                 store = p                              # this SARA: its tickets and its race cells on its one session
@@ -241,6 +248,7 @@ def claimant(a):
                 mine = set(tickets)
                 lot_n = int(g.get("lot") or (1 if g.get("work_ms") else 1000))
                 p.keep(S, "ready." + g["run"], who, {"at": time.time()})
+                record(who, "ready", run=g["run"]); EVERY = 50000; marked = 0
                 answers, t0, t1, told, calls, none, registered, full = [], None, None, [0.0], 0, 0, False, False
                 while True:
                     since = store.here_now()
@@ -254,6 +262,9 @@ def claimant(a):
                         if g.get("work_ms"):                   # taking in what it was given: it holds no read and asks for nothing
                             time.sleep(len(given) * float(g["work_ms"]) / 1000.0)
                         t1 = time.perf_counter()
+                        if len(answers) // EVERY > marked:     # the record: how far, how fast, at what window, each 50,000
+                            marked = len(answers) // EVERY
+                            record(who, "given", run=g["run"], given=len(answers), calls=calls, none=none, s=round(t1 - t0, 3), window=store.pace.window, memory=p.memory.number, slow=getattr(store, "slow", 0))
                         if time.time() - told[0] >= 1.0:           # what this claimant is doing, in its own cell: at most once a second
                             told[0] = time.time(); p.say(doing="claiming: given %d ticket(s) in %d call(s)" % (len(answers), calls), run=g["run"], at=told[0])
                         continue
@@ -272,8 +283,9 @@ def claimant(a):
                 won, reasons, each = [t for t, ok, _, _ in answers if ok], {}, sorted(d for _, _, _, d in answers) or [0.0]
                 for _, ok, why, _ in answers:
                     if not ok: reasons[why] = reasons.get(why, 0) + 1
-                p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": calls, "s": dt, "memories": p.replaced - on, "answered_here": 0, "answered_none": none, "window": store.pace.window, "window_shrank": store.pace.shrank, "slowest_lot_s": round(store.pace.slowest, 3), "made_again_slow": store.slow,
+                result = ({"won": len(won), "lost": reasons, "claims": calls, "s": dt, "memories": p.replaced - on, "answered_here": 0, "answered_none": none, "window": store.pace.window, "window_shrank": store.pace.shrank, "slowest_lot_s": round(store.pace.slowest, 3), "made_again_slow": store.slow,
                        "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
+                p.keep(S, "result." + g["run"], who, result); record(who, "result", run=g["run"], result=result, memory=p.memory.number)
                 p.say(doing="done: %d call(s) for the next ticket in %.1f s, given %d; a call took p50 %.1f ms, p99 %.1f ms" % (calls, dt, len(won), 1000 * each[len(each) // 2], 1000 * each[min(len(each) - 1, (99 * len(each)) // 100)]),
                       run=g["run"], at=time.time(), claims=calls, won=len(won), claim_p50_ms=round(1000 * each[len(each) // 2], 2), claim_p99_ms=round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2))
                 print("[race] claimant %s: run %s (%s): %d call(s) for the next ticket in %.3f s, given %d, told there was none %d time(s); its window ended at %d at once (grew %d time(s), shrank %d, its slowest lot %.2f s; %d call(s) made again for a slow RAM host)%s"
@@ -314,7 +326,27 @@ def fdf_where():
     return fdf_appram.where(APP, RAM)
 
 
-SILENT_S = 10      # [THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1] how long after the last claimant spoke one that has not is named and left
+def still_up(waited_for, cans, said):
+    """[A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] the claimants of `waited_for` whose machine is still up, as the SystemRam
+    says now; one whose machine is not is printed and left. (John's nodes, 4 Dec 2026: a rule of mine that left a
+    claimant after 10 s of silence dropped three live machines that were busy. There is no such timer now: a
+    claimant is waited for while its machine is up.) A claimant that names no machine (off a node) is waited for."""
+    named = {w: cans[w].get("machine") for w in waited_for if cans.get(w, {}).get("machine")}
+    if not named:
+        return set(waited_for)
+    import fdfram
+    try: machines = fdfram.machines_now()
+    except fdfram.RamError as e:
+        print("[race] controller: which machines are up could not be read just now (%s); still waiting for %s" % (e, " ".join(sorted(waited_for))), flush=True)
+        return set(waited_for)
+    gone = not_up({w: cans[w] for w in named}, machines, fdfram.CAPABILITY_S)
+    for w, why in sorted(gone.items()):
+        print("[race] controller: NO LONGER WAITED FOR: %s: %s" % (w, why), flush=True)
+        record("controller", "no-longer-waited-for", claimant=w, why=why, waiting_for=said)
+    left = set(waited_for) - set(gone)
+    if left:
+        print("[race] controller: still waiting for %s to say %s: its machine is up" % (" ".join(sorted(left)), said), flush=True)
+    return left
 
 
 def controller(a):
@@ -347,8 +379,10 @@ def controller(a):
         if not machines:
             print("[race] controller: NOT RUN: no machine has a capability tuple in the SystemRam", flush=True)
             return 2
+        record(p.who, "machines", machines=machines, claimants={w: b.get("machine") for w, b in cans.items()})
         for who, why in sorted(not_up(cans, machines, fdfram.CAPABILITY_S).items()):
             print("[race] controller: NOT A CANDIDATE: %s: %s" % (who, why), flush=True)
+            record(p.who, "not-a-candidate", claimant=who, why=why)
             cans.pop(who)
         if not cans:
             print("[race] controller: NOT RUN: no claimant is on a machine that is up", flush=True)
@@ -375,28 +409,25 @@ def controller(a):
     print("[race] controller: [TICKETS_ARE_REGISTERED_AT_ONCE_V1] %s; %d claimant(s) present: %s; registering %d ticket(s); each claimant's claims on %s"
           % (BUILD.split(" [")[0], len(cans), " ".join(sorted(cans)), len(tickets), "%d threads" % a.threads if a.threads else "as many threads as its calls need: one more when a call has waited"), flush=True)
     racers = sorted(cans)                                    # the claimants this run is run with
+    record(p.who, "run", run=run, tickets=len(tickets), store=a.store, argv=sys.argv[1:], ram=p.memory.where.split("/")[0], ram_host=host, memory=p.memory.number,
+           machine=this_machine(), racers={w: {"machine": cans[w].get("machine"), "pid": cans[w].get("pid"), "build": str(cans[w].get("build")).split(" [")[0]} for w in racers})
     offered = hasattr(store, "next_tickets") and not a.threads
     if offered:
         # [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] (John, 2 Dec 2026: "The API in the RAM manager creates
         # the ticket object in the RAM manager, and all of the systems with a held read on the family are notified. The
         # first one to claim the ticket ... wins.") The go comes first: each claimant holds its read on the tickets and
         # says it is ready. Then the tickets are created, and each is claimed as it is offered.
-        p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": 0, "offered": 1, "work_ms": a.work_ms, "lot": a.lot})
-        # [THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1] (John's nodes, 3 Dec 2026: "BABox has locked up and I can't get into it, but for
-        # some reason it is still being included as a candidate." Its program had stopped; its machine still answered
-        # for its session, so its presence cell stood and the run waited for it without end.) A claimant that is
-        # present has a session that is up; whether it is working is what it says. One that has said nothing
-        # SILENT_S after the last claimant to say it is ready is named and the run goes on without it.
-        ready, ymarks = set(), {}
-        while len(ready & set(racers)) < len(racers):
-            said_ready = {c["instance"] for c in p.cells_after(S, "ready." + run, ymarks, wait_s=SILENT_S, once=True) if c["bag"]}
+        p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": 0, "offered": 1, "work_ms": a.work_ms, "lot": a.lot, "racers": racers})
+        # Every claimant named in the go says it is ready. One is waited for while its machine is up.
+        ready, ymarks, waited = set(), {}, set(racers)
+        while not waited <= ready:
+            said_ready = {c["instance"] for c in p.cells_after(S, "ready." + run, ymarks, wait_s=ribbit.HOLD_S, once=True) if c["bag"]}
+            if said_ready - ready: record(p.who, "ready-read", run=run, claimants=sorted(said_ready - ready), memory=p.memory.number)
             ready |= said_ready
-            if not said_ready and ready:
-                break
-        for c in sorted(set(racers) - ready):
-            print("[race] controller: NOT IN THIS RUN: %s. It is present (its session to the RAM host is up) and has not said it is ready %d s after the others did: it is there and not answering"
-                  % (c, SILENT_S), flush=True)
-        racers = sorted(ready & set(racers))
+            if not said_ready and not waited <= ready:
+                waited = ready | still_up(waited - ready, cans, "it is ready")
+        racers = sorted(waited & ready)
+        record(p.who, "racing", run=run, racers=racers)
         print("[race] controller: run %s: go written; %d claimant(s) hold a read on the tickets; creating %d ticket(s)" % (run, len(racers), len(tickets)), flush=True)
     t0 = time.perf_counter()
     # [TICKETS_ARE_REGISTERED_AT_ONCE_V1] (2026-11-25: 4,000 tickets, one register() after another, each waiting for
@@ -432,6 +463,7 @@ def controller(a):
             if n // step > shown[0] or n == len(tickets):
                 shown[0] = n // step
                 print("[race] controller: %d of %d registered, %.1f s" % (n, len(tickets), time.perf_counter() - t0), flush=True)
+                record(p.who, "registered", run=run, registered=n, s=round(time.perf_counter() - t0, 3), window=store.pace.window, memory=p.memory.number, slow=getattr(store, "slow", 0))
         # [A_TICKET_LIVES_FROM_ITS_OWN_CREATION_V1] (John's nodes, 3 Dec 2026: 2,000,000 tickets, 1,609,997 won and then none: every
         # ticket had been given one expiry, 300 s after the run began, and registering 2,000,000 took 322 s.) A ticket's
         # life is counted from when it is created: the tickets are registered a part at a time, each part's expiry
@@ -448,24 +480,26 @@ def controller(a):
         store.say(registered=run)                            # after the last ticket: its claimants read it there
         print("[race] controller: run %s: every ticket created; waiting for %d result(s)" % (run, len(racers)), flush=True)
     else:
-        p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": a.threads or 0})
+        p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": a.threads or 0, "racers": racers})
         print("[race] controller: run %s: go written; waiting for %d result(s)" % (run, len(racers)), flush=True)
     results, rmarks = {}, {}
     doing("claiming: every ticket is registered; waiting for %d claimant(s) to say what they won" % len(racers))
-    while len(results) < len(racers):
-        told = [c for c in p.cells_after(S, "result." + run, rmarks, wait_s=SILENT_S, once=True) if c["bag"] and c["instance"] not in results]
-        if not told and results and hasattr(store, "granted_so_far") and store.granted_so_far() >= len(tickets):
-            break       # every ticket is granted and nothing more has been said for SILENT_S: the rest are there and silent
+    waited = set(racers)
+    while not waited <= set(results):
+        # a result is a racer's: what a claimant this run was not run with says is not counted
+        told = [c for c in p.cells_after(S, "result." + run, rmarks, wait_s=ribbit.HOLD_S, once=True) if c["bag"] and c["instance"] in waited and c["instance"] not in results]
+        if not told:
+            waited = set(results) | still_up(waited - set(results), cans, "what it won")
+        for c in told: record(p.who, "result-read", run=run, claimant=c["instance"], result=c["bag"], cell=c["id"], memory=p.memory.number)
         for c in told:
             if c["bag"] and c["instance"] not in results:
                 results[c["instance"]] = c["bag"]
                 print("[race] controller: result %d of %d: %s: %d claims in %.3f s, won %d"
                       % (len(results), len(racers), c["instance"], c["bag"]["claims"], c["bag"]["s"], c["bag"]["won"]), flush=True)
                 doing("gathering: %d of %d claimant(s) have said what they won" % (len(results), len(racers)))
-    silent = sorted(set(racers) - set(results))
+    silent = sorted(set(racers) - set(results))       # racers whose machine stopped being up before they said what they won
     for c in silent:
-        print("[race] controller: NOT HEARD FROM: %s. Every ticket is granted and it has not said what it holds %d s after the last claimant did: it is there and not answering. What the tickets say of it is below"
-              % (c, SILENT_S), flush=True)
+        print("[race] controller: NOT HEARD FROM: %s: its machine is no longer up. What the tickets say of it is below" % c, flush=True)
     said_won = sum(r["won"] for r in results.values())
     if hasattr(store, "won_of_mine"):
         # [THE_ISSUER_READS_WHO_WON_V1] (John, 2 Dec 2026: "Are we doing unnecessary queries for things like verification
@@ -540,6 +574,7 @@ def controller(a):
            "verdict": ("PASS" if not never else "PASS: no ticket won twice; the memory was replaced during the race and %d ticket(s) nobody had won were granted to nobody after" % len(never)) if ok else "FAIL"}
     doing("done: %s; %d ticket(s), %d won once, %d a claimant and the tickets disagree on; registered %.0f/s, claimed %.0f/s"
           % (out["verdict"].split(":")[0], len(tickets), out["won_once"], out["won_twice"], out["register_per_s"], out["claims_per_s"]), now_=True)
+    record(p.who, "verdict", run=run, out=out, memory=p.memory.number, memories=p.replaced - on)
     print(json.dumps(out)); return 0 if ok else 1
 
 

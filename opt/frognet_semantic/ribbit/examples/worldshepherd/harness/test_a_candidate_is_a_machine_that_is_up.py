@@ -38,6 +38,6 @@ check(m["g-s5"]["up"] and m["g-s7"]["up"] and m["g-ny1"]["up"] and not m["g-ba"]
 check(fdfram.machines_now(Memory([cell("g-s5", "Seattle5", now - 5000)]))["g-s5"]["up"], "ages are taken against the newest capability tuple there, not against the reader's clock")
 cans = {"Seattle5-1": {"machine": "g-s5"}, "BABox-2": {"machine": "g-ba"}, "Old-3": {"build": "worldshepherd-ribbit 0.22 2026-12-03a [X]"}, "Elsewhere-4": {"machine": "g-none"}}
 no = race.not_up(cans, m)
-check(sorted(no) == ["BABox-2", "Elsewhere-4", "Old-3"] and "181 s" in no["BABox-2"] and "BABox" in no["BABox-2"] and "no capability tuple" in no["Elsewhere-4"] and "before 0.23" in no["Old-3"],
-      "the claimants on Seattle5 are candidates; the one on BABox is not (%s); nor one whose machine has no capability tuple, nor one that names no machine" % no["BABox-2"])
+check(sorted(no) == ["BABox-2", "Elsewhere-4"] and "181 s" in no["BABox-2"] and "BABox" in no["BABox-2"] and "no capability tuple" in no["Elsewhere-4"],
+      "the claimants on Seattle5 are candidates; the one on BABox is not (%s); nor one whose machine has no capability tuple; one that names no machine is left to the build check" % no["BABox-2"])
 print("RESULT", "PASS" if not FAILS else "FAIL: %d" % len(FAILS)); sys.exit(1 if FAILS else 0)
