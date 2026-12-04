@@ -18,7 +18,7 @@ assert that).
 5. already consumed -> "ticket already consumed"
 6. otherwise consumed at `now` -> "ticket claimed for one-time host execution"
 Postgres adds a seventh, "ticket claim lost compare-and-set race", for a claim that lost between its UPDATE and its
-re-query. On the memory that case does not exist: a claimant has read the claim before its own, and derives reason 5.
+re-query. On the memory that case does not exist: the ticket gives the verdict and its reason in one answer.
 
 **Duplicate registration** raises `ValueError("duplicate ticket_id")`.
 
@@ -26,6 +26,5 @@ re-query. On the memory that case does not exist: a claimant has read the claim 
 Postgres: one UPDATE, then on a miss a second query to say why; a new connection for every call.
 
 **What the suite does not test.** Its one concurrency test (16 threads, 64 claims, one store object) passed against
-a store whose winner rule was deliberately wrong (0.1 with the highest id winning instead of the lowest): the threads
-did not overlap. The 8-process race in `harness/race.py` caught that mutation (9 of 400 tickets won twice), and
-catches 0.6 with the rule reversed (400 of 400).
+a store whose winner rule was deliberately wrong: the threads did not overlap. A race between separate processes
+(`harness/race.py`) catches that mutation. The contract's tests are necessary and are not a test of contention.

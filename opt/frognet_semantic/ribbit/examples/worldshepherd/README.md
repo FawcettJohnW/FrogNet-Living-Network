@@ -1,45 +1,43 @@
 # WorldShepherd SARA on the memory
 
-Brandon Ray Davis's SARA (`github.com/Bdavis1390/Sara_pro`) has one part meant to work across machines: the
-connector read-ticket ledger, where a ticket issued by one SARA must be claimed exactly once by one host. This
-directory is that ledger on FrogNet's shared memory. WorldShepherd's RAM is a FrogNet app service: the app
-`worldshepherd`, its one RAM `general`, served on the machine the network elects by the app's own RAM host,
-`worldshepherd-ram`. That is the platform's RAM host with WorldShepherd's tickets in it (since 0.11): a ticket is one
-record there, issued and won by one compare-and-swap each, and a SARA issues or claims in one call (`DESIGN.md`, "A
-ticket is one record"). 0.9, where a ticket was cells that every reader derived, is what `WHAT-CHANGED-FROM-SARA.md`
-sections 1 and 2 and the older sections of `RESULTS.md` and `ACCEPTANCE.md` describe; each says so where it does.
+Brandon Ray Davis's SARA (`github.com/Bdavis1390/Sara_pro`) has one part meant to work across machines: the connector
+read-ticket ledger, where a ticket issued by one SARA must be claimed exactly once by one host. This directory is
+that ledger on FrogNet's shared memory, as a FrogNet Role: the Role `worldshepherd`, its one RAM `general`, served on
+the machine the network elects by the Role's own RAM host, `worldshepherd-ram`.
 
-**Since 0.21 (2 December 2026) the ticket model is the one in `DESIGN.md`, "A ticket's life":** a ticket is a tuple in
-`(worldshepherd, unassigned)` from its creation until it is assigned, then `(ticketmanager, <winner>, <ticket>)`. A
-claimant asks the RAM manager for the next available ticket (`op=next`) and is given one or told there is none; with
-none to be had it holds a read on the service, which is its trigger. Nobody asks for a ticket that is taken. What
-creating a ticket does when no claimant is waiting is the unassigned family's policy (No action, Hold, Drop, Error),
-chosen in the Admin app's **Tuple Config** tab. After a failover only tickets somebody holds are brought forward, by
-their holders, and a ticket's creator says who it saw granted in its own tuple.
+A ticket is an object in that memory. From its creation until it is assigned it is a tuple in the family of
+unassigned tickets. A machine that wants work asks for the next available ticket and is given one or told there is
+none. Nobody asks for a ticket that is taken. Each machine sets how fast it sends from how long its own calls take.
 
-Why it is built this way, incident by incident: `ARCHITECTURAL-HISTORY.md`.
+Build 0.23 (3 December 2026). The largest run: 2,000,000 tickets on six machines in Seattle and New York, each won
+exactly once (`RESULTS.md`).
 
-Read `WHAT-CHANGED-FROM-SARA.md` first (each difference from SARA's stores and why), then `DESIGN.md`, then
-`ACCEPTANCE.md` (the acceptance study of 2026-11-25: what was injected, what was measured, what it found), then `RESULTS.md`.
+| read | for |
+|---|---|
+| `DESIGN.md` | the design as the code is now, with diagrams |
+| `ARCHITECTURAL-HISTORY.md` | why it is built this way: each thing that was done, right or wrong, and the rule that came of it. Written for a reader with no prior knowledge |
+| `WHAT-CHANGED-FROM-SARA.md` | each difference from SARA's own stores, and why |
+| `RESULTS.md` | what was measured, on real machines and in the simulator |
+| `ACCEPTANCE.md` | the acceptance study: what was injected, what was measured, what is open |
+| `node/NODE.md` | installing and running it on FrogNet nodes |
+| `AUDIT-NO-HIDDEN-MESSAGING.md` | the review of this code for messaging, locks and copies hidden under the memory |
 
 | file | |
 |---|---|
-| `ribbit_claim_store.py` | `RibbitClaimStore`, a `SharedClaimStore`: register and claim are one call each to the ticket and status is two reads of one cell each; it holds one read on the wins of the tickets it issued and says who won them when it makes them again in a new memory. When the memory moves it finds it, brings its own issues and won claims back in one call, learns which SARAs are there, and proceeds |
-| `worldshepherd_ram.cpp` | `worldshepherd-ram`, the app's RAM host: the tickets, each one record; the operations `issue`, `claim` and `again`; a name belongs to the session that first used it |
+| `role.json` | the Role's definition: its RAM, its RAM host, the tuple families it sets and their default policy, its installer |
+| `worldshepherd_ram.cpp` | `worldshepherd-ram`, the Role's RAM host: the tickets, each an object; the operations `issue`, `next`, `claim`, `again`, `status` |
+| `ribbit_claim_store.py` | `RibbitClaimStore`, a `SharedClaimStore`: what a creator and a claimant use. One session, many calls in flight, its own pacing, and what it does when the memory moves |
 | `ticket_sql.py` | Brandon's `PostgresClaimStore`, unmodified, with no PostgreSQL: its four SQL calls done on the same tickets |
-| `sara_ui.py` | SARA's browser page `/ui` for the memory: the tickets as they stand, as one held read |
-| `harness/run_his_tests.py` | one command: Brandon's own tests, unmodified, on the memory with both stores, then the race between processes |
-| `harness/test_the_apphost_moves.py` | the service: configured, elected, served; the serving machine stops and then its `worldshepherd-ram` is killed, with claims in flight |
-| `harness/on_the_memory.py` | the pytest plugin `run_his_tests.py` uses (`WS_STORE=sql` for his Postgres store on the memory) |
-| `harness/test_one_session_many_threads.py` | 16 threads of one process on one session, 300 tickets |
-| `harness/test_two_answer_shapes_at_once.py` | a new session's first claims in flight together and answered in two shapes (the platform fault 0.12 found): `WS_RAM=host:port python3 -m pytest -q harness/test_two_answer_shapes_at_once.py` |
-| `harness/session_check.cpp` | the session library (`libkartram.so`) driven from C++, so it is checked on a machine type with no Python here: `make session-check` runs it for aarch64 under emulation, then x86_64 |
-| `harness/race.py` | many SARAs on many machines claiming the same tickets at once, coordinated through the memory |
-| `../../../simulation/worldshepherd_acceptance.py`, `harness/acceptance_sara.py` | the acceptance study: the memory replaced, links split, two memories, the access controls, storage; every SARA its own process on its own link (`ACCEPTANCE.md`) |
+| `sara_ui.py` | SARA's browser page `/ui` for the memory: the tickets as they stand, as a held read |
+| `admin/role.js` | WorldShepherd's panels in the Admin app (Participants, Tickets); the app itself is `opt/fdf/src/role-admin` |
+| `harness/run_his_tests.py` | one command: Brandon's own tests, unmodified, on the memory with both stores |
+| `harness/race.py` | the load test: one controller registers tickets, claimants on many machines take them, coordinated through the memory |
+| `harness/test_the_apphost_moves.py` | the service: configured, elected, served; the serving machine stops and then its RAM host is killed, with claims in flight |
+| `harness/test_*.py` | one rule each: a session ended, a candidate is a machine that is up, many threads on one session, and others |
+| `harness/acceptance_sara.py`, `../../../simulation/worldshepherd_acceptance.py` | the acceptance study |
 | `../../../simulation/worldshepherd_slow_tier.py` | the simulator tier: the race with every SARA on its own shaped link, against the Postgres store |
-| `Makefile` | `make`: `bin/worldshepherd-ram`, `lib/libkartram.so` (the session library) and `lib/ribbit.py`. `make node`: both static for the nodes, aarch64 then x86_64. `make tarballs`: one tarball a machine type. Incremental |
-| `node/` | for the nodes: `NODE.md` (install and run), `worldshepherd` (the one command), `package.sh`, `glibc_shim.cpp` (the library loads on glibc 2.35 and later) |
-| `WHAT-CHANGED-FROM-SARA.md`, `DESIGN.md`, `AUDIT-NO-HIDDEN-MESSAGING.md`, `study-ticket-claims.md`, `WORLDSHEPHERD-SUITE-MAP.md`, `QUESTION-3.md`, `RESULTS.md`, `VERSION` | the conversion's records |
+| `Makefile` | `make`: the RAM host and the session library. `make node`: both static for the nodes, aarch64 then x86_64. `make tarballs`: one tarball a machine type. Incremental |
+| `node/` | for the nodes: `NODE.md`, `worldshepherd` (the one command), the install step |
 
 ## Build
 
@@ -122,7 +120,7 @@ is written. On a node leave `WS_RAM` unset.
 ## On FrogNet nodes
 
 `node/NODE.md` is the procedure, with one tarball a machine type (`make tarballs` builds them, aarch64 first:
-static `worldshepherd-ram`, the session library, fdf-app r56, this directory, and SARA's package from `SARA=DIR`).
+static `worldshepherd-ram`, the session library, this directory, and SARA's package from `SARA=DIR`).
 A node needs no compiler. The commands below are what the tarball's `node/worldshepherd` runs.
 
 On one node, once (the port is chosen and kept in the app's configuration tuple):
@@ -136,7 +134,7 @@ On every other node that may serve the RAM:
 `bin/worldshepherd-ram` must be in `/opt/fdf/bin` on every node that may serve the RAM; a node elected without it
 serves nothing and says so in its `fdf-app` log (it is not served by `fdf-ram` instead).
 The app's own service on each node, `fdf-app@worldshepherd.service`, serves it when that node is elected; no other
-app's service is involved ([EACH_APP_ITS_OWN_SERVICE_V1], fdf-app r56). A SARA on any node:
+app's service is involved ([EACH_APP_ITS_OWN_SERVICE_V1]). A SARA on any node:
 
     store = RibbitClaimStore()                                              # the memory model
     store = PostgresClaimStore(ticket_sql.connection_factory())             # SARA's own store, unmodified, on it
@@ -146,7 +144,8 @@ No address is configured anywhere: `fdf-app where worldshepherd general` prints 
 ## The race across real machines
 
 The largest run so far: 2,000,000 tickets, six machines in Seattle and New York, each ticket won exactly once
-(3 December 2026, 0.22). The numbers are at the top of `RESULTS.md`.
+(3 December 2026). The numbers are at the top of `RESULTS.md`. On nodes, `node/NODE.md` has the one command for
+each side; what follows is the same thing by hand.
 
 On every machine that takes part (add `--name Seattle7` to see the node in each line), with `RAM=` what
 `fdf-app where worldshepherd general` prints:

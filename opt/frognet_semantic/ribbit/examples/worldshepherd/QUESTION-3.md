@@ -1,5 +1,9 @@
 # Register
 
+The questions the conversion raised, in the order they arose, and how each was settled at the time. This is a
+record kept by the conversion method; several entries describe versions that no longer exist. The design as it is now
+is `DESIGN.md`, and the reasons are in `ARCHITECTURAL-HISTORY.md`.
+
 1. **`test_shared_store_persists_minimal_claim_state_only` reads the reference store's private dict**
    (`store._records[id].__dict__`). Contract misread? No: what it protects is real (only digest, expiry and
    consumption are kept). Met by state: `RibbitClaimStore.record()` derives the same three-field record from the
