@@ -9,7 +9,7 @@ record there, issued and won by one compare-and-swap each, and a SARA issues or 
 ticket is one record"). 0.9, where a ticket was cells that every reader derived, is what `WHAT-CHANGED-FROM-SARA.md`
 sections 1 and 2 and the older sections of `RESULTS.md` and `ACCEPTANCE.md` describe; each says so where it does.
 
-**Since 0.21 (2 December 2026) the ticket model is the one in `DESIGN.md`, section "0.21":** a ticket is a tuple in
+**Since 0.21 (2 December 2026) the ticket model is the one in `DESIGN.md`, "A ticket's life":** a ticket is a tuple in
 `(worldshepherd, unassigned)` from its creation until it is assigned, then `(ticketmanager, <winner>, <ticket>)`. A
 claimant asks the RAM manager for the next available ticket (`op=next`) and is given one or told there is none; with
 none to be had it holds a read on the service, which is its trigger. Nobody asks for a ticket that is taken. What

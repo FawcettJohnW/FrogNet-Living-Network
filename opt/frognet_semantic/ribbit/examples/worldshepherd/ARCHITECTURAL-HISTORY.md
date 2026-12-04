@@ -1,22 +1,321 @@
 # WorldShepherd on the memory: architectural history
 
-Why this Role is built the way it is, beyond the comments in the code. Each entry is something that happened, its
-cause, and what it changed in the architecture. The current design is in `DESIGN.md`, the results are in
-`RESULTS.md`, and neither repeats this. Newest last.
+**Who this is for.** An AI (or a person) who is about to work on this Role, or on another Role like it, and has never
+seen this project. It assumes no prior knowledge. Read "What you need to know first", then the entries. Each entry is
+one thing that was done, right or wrong, why, and the rule that came out of it. The rules are the point: every one of
+them was learned by getting it wrong first or by being told.
 
-## 2 and 3 December 2026: under load on the nodes, on the way to 2,000,000 tickets
+**What this is not.** It is not the design (that is `DESIGN.md`, which describes the code as it is now) and it is not
+the results (`RESULTS.md`, `ACCEPTANCE.md`). Those two do not repeat this.
 
-Each entry: what happened, the cause, what changed.
+## What you need to know first
 
-| when | what happened | cause | what changed |
-|---|---|---|---|
-| 2 Dec | With every ticket taken in the first seconds, the claimants went on working for minutes. | Every claimant was told of every ticket and claimed every one; all but one claim for each was refused. | 0.21: a ticket is in the `unassigned` family until it is assigned. A claimant asks for the next available ticket and gets one or none. Nobody asks for a ticket that is taken. |
-| 3 Dec | Calls to a RAM host that was slow were treated as failed. | The timeout stood for "gone". | 0.22: slow is not gone. A call unanswered on a session that is up is made again after a pause; each sender sets how many calls it sends at once from how long its own calls take. |
-| 3 Dec | The controller stopped printing registration progress. | The progress line was tied to the old fixed lot size. | The line is printed from the count registered. |
-| 3 Dec | Seattle7's claimant did not finish a run after its session ended and came back. | How far it had read its granted tickets was kept by the session, which was new. | It is kept by the memory's number, which a new session to the same memory shares. |
-| 3 Dec | A 2,000,000-ticket run stopped at 1,609,997. | Every ticket carried one expiry, 300 s from the start of the run; registering took 322 s. | Each part of 20,000 tickets carries its own expiry. |
-| 3 Dec | The RAM-host dropdown in the Admin app could not be used during a run. | The whole page was redrawn on every event. | Admin r4: a panel is redrawn only when it changed, and never while a control in it has focus. |
-| 3 Dec | BABox locked up after three large runs, stayed in the list of claimants, and later runs waited for it without end. | Its programs had stopped and its kernel still held its session. Everything that said a machine was there stood on that session. Nothing in the SystemRam was written by a machine on a schedule. Why BABox locked up was not determined. | 0.23 and fdf-app r66: a machine writes its capability tuple again once a minute, and one three writes behind the newest is not up. A claimant on a machine that is not up is not a candidate. A claimant that is present and silent is named and not waited for. A claimant lets go of its copy of a ticket ten minutes after the ticket expires. |
-| 3 Dec | The first form of that liveness rule wrote a separate status tuple every 5 s. | It added a second heartbeat beside the capability tuple. | Replaced the same morning by the once-a-minute reassert of the capability tuple. |
+- **FrogNet / CroakOS.** A network of machines ("nodes") that share one memory. A program on any node reads and
+  writes that memory the way the threads of one program read and write shared variables. Programs do not send each
+  other messages.
+- **Tuple, cell.** One value in the memory, addressed by three names: service, variable, instance. Written
+  `(service, variable, instance)`. Exactly one participant writes a given tuple.
+- **Family.** All the tuples that share a service and a variable.
+- **Held read.** A read that says "give me everything in this family after number N" and stays open until something
+  is written. It is how a program learns that something changed. Nothing polls. A writer never finds out who its
+  readers are.
+- **RAM host** (also "RAM manager"). The process that holds a memory. If it is restarted or moves to another machine,
+  the new one starts empty. That is called a new memory, a failover, or "the memory moved".
+- **SystemRam.** The network's own memory, where machines say what they can do and where services are served.
+- **Role.** An application on the network with its own memory and its own RAM host. WorldShepherd is one Role. The
+  network elects which machine serves a Role's memory.
+- **WorldShepherd, SARA.** Brandon Ray Davis's system for controlling what an AI assistant may do. A policy engine
+  decides whether an action is allowed, and a yes issues a **ticket**: a single-use permission for exactly that
+  action, good for at most five minutes. SARA is the program that issues and uses tickets. The one hard requirement:
+  **a ticket is used exactly once, no matter how many machines ask for it and no matter what fails.**
+- **Creator (issuer), claimant, winner.** The creator registers a ticket. Claimants are the machines that want to
+  execute tickets. The winner is the one claimant a ticket is given to.
+- **The contract.** SARA's own interface (`register`, `claim`, `status`), its ticket format, its error strings, and
+  its 31 tests. None of these may be changed. The conversion is correct only if those tests pass unmodified.
+- **The conversion.** SARA's original design used a database as the single referee for who won a ticket. This work
+  replaced the database with the shared memory.
+- **John.** John Fawcett, the author of FrogNet, who directed this work and made the rulings quoted below.
+- **Tags.** A name in square brackets such as `[SLOW_IS_NOT_GONE_V1]` marks the place in the code where a rule is
+  implemented. Search the source for the tag to find it.
 
-Not determined: why Seattle7's session to the RAM host ended three times about 5 s apart at 07:55 on 3 December.
+## How to use the entries
+
+Each entry has the same parts. **Situation**: what was going on. **What was done**: the approach taken. **Verdict**:
+right or wrong, and why. **Rule now**: what the code does today. **Recognise it**: how to tell you are about to make
+the same mistake. Entries are in the order they happened.
+
+---
+
+## 1. Convert the real system and keep its contract (24 November 2026)
+
+- **Situation.** Brandon proposed a small synthetic workload as a first experiment.
+- **What was done.** The real system was converted instead: the one part of SARA written to work across machines,
+  the read-ticket ledger. Its interface and its 31 tests were kept exactly.
+- **Verdict.** Right. A toy conversion proves nothing. The incumbent's own tests are the judge, because tests written
+  by the same AI that wrote the code tend to agree with the code.
+- **Rule now.** The contract is frozen. `harness/run_his_tests.py` runs Brandon's tests, unmodified, on the memory.
+- **Recognise it.** If you are about to edit a test of the incumbent's so that it passes, stop. Change the
+  conversion.
+
+## 2. A server that decides, with callers waiting for its answer (24 November)
+
+- **Situation.** The first versions (0.4, 0.5) had to decide which claim wins.
+- **What was done.** Each SARA sent the RAM manager a request to decide a claim and waited for the reply. There was
+  a queue per ticket and deferred answers.
+- **Verdict.** Wrong. That is a message-passing server with the word "memory" on it. John had the code reviewed for
+  exactly this: "make sure it isn't hiding message-based shit under the covers. No races. No locks. No copying shit
+  around."
+- **Rule now.** No participant asks another to do something and waits. A participant writes its own truth, and reads
+  what others wrote.
+- **Recognise it.** A request whose reply some participant waits on before answering its own caller. A queue. An
+  acknowledgement between your own parts. A process whose job is to hold the state and answer operations about it.
+
+## 3. A file to survive a restart (24 November)
+
+- **Situation.** If the RAM host restarted, the tickets were gone.
+- **What was done.** Version 0.6 wrote every cell to a file and restored from it.
+- **Verdict.** Wrong. State was being kept outside the memory, by the wrong owner. John: "the ticket issued before
+  the restart should be part of the memory that is asserted on failover."
+- **Rule now.** Nothing is filed and nothing is restored. When the memory is replaced, each participant says its own
+  truth again in the new one (`[A_SARA_REASSERTS_ITS_OWN_V1]`).
+- **Recognise it.** You are adding persistence to a RAM host so that a restart "loses nothing". Ask instead who owns
+  each fact, and have the owner say it again.
+
+## 4. A RAM manager started by hand (24 November)
+
+- **Situation.** The conversion needed a memory to run on.
+- **What was done.** Versions 0.1 to 0.7 had their own RAM manager, started by hand and reached by a host and port
+  given on the command line.
+- **Verdict.** Wrong. John: "Why isn't the RAM a service? It should always be a service."
+- **Rule now.** The Role's RAM is a FrogNet app service (`[THE_RAM_IS_A_SERVICE_V1]`). The network elects the machine
+  that serves it. No program is given an address; it finds the RAM the way any program on a node does.
+- **Recognise it.** A host and port in a command line or a configuration file.
+
+## 5. Anybody could write anything (25 November)
+
+- **Situation.** The general-purpose RAM host served WorldShepherd's memory.
+- **What was done.** Any session could write any cell. Brandon read the code and found that any session could write
+  a claim in any name saying it had won.
+- **Verdict.** Wrong, and found by review, not by a test.
+- **Rule now.** A Role's own RAM host decides its writes. A name belongs to the session that first used it, and an
+  operation in a name is refused unless that session is the caller (`[A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]`).
+- **Recognise it.** A shared store with no rule about who may write what. Write the negative tests: try to write as
+  someone else.
+
+## 6. Every claimant writing into the ticket (25 November)
+
+- **Situation.** A ticket was a family of cells, and every claimant wrote its claim into that family.
+- **What was done.** The winner was derived by every reader from the cells.
+- **Verdict.** Wrong. John: "That's not froggish. One thread is writing into the process space of another thread.
+  The ticket should be writing into its own space, after it does what it needs to do. If you're going to go OO, go
+  fully OO."
+- **Rule now.** A ticket is an object in the RAM host (`[A_TICKET_IS_AN_OBJECT_V1]`). It settles its own winner by
+  taking the first claim, with one compare-and-swap. Registering is one call and claiming is one call.
+- **Recognise it.** Several participants writing into one shared structure and everyone deriving the answer from it.
+
+## 7. Patching instead of starting again (25 November)
+
+- **Situation.** Version 0.10 was made by patching 0.9 toward the new model. It kept the ticket as bookkeeping cells
+  and read its state back as text on every call. It was slower.
+- **What was done.** More patches were proposed.
+- **Verdict.** Wrong. John: "Stop now and restart. You have the contract and the validation. The rest is now
+  greenfield. Write it like a single machine multithreaded lockless system."
+- **Rule now.** When the model changes, write the code for the new model from the contract and the tests. Do not
+  carry the old model's structures forward.
+- **Recognise it.** The third patch to make an old structure behave like a new idea.
+
+## 8. A reclaimer that walked every thread (25 November)
+
+- **Situation.** Four races in a row each ran slower than the last, while the RAM host's CPU stayed flat.
+- **What was done.** The races were run back to back and timed, which showed the trend. The cause was in the session
+  library every claimant uses: its memory reclaimer kept a record for every thread that ever took a guard and walked all of
+  them twice per call, and the race started a thread per claim.
+- **Verdict.** The diagnosis was right: measure where the time goes before theorising.
+- **Rule now.** A guard counts itself into the current epoch and out again. There is no record of a thread and
+  nothing is walked.
+- **Recognise it.** Something that gets slower with every run and no component looks busy.
+
+## 9. Granting a ticket whose history is unknown (26 to 30 November)
+
+- **Situation.** After the RAM host moved, the new memory did not know which tickets had already been won.
+- **What was done.** Each SARA waited up to 300 seconds for the SARAs it had seen before to come back, and then the
+  host granted whatever claim came. A SARA that registered after the move was granted a ticket already won before.
+- **Verdict.** Wrong: it broke the one hard requirement. Brandon stated the rule: no other claimant may be granted a
+  ticket while its earlier outcome is unknown. A first fix was offered as a "guard" in front of the ticket; John:
+  "There shouldn't be any guards."
+- **Rule now.** A ticket brought into a new memory is a different kind of ticket
+  (`BroughtFromAnEarlierMemory`, `[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]`). It has no way to take a new claim.
+  Nobody waits for anybody.
+- **Recognise it.** A check placed in front of an object to stop it doing something. Make it a kind of object that
+  cannot do it.
+
+## 10. A session ended is not a memory replaced (1 December)
+
+- **Situation.** A node's connection to the RAM host dropped and came back. The RAM host had not restarted.
+- **What was done.** The reconnect was treated as a new memory. A claimant read the family from its beginning and
+  ran old races again.
+- **Verdict.** Wrong: two different events were treated as one.
+- **Rule now.** A memory has a number. The same RAM host found again (same start time, said to the microsecond) is
+  the same memory with the same number, and a reader's place in it stands
+  (`[A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1]`).
+- **Recognise it.** Any state you key by the connection object instead of by the thing connected to. This mistake
+  was made again (entry 18).
+
+## 11. A thread per call (1 December)
+
+- **Situation.** A claimant ended with "can't start new thread" in a 400,000-ticket race.
+- **What was done.** A thread had been started for each call.
+- **Verdict.** Wrong. John: "If it can't start a new thread, it should wait until it can."
+- **Rule now.** Many calls are in flight on one session (`[MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1]`). A thread is started
+  when one is needed and retired when idle.
+- **Recognise it.** A fixed pool, or a thread created per unit of work.
+
+## 12. Writing 400,000 tickets back at once (2 December)
+
+- **Situation.** After a failover a claimant said its 400,000 tickets again in one call.
+- **What was done.** The RAM host parsed all the lines into objects before applying them. It went from 1.8 GB to
+  4.7 GB in one second and took the node down.
+- **Verdict.** Wrong.
+- **Rule now.** A write-back is applied line by line; each line is parsed where it is used and dropped
+  (`[A_WRITE_BACK_IS_APPLIED_LINE_BY_LINE_V1]`).
+- **Recognise it.** Any operation whose memory use is proportional to the size of a request.
+
+## 13. Every claimant told of every ticket (2 December)
+
+- **Situation.** All the tickets were taken in the first seconds, and the claimants went on working for minutes.
+- **What was done.** Every claimant held a read that streamed it every ticket, and each claimed every one. All but
+  one claim per ticket was refused. Before that was understood, a flag meaning "every ticket is taken" was added to
+  stop the claimants early.
+- **Verdict.** Wrong twice: the design, and then treating its symptom. John: "that is the fucking problem right
+  there, and I've told you so more than once. Every claimant gets a held read that says there is a new ticket. Not
+  the other way around." "Have an API that gives you the next available ticket, or NULL." "It's a FIFO."
+- **Rule now.** A ticket is in the `unassigned` family from its creation until it is assigned. A claimant's held read
+  only says that something happened. It then asks for the next available ticket and gets one or none
+  (`[A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1]`). Nobody asks for a ticket that is taken.
+- **Recognise it.** Work fanned out to every worker, with the workers fighting for it. Refusals that scale with the
+  number of workers. A flag added to hide a design problem.
+
+## 14. A ticket won twice across a failover (2 December)
+
+- **Situation.** One ticket of 6,000 was won twice when the RAM host moved with claims in flight.
+- **What was done.** A registration that was in flight when the memory went was sent again to the next memory, which
+  made it as a new ticket. The old memory had already made it and granted it.
+- **Verdict.** Wrong, and found by the failover test, not by reasoning.
+- **Rule now.** A registration sent again to another memory says so, and is made there as a ticket brought from an
+  earlier memory: nobody new is granted it
+  (`[A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1]`).
+- **Recognise it.** Any call that is repeated after a failure. Ask what the first attempt may already have done.
+
+## 15. Whose word is believed after a failover (2 December)
+
+- **Situation.** After a failover a member said it held tickets that another claimant had won, and was given them.
+- **What was done.** The new memory had only the claimants' own word.
+- **Verdict.** Wrong. John: have the creator say who it saw granted, and "put that into the JSON that is the value of
+  the tuple."
+- **Rule now.** The creator holds a read on who is granted its tickets, and in a new memory writes its own tuple
+  naming the winner it saw. Where a holder's word and the creator's differ, the creator's stands
+  (`[THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1]`). Still open: a ticket whose creator's link was down when it was won.
+- **Recognise it.** A claim accepted on the claimant's own say-so.
+
+## 16. A timeout treated as a failure (2 and 3 December)
+
+- **Situation.** With a slow RAM host, calls timed out and the run failed. An earlier ruling had been "no retries
+  above TCP", so a timed-out call was handed back to its caller as failed.
+- **What was done.** That ruling was followed literally.
+- **Verdict.** The ruling was replaced by its author. John: "the RAM host is only down when the permanent socket to
+  the other computer is down... If it's slow but still answering, it's just slow and we need to back off. If it's
+  not there at all, we need to abort." And: do it "deterministically and from the reference of the machine making
+  the requests, not the one running them."
+- **Rule now.** Each machine throttles its own side from the measured performance of the other side. It sends calls
+  in lots, times each lot, sends more when answers are quick and fewer when they are slow
+  (`[THE_SENDER_PACES_ITSELF_V1]`). A call unanswered on a live session is made again after a pause
+  (`[SLOW_IS_NOT_GONE_V1]`). Whether the slowness is the other machine or the path to it is irrelevant to the sender.
+- **Recognise it.** A timeout used as the meaning of "gone". A rate set by configuration.
+- **Also learned.** When a rule changes, change the tests and code that depended on the old rule. Do not bend the new
+  rule back.
+
+## 17. One expiry for two million tickets (3 December)
+
+- **Situation.** A 2,000,000-ticket run stopped at 1,609,997.
+- **What was done.** Every ticket carried one expiry, 300 seconds from the start of the run. Registering took 322
+  seconds, so the last tickets were created already expired.
+- **Verdict.** Wrong, in the test harness. John asked whether it was a 32-bit integer overflow; it was not. The
+  number that looks like a limit was a time.
+- **Rule now.** Each part of 20,000 tickets carries its own expiry.
+- **Recognise it.** A value computed once before a loop that takes longer than the value is good for.
+
+## 18. Progress kept by the session, again (3 December)
+
+- **Situation.** A claimant did not finish a run after its session ended and came back.
+- **What was done.** How far it had read its granted tickets was stored against the session object, which was new.
+- **Verdict.** Wrong: the same mistake as entry 10. The first fix also changed the build's date string, which made
+  the race controller refuse to run because not every machine had the same build.
+- **Rule now.** Progress is kept by the memory's number
+  (`[WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1]`).
+- **Recognise it.** As entry 10. And: on these nodes every participant must run the identical build, and the
+  software says its own version. Do not explain a failure as "an old version"; make the software say what it is.
+
+## 19. A machine that had stopped was still a candidate (3 December)
+
+- **Situation.** One node (BABox) locked up after three large runs. Nobody could log in. It stayed in the list of
+  claimants and every later run waited for it without end.
+- **What was done, first.** The fact that the machine was "there" came from its connection being open. A locked-up
+  machine's kernel keeps its connections open while its programs are stopped.
+- **What was done, second.** A separate status tuple was added, written by each machine every 5 seconds. John
+  replaced it the same morning: "It needs to reassert the capability tuple once a minute. That should be a REQ_SAME
+  and RESP_SAME almost every time."
+- **Verdict.** The first was wrong. The second worked but added a second heartbeat beside a tuple that already
+  existed.
+- **Rule now.** Each machine writes its capability tuple again once a minute, unchanged. The request and the answer
+  are the same bytes each time, so they cost almost nothing on the wire, and no held read is woken. A machine three
+  writes behind the newest capability tuple in the SystemRam is not up
+  (`[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1]`). A claimant on a machine that is not up is not a candidate
+  (`[A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1]`). A claimant that is present and silent is named and not waited for
+  (`[THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1]`).
+- **Not determined.** Why BABox locked up. A guess was offered (the claimant kept a copy of every ticket it ever
+  won) and the next run weakened it. Say "not determined" when it is not.
+- **Recognise it.** "Connected" used to mean "working". A wait with no end on a participant you cannot see. A new
+  mechanism added where an existing one could carry the fact.
+
+## 20. A call made in a memory already known to be gone (3 December)
+
+- **Situation.** In the acceptance study, one run in six, 4 of 720 tickets were granted to nobody.
+- **What was done.** It was first suspected to be an accident of the test's timing. Then every place that could cause it was instrumented,
+  the test was run until it failed, and one run gave the cause: the registrations were first made 0.6 seconds after
+  the RAM host had been replaced. The creator's own read had already ended and it was attaching to the next memory,
+  but its calls still went to the memory that was gone. They failed there, were made again in the next memory, and by
+  entry 14's rule counted as registrations sent before.
+- **Verdict.** The instrumentation was right. Suspecting the test before looking was wrong: the cause was in the store.
+- **Rule now.** Once a participant's own read has told it the memory is gone, a call is not made there. It waits for
+  the next memory and is first made in it (`[A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1]`).
+- **Recognise it.** A failure that happens "sometimes". Instrument every place it could come from, log every value
+  the decision stands on, and run until it fails once. Do not guess between runs.
+
+## 21. Where the record of failures goes (3 December)
+
+- **Situation.** The failed attempts were written into the results, the design and a status report, at the top.
+- **Verdict.** Wrong. John: "What possible purpose could that serve? ... only as a documentation of the detailed
+  historical record, not front and center like some badge of honor." And: "It is part of the architecture and the
+  failures are part of the record."
+- **Rule now.** Results state results. The design states the code as it is now. The history is this one file, kept
+  beside them.
+- **Recognise it.** A results page or a design that tells the story of how it got there. A design document with a
+  section per version, each saying which earlier sections it supersedes.
+
+---
+
+## Not determined
+
+- Why Seattle7's session to the RAM host ended three times about 5 seconds apart at 07:55 on 3 December 2026.
+- Why BABox locked up on 3 December 2026.
+
+## The rules that came up more than once
+
+1. A participant writes its own truth, once, in its own space. Nobody writes into another's.
+2. Nothing asks and waits. Held reads are the only trigger.
+3. When the memory is replaced, each owner says its own again. Nothing is restored from anywhere else.
+4. Key state by the thing itself (the memory, the machine), never by the connection to it.
+5. Connected does not mean working. Slow does not mean gone.
+6. Make a thing a kind that cannot do the wrong thing. Do not put a check in front of it.
+7. When the cause is not known, say so, instrument, and run until it shows.
+8. The incumbent's tests judge the work. A failing test after a rule change means the test changes.

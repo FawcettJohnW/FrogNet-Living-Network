@@ -76,7 +76,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.23 2026-12-03b [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.23 2026-12-03b [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [THERE_AND_SILENT_IS_NOT_WAITED_FOR_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -362,6 +362,7 @@ class RibbitClaimStore:
                     for c in memory.read(SERVICE, "sara", after=last, wait_s=ribbit.HOLD_S):
                         last = max(last, c["id"])
             except ribbit.RibbitError as gone:
+                memory.known_gone = True                      # [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1]: from here its calls wait for the next
                 time.sleep(0.25)                              # [SLOW_IS_NOT_GONE_V1] "pause a quarter second and try again"
                 try:
                     self._attach("the memory it was reading is gone: %s" % str(gone).split(": ", 1)[-1])
@@ -377,6 +378,18 @@ class RibbitClaimStore:
         slow = 0
         while True:
             memory = self.memory
+            # [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] (the acceptance study, 3 Dec 2026, one run in five: 4 of 720
+            # tickets were granted to nobody. Their registrations were first made 0.6 s after the RAM host had been
+            # replaced: this SARA's held read had already ended, it was attaching to the next memory, and until that
+            # was done its calls still went to the one that was gone. They failed there, were made again in the next
+            # memory as registrations "sent before", and so made tickets nobody is granted.) Once this SARA's own read
+            # has told it the memory is gone, a call is not made there: it waits for the next memory and is first
+            # made in it. A call already on its way when the memory went is still one that was sent before.
+            if getattr(memory, "known_gone", False) and memory is self.memory:
+                memory.replaced.wait()
+                if getattr(memory, "nothing_there", None):
+                    raise NoRamManager("%s: no RAM manager at %s: %s" % (self.who, self.fixed, memory.nothing_there))
+                continue
             try:
                 return call(memory)
             except ribbit.RibbitError as e:

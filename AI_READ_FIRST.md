@@ -1381,7 +1381,7 @@ a family holds a standing read on it (`Memory.standing()` in `rinab/kart/ribbit.
 suspends it while it works (`Standing.suspend()` / `resume()`, `follow_hold`): suspended it is given nothing and is not
 counted a reader, so the work goes to whoever is free and "nobody available" is something the memory can see. That is
 how work is shared with no dispatcher. WorldShepherd's tickets are the worked example
-(`ribbit/examples/worldshepherd/DESIGN.md`, section "0.21"). Do not stream work to every worker and let them fight
+(`ribbit/examples/worldshepherd/DESIGN.md`, "A ticket's life"). Do not stream work to every worker and let them fight
 over each item (0.20 did: the far machines made 400,000 refused claims). The work that exists is a family
 (`unassigned`); assigning an item removes it from there and puts it under its taker; a worker's held read is only the
 trigger that something is there, and it asks the manager for the next one (`op=next`: one first-in-first-out list in

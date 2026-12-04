@@ -41,7 +41,7 @@ to at most 1,000); a lot that takes more than 2 s halves it. Nothing is asked of
 configured for a link, and whether the time is the other machine's or the path's makes no difference to the sender.
 In run `de0ca632` Seattle7's window grew 15 times and shrank 11 times, its slowest lot took 4.98 s, and none of its
 calls was made again. A slow machine gets fewer tickets (Seattle7: 158,578); nothing fails from being slow. The code
-is `Pace` in `ribbit_claim_store.py` (`[THE_SENDER_PACES_ITSELF_V1]`, `[SLOW_IS_NOT_GONE_V1]`); `DESIGN.md`, "0.22".
+is `Pace` in `ribbit_claim_store.py` (`[THE_SENDER_PACES_ITSELF_V1]`, `[SLOW_IS_NOT_GONE_V1]`); `DESIGN.md`, "Each sender paces itself".
 
 The record of what went wrong on the way and what it changed: `ARCHITECTURAL-HISTORY.md`.
 
@@ -52,6 +52,40 @@ Open: Seattle7's window saws between 500 and 1,000, because doubling returns it 
 The pacing is in WorldShepherd's store, not in core, so no other Role has it yet. The 0.5 s and 2 s thresholds are
 constants.
 
+
+## In the sandbox: the pacing, and asking for the next ticket (0.21 and 0.22)
+
+Measured in the sandbox (40,000 tickets, one claimant beside the RAM host, one 100 ms away; the RAM host's program
+stopped with SIGSTOP, its socket up):
+
+| RAM host | run took | verdict | near's window | far's window | calls made again |
+|---|---|---|---|---|---|
+| never stopped | 6.6 s | PASS | grew to 1,000, never shrank | grew to 1,000, never shrank | 0 |
+| stopped 4 s | 10.9 s | PASS | halved once (1,000 to 500), back to 1,000 | halved once (256 to 128), back to 1,000 | 0 |
+| stopped 20 s | 26.9 s | PASS | halved once, back to 1,000 | halved once (64 to 32), back to 1,000 | 0 |
+
+Measured in the sandbox (one RAM host, one claimant beside it, one 100 ms away), 0.20 against 0.21:
+
+| run | 0.20: near | 0.20: far | 0.21: near | 0.21: far |
+|---|---|---|---|---|
+| 40,000 tickets | won 40,000 in 7.8 s | won 0 in 10.5 s, 40,000 claims refused | given 34,773 in 5.6 s | given 5,227 in 5.4 s, none refused |
+| 200,000 tickets | not run | not run | given 163,432 in 28.6 s | given 36,568 in 28.0 s |
+| 4,000 tickets, 1 ms to take one in | won 2,374 in 2.9 s | won 1,626 in 3.0 s (4,000 claims) | given 3,640 in 4.2 s | given 360 in 3.9 s (381 calls, 20 at once) |
+
+In 0.21 the claimants finish together and the run takes as long as registering the tickets does (about 7,000 a
+second from one controller here). A claimant that asks for 1,000 at once when fewer are there is told "none" for the
+rest: 20,241 and 6,776 such answers in the 40,000 run.
+
+## Measured (4,000 tickets, 7 claimants, every call in flight at once, x86, 2026-11-25)
+| | 0.9 | 0.10 | 0.11 |
+|---|---|---|---|
+| slowest claimant, LAN link | 9.1 s | 6.4 s | 5.3 s |
+| slowest claimant, 100 ms link | 10.5 s | 7.1 s | 5.4 s |
+| RAM host CPU, LAN link | 4.6 s | 3.2 s | 2.7 s |
+| worst p99 claim, first run | not kept | 808 ms | 73 ms |
+| RAM host memory per 4,000 tickets | not kept | about 100 MB | about 27 MB |
+Every ticket was won once in every run. Brandon's 31 connector tests pass on both stores. The acceptance study
+passes on both links (`ACCEPTANCE.md`, "The study on 0.11").
 
 ## The 0.12 results of 2026-11-30 (worldshepherd-ribbit 0.12 (worldshepherd-ram 0.12 2026-11-30b; ribbit-platform 0.74; fdf-app r56), 2026-11-30)
 

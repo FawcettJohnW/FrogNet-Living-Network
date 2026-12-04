@@ -1,8 +1,24 @@
 # WorldShepherd on the memory: the acceptance study
 
+The newest run is first. Each later section is the study as it was run on the build it names, kept as measured.
+
+## The study on 0.23 (3 December 2026)
+
+`simulation/worldshepherd_acceptance.py --link lan --skip-long`, run twice on the build delivered as r66f: 36 PASS,
+1 OPEN, `RESULT PASS` both times.
+
+- In all nine boundary cases: 0 granted where the outcome was unknown, 0 second authorizations, 0 raised.
+- Every restart and split case: every ticket won once, 0 won twice, 0 lost.
+- Storage: a ticket is one tuple, in the unassigned family until it is assigned.
+- Open, as before: `access:restored-winner(creator-did-not-see)`. A member that said it held 4 tickets another SARA had
+  won, in a new memory before their winner returned, was answered that it holds them. The creator's link was down
+  while the tickets were won, so the memory has only a claimant's word.
+
+The long case was not run.
+
 ## 0.20 (2 December 2026): the study on the re-specified ticket model
 
-The rule changed (`DESIGN.md`, section "0.20"): only a ticket somebody holds is brought into a new memory, by its
+The rule changed (`DESIGN.md`, "When the memory moves"): only a ticket somebody holds is brought into a new memory, by its
 holder; the creator asserts nothing. The study's expectations were brought to that rule
 (`simulation/worldshepherd_acceptance.py`); what it measures is unchanged. Run of 2 December 2026, link `lan`,
 `--skip-long`: 36 PASS, 1 OPEN, `RESULT PASS` (34 PASS, 1 OPEN on 0.20c, before the creator's tuple).
@@ -614,3 +630,26 @@ tracking sees half of each connection. Not proven beyond that.
 
 Not known: why the machines in New York are slower by the amounts seen. Every claimant is sent every ticket and every
 win as cells (about 300 bytes a ticket); on a slow path the answers to its claims are behind that.
+
+## What is shown
+
+What Brandon Davis asked to see (1 Dec 2026), and where it is. Where his metric assumes a queue or a retry, which this
+design does not have, the nearest thing that exists is shown instead.
+
+| He asked for | Shown as |
+|---|---|
+| registration attempts / unique completions | `registration_calls` / `tickets_issued` |
+| completed authorizations, apart from restoration of consumption | `executions_authorized` / `consumptions_restored` |
+| refusals, by kind | `claims_refused_already_consumed`, `_expired`, `_other_digest`, `_not_registered` |
+| unresolved (unknown-outcome) holds | `claims_not_granted_outcome_unknown` |
+| repeated authorization attempts | `claims_refused_already_consumed` |
+| pending registrations, queue depth | no queue exists: a call is answered when it is made. Nearest: tickets not yet authorized (issued minus consumed), and for a hold family the writes that found no reader |
+| retries / timeouts | no retry exists. Nearest: `tickets_brought_from_an_earlier_memory`, and sessions ever against sessions now |
+| throughput | the per-second figure beside each counter |
+| p50/p95/p99 latency | each claimant's own claim p50/p99 in Participants; the race's JSON line. No histogram is kept in the RAM host |
+| per-node CPU/RSS | Nodes (each machine's own values); `rss_mb` and `cpu_s` of the RAM host |
+| host epochs / transitions | the RAM host's `started` (to the microsecond) and where it is served, on Config |
+| duplicate authorizations per ticket (target zero) | not a counter: the RAM host cannot count what its compare-and-swap prevents. The race's verdict and the acceptance study's `second_authorizations` measure it from outside |
+| exportable run / build / configuration identifiers | Export |
+| correlated event traces | the flight record on each node; `worldshepherd-boundary-trace.jsonl` from the acceptance study |
+| same claimant authorized again after the RAM host is replaced | covered: the winner's ticket is brought forward consumed, and its own new claim is refused (`ACCEPTANCE.md`, cases 2, 3, 6, 9) |
