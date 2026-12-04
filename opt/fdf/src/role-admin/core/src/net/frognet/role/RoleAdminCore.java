@@ -187,7 +187,7 @@ public class RoleAdminCore {
             if (best == null || Json.num(c.get("seq")) > Json.num(best.get("seq"))) best = c;
         }
         if (best == null) throw new Exception("the door at " + door + " found no configuration of " + role);
-        current = best;
+        if (Json.num(best.get("seq")) >= Json.num(current.get("seq"))) current = best;   // never back to one from before what this app last sent
         if (!held && key != null) deliverState(st);
         return st;
     }
@@ -301,6 +301,14 @@ public class RoleAdminCore {
         long seq = Math.max(System.currentTimeMillis(), (long) Json.num(current.get("seq")) + 1);
         door("op=admin&app=" + URLEncoder.encode(role, "UTF-8"),
              Json.write(Json.o("config", t, "seq", seq, "user", user, "mac", hmac(key, t + "\n" + seq))), 10000);
+        // [A_CHANGE_IS_BUILT_ON_THE_LAST_ONE_SENT_V1] (the test of this app, 4 Dec 2026, one run in two: a setting made a moment
+        // before a channel change was gone after it. Each change is the whole configuration, built from the one this
+        // app last READ; the second was built before the first had been read back.) What was just sent is what
+        // the next change is built on: it is this app's current configuration from here, with what the door adds.
+        Map<String, Object> next = new LinkedHashMap<String, Object>(cfg);
+        for (String k : new String[] { "admin", "places", "guid", "member", "addr", "node", "_bag" }) if (current.containsKey(k)) next.put(k, current.get(k));
+        next.put("seq", seq);
+        current = next;
         sent = seq;
         say("sent to the machines (configuration " + seq + "): each checks it with its own copy of the admin key and says so");
     }

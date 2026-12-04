@@ -137,7 +137,7 @@ RA.panel('Channel', 'The protocol this Role\'s traffic is sent in, whether it is
     <tr><td class="mu">Key</td><td><button data-act="channel-key"${sealed ? '' : ' disabled'}>New key now</button> <span class="mu">${sealed ? 'every machine that has the Role computes the next key from the secret it holds; no key is sent' : 'the Role is not sealed'}</span></td></tr>
     <tr><td class="mu">The serving machine says</td><td>${said}</td></tr>
   </table><div class="mu">Sealing needs the Role's secret on every machine that carries its traffic. It is placed there by hand and is never sent by this app or by the network.</div>`
-}, false, 'Config')
+}, true, 'Config')
 // ---- Tuple families: [WHEN_NO_READER_V1] (John, 2 Dec 2026: "It kind of makes sense for the Role to, as part of its definition,
 // identify the tuple families it sets, and those can be designated by the admin as 'Hold for first available', 'Drop
 // if none available', and 'Error if none available'.") The families are the ones the Role's RAM host says it was given
