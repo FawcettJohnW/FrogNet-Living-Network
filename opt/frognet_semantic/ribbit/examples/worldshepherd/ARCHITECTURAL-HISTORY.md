@@ -367,6 +367,19 @@ the same mistake. Entries are in the order they happened.
   changed in the hosts file), and the RAM host's side of a session ending.
 - **Recognise it.** A log line a person can read and a program cannot. A cause that is "not in the logs".
 
+## 27. The pacing kept in one Role (3 and 4 December)
+
+- **Situation.** Entry 16's rule (a sender sets how much it has in flight from how long its own calls take) was
+  built in WorldShepherd's store, where the 2,000,000-ticket run proved it. The proxy still allowed a fixed 32
+  requests in flight to every peer, fast or slow, and the daemon put every request to its upstream as it arrived.
+- **What was done.** It was described as "in that Role's code today, not in the core" and left there for a day,
+  after John had said to move it.
+- **Verdict.** Wrong. A rule about one machine sending to another belongs to the layer every sender uses.
+- **Rule now.** `core/pace.py` holds the rule. The proxy's per-peer limit and the daemon's upstream use its `Window`;
+  this store uses its `Pace`. One implementation, one test (`core/test_pace_oracle.py`).
+- **Recognise it.** A mechanism proven in one Role and described as that Role's. If it is about the wire, it is
+  the core's.
+
 ---
 
 ## Not determined

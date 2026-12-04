@@ -36,6 +36,19 @@ The proxy: intercepts HTTP, speaks FNWP-1 to the daemon, holds the caches.
   request left by, and each reply is preceded on the wire by a 4-byte sequence number that both ends count in stream
   order. That number is the TCP transport's, not FNW1's.
 
+## How many requests are in flight to a peer (`[THE_SENDER_PACES_ITSELF_V1]`, 2026-12-04)
+
+`_get_target_sem(target_ip)` returns `core/pace.py`'s `Window`, not a semaphore. It begins at `_PER_TARGET_MAX` (32),
+halves when a request to that peer takes more than 2 s, doubles when a full window's worth come back within 0.5 s
+while more were waiting, and stays between 4 and 128. Each change is a `[PACE-RECORD]` line. Hazards:
+
+- **Do not put a fixed number back.** A slow peer now holds fewer of the proxy's 256 request slots, which is what
+  `[PER_TARGET_CAP_RESTORED_V1]` was for.
+- **A request that waited on another caller's (coalesced) is not a measure.** Nor is one that failed at once. One that
+  failed after more than 2 s is.
+- **What a request does when the window stays full for 5 s is unchanged**: it is refused with "per-target limit (N)
+  exceeded", which `frognet_tuples` and AIConnect read as the proxy's back-pressure. N is the window at that moment.
+
 ## The semantic wire on Homa (`[HOMA_TRANSPORT_V1]`, 2026-11-16)
 
 `core/homa_transport.py` says which carrier each hop of the FNW1 wire runs on (`[CARRIER_PER_HOP_V1]`; the design is

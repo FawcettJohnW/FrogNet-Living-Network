@@ -9,7 +9,7 @@ A ticket is an object in that memory. From its creation until it is assigned it 
 unassigned tickets. A machine that wants work asks for the next available ticket and is given one or told there is
 none. Nobody asks for a ticket that is taken. Each machine sets how fast it sends from how long its own calls take.
 
-Build 0.24 (4 December 2026). The largest run: 2,000,000 tickets on six machines in Seattle and New York, each won
+Build 0.25 (4 December 2026). The largest run: 2,000,000 tickets on six machines in Seattle and New York, each won
 exactly once (`RESULTS.md`).
 
 | read | for |

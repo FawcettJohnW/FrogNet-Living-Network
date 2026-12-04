@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.24, 4 December 2026)
+# WorldShepherd SARA on the memory: the design (0.25, 4 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -150,7 +150,8 @@ Each machine throttles its own side from the measured performance of the other s
   memory, carried on. Another is the next memory. Nothing there is `NoRamManager`.
 - **What a claimant holds** is what its granted tuples say, whatever became of an answer.
 
-The pacing is in this Role's store. It is not in the core session layer.
+The rule is the core's (`core/pace.py`): the proxy uses it toward each peer's daemon and the daemon toward its
+upstream. This store uses its lot-at-a-time form.
 
 ## Which machines take part (`[A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1]`)
 
@@ -217,5 +218,4 @@ on 1 December 2026, and the counter or panel that shows each, is the table in `A
 3. Relay idempotency (branch `hardening/relay-idempotency-v1`), the same shape as the ticket claim.
 4. Removing an expired ticket's record from the RAM host. A record stays for the life of the memory: the host was at
    3,537 MB after 2,000,000 tickets.
-5. The pacing in the core session layer, so every Role has it.
-6. Proof of a restored winner whose creator did not see the win.
+5. Proof of a restored winner whose creator did not see the win.

@@ -1345,10 +1345,22 @@ the reference of the machine making the requests, not the one running them."
 - A timer is not a verdict. A call fails only when its session's socket has ended. Then: pause a quarter second,
   reconnect, carry on in the same memory if it is the same RAM host (its start time, said to the microsecond), go to
   the next memory if it was replaced, abort (`NoRamManager`) if nothing is there.
-- `[THE_SENDER_PACES_ITSELF_V1]` (`Pace` in WorldShepherd's `ribbit_claim_store.py`): each participant has a window, how
-  many calls it has in flight at once. It times its own lots with its own clock: a full lot back within 0.5 s doubles
-  the window (to 1,000), a lot over 2 s halves it (to 1). Nothing the RAM host says enters into it, and there is no
-  chance in it. Never a fixed "1,000 at once".
+- `[THE_SENDER_PACES_ITSELF_V1]` is the core's: `core/pace.py` (4 Dec 2026; until then it was in WorldShepherd's store
+  alone). "We throttle our side based on measured performance of the other side." One rule, three senders:
+  - the proxy to each peer's daemon (`transport_semantic._get_target_sem`): a `Window` in place of the fixed 32 in
+    flight per peer. It begins at 32, at most 128, at least 4.
+  - the daemon to its upstream (`daemon/upstream/client.py`): a `Window`, beginning at 64. There was no limit before.
+    A request with no room waits; it is not refused.
+  - a Role's store to its RAM host (`Pace`, a lot at a time): begins at 32, at most 1,000, at least 1.
+  A call slower than 2 s halves the window; a full window's worth within 0.5 s, while the sender wanted more, doubles
+  it. Timed by the sender's own clock; nothing the far end says enters into it, and there is no chance in it. Only
+  calls that entered under the current window count. Every change is a `[PACE-RECORD]` JSON line. Do not add a
+  second limiter beside it, a fixed "N at once", or a per-link setting. `core/test_pace_oracle.py` is the gate.
+- `[WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1]` (4 Dec 2026): "You should be able to recreate any scenario from the
+  log files." Whatever a program is told or decides is one JSON line with every number it stood on: `[WS-RECORD]`
+  (WorldShepherd's participants), `[PACE-RECORD]` (every window change), `[FDF-RECORD]` (fdf-app r67: what changed in
+  the hosts file, and why it starts or stops serving a RAM). A cause that is "not in the logs" is a record that is
+  missing: add the record.
 - `[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1]` (fdf-app r66, 3 Dec 2026): whether a MACHINE is up is read from the
   age of its capability tuple in the SystemRam, which its fdf-app writes again every 60 s as it is (the same request,
   the same answer; it wakes no held read). Use `fdfram.machines_now()`: three writes behind the newest capability tuple

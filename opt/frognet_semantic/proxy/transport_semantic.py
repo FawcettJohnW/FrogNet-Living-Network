@@ -96,6 +96,7 @@ from typing import Any, Dict, List, Tuple, Optional
 from proxy.origin import inject_origin_into_semantic_request
 from proxy.templates import get_template_store, learn_templates_from_real, extract_dynamic_query_vals
 from core import tuple_key as _tuple_key    # [INSTANCE_REFERENCES_V1] the instance location, one definition
+from core import pace as _pace          # [THE_SENDER_PACES_ITSELF_V1]
 from core import held_fire as _held_fire  # [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1]
 from core import template_order as _template_order   # [THE_FRAME_SAYS_ITS_FIELD_ORDER_V1]
 from proxy.proxy_metrics import bump_sem
@@ -735,16 +736,17 @@ def _dispatch_begin(target_ip: str, req_hash: bytes, worker, wire_req, path: str
     if _nf_is_marked(target_ip):
         raise ConnectionError(f"{target_ip} cached non-FrogNet this session")
     sem = _get_target_sem(target_ip)
-    if not sem.acquire(blocking=True, timeout=5.0):
+    entered = sem.enter(5.0)
+    if entered is None:
         raise RuntimeError(
-            f"per-target limit ({_PER_TARGET_MAX}) exceeded for {target_ip}")
+            f"per-target limit ({sem.window}) exceeded for {target_ip}")
     key = (target_ip, req_hash)
     try:
         with _inflight_lock:
             existing = None if alone else _inflight.get(key)      # [A_RETRY_AFTER_A_MISS_IS_ITS_OWN_FRAME_V1]
             if existing is not None:
                 _debug(f"COALESCE: waiting on in-flight RPC to {target_ip} hash={req_hash.hex()}")
-                return _Dispatch(target_ip, req_hash, worker, existing, existing.rpc, sem, False)
+                return _Dispatch(target_ip, req_hash, worker, existing, existing.rpc, (sem, entered), False)
             entry = _InflightRPC()
             if key not in _inflight:
                 _inflight[key] = entry
@@ -759,15 +761,16 @@ def _dispatch_begin(target_ip: str, req_hash: bytes, worker, wire_req, path: str
                 if _inflight.get(key) is entry:
                     _inflight.pop(key, None)
             raise
-        return _Dispatch(target_ip, req_hash, worker, entry, entry.rpc, sem, True)
+        return _Dispatch(target_ip, req_hash, worker, entry, entry.rpc, (sem, entered), True)
     except BaseException as exc:
-        sem.release()
+        sem.leave(entered, False)                             # it never left this proxy: it measured nothing
         _nf_mark_if_definitive(target_ip, exc)
         raise
 
 
 def _dispatch_end(d: _Dispatch) -> Tuple[bytes, bool]:
-    """The wait half: (wire_reply, was_coalesced). Releases the per-target slot."""
+    """The wait half: (wire_reply, was_coalesced). Leaves the peer's window, with how long the request took."""
+    answered = False
     try:
         if not d.owner:
             budget = d.worker._peer_latency.retry_budget()
@@ -785,6 +788,7 @@ def _dispatch_end(d: _Dispatch) -> Tuple[bytes, bool]:
             wire_reply = d.worker.wait(d.rpc)
             d.entry.wire_reply = wire_reply
             _nf_clear_strikes(d.target_ip)
+            answered = True
             return wire_reply, False
         except BaseException as e:
             d.entry.error = e
@@ -796,13 +800,11 @@ def _dispatch_end(d: _Dispatch) -> Tuple[bytes, bool]:
                 if _inflight.get((d.target_ip, d.req_hash)) is d.entry:
                     _inflight.pop((d.target_ip, d.req_hash), None)
     finally:
-        try:
-            d.sem.release()
-        except ValueError as e:
-            print(f"[SEM-TRANSPORT] SLOT ACCOUNTING BROKEN for {d.target_ip}: "
-                  f"release past bound ({e}) - per-target concurrency cap "
-                  f"({_PER_TARGET_MAX}) is no longer enforced for this target",
-                  flush=True)
+        # the request this caller sent itself is the measure of the peer; one that waited on another's is not
+        if answered or not d.owner:
+            d.sem[0].leave(d.sem[1], d.owner)
+        else:
+            d.sem[0].failed(d.sem[1])
 
 
 # NH semaphore removed: the two-socket architecture keeps send and
@@ -2424,8 +2426,14 @@ _WORKERS_LOCK = threading.RLock()
 # Fix 3: per-target concurrency cap - one dead daemon cannot consume
 # all 256 _ACTIVE slots.  32 is enough for legitimate coalesced bursts
 # but prevents a single unreachable target from starving everything else.
-_PER_TARGET_MAX = int(os.environ.get("FROGNET_PER_TARGET_MAX", "32"))
-_per_target_sems: Dict[str, threading.BoundedSemaphore] = {}
+_PER_TARGET_MAX = int(os.environ.get("FROGNET_PER_TARGET_MAX", "32"))     # what a peer's window begins at
+# [THE_SENDER_PACES_ITSELF_V1] the most and the least a peer's window becomes. The most stays under half of this proxy's
+# own request slots (proxy_main's 256), so one fast peer cannot take them all; the least keeps a slow peer served.
+_PER_TARGET_MOST = int(os.environ.get("FROGNET_PER_TARGET_MOST", "128"))
+_PER_TARGET_LEAST = int(os.environ.get("FROGNET_PER_TARGET_LEAST", "4"))
+print(f"[PACE] {_pace.BUILD} [THE_SENDER_PACES_ITSELF_V1] the proxy's window to each peer's daemon begins at {_PER_TARGET_MAX}, "
+      f"at most {_PER_TARGET_MOST}, at least {_PER_TARGET_LEAST}; halves on a request over {_pace.SLOW_S} s, doubles on a full window's worth under {_pace.FAST_S} s", flush=True)
+_per_target_sems: Dict[str, "_pace.Window"] = {}
 _per_target_sems_lock = threading.Lock()
 
 # [RETURN_ONLY_V1] _proxy_listener_started/lock removed.
@@ -2694,13 +2702,19 @@ def _deserialize_headers(data: bytes) -> Dict[str, str]:
 # RPC DISPATCH - coalesce or direct based on path
 # ====================================================================
 
-def _get_target_sem(target_ip: str) -> threading.BoundedSemaphore:
-    """Get or create per-target semaphore."""
+def _get_target_sem(target_ip: str) -> "_pace.Window":
+    """[THE_SENDER_PACES_ITSELF_V1] (John, 4 Dec 2026: the proxy and the daemon do the adaptive rate limiting.) How many
+    requests this proxy may have in flight to one peer's daemon. Until 4 Dec 2026 that was a fixed number
+    (_PER_TARGET_MAX, 32) for every peer, fast or slow. It is core/pace.py's Window now: it begins at _PER_TARGET_MAX,
+    halves when a request to that peer takes longer than the slow mark, and doubles when a window's worth in a row
+    come back within the fast mark while this proxy wanted more. Timed here, with this machine's clock. So a peer
+    that is slow holds fewer of this proxy's request slots, not a fixed 32, and a peer that is fast is given more.
+    What a request does when the window stays full is unchanged ([PER_TARGET_CAP_RESTORED_V1])."""
     trace_enter('transport_semantic._get_target_sem', target_ip=repr(target_ip))
     with _per_target_sems_lock:
         sem = _per_target_sems.get(target_ip)
         if sem is None:
-            sem = threading.BoundedSemaphore(_PER_TARGET_MAX)
+            sem = _pace.Window("proxy", target_ip, begins=_PER_TARGET_MAX, most=_PER_TARGET_MOST, least=_PER_TARGET_LEAST)
             _per_target_sems[target_ip] = sem
         return sem
 
@@ -2735,11 +2749,14 @@ def _dispatch_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes, path
         # fast-fail, no socket, no slot, no budget burned - cleared at next merge
         raise ConnectionError(f"{target_ip} cached non-FrogNet this session")
     sem = _get_target_sem(target_ip)
-    if not sem.acquire(blocking=True, timeout=5.0):
+    entered = sem.enter(5.0)
+    if entered is None:
         raise RuntimeError(
-            f"per-target limit ({_PER_TARGET_MAX}) exceeded for {target_ip}")
+            f"per-target limit ({sem.window}) exceeded for {target_ip}")
+    measured = True
     try:
         _r = _coalesced_rpc(target_ip, req_hash, worker, wire_req, alone=alone)
+        measured = not _r[1]                                  # a request that waited on another caller's is not a measure
         # [THREE_STRIKES_V1] A completed RPC is the strongest evidence there is
         # that this host is fine. Reset the streak here as well as on connect --
         # a peer that connects but whose RPCs fail, or one that answers this
@@ -2751,21 +2768,11 @@ def _dispatch_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes, path
         # resets do not. [THREE_STRIKES_V1] and three CONSECUTIVE strikes are
         # needed before the mark lands.
         _nf_mark_if_definitive(target_ip, exc)
+        sem.failed(entered); entered = None
         raise
     finally:
-        # [NO_FALLBACK_V1] A BoundedSemaphore raises ValueError only on release
-        # past its initial value - i.e. this target's slot accounting is already
-        # wrong. Swallowing it guarantees _PER_TARGET_MAX drifts undetected,
-        # which ends as either a phantom "per-target limit exceeded" on a
-        # healthy peer or an unbounded slot count on a sick one. Neither is
-        # diagnosable after the fact if the first symptom is never logged.
-        try:
-            sem.release()
-        except ValueError as e:
-            print(f"[SEM-TRANSPORT] SLOT ACCOUNTING BROKEN for {target_ip}: "
-                  f"release past bound ({e}) - per-target concurrency cap "
-                  f"({_PER_TARGET_MAX}) is no longer enforced for this target",
-                  flush=True)
+        if entered is not None:
+            sem.leave(entered, measured)
 
 
 # ====================================================================

@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-03-r66"   # [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-04-r67"   # [WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -119,6 +119,24 @@ PORT_LO, PORT_HI = 20000, 65535
 
 def log(m):
     print("[fdf-app] " + m, flush=True)
+
+
+def record(what, **said):
+    """[WHY_A_RAM_MOVED_IS_SAID_V1] (John, 4 Dec 2026: "You should be able to recreate any scenario from the log files and it
+    doesn't look like it." A Role's RAM had moved three times in three minutes and nothing said why.) One line of
+    JSON after [FDF-RECORD] for each thing this service is told or does: when by this machine's clock, what, and
+    what it stood on."""
+    print("[FDF-RECORD] " + json.dumps(dict({"t": round(time.time(), 3), "what": what, "build": BUILD_TAG}, **said), sort_keys=True, default=str), flush=True)
+
+
+def names_in_hosts(text):
+    """{name: address} for every name the hosts file gives"""
+    out = {}
+    for line in text.splitlines():
+        p = line.split("#", 1)[0].split()
+        for n in p[1:]:
+            out.setdefault(n, p[0])
+    return out
 
 
 def ctl_ram():
@@ -720,6 +738,7 @@ class Server:
             # 400,000-ticket race, and nothing on the serving machine said whether its RAM host had ended, or how.)
             if self.procs.get((app, r), (None,))[0] is proc:        # not one this service stopped itself
                 rc = proc.returncode
+                record("ram-host-ended", app=app, ram=r, pid=proc.pid, rc=rc)
                 log("%s's AppRam %s ENDED by itself (pid %d, %s); its memory is gone; started again now, empty"
                     % (app, r, proc.pid, "killed by signal %d%s" % (-rc, " (SIGKILL: the kernel's out-of-memory killer does this; dmesg says)" if rc == -9 else "") if rc < 0 else "exit status %d" % rc))
             self.events.put("again: %s's AppRam %s exited (rc %s)" % (app, r, proc.returncode))
@@ -747,8 +766,14 @@ class Server:
                     want[(a, r)] = int(port)
         for k in list(self.procs):
             if k not in want:
+                named = host_of(host_name(*k))
+                record("stops-serving", app=k[0], ram=k[1], event=why, host_name=host_name(*k), names_now=named, this_machine=self.addr)
+                log("%s's AppRam %s is no longer this machine's to serve (%s): %s names %s for %s, and this machine is %s"
+                    % (k[0], k[1], why, HOSTS, named or "nobody", host_name(*k), self.addr))
                 self.stop(*k)
         for (a, r), port in sorted(want.items()):
+            if (a, r) not in self.procs:
+                record("starts-serving", app=a, ram=r, event=why, host_name=host_name(a, r), this_machine=self.addr, port=port)
             self.start(a, r, port)
 
     def decide(self, why):
@@ -792,6 +817,17 @@ class Server:
                 now = ""
             if now != seen:
                 if seen is not None:
+                    # [WHY_A_RAM_MOVED_IS_SAID_V1] what changed in the hosts file: every name that came, went or was
+                    # given another address. A Role's RAM is served where its host name points; this is the cause.
+                    was, are = names_in_hosts(seen), names_in_hosts(now)
+                    came = {n: are[n] for n in are if n not in was}
+                    went = {n: was[n] for n in was if n not in are}
+                    moved = {n: [was[n], are[n]] for n in are if n in was and was[n] != are[n]}
+                    record("hosts-written", came=came, went=went, moved=moved, names=len(are))
+                    log("%s was written: %d name(s) came%s, %d went%s, %d moved%s"
+                        % (HOSTS, len(came), " (%s)" % ", ".join("%s %s" % (n, a) for n, a in sorted(came.items())[:8]) if came else "",
+                           len(went), " (%s)" % ", ".join("%s %s" % (n, a) for n, a in sorted(went.items())[:8]) if went else "",
+                           len(moved), " (%s)" % ", ".join("%s %s -> %s" % (n, a[0], a[1]) for n, a in sorted(moved.items())[:8]) if moved else ""))
                     self.events.put("hosts")
                 seen = now
             w.read()

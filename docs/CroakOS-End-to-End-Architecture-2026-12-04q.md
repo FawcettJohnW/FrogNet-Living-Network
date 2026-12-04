@@ -1,6 +1,6 @@
 # CroakOS: the network, the operating system, and the security model
 
-John W. Fawcett · 3 December 2026 (revision p)
+John W. Fawcett · 4 December 2026 (revision q)
 
 ## The system in one view
 
@@ -44,7 +44,7 @@ A Role's definition names the tuple families it sets. For each family the Role's
 
 A machine is up while it keeps saying so. Everything that says a machine is present stands on its permanent socket, and a machine whose programs have stopped still has a kernel that keeps that socket open. Each machine therefore writes its capability tuple again once a minute, unchanged. The request and the answer are the same bytes every time, the RAM renews the tuple's written time, and no held read is woken because what the tuple holds has not changed. A machine three writes behind the newest capability tuple in the same RAM is not up, and anything that chooses among machines leaves it out and names it.
 
-Flow control belongs to the sender. In the ticket Role each machine throttles its own side from the measured performance of the other side: it sends its calls in lots, times each lot with its own clock, sends more at once when answers come quickly and fewer when they slow, and comes back up as the other side recovers. A call unanswered on a session that is still up is slow, not failed. Nothing is configured for a link. On 3 December 2026 that Role registered 2,000,000 single-use tickets while six machines in Seattle and New York, two on wifi, claimed them: each was won exactly once, none twice, none lost. The pacing is in that Role's code today, not in the core session layer.
+Flow control belongs to the sender. Each machine throttles its own side from the measured performance of the other side. The rule is one piece of the core (`core/pace.py`) and three senders use it: the proxy toward each peer's daemon, the daemon toward its upstream, and a Role's store toward its RAM host. A sender has a window, the number of calls it has in flight to one far end. It times its own calls with its own clock. Answers slower than 2 seconds halve the window; a full window's worth of answers within half a second double it, so it comes back up as the other side recovers. A call unanswered on a session that is still up is slow, not failed. Nothing is asked of the other machine and nothing is configured for a link. On 3 December 2026 the ticket Role, where this rule was first built, registered 2,000,000 single-use tickets while six machines in Seattle and New York, two on wifi, claimed them: each was won exactly once, none twice, none lost.
 
 ## 4. The abstraction points a service author controls
 

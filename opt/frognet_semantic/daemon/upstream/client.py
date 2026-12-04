@@ -37,6 +37,8 @@ import http.client
 import threading
 from typing import Dict, Tuple
 
+from core import pace as _pace          # [THE_SENDER_PACES_ITSELF_V1]
+
 HDR_ORIGIN_LOCAL = "X-FrogNet-Origin-Local"
 HDR_CONTROL_PLANE = "X-FrogNet-Control-Plane"
 
@@ -148,6 +150,35 @@ def _drop_thread_conn(port: int) -> None:
                   flush=True)
 
 
+# [THE_SENDER_PACES_ITSELF_V1] (John, 4 Dec 2026: the proxy and the daemon do the adaptive rate limiting.) How many
+# requests this daemon has in flight to its upstream (the web server on this machine) at once. There was no number:
+# every request a peer sent was put to the upstream as it arrived. It is core/pace.py's Window: it begins at 64,
+# halves when the upstream takes longer than the slow mark to answer one, and doubles when a window's worth in a row
+# are answered within the fast mark while more were waiting. A request the window has no room for waits for room. It
+# is not refused and not failed: slow is not gone.
+_windows: Dict[int, "_pace.Window"] = {}
+_windows_lock = threading.Lock()
+
+
+def _window(port: int) -> "_pace.Window":
+    with _windows_lock:
+        w = _windows.get(port)
+        if w is None:
+            w = _windows[port] = _pace.Window("daemon", "127.0.0.1:%d" % port, begins=int(os.environ.get("FROGNET_UPSTREAM_BEGINS", "64")), most=1000, least=4)
+        return w
+
+
+print(f"[PACE] {_pace.BUILD} [THE_SENDER_PACES_ITSELF_V1] the daemon's window to its upstream begins at "
+      f"{os.environ.get('FROGNET_UPSTREAM_BEGINS', '64')}, at most 1000, at least 4; halves on a request over {_pace.SLOW_S} s, "
+      f"doubles on a full window's worth under {_pace.FAST_S} s; a request with no room waits", flush=True)
+
+
+def upstream_windows() -> Dict[str, Dict]:
+    """how each upstream's window stands, for the daemon's own metrics"""
+    with _windows_lock:
+        return {w.far: w.stands() for w in _windows.values()}
+
+
 class HttpClient:
     """
     Per-thread persistent HTTP client.
@@ -158,6 +189,27 @@ class HttpClient:
     """
 
     def request(
+        self,
+        *,
+        peer_ip: str,
+        upstream_port: int,
+        method: str,
+        path: str,
+        body_text: str,
+        headers: Dict[str, str],
+        host_header: str,
+    ) -> Tuple[int, Dict[str, str], bytes, str]:
+        w = _window(int(upstream_port))
+        entered = w.enter()
+        try:
+            answer = self._request(peer_ip=peer_ip, upstream_port=upstream_port, method=method, path=path, body_text=body_text, headers=headers, host_header=host_header)
+        except BaseException:
+            w.failed(entered)
+            raise
+        w.leave(entered)
+        return answer
+
+    def _request(
         self,
         *,
         peer_ip: str,

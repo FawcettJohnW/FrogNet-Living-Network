@@ -573,6 +573,12 @@ def main():
                              ["core/test_homa_carrier_oracle.py"], retry=False))
     results.append(_run_proc("Homa driver: a peer leaving is learned from its capability tuple and the hosts block",
                              ["core/test_homa_liveness_oracle.py"], retry=False))
+    # [THE_SENDER_PACES_ITSELF_V1] John 2026-12-04: the proxy and the daemon do the adaptive rate limiting. The rule
+    # (core/pace.py), and the proxy's own dispatch against a fast peer and a slow one at once.
+    results.append(_run_proc("the sender paces itself: a window from the times of its own calls (core/pace.py)",
+                             ["core/test_pace_oracle.py"], retry=False))
+    results.append(_run_proc("the sender paces itself: the proxy's window to each peer's daemon",
+                             ["proxy/test_per_peer_window_oracle.py"], retry=False))
     # [THE_WHOLE_RANGE_OF_TOPOLOGIES_V1] John 2026-11-17: "The Homa tests in the simulator need to activate the driver
     # between machines on the topology and use that as the transport for a full battery of tests. That is passing";
     # "The simulator should be able to run it across the entire range of topologies." Every topology with a hardware

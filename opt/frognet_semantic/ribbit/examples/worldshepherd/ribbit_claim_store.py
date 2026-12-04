@@ -72,11 +72,12 @@ import fdf_appram
 import fdf_watch
 import fdfram
 import frognet_held
+import pace
 import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.24 2026-12-04a [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.25 2026-12-04b [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 API = fdfram.API
 SERVICE = "worldshepherd"
@@ -97,44 +98,21 @@ def record(who, what, **said):
     print("[WS-RECORD] " + json.dumps(dict({"t": round(time.time(), 3), "who": who, "what": what}, **said), sort_keys=True, default=str), file=sys.stderr, flush=True)
 
 
-class Pace:
-    """[THE_SENDER_PACES_ITSELF_V1] (John, 3 Dec 2026: "the timeout to the RAM host is probably way too short, but also too
-    long. If it goes past a few seconds, that means we have to back off the requests to that machine, which means
-    slowing down how quickly we throw things onto the wire. ... it needs to be done deterministically and from the
-    reference of the machine making the requests, not the one running them.")
-    How many calls this participant has in flight to the RAM host at once: its window. It times each lot it sends with
-    its own clock, from the first call sent to the last answer read, and nothing the RAM host says enters into it:
-        a full lot answered within FAST_S: the window doubles, to MOST at most
-        a lot that took longer than SLOW_S: the window halves, to 1 at least
-        between the two: it stays
-    The same times give the same windows: there is no chance in it. It begins at BEGINS and finds its size. A call is
-    never failed for being slow: only a session that has ended is a failure ([SLOW_IS_NOT_GONE_V1])."""
-    FAST_S, SLOW_S, BEGINS, MOST = 0.5, 2.0, 32, 1000
+class Pace(pace.Pace):
+    """[THE_SENDER_PACES_ITSELF_V1] How many calls this participant has in flight to the RAM host at once: its window. The
+    rule is the core's (core/pace.py), the same one the proxy and the daemon use toward their far ends: a full lot
+    answered within FAST_S doubles the window, one that took longer than SLOW_S halves it, timed with this machine's
+    own clock. This is that rule with this Role's lines for its log. A call is never failed for being slow: only a
+    session that has ended is a failure ([SLOW_IS_NOT_GONE_V1])."""
 
     def __init__(self, who):
-        self.who, self.window, self.grew, self.shrank, self.slowest = who, self.BEGINS, 0, 0, 0.0
+        pace.Pace.__init__(self, who, "the RAM host", said=self._changed)
 
-    def took(self, calls, seconds):
-        """a lot of `calls` took `seconds`: the window for the next one"""
-        self.slowest = max(self.slowest, seconds)
-        if seconds > self.SLOW_S and self.window > 1:
-            was, self.window, self.shrank = self.window, max(1, self.window // 2), self.shrank + 1
-            record(self.who, "window", was=was, now=self.window, calls=calls, took_s=round(seconds, 3))
+    def _changed(self, was, now, calls, seconds):
+        record(self.who, "window", was=was, now=now, calls=calls, took_s=round(seconds, 3))
+        if now < was:
             print(time.strftime("%H:%M:%S ") + "[WS-PACE] %s: %d call(s) at once took %.1f s, more than %.1f s: the RAM host is slow or the way to it is. %d at once from now"
-                  % (self.who, calls, seconds, self.SLOW_S, self.window), file=sys.stderr, flush=True)
-        elif seconds < self.FAST_S and calls >= self.window and self.window < self.MOST:
-            was, self.window, self.grew = self.window, min(self.MOST, self.window * 2), self.grew + 1
-            record(self.who, "window", was=was, now=self.window, calls=calls, took_s=round(seconds, 3))
-
-    def lots(self, items):
-        """`items` a window at a time: yields each lot; time it and tell took()"""
-        at = 0
-        while at < len(items):
-            lot = items[at:at + self.window]
-            at += len(lot)
-            began = time.monotonic()
-            yield lot
-            self.took(len(lot), time.monotonic() - began)
+                  % (self.who, calls, seconds, self.SLOW_S, now), file=sys.stderr, flush=True)
 
 
 class RibbitClaimStore:
@@ -144,6 +122,7 @@ class RibbitClaimStore:
         self.fixed = where
         self.who = "%s-%s" % (name, secrets.token_hex(6))     # this participant's own space in every family
         self._n = itertools.count(1)                          # its own cells' numbers; shared with nobody
+        self._keeping = threading.Lock()                      # [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1]
         self._mine = {}                                       # the truth this SARA owns: ("issue" | "claim", ticket_id) -> the call that wrote it
         # [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] (John, 2026-12-01, of a 400,000-ticket race in which every claimant
         # called the RAM host for every ticket, won long before or not: "But we have the ticket as an object, right?
@@ -542,7 +521,15 @@ class RibbitClaimStore:
             seen_in = memory
             for c in cells:
                 last = max(last, c["id"])
-            take(memory, again, cells)
+            try:
+                take(memory, again, cells)
+            except Exception as e:
+                # [A_READ_THAT_ENDS_SAYS_SO_V1] (the same run: the traceback was on the claimant's terminal and nowhere a
+                # program could read.) What this read was given could not be taken in: said, with what it was, and
+                # the read goes on. It is a fault in this program and is not hidden: the line says FAULT.
+                record(self.who, "FAULT-in-a-read", family="%s.%s" % (service, variable or "*"), error=repr(e), cells=len(cells), last=last, memory=getattr(memory, "number", None))
+                print(time.strftime("%H:%M:%S ") + "[WS-TICKETS] %s: FAULT: what the read held on (%s, %s) was given could not be taken in (%r); the read goes on"
+                      % (self.who, service, variable or "*", e), file=sys.stderr, flush=True)
 
     def _granted_to_me(self, memory, again, cells):
         """[THE_WINNER_IS_GRANTED_ITS_TICKET_V1] (John, 2 Dec 2026: "The first one to claim the ticket, done through another
@@ -674,14 +661,20 @@ class RibbitClaimStore:
         three races, kept its own copy of every one for the life of the process, and stopped answering.) This SARA's
         own copy of a ticket it holds: kept to say the ticket again in a memory that replaces this one. A ticket past
         its expiry is refused by any memory whoever holds it, so its copy is let go: ten minutes after its expiry."""
-        self._mine[("claim", copy["ticket"])] = copy
-        self._kept.append((float(copy["exp"]), copy["ticket"]))
-        past = time.time() - 600.0
-        while self._kept and self._kept[0][0] < past:
-            _, t = self._kept.popleft()
-            c = self._mine.get(("claim", t))
-            if c is not None and float(c["exp"]) < past:
-                del self._mine[("claim", t)]
+        # [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] (Seattle3B, 4 Dec 2026: 912 s into a 2,000,000-ticket run its read
+        # of what it was granted ended with KeyError here, and it never said what it had won: the run waited on it
+        # without end. Two threads keep copies -- the one that asks for tickets and the one that reads what was
+        # granted -- and both let old ones go: one removed a copy between the other's looking for it and deleting
+        # it.) One thread at a time, and letting go of a copy that is already gone is nothing.
+        with self._keeping:
+            self._mine[("claim", copy["ticket"])] = copy
+            self._kept.append((float(copy["exp"]), copy["ticket"]))
+            past = time.time() - 600.0
+            while self._kept and self._kept[0][0] < past:
+                _, t = self._kept.popleft()
+                c = self._mine.get(("claim", t))
+                if c is not None and float(c["exp"]) < past:
+                    self._mine.pop(("claim", t), None)
 
     def granted_so_far(self):
         """how many of the tickets this SARA created it has read as granted (its read on ticketmanager)"""

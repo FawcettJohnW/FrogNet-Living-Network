@@ -81,7 +81,7 @@ p99. `--store sql` runs Brandon's own `PostgresClaimStore` on the same memory. `
 A SARA of your own on a node: `W python your_program.py`, in which `RibbitClaimStore()` with no address finds the RAM
 and follows it when it moves.
 
-## Which claimants a run is run with (0.24)
+## Which claimants a run is run with (0.25)
 
 A claimant is a candidate when its machine is up. Each node's fdf-app (r66 or later, from the platform installer)
 writes its capability tuple to the SystemRam again every minute; a machine three minutes behind the newest one is
@@ -125,7 +125,7 @@ that serves the RAM (`fdf-app status worldshepherd` says which):
 
     session down <address> <session>: <what ended it>; after N requests and M cell writes ... [DIAG-SOCK] ...
 
-## Running a run again from its logs (0.24)
+## Running a run again from its logs (0.25)
 
 Every participant writes `[WS-RECORD]` lines in its log. Given the controller's output and the claimants' logs from
 the nodes, in a source tree:
