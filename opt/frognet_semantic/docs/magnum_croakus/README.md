@@ -5,6 +5,10 @@ This is the 2026-10-11 edition: the 10-07 audited edition (published book rebase
 Part XV1/2, and the normative audit), then checked section by section against the 2026-10-11 code and corrected
 to match it (notes/VERIFY-2026-10-11.md).
 
+The 3 December 2026 addition (chapter 3, one entry; chapter 17a, three sections: a role names the families it sets,
+a machine is up while it keeps saying so, each sender paces itself) was checked against the code of that day and
+built with `FROGNET_SRC=../../ribbit/examples/communicator`, as the edition before it was.
+
 ## Build
     npm install          # docx 9.10.0, pinned in package.json / package-lock.json
     node build_magnum.js # writes both outputs here
