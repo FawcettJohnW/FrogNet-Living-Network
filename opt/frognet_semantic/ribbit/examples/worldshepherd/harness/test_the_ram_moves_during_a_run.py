@@ -31,7 +31,7 @@ class Memory:
             raise ribbit.RibbitError("a-memory: no reply within the timeout")
         self.got += [json.loads(l)["ticket"] for l in lines[1:]]
         return {"ok": True}
-s = RibbitClaimStore.__new__(RibbitClaimStore); s.who = "me"
+s = RibbitClaimStore.__new__(RibbitClaimStore); s.who, s._again = "me", []
 held = [{"ticket": "t%d" % k, "sha": "x", "exp": 9e9, "at": 1.0, "n": k} for k in range(63450)]
 m = Memory(unanswered_above=600); sleeps = []; real = time.sleep; time.sleep = sleeps.append
 try: s._says_again(m, held)

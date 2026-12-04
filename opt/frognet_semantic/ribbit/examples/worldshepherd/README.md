@@ -35,6 +35,7 @@ exactly once (`RESULTS.md`).
 | `harness/test_the_apphost_moves.py` | the service: configured, elected, served; the serving machine stops and then its RAM host is killed, with claims in flight |
 | `harness/scenario_from_logs.py`, `harness/replay_scenario.py` | the `[WS-RECORD]` lines of every machine's log into what happened, in order, and into a scenario; the scenario run again on one machine |
 | `harness/test_the_ram_moves_during_a_run.py` | held tickets said again a lot at a time through a memory that answers late; a claimant the go does not name sits out |
+| `harness/test_copies_kept_by_two_threads.py` | four threads keeping and letting go of ticket copies past their expiry |
 | `harness/test_*.py` | one rule each: a session ended, a candidate is a machine that is up, many threads on one session, and others |
 | `harness/acceptance_sara.py`, `../../../simulation/worldshepherd_acceptance.py` | the acceptance study |
 | `../../../simulation/worldshepherd_slow_tier.py` | the simulator tier: the race with every SARA on its own shaped link, against the Postgres store |

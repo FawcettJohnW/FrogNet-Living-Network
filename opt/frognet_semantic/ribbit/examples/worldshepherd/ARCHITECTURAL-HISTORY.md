@@ -380,6 +380,23 @@ the same mistake. Entries are in the order they happened.
 - **Recognise it.** A mechanism proven in one Role and described as that Role's. If it is about the wire, it is
   the core's.
 
+## 28. Two threads letting go of the same copy (3 and 4 December)
+
+- **Situation.** Entry 19's "not determined" guess led to a change in 0.23: a claimant lets go of its copy of a
+  ticket ten minutes after the ticket's expiry. Two of its threads keep copies (the one that asks for tickets and
+  the one that reads what it was granted), and both let old ones go.
+- **What happened.** On 4 December, 912 s into a 2,000,000-ticket run, Seattle3B's read of what it was granted
+  ended with `KeyError`: one thread removed a copy between the other's looking for it and deleting it. The claimant
+  never said what it had won and the run waited on it without end. Every earlier run was shorter than 900 s
+  (ticket life 300 s plus 600 s), so none reached it.
+- **Verdict.** Wrong: shared state changed by two threads with no lock, and tested only by runs too short to get
+  there.
+- **Rule now.** One thread at a time keeps and lets go (`[A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1]`), and a read
+  that cannot take in what it was given says FAULT in the record and goes on. `harness/test_copies_kept_by_two_threads.py`
+  fails on 0.24 three times in three and passes on 0.25.
+- **Recognise it.** A change whose effect begins only after some time has passed. Test it with the clock moved,
+  not by waiting for a run long enough.
+
 ---
 
 ## Not determined
@@ -390,6 +407,8 @@ the same mistake. Entries are in the order they happened.
   back at 12:19:00, to Seattle3B again at 12:20:12).
 - Why Seattle7's session to the RAM host on Seattle3B ended three times, 6 seconds apart, after a 200-ticket run on
   4 December 2026 (09:35:22, 09:35:28, 09:35:34 Pacific), while it was idle.
+- Why registering 2,000,000 tickets took 1,101 s on 4 December 2026 with the RAM on Seattle3B, against 404 s on
+  3 December with it on BAMacBook, and how much of that is the RAM host's machine.
 
 ## The rules that came up more than once
 
