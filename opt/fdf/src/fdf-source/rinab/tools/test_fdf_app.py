@@ -48,6 +48,8 @@ sys.path.insert(0, FN)
 os.environ["FROGNET_CORE"] = os.path.normpath(os.path.join(FN, "core"))
 sys.path.insert(0, os.environ["FROGNET_CORE"])
 os.environ["FDF_CAPABILITY_S"] = "2"
+import tempfile as _tf
+os.environ["FROGNET_CHANNEL_SECRETS"] = _tf.mkdtemp(prefix="fdf-app-secrets-")
 os.environ.setdefault("FROGNET_PYTHON", sys.executable)
 os.environ.setdefault("FROGNET_CORE", os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "..", "frognet_semantic", "core")))      # [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] a minute, in this test
 import fdfram  # noqa: E402
@@ -574,6 +576,14 @@ try:
         c3, _ = wait_for(lambda: (lambda c: c if (c.get("channel") or {}).get("new_key") else None)(cfg_now()), 15)
         a3, _ = wait_for(lambda: channel_answer(seq_now()), 150)
         answers = json.dumps([a1, a2, a3])
+        # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1] sealing made the Role's secret on the machines, from the
+        # admin key each holds: nobody placed a file. It is what HMAC-SHA384(admin key, "fdf-channel-secret", role) gives.
+        import hmac as _hmac
+        sp = os.path.join(os.environ["FROGNET_CHANNEL_SECRETS"], "worldshepherd")
+        made, _ = wait_for(lambda: os.path.exists(sp) and os.path.getsize(sp) == 32, 20)
+        akey = bytes.fromhex(json.load(open(os.path.join(T, "c", "apps", "worldshepherd.json")))["admin"]["key"]) if os.path.exists(os.path.join(T, "c", "apps", "worldshepherd.json")) else b""
+        right = bool(made) and bool(akey) and open(sp, "rb").read() == _hmac.new(akey, b"fdf-channel-secret\nworldshepherd", hashlib.sha384).digest()[:32] and (os.stat(sp).st_mode & 0o777) == 0o600
+        check(right, "20c sealing from the Admin app made the Role's secret on the machine, 32 bytes, mode 600, from the admin key it already holds; nobody placed a file and nothing was sent")
         check(bool(both) and bool(unsealed) and bool(c1) and bool(c2) and (c2 or {}).get("channel", {}).get("cipher") == "chacha20-poly1305" and bool(c3) and bool(a1) and bool(a2) and bool(a3)
               and '"number"' not in answers and '"check"' not in answers,
               "20b the channel from the Admin app: a protocol and an encryption together, and a new key for an unsealed Role, are refused by the app; then the protocol (%s), sealed with a cipher (%s), a new key "

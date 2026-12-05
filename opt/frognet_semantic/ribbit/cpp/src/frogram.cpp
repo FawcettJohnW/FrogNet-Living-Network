@@ -500,6 +500,7 @@ Session::Session(const std::string& host, int port, const std::string& api) : ho
     std::random_device rd; std::ostringstream t; t << "frogram-cpp-" << std::hex << rd() << rd();
     token_ = t.str();
     const std::string far_ = host + ":" + std::to_string(port);
+    if (auto f = socket_under::hooks().session_opening) f(api, host, port);   // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1]
     auto open_three = [&] {
         req_ = dial(host, port); under_the_frame(req_, api, far_);
         // THE BUFFER IS THE LATENCY. A writer that does not wait for acknowledgements can

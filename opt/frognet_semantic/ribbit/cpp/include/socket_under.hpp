@@ -33,6 +33,10 @@ struct Hooks {
     std::string (*dialled)(int fd, const std::string& api_path, const std::string& far_end) = nullptr;
     // A socket a host accepted, for the Role its subclass names. false: nothing was put under it.
     bool (*accepted)(int fd, const std::string& role, const std::string& peer) = nullptr;
+    // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (role_channel.cpp fills these in a program that links it)
+    void (*host_starting)(const std::string& role) = nullptr;              // a host that names a Role, before it accepts anything
+    void (*host_listening)(const std::string& role, const std::string& api_path, const std::string& host, int port) = nullptr;
+    void (*session_opening)(const std::string& api_path, const std::string& host, int port) = nullptr;   // a client, before it dials
 };
 inline Hooks& hooks() { static Hooks h; return h; }
 inline std::shared_ptr<Io> of(int fd) { auto& h = hooks(); return h.any.load(std::memory_order_relaxed) && h.of ? h.of(fd) : nullptr; }

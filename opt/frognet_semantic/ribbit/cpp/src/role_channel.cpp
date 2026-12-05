@@ -1,0 +1,177 @@
+// Copyright (C) 2016-2026 Fawcett Innovations LLC
+// SPDX-License-Identifier: GPL-2.0-only
+//
+// role_channel.cpp -- [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] see role_channel.hpp.
+#include "role_channel.hpp"
+#include "frogram.hpp"
+#include "sealed_stream.hpp"
+#include "socket_under.hpp"
+#include <algorithm>
+#include <atomic>
+#include <cctype>
+#include <cmath>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <thread>
+#include <unistd.h>
+
+namespace role_channel {
+namespace {
+constexpr double HOLD_S = 30.0;                     // the memory holds a read at most this long; it is taken again when it comes back with nothing
+
+struct State {
+    std::mutex m; std::condition_variable cv;
+    std::string api, host; int port = 0;
+    uint64_t opened = 0;                            // counts the sessions this program has opened for the Role
+    bool watching = false, named = false;
+    std::optional<channel_frame::Setting> held;
+    std::atomic<unsigned long long> changes{0};
+};
+State& st() { static State* s = new State; return *s; }   // (never destroyed: threads read it until the process ends)
+thread_local bool t_the_watch = false;              // this thread is the watch: its own session does not move the watch
+
+// What the frame says of itself names the setting's number. The number is not said here: no log carries it.
+void say(const std::string& m0) {
+    std::string m = m0;
+    for (size_t at; (at = m.find(" number=")) != std::string::npos; ) {
+        size_t end = at + 8; while (end < m.size() && std::isdigit(static_cast<unsigned char>(m[end]))) ++end;
+        m.erase(at, end - at);
+    }
+    std::fprintf(stderr, "[role-channel] %s %s\n", BUILD, m.c_str()); std::fflush(stderr);
+}
+
+std::string secrets_dir() { const char* d = std::getenv("FROGNET_CHANNEL_SECRETS"); return d && *d ? d : channel_frame::DEFAULT_SECRETS; }
+std::string sender() {
+    try { return channel_frame::fnid_here(); }
+    catch (const channel_frame::DoesNotOpen&) { return "ram-" + std::to_string(static_cast<long>(::getpid())); }   // not a node: no FNID file
+}
+std::string words(const std::optional<channel_frame::Setting>& s) {
+    if (!s) return "no setting (tcp, not sealed)";
+    return s->driver + (s->number ? ", sealed with " + s->protection : ", not sealed");
+}
+sealed_stream::Under under_of(const std::string& role) {
+    return sealed_stream::Under{role, sender(), secrets_dir(), [](const std::string& m) { say(m); }};
+}
+
+std::map<std::string, std::string> fields_of(const frogram::Json& v) {
+    std::map<std::string, std::string> f;
+    if (v.type != frogram::Json::Obj) return f;
+    for (auto& kv : v.o) {
+        const frogram::Json& x = kv.second;
+        if (x.type == frogram::Json::Str) f[kv.first] = x.s;
+        else if (x.type == frogram::Json::Bool) f[kv.first] = x.b ? "true" : "false";
+        else if (x.type == frogram::Json::Num) {
+            char b[64];
+            if (x.n == std::floor(x.n) && std::fabs(x.n) < 9e15) std::snprintf(b, sizeof b, "%lld", static_cast<long long>(x.n));
+            else std::snprintf(b, sizeof b, "%.17g", x.n);
+            f[kv.first] = b;
+        }
+    }
+    return f;
+}
+
+void take(const std::string& r, const std::map<std::string, std::string>& fields) {
+    auto& s = st();
+    const channel_frame::Taken t = channel_frame::take_setting(r, fields, secrets_dir());
+    std::optional<channel_frame::Setting> was;
+    { std::lock_guard<std::mutex> g(s.m); was = s.held; }
+    if (!t.taken) { say("a setting of '" + r + "' is IGNORED: " + t.why + ". This process keeps " + words(was)); return; }
+    { std::lock_guard<std::mutex> g(s.m); s.held = t.setting; }
+    s.changes++;
+    const bool new_key = was && was->number && t.setting.number && was->number != t.setting.number && was->protection == t.setting.protection;
+    say("the setting of '" + r + "' is now " + words(t.setting) + (new_key ? " (a new key)" : "")
+        + (t.fingerprint.empty() ? " (this machine holds no secret for it)" : " (secret " + t.fingerprint + ")")
+        + (t.moved ? "; this machine's secret file moved forward to that step" : "") + ": every RAM connection of this process switches in its own stream");
+    sealed_stream::setting(r, t.setting);
+}
+
+void watch() {
+    t_the_watch = true;
+    auto& s = st();
+    const std::string r = role();
+    uint64_t seen = 0;
+    for (;;) {
+        std::string host, api; int port = 0;
+        {   // the event this waits for: the program opened a session for the Role (the first, or one after its RAM moved)
+            std::unique_lock<std::mutex> l(s.m);
+            s.cv.wait(l, [&] { return s.opened != seen; });
+            seen = s.opened; host = s.host; port = s.port; api = s.api;
+        }
+        try {
+            frogram::Session se(host, port, api);
+            frogram::Memory mem(se, api);
+            int64_t after = -1;
+            for (;;) {
+                auto cells = after < 0 ? mem.read(SERVICE, SETTING, "") : mem.read(SERVICE, SETTING, "", after, HOLD_S);
+                for (auto& c : cells) {
+                    if (int64_t(c.id) > after) after = int64_t(c.id);
+                    if (c.instance == r && !c.gone) take(r, fields_of(c.bag));
+                }
+                if (after < 0) after = 0;
+                std::lock_guard<std::mutex> g(s.m);
+                if (s.host != host || s.port != port) break;       // the program's sessions are at another address now: read there
+                seen = s.opened;
+            }
+        } catch (const std::exception& e) {
+            say("the read of the setting of '" + r + "' in the memory at " + host + ":" + std::to_string(port) + " ended (" + e.what()
+                + "). The setting held is kept; the read is taken again when this program next opens a session for the Role");
+        }
+    }
+}
+
+void point_at(const std::string& api, const std::string& host, int port) {
+    auto& s = st();
+    bool start = false;
+    {
+        std::lock_guard<std::mutex> g(s.m);
+        s.api = api; s.host = host; s.port = port; s.opened++;
+        if (!s.watching) { s.watching = true; start = true; }
+    }
+    if (start) std::thread(watch).detach();
+    s.cv.notify_all();
+}
+
+// ---- what the RAM host and the client call (socket_under.hpp)
+void host_starting(const std::string& r) {
+    sealed_stream::host(under_of(r));
+    say("this RAM host is the Role '" + r + "': every connection it accepts is under the Role's frame; it answers no plain connection and no HTTP");
+}
+void host_listening(const std::string& r, const std::string& api, const std::string& host, int port) {
+    sealed_stream::under(api, under_of(r));                        // its own read of the setting, in its own memory
+    point_at(api, host, port);
+}
+void session_opening(const std::string& api, const std::string& host, int port) {
+    if (t_the_watch) return;
+    const std::string r = role();
+    if (r.empty()) return;
+    auto& s = st();
+    bool first = false;
+    { std::lock_guard<std::mutex> g(s.m); if (!s.named) { s.named = true; first = true; } }
+    if (first) {
+        if (!sealed_stream::under_for(api)) sealed_stream::under(api, under_of(r));
+        say("this program's RAM sessions for " + api + " are the Role '" + r + "': each is under the Role's frame from its first byte");
+    }
+    point_at(api, host, port);
+}
+
+const int filled = [] {
+    auto& h = socket_under::hooks();
+    h.host_starting = host_starting; h.host_listening = host_listening; h.session_opening = session_opening;
+    return 0;
+}();
+}   // namespace
+
+std::string role() {
+    const char* e = std::getenv("RIBBIT_CHANNEL_ROLE");
+    std::string r = e ? e : "";
+    std::transform(r.begin(), r.end(), r.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return r;
+}
+std::string held() { auto& s = st(); std::lock_guard<std::mutex> g(s.m); return words(s.held); }
+unsigned long long changes() { return st().changes.load(); }
+
+}   // namespace role_channel

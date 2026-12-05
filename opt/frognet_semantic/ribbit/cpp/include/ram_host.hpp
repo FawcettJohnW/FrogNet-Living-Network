@@ -21,6 +21,8 @@
 #pragma once
 #include <functional>
 #include <memory>
+#include <cctype>
+#include <cstdlib>
 #include <string>
 #include "frogram.hpp"
 
@@ -126,7 +128,9 @@ public:
     // they are read and written as they are). A host that names one takes no connection that is not under the frame
     // and does not answer plain HTTP. Its program links the sealed stream and says where the secrets are
     // (sealed_stream::host).
-    virtual std::string channel_role() const { return ""; }
+    // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (4 Dec 2026) every RAM host: the Role named in RIBBIT_CHANNEL_ROLE by
+    // whoever started it (fdf-app names the Role it serves). A program that links role_channel.cpp is then under it.
+    virtual std::string channel_role() const { const char* e = std::getenv("RIBBIT_CHANNEL_ROLE"); std::string r = e ? e : ""; for (auto& ch : r) ch = char(std::tolower(static_cast<unsigned char>(ch))); return r; }
 
     // ---- the platform -------------------------------------------------------------------------------------------
     // Parses --listen HOST:PORT, --version and --help; serves until SIGTERM or SIGINT. A vendor's main() calls this.

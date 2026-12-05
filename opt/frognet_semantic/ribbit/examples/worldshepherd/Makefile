@@ -38,9 +38,9 @@ build/worldshepherd_ram.o: worldshepherd_ram.cpp $(wildcard $(PL)/include/*.hpp)
 build/pic_kartram.o: $(KART)/kartram.cpp $(wildcard $(PL)/include/*.hpp) $(PL)/include/flight.h | build
 	$(CXX) $(CXXFLAGS) -fPIC -c $< -o $@
 
-bin/worldshepherd-ram: build/worldshepherd_ram.o build/ram_host.o build/frogram.o build/lf_ebr.o build/flight.o | bin
+bin/worldshepherd-ram: build/worldshepherd_ram.o build/ram_host.o build/frogram.o build/lf_ebr.o build/flight.o build/role_channel.o build/sealed_stream.o build/channel_frame.o | bin
 	$(CXX) -pthread $^ $(FLIGHT_LD) $(LIBS) -o $@
-lib/libkartram.so: build/pic_kartram.o build/pic_frogram.o build/pic_lf_ebr.o build/pic_flight.o | lib
+lib/libkartram.so: build/pic_kartram.o build/pic_frogram.o build/pic_lf_ebr.o build/pic_flight.o build/pic_role_channel.o build/pic_sealed_stream.o build/pic_channel_frame.o | lib
 	$(CXX) -shared -pthread $^ $(FLIGHT_LD) $(LIBS) -lresolv -o $@
 lib/ribbit.py: $(KART)/ribbit.py | lib
 	cp $< $@
@@ -103,9 +103,9 @@ build/a64pic/%.o: $(KART)/%.cpp $(HDRS) $(ALIBS) | build/a64pic
 	$(ACXX) $(AFLAGS) -fPIC -fvisibility=hidden -c $< -o $@
 build/a64pic/glibc_shim.o: node/glibc_shim.cpp | build/a64pic
 	$(ACXX) $(AFLAGS) -fPIC -c $< -o $@
-node/aarch64/worldshepherd-ram: build/a64/worldshepherd_ram.o build/a64/ram_host.o build/a64/frogram.o build/a64/lf_ebr.o build/a64/flight.o | node/aarch64
+node/aarch64/worldshepherd-ram: build/a64/worldshepherd_ram.o build/a64/ram_host.o build/a64/frogram.o build/a64/lf_ebr.o build/a64/flight.o build/a64/role_channel.o build/a64/sealed_stream.o build/a64/channel_frame.o | node/aarch64
 	$(ACXX) -static -pthread $^ $(FLIGHT_LD) $(ALIBS) -lresolv -ldl -o $@
-node/aarch64/libkartram.so: build/a64pic/kartram.o build/a64pic/kartram_glibc.o build/a64pic/glibc_shim.o build/a64pic/frogram.o build/a64pic/lf_ebr.o build/a64pic/flight.o | node/aarch64
+node/aarch64/libkartram.so: build/a64pic/kartram.o build/a64pic/kartram_glibc.o build/a64pic/glibc_shim.o build/a64pic/frogram.o build/a64pic/lf_ebr.o build/a64pic/flight.o build/a64pic/role_channel.o build/a64pic/sealed_stream.o build/a64pic/channel_frame.o | node/aarch64
 	$(ACXX) $(SOFLAGS) $^ $(FLIGHT_LD) $(ALIBS) -lresolv -o $@
 
 # x86_64
@@ -119,9 +119,9 @@ build/x64pic/%.o: $(KART)/%.cpp $(HDRS) | build/x64pic
 	$(CXX) $(CXXFLAGS) -fPIC -fvisibility=hidden -c $< -o $@
 build/x64pic/glibc_shim.o: node/glibc_shim.cpp | build/x64pic
 	$(CXX) $(CXXFLAGS) -fPIC -c $< -o $@
-node/x86_64/worldshepherd-ram: build/x64/worldshepherd_ram.o build/x64/ram_host.o build/x64/frogram.o build/x64/lf_ebr.o build/x64/flight.o | node/x86_64
+node/x86_64/worldshepherd-ram: build/x64/worldshepherd_ram.o build/x64/ram_host.o build/x64/frogram.o build/x64/lf_ebr.o build/x64/flight.o build/x64/role_channel.o build/x64/sealed_stream.o build/x64/channel_frame.o | node/x86_64
 	$(CXX) -static -pthread $^ $(FLIGHT_LD) $(XL)/libjemalloc.a $(XL)/liblz4.a $(XL)/libcrypto.a -lresolv -ldl -o $@
-node/x86_64/libkartram.so: build/x64pic/kartram.o build/x64pic/kartram_glibc.o build/x64pic/glibc_shim.o build/x64pic/frogram.o build/x64pic/lf_ebr.o build/x64pic/flight.o | node/x86_64
+node/x86_64/libkartram.so: build/x64pic/kartram.o build/x64pic/kartram_glibc.o build/x64pic/glibc_shim.o build/x64pic/frogram.o build/x64pic/lf_ebr.o build/x64pic/flight.o build/x64pic/role_channel.o build/x64pic/sealed_stream.o build/x64pic/channel_frame.o | node/x86_64
 	$(CXX) $(SOFLAGS) $^ $(FLIGHT_LD) $(XL)/liblz4.a -lcrypto -lresolv -o $@
 
 tarballs: node | dist

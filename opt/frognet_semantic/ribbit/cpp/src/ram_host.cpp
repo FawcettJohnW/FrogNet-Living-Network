@@ -1573,6 +1573,7 @@ static int ram_server_start(const std::string& listen_on, bool quiet) {
     logline(HOST->vendor_id() + "-ram " + HOST->vendor_version() + " (" + RIBBIT_PLATFORM_VERSION + "): the memory and the "
             + HOST->vendor_id() + " region, answering " + API_PATH + " on " + listen_on);
     ST_AT = listen_on.substr(0, c) + ":" + std::to_string(LISTEN_PORT); ST_STARTED = wall(); stats_write();   // [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] its cell is there before any session
+    if (!UNDER.empty() && socket_under::hooks().host_listening && std::getenv("RIBBIT_CHANNEL_ROLE")) socket_under::hooks().host_listening(UNDER, API_PATH, LISTEN_HOST, LISTEN_PORT);
     HOST->listening(listen_on.substr(0, c) + ":" + std::to_string(LISTEN_PORT));   // [HOST_ANNOUNCES_ITSELF_V1] before any session
     std::thread([srv] { int last_e = 0; std::time_t last_t = 0; long failed = 0;
       for (;;) { sockaddr_in p{}; socklen_t pl = sizeof p; int fd = ::accept(srv, reinterpret_cast<sockaddr*>(&p), &pl);
@@ -1607,6 +1608,7 @@ static void end_on_term_signals() {
 namespace ribbit {
 int RamHost::start(const std::string& listen_on, bool quiet) {
     UNDER = channel_role();
+    if (!UNDER.empty() && socket_under::hooks().host_starting && !socket_under::hooks().accepted) socket_under::hooks().host_starting(UNDER);   // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1]
     HOST = this; API_PATH = api_path(); REGION_SERVICE = region_service(); LOG_TAG = vendor_id() + "-ram";
     const size_t c = listen_on.rfind(':');
     LISTEN_PORT = atoi(listen_on.c_str() + c + 1);
