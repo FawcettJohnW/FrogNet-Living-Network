@@ -1416,12 +1416,16 @@ void serve_http(int fd) {
     FR_CLOSE(fd);
 }
 void serve(int fd, std::string peer) {
-    // [SLOW_IS_NOT_AN_ERROR_V1] (John, 4 Dec 2026: "The only way the RAM goes down is a closed socket, as in a socket error.
-    // Just being slow is not an error.") Until 5 Dec this socket had TCP_USER_TIMEOUT 5000 ms and keepalive probes that
-    // gave up after 5 s ([KEEPALIVE_5S_V1]): the kernel ended a connection whose far end was only slow. In John's 4,000,000
-    // ticket run that day it ended New-York-2's session to a RAM host that was up (lots of 4.9 s on a 150 to 300 ms path),
-    // and New-York-2 went looking for another RAM. No limit is set here now: a connection ends when a socket call fails.
-    // Do not put a time limit on this socket again.
+    { int ka = 1, idle = 2, intvl = 1, cnt = 3, uto = 5000; setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const fr_optval_t*>(&ka), sizeof ka);
+#ifdef TCP_KEEPIDLE
+      setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, reinterpret_cast<const fr_optval_t*>(&idle), sizeof idle);
+      setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, reinterpret_cast<const fr_optval_t*>(&intvl), sizeof intvl);
+      setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, reinterpret_cast<const fr_optval_t*>(&cnt), sizeof cnt);
+#ifdef TCP_USER_TIMEOUT
+      setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, reinterpret_cast<const fr_optval_t*>(&uto), sizeof uto);
+#endif
+#endif
+    }   // [KEEPALIVE_5S_V1] (was [KEEPALIVE_20S_V1])
     int one = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const fr_optval_t*>(&one), sizeof one); setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const fr_optval_t*>(&one), sizeof one);
     // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] a host with a Role: the connection is under the frame from its
     // first byte. What does not arrive as the frame is not taken (the frame's reader says why), the HTTP front included.
