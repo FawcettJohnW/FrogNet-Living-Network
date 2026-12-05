@@ -72,6 +72,13 @@ static thread_local uint64_t tl_session_id = 0;
 #endif
 
 #include <algorithm>
+#include <set>
+#include <map>
+#include <fstream>
+#include <mutex>
+#ifdef __linux__
+#include <sys/inotify.h>
+#endif
 #include <chrono>
 #include <cmath>
 #include <csignal>
@@ -1415,7 +1422,72 @@ void serve_http(int fd) {
                  std::to_string(rr.body.size()) + "\r\nConnection: close\r\n\r\n" + rr.body);
     FR_CLOSE(fd);
 }
+// [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] (John Fawcett, 4 Dec 2026: "The only way the RAM goes down is a closed socket,
+// as in a socket error. Just being slow is not an error." 5 Dec 2026, of the limit still being there: "You know the
+// goddamned rules.")
+// Every connection here has a 5 s limit on unanswered data and keepalive probes that give up after 5 s ([KEEPALIVE_5S_V1]):
+// the kernel ends a connection whose far end is only slow. Deleting the limit with nothing in its place was tried on
+// 5 Dec and failed three simulator tiers: a machine that went away without closing its sockets was never noticed.
+// What is in its place is the platform's own rule for a machine being up (fdfram.machines_now: a machine writes its
+// capability tuples again every minute; three writes behind the newest, it is not up):
+//   - the program that started this host (fdf-app) keeps a file of the machines that are up, one "guid address" a line,
+//     and names it in RIBBIT_MACHINES_UP_FILE. This host reads it when it is written (inotify; nothing polls).
+//   - a session whose HELLO names its machine ("<token>@<guid>": a program that follows the platform's rule itself, see
+//     frogram.cpp) and whose machine is in the file has NO time limit on its three sockets.
+//   - when a machine leaves the file, its sessions are ended here (their request socket is shut down, and the session
+//     ends as it does for any closed socket). That, and a real socket error, are the only things that end them.
+//   - a session that names no machine, or one not in the file (a phone, a one-shot tool, an older program), keeps the
+//     limit: the platform has no event for it, and nothing else would ever end it.
+namespace machines {
+static std::mutex m; static std::set<std::string> up; static std::string file;
+static std::multimap<std::string, std::pair<uint64_t, int>> sessions;      // guid -> (session epoch, its request socket)
+static std::string of(const std::string& token) { const size_t at = token.rfind('@'); return at == std::string::npos ? "" : token.substr(at + 1); }
+static bool is_up(const std::string& guid) { if (guid.empty()) return false; std::lock_guard<std::mutex> g(m); return up.count(guid) > 0; }
+static void no_limit(int fd) {
+    int off = 0; setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const fr_optval_t*>(&off), sizeof off);
+#ifdef TCP_USER_TIMEOUT
+    setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, reinterpret_cast<const fr_optval_t*>(&off), sizeof off);
+#endif
+}
+static void add(const std::string& guid, uint64_t epoch, int fd) { std::lock_guard<std::mutex> g(m); sessions.emplace(guid, std::make_pair(epoch, fd)); }
+static void drop(uint64_t epoch) { std::lock_guard<std::mutex> g(m);
+    for (auto it = sessions.begin(); it != sessions.end();) it = it->second.first == epoch ? sessions.erase(it) : std::next(it); }
+static void take() {
+    std::set<std::string> now; { std::ifstream f(file); std::string l; while (std::getline(f, l)) { std::istringstream w(l); std::string guid; if (w >> guid) now.insert(guid); } }   // a line: "guid address"
+    std::lock_guard<std::mutex> g(m);
+    for (const auto& guid : up) if (!now.count(guid)) {
+        auto r = sessions.equal_range(guid); int n = 0;
+        for (auto it = r.first; it != r.second; ++it) { ::shutdown(it->second.second, FR_SHUT_RDWR); ++n; }
+        logline("[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] the machine " + guid + " is no longer up by the platform's rule (" + file + "): " +
+                std::to_string(n) + " session(s) of its programs ended here");
+    }
+    if (now != up) logline("[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] " + std::to_string(now.size()) + " machine(s) up by the platform's rule (" + file +
+                           "): a session that names one of them has no time limit here");
+    up.swap(now);
+}
+static void start() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        const char* e = std::getenv("RIBBIT_MACHINES_UP_FILE"); if (!e || !*e) return;
+        file = e;
+#ifdef __linux__
+        const size_t sl = file.rfind('/'); const std::string dir = sl == std::string::npos ? "." : file.substr(0, sl), name = sl == std::string::npos ? file : file.substr(sl + 1);
+        const int in = inotify_init1(IN_CLOEXEC);
+        if (in < 0 || inotify_add_watch(in, dir.c_str(), IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE) < 0) {
+            logline("[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] " + dir + " cannot be watched (" + std::strerror(errno) + "): every session keeps its time limit"); return; }
+        take();
+        std::thread([in, name] { alignas(inotify_event) char buf[4096];
+            for (;;) { const ssize_t n = ::read(in, buf, sizeof buf); if (n <= 0) { if (errno == EINTR) continue; return; }
+                bool mine = false;
+                for (char* p = buf; p < buf + n;) { auto* ev = reinterpret_cast<inotify_event*>(p); if (ev->len && name == ev->name) mine = true; p += sizeof(inotify_event) + ev->len; }
+                if (mine) take(); } }).detach();
+#endif
+    });
+}
+}   // namespace machines
+
 void serve(int fd, std::string peer) {
+    machines::start();
     { int ka = 1, idle = 2, intvl = 1, cnt = 3, uto = 5000; setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const fr_optval_t*>(&ka), sizeof ka);
 #ifdef TCP_KEEPIDLE
       setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, reinterpret_cast<const fr_optval_t*>(&idle), sizeof idle);
@@ -1436,6 +1508,9 @@ void serve(int fd, std::string peer) {
     else { char pk[4]; if (::recv(fd, pk, 4, MSG_PEEK | MSG_WAITALL) == 4 && (!memcmp(pk, "GET ", 4) || !memcmp(pk, "POST", 4) || !memcmp(pk, "DELE", 4))) { serve_http(fd); return; } }   // [HTTP_FRONT_V1][HTTP_FRONT_DELETE_V1] fdfram.remove
     std::string f; if (!recv_frame(fd, f) || uint8_t(f[4]) != OP_HELLO || f.size() < 6) { FR_CLOSE(fd); return; }
     std::string token = f.substr(6, uint8_t(f[5]));
+    const std::string machine = machines::of(token);                    // [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1]
+    const bool by_the_platform = machines::is_up(machine);
+    if (by_the_platform) machines::no_limit(fd);
     if (!token.compare(0, 7, "RETURN:")) { token = token.substr(7); std::shared_ptr<Session> s;
         s = await_partner([&] { std::shared_ptr<Session> x; std::lock_guard<std::mutex> g(pend_m); auto it = pending.find(token);
                                 if (it != pending.end()) { x = it->second; pending.erase(it); } return x; });
@@ -1469,10 +1544,11 @@ void serve(int fd, std::string peer) {
         s->landed.close();
         return; }
     auto s = std::make_shared<Session>(); s->req = fd; { std::lock_guard<std::mutex> g(pend_m); pending[token] = s; } arrived();
+    if (by_the_platform) machines::add(machine, s->epoch, fd);
     { const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);      // [PAIRING_IS_AN_EVENT_V1]
       while (!s->ready.load(std::memory_order_seq_cst)) {
           const int64_t left = std::chrono::duration_cast<std::chrono::nanoseconds>(end - std::chrono::steady_clock::now()).count();
-          if (left <= 0) { std::lock_guard<std::mutex> g(pend_m); pending.erase(token); FR_CLOSE(fd); return; }
+          if (left <= 0) { machines::drop(s->epoch); std::lock_guard<std::mutex> g(pend_m); pending.erase(token); FR_CLOSE(fd); return; }
           WorkRing::futex_wait(s->ready, 0, left); } }
     logline("session up   " + peer + " " + token); uint32_t seq = 0;
     ST_SESSIONS.fetch_add(1, std::memory_order_relaxed); ST_SESSIONS_EVER.fetch_add(1, std::memory_order_relaxed); stats_changed();
@@ -1512,6 +1588,7 @@ void serve(int fd, std::string peer) {
     HOST->session_down(s->epoch);   // [SESSION_IS_LIVENESS_V1] before s can be freed and its address reused
     s->landed.close();
     if (s->dsend) s->dsend->stop();
+    machines::drop(s->epoch);                                           // before the socket's number can be used again
     ::shutdown(s->ret, FR_SHUT_RDWR); if (s->data >= 0) ::shutdown(s->data, FR_SHUT_RDWR); FR_CLOSE(fd);
     {   // [SESSION_HOLDERS_SAID_V1] ended: who still holds it (this thread's own reference is the 1 subtracted)
         s->who = peer + " " + token; s->ended_at.store(wall()); g_sess_ended.fetch_add(1, std::memory_order_relaxed);

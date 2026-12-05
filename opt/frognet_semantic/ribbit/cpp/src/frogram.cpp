@@ -51,6 +51,15 @@
 #include <random>
 #include <fstream>
 #include <sstream>
+#include <map>
+#include <mutex>
+#include <thread>
+#ifdef __linux__
+#include <sys/inotify.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <unistd.h>
+#endif
 
 namespace frogram {
 namespace {
@@ -67,6 +76,88 @@ enum : uint8_t { REQ_REPEAT = 0x02, REQ_RAW = 0x03, RESP_SAME = 0x13, RESP_RAW =
 #ifdef _WIN32
 struct WsaOnce { WsaOnce() { WSADATA w; if (WSAStartup(MAKEWORD(2, 2), &w) != 0) throw Unreachable("WSAStartup failed"); } };
 #endif
+
+// [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] (John Fawcett, 4 Dec 2026: "The only way the RAM goes down is a closed socket,
+// as in a socket error. Just being slow is not an error." 5 Dec 2026: "Finish removing the limit.")
+// dial() below puts a 5 s limit on every socket ([KEEPALIVE_5S_V1]): the kernel ends a connection whose far end has not
+// answered for 5 s, which is what a slow path looks like. The limit is taken off again, here and at the host
+// (ram_host.cpp, namespace machines), for every session between two machines the platform says are up, and such a
+// session is ended by the platform's word instead:
+//   - fdf-app on each node keeps the file of machines that are up by the platform's rule (fdfram.machines_now: the age
+//     of each machine's capability tuple), one "guid address" a line: /opt/fdf/var/machines-up (FDF_VAR;
+//     RIBBIT_MACHINES_UP_FILE names another). It is read here when it is written (inotify; nothing polls).
+//   - this machine's guid is its own facts' (/opt/fdf/var/facts.json; FDF_FACTS; RIBBIT_SESSION_MACHINE names it
+//     outright). A session's HELLO token ends "@<guid>", so the host knows whose session it is.
+//   - a session to an address the file gives a machine that is up has no time limit on its three sockets. When that
+//     machine leaves the file, the session's sockets are shut down here: every call on it fails as for a closed socket.
+//   - a program that is not on a node (no facts: a phone, a PC app), or a session to an address the platform does not
+//     know, keeps the limit: there is no platform word for it, and nothing else would ever end it.
+// Deleting the limit with nothing in its place was tried on 5 Dec 2026 and failed three simulator tiers: a machine that
+// went away without closing its sockets was never noticed. Do not delete it for a session the platform cannot speak for.
+namespace platform_says {
+static std::mutex m; static std::string file, me; static std::map<std::string, std::string> up;   // address -> guid
+static std::multimap<std::string, Session*> sessions;                                           // far address -> the session
+static std::string var_dir() { const char* v = std::getenv("FDF_VAR"); return v && *v ? v : "/opt/fdf/var"; }
+static void no_limit(int fd) {
+    if (fd < 0) return;
+    int off = 0; setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const fr_optval_t*>(&off), sizeof off);
+#ifdef TCP_USER_TIMEOUT
+    setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, reinterpret_cast<const fr_optval_t*>(&off), sizeof off);
+#endif
+}
+#ifdef __linux__
+static void take() {
+    std::map<std::string, std::string> now;
+    { std::ifstream f(file); std::string l; while (std::getline(f, l)) { std::istringstream w(l); std::string guid, addr; if (w >> guid >> addr) now[addr] = guid; } }
+    std::lock_guard<std::mutex> g(m);
+    for (const auto& was : up) if (!now.count(was.first)) {
+        auto r = sessions.equal_range(was.first); int n = 0;
+        for (auto it = r.first; it != r.second; ++it) { it->second->shutdown(); ++n; }
+        if (n) std::fprintf(stderr, "[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] the machine at %s (%s) is no longer up by the platform's rule (%s): this program's %d session(s) to it are ended\n",
+                            was.first.c_str(), was.second.c_str(), file.c_str(), n);
+    }
+    up.swap(now);
+}
+static void start() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        if (const char* e = std::getenv("RIBBIT_SESSION_MACHINE"); e && *e) me = e;
+        else {
+            const char* fp = std::getenv("FDF_FACTS"); std::ifstream f(fp && *fp ? std::string(fp) : var_dir() + "/facts.json");
+            std::stringstream b; b << f.rdbuf(); const std::string t = b.str();
+            size_t k = t.find("\"guid\""); if (k != std::string::npos) { k = t.find(':', k); const size_t q1 = k == std::string::npos ? k : t.find('"', k);
+                const size_t q2 = q1 == std::string::npos ? q1 : t.find('"', q1 + 1); if (q2 != std::string::npos) me = t.substr(q1 + 1, q2 - q1 - 1); }
+        }
+        if (me.empty()) return;                                // not on a node: every session keeps the limit
+        const char* e = std::getenv("RIBBIT_MACHINES_UP_FILE"); file = e && *e ? std::string(e) : var_dir() + "/machines-up";
+        const size_t sl = file.rfind('/'); const std::string dir = sl == std::string::npos ? "." : file.substr(0, sl), name = sl == std::string::npos ? file : file.substr(sl + 1);
+        const int in = inotify_init1(IN_CLOEXEC);
+        if (in < 0 || inotify_add_watch(in, dir.c_str(), IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE) < 0) { if (in >= 0) ::close(in); file.clear(); return; }
+        take();
+        std::thread([in, name] { alignas(inotify_event) char buf[4096];
+            for (;;) { const ssize_t n = ::read(in, buf, sizeof buf); if (n <= 0) { if (errno == EINTR) continue; return; }
+                bool mine = false;
+                for (char* p = buf; p < buf + n;) { auto* ev = reinterpret_cast<inotify_event*>(p); if (ev->len && name == ev->name) mine = true; p += sizeof(inotify_event) + ev->len; }
+                if (mine) take(); } }).detach();
+    });
+}
+// a session is open on these sockets: is it one the platform speaks for?
+static void joined(Session* s, int req, int ret, int dat) {
+    start(); if (me.empty() || file.empty()) return;
+    sockaddr_in a{}; socklen_t al = sizeof a; char ip[64] = "";
+    if (getpeername(req, reinterpret_cast<sockaddr*>(&a), &al) != 0 || a.sin_family != AF_INET || !inet_ntop(AF_INET, &a.sin_addr, ip, sizeof ip)) return;
+    std::lock_guard<std::mutex> g(m);
+    if (!up.count(ip)) return;
+    no_limit(req); no_limit(ret); no_limit(dat); sessions.emplace(ip, s);
+}
+static void left(Session* s) { std::lock_guard<std::mutex> g(m); for (auto it = sessions.begin(); it != sessions.end();) it = it->second == s ? sessions.erase(it) : std::next(it); }
+static std::string machine() { start(); return me; }
+#else
+static void joined(Session*, int, int, int) {}
+static void left(Session*) {}
+static std::string machine() { const char* e = std::getenv("RIBBIT_SESSION_MACHINE"); return e ? e : ""; }
+#endif
+}   // namespace platform_says
 
 int dial(const std::string& host, int port) {
 #ifdef _WIN32
@@ -499,6 +590,7 @@ static std::string hello_while_watching(int fd, std::initializer_list<int> made)
 Session::Session(const std::string& host, int port, const std::string& api) : host_(host), api_(api), port_(port), d_(new Impl) {
     std::random_device rd; std::ostringstream t; t << "frogram-cpp-" << std::hex << rd() << rd();
     token_ = t.str();
+    if (const std::string mine = platform_says::machine(); !mine.empty()) token_ += "@" + mine;   // [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1]
     const std::string far_ = host + ":" + std::to_string(port);
     if (auto f = socket_under::hooks().session_opening) f(api, host, port);   // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1]
     auto open_three = [&] {
@@ -543,12 +635,14 @@ Session::Session(const std::string& host, int port, const std::string& api) : ho
         catch (const std::exception&) {}                 // the data socket is gone: the reader says so (dead), once
     }));
     d_->dsend->start();
+    platform_says::joined(this, req_, ret_, dat_);            // [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1]
     d_->reader = std::thread([this] { read_loop(ret_, false); });
     d_->data_reader = std::thread([this] { read_loop(dat_, true); });
     d_->sender = std::thread([this] { send_loop(); });
     d_->applier = std::thread([this] { apply_loop(); });    // [CLIENT_APPLIER_V1]
 }
 Session::~Session() {
+    platform_says::left(this);                                // before its sockets go
     // [SOCKET_SAYS_WHAT_HELD_IT_V1] what held each of this session's sockets back, before they close
     if (req_ >= 0 && !std::getenv("FROGRAM_NO_SOCK_DIAG"))
         std::fprintf(stderr, "[DIAG-SOCK] session %s to %s:%d req: %s | ret: %s | data: %s\n", token_.c_str(), host_.c_str(), port_,

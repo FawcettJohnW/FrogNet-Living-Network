@@ -21,6 +21,7 @@
 //                                                     call, as kr_read gives them ("[]" when wait_s passed with none);
 //                                                     kr_follow_hold(f, on, &err): suspend (0) or resume (1) it;
 //                                                     kr_follow_free(f)
+//   kr_end(h)                                         ends the session (its sockets are shut down); kr_close frees it
 //   kr_close(h); kr_free(s)
 // A failure returns NULL / -1 and sets *err (free it with kr_free). Nothing is retried here: the caller says it.
 #include "frogram.hpp"
@@ -64,6 +65,9 @@ KR_API void* kr_open(const char* host, int port, const char* api, char** err) {
     try { return new KR(host, port, api); } catch (const std::exception& e) { fail(err, std::string(host) + ":" + std::to_string(port) + ": " + e.what()); return nullptr; }
 }
 KR_API void kr_close(void* h) { delete static_cast<KR*>(h); }
+// [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] end the session without freeing it: its sockets are shut down, every call on it
+// (a held read on another thread included) fails as it does for a closed socket, and kr_close frees it later
+KR_API void kr_end(void* h) { if (h) static_cast<KR*>(h)->s.shutdown(); }
 KR_API void kr_free(char* s) { free(s); }
 KR_API int kr_write(void* h, const char* s, const char* v, const char* i, const char* bag, int flags, char** err) {
     KR* k = static_cast<KR*>(h);

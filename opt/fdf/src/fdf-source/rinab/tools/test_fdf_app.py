@@ -706,6 +706,46 @@ try:
               "chosen and applied: in force at the RAM host %d ms after, the Role's other settings kept (%s); with no read on the tickets a ticket is not created (%s); "
               "with a standing read it is, and the read is given it (%s); with that read suspended it is not (%s)"
               % (fam0, fam_options, fam_ms, cfg_f.get("role"), none_reads[-90:], given, suspended[-40:]))
+    # 23 [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] slow is not gone, and gone is said by the platform: the machine that
+    # serves WorldShepherd's RAM keeps the file of machines that are up; a program on another machine that names its
+    # machine has a session with no time limit; that machine's fdf-app is stopped where it stands (a lock-up: its
+    # capability is no longer written again), and when the platform's rule says it is not up the RAM host ends its session
+    if "wenv" in dir() and all(k + "/ws" in members for k in "abc"):
+        b = [c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"]
+        at = "%s:%s" % (hosts().get(app_hosts.host_name("worldshepherd", "general"), ""), json.loads(b[0]["config"])["ports"]["general"])
+        H = next(n for n in "abc" if at.startswith("127.0.%d.1:" % IDX[n])); X = next(n for n in "abc" if n != H)
+        upf = T + "/%s/machines-up" % H
+        up0, _ = wait_for(lambda: os.path.exists(upf) and "guid-" + X in open(upf).read().split() and open(upf).read().split(), 20)
+        hostlog = lambda: open(T + "/%s/app-worldshepherd-general.log" % H).read()
+        open(T + "/c23.py", "w").write("""
+import os, sys, time
+sys.path.insert(0, sys.argv[1]); import ribbit
+m = ribbit.Memory(sys.argv[2], int(sys.argv[3]), sys.argv[4]); m.write("c23", "here", "x", {"pid": os.getpid()}, own=True); print("OPEN", flush=True)
+while True:
+    try: m.read("c23", "nothing", "", after=0, wait_s=1.0); print("ALIVE %.1f" % time.time(), flush=True)
+    except ribbit.RibbitError as e: print("DEAD %.1f %s" % (time.time(), str(e)[:120]), flush=True); break
+""")
+        cenv = dict(wenv(X), RIBBIT_CHANNEL_ROLE="worldshepherd", RIBBIT_SESSION_MACHINE="guid-" + X)
+        cp = subprocess.Popen([sys.executable, T + "/c23.py", os.path.join(WS, "lib"), at.split(":")[0], at.split(":")[1], "/FawcettInnovations.RINA.ram_interface.php"],
+                              stdout=open(T + "/c23.out", "w"), stderr=open(T + "/c23.err", "w"), env=cenv); procs.append(cp)
+        out23 = lambda: open(T + "/c23.out").read().split("\n")
+        opened, _ = wait_for(lambda: any(l.startswith("ALIVE") for l in out23()), 15)
+        took_file = "machine(s) up by the platform's rule" in hostlog()
+        import signal as _sg
+        of_x = [p for k, p in members.items() if k == X or k.startswith(X + "/")]      # every fdf-app service of that machine
+        for p in of_x: p.send_signal(_sg.SIGSTOP)
+        try:
+            dead, dead_s = wait_for(lambda: next((l for l in out23() if l.startswith("DEAD")), None), 40)
+        finally:
+            for p in of_x: p.send_signal(_sg.SIGCONT)
+        left = "guid-" + X not in open(upf).read().split() if dead else None
+        back, _ = wait_for(lambda: "guid-" + X in open(upf).read().split(), 30)
+        check(bool(up0) and bool(opened) and took_file and bool(dead) and left and bool(back)
+              and "the machine guid-%s is no longer up by the platform's rule" % X in hostlog(),
+              "23 a machine gone is said by the platform: node-%s, which serves WorldShepherd's RAM, wrote the machines that are up (%s) and its RAM host took the file (%s); "
+              "a program on node-%s that named its machine held a session with no time limit; every fdf-app service of node-%s was stopped where it stood, and %.1f s later (the "
+              "platform's rule: 3 capability writes of %ss behind) the RAM host ended that session (%s); node-%s left the file (%s) and is back in it once its fdf-app ran again (%s)"
+              % (H, up0, took_file, X, X, dead_s if dead else -1, os.environ["FDF_CAPABILITY_S"], (dead or "NOT ENDED")[:60], X, left, bool(back)))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()

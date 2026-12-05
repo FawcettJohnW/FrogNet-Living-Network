@@ -47,6 +47,7 @@ def _load():
     c, p, e = ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)
     lib.kr_open.restype = p;  lib.kr_open.argtypes = [c, ctypes.c_int, c, e]
     lib.kr_close.argtypes = [p]
+    lib.kr_end.argtypes = [p]
     lib.kr_free.argtypes = [p]
     lib.kr_write.restype = ctypes.c_int; lib.kr_write.argtypes = [p, c, c, c, c, ctypes.c_int, e]
     lib.kr_read.restype = p;  lib.kr_read.argtypes = [p, c, c, c, ctypes.c_longlong, ctypes.c_double, e]
@@ -202,6 +203,11 @@ class Memory:
             cells = self.read(service, variable, "", after=last, wait_s=HOLD_S)
             if cells:
                 last = max([c["id"] for c in cells] + [last]); yield cells
+
+    def end(self):
+        """[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] end this session where it stands: every call on it, on any thread, fails
+        as it does when the far end closes. It is still freed by close()."""
+        if self.h: _lib.kr_end(self.h)
 
     def close(self):
         if self.h: _lib.kr_close(self.h); self.h = None

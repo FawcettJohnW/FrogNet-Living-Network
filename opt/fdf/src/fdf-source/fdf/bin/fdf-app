@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-05-r71"   # [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-05-r72"   # [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -183,6 +183,11 @@ def under_channel(prog_path):
 
 def channel_setting_file(app, r):
     return os.path.join(VAR, "app-%s-%s.channel-setting" % (app, r))
+
+
+# [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] the machines that are up by the platform's rule, one guid a line: every RAM host
+# fdf-app starts reads it when it is written (RIBBIT_MACHINES_UP_FILE) and ends the sessions of a machine that left it
+MACHINES_UP = os.path.join(VAR, "machines-up")
 
 
 def channel_setting_kept(app, r):
@@ -975,6 +980,41 @@ class Server:
         with open(os.path.join(VAR, "app-%s-channel.json" % app), "w") as f:
             json.dump({"new_key": int(n)}, f)
 
+    # ---- which machines are up, said to the RAM hosts this machine runs
+    def machines_up_said(self):
+        """[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] (John, 4 Dec 2026: "The only way the RAM goes down is a closed socket,
+        as in a socket error. Just being slow is not an error.") A RAM host must not end a session because its far end
+        is slow, and something must still end the sessions of a machine that is gone. That something is the platform's
+        own rule (fdfram.machines_now: each machine writes its capability tuples again every minute; one three writes
+        behind the newest is not up; one that leaves withdraws them or has them removed with its permanent socket).
+        The machines that are up are written to MACHINES_UP, one "guid address" a line, whenever that set changes:
+        on every capability event and after this machine's own write each minute. A RAM host this machine runs gives
+        no time limit to a session that names a machine in the file, and ends that machine's sessions when it leaves
+        the file (ribbit/cpp/src/ram_host.cpp, namespace machines). When the SystemRam cannot be read the file is
+        left as it is: nothing is called gone because this machine could not ask."""
+        rm = _quiet(fdfram.system_ram)
+        if not rm:
+            return
+        try:
+            now = fdfram.machines_now(rm)
+        except (fdfram.RamError, OSError, ValueError, KeyError) as e:
+            log("which machines are up was not read from the SystemRam (%s): %s is left as it is" % (e, MACHINES_UP)); return
+        up = sorted(g for g, m in now.items() if m["up"])
+        text = "".join("%s %s\n" % (g, now[g]["addr"] or "-") for g in up)      # a line: the machine's guid and its address
+        try:
+            if os.path.exists(MACHINES_UP) and open(MACHINES_UP).read() == text:
+                return
+            was = set(l.split()[0] for l in open(MACHINES_UP) if l.split()) if os.path.exists(MACHINES_UP) else set()
+            with open(MACHINES_UP + ".tmp", "w") as f:
+                f.write(text)
+            os.replace(MACHINES_UP + ".tmp", MACHINES_UP)
+        except OSError as e:
+            log("%s was not written (%s)" % (MACHINES_UP, e)); return
+        name = lambda g: "%s (%s)" % (now[g]["name"], g[:8]) if g in now else g[:8]
+        log("[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] %d machine(s) up by the platform's rule: %s%s; written to %s for the RAM hosts this machine runs"
+            % (len(up), ", ".join(name(g) for g in up) or "none",
+               ("; no longer up: " + ", ".join(name(g) for g in sorted(was - set(up)))) if was - set(up) else "", MACHINES_UP))
+
     # ---- this machine's capability, said again every minute
     def reassert_capability(self):
         """[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] (John, 3 Dec 2026: "Its system status should be out of date. Its
@@ -989,6 +1029,7 @@ class Server:
         while True:
             time.sleep(fdfram.CAPABILITY_S)
             self.hold_capability(again=True)
+            self.machines_up_said()
 
     # ---- this machine's capability, announced
     def hold_capability(self, again=False):
@@ -1106,6 +1147,7 @@ class Server:
         # A RAM host that carries the platform's Role channel is started with its Role named, on a machine that holds
         # the Role's secret: every connection it accepts is then under the Role's frame, sealed from its first byte.
         env.pop("RIBBIT_CHANNEL_ROLE", None); env.pop("RIBBIT_CHANNEL_SETTING_FILE", None)
+        env["RIBBIT_MACHINES_UP_FILE"] = MACHINES_UP        # [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1]
         if under_channel(os.path.join(BIN, prog)):
             if os.path.exists(os.path.join(CHANNEL_SECRETS, app.lower())):
                 env["RIBBIT_CHANNEL_ROLE"] = app.lower()
@@ -1233,12 +1275,14 @@ class Server:
         threading.Thread(target=self.watch_config, daemon=True).start()
         threading.Thread(target=self.watch_capability, daemon=True).start()
         threading.Thread(target=self.reassert_capability, daemon=True).start()
+        self.machines_up_said()
         self.decide("again: start")
         while True:
             why = self.events.get()
             while not self.events.empty():           # a burst is one decision, on the newest state
                 self.events.get()
             self.decide(why)
+            self.machines_up_said()
 
     def shutdown(self, *_):
         for k in list(self.procs):
