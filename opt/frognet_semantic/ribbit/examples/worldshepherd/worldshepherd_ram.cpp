@@ -90,9 +90,8 @@
 #include <functional>
 #include <string>
 #include <vector>
-#include <openssl/evp.h>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.28 2026-12-05a [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.28 2026-12-05e [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -244,59 +243,6 @@ struct Unassigned {
 };
 static Unassigned g_unassigned;
 
-// ---- [A_TICKET_IS_DERIVED_FROM_ITS_RUN_AND_INDEX_V1] (John, 5 Dec 2026: "The role owns the entire process end-to-end,
-// and it can build whatever optimized data structures are necessary to rebuild after a split or merge. This does not
-// have to be one-at-a-time and it does not have to be full data sets for every record.") After a memory is replaced, a
-// creator does not say its issuance back as one record a ticket; it says a run: {run, base, count, exp}. Every ticket in
-// the run is derived from (run, k) -- its id and its digest regenerate here -- so a 2,000,000-ticket issuance crosses as
-// one line, and a ticket is made an object only when a claim or a holder's word first touches it. The derivation is the
-// Role's, the one its SARAs use (harness ticket_ids): id = "<run>-<k:04d>-<sha256("<run>:<k>")[:24]>", digest = sha256(id).
-static std::string sha256_hex(const std::string& in) {
-    unsigned char md[EVP_MAX_MD_SIZE]; unsigned int n = 0;
-    EVP_Digest(in.data(), in.size(), md, &n, EVP_sha256(), nullptr);
-    static const char H[] = "0123456789abcdef";
-    std::string out(size_t(n) * 2, '0');
-    for (unsigned i = 0; i < n; ++i) { out[2 * i] = H[md[i] >> 4]; out[2 * i + 1] = H[md[i] & 0xF]; }
-    return out;
-}
-static std::string ws_ticket_id(const std::string& run, uint64_t k) {
-    char kb[24]; std::snprintf(kb, sizeof kb, "%04llu", static_cast<unsigned long long>(k));
-    return run + "-" + kb + "-" + sha256_hex(run + ":" + std::to_string(k)).substr(0, 24);
-}
-static std::string ws_ticket_sha(const std::string& id) { return sha256_hex(id); }
-
-// The runs declared in this memory (op=run). Few: one a creator. Append-only, read on a ticket's first touch only.
-struct Run {
-    const std::string run, by; const uint64_t base, count; const double exp; Run* next = nullptr;
-    Run(std::string r, std::string b, uint64_t ba, uint64_t c, double e)
-      : run(std::move(r)), by(std::move(b)), base(ba), count(c), exp(e) {}
-};
-static std::atomic<Run*> g_runs{nullptr};
-static void add_run(const std::string& run, const std::string& by, uint64_t base, uint64_t count, double exp) {
-    for (Run* r = g_runs.load(std::memory_order_acquire); r; r = r->next)
-        if (r->run == run && r->base == base) return;                 // said again in a memory that has it: its tickets derive the same
-    Run* n = new Run(run, by, base, count, exp);
-    Run* o = g_runs.load(std::memory_order_relaxed);
-    do { n->next = o; } while (!g_runs.compare_exchange_weak(o, n, std::memory_order_release, std::memory_order_relaxed));
-}
-// The run a ticket id belongs to, and its index k; nullptr if none covers it. The derivation is confirmed, not trusted:
-// a coincidental prefix whose regenerated id is not this id does not match.
-static Run* run_of(const std::string& id, uint64_t& k) {
-    for (Run* r = g_runs.load(std::memory_order_acquire); r; r = r->next) {
-        if (id.size() <= r->run.size() + 1 || id.compare(0, r->run.size(), r->run) != 0 || id[r->run.size()] != '-') continue;
-        const size_t p = r->run.size() + 1, e = id.find('-', p);
-        if (e == std::string::npos || e == p) continue;
-        uint64_t kk = 0; bool ok = true;
-        for (size_t i = p; i < e; ++i) { const char c = id[i]; if (c < '0' || c > '9') { ok = false; break; } kk = kk * 10 + uint64_t(c - '0'); }
-        if (!ok || kk < r->base || kk >= r->base + r->count || ws_ticket_id(r->run, kk) != id) continue;
-        k = kk; return r;
-    }
-    return nullptr;
-}
-
-class Ticket;
-static const Issue* run_issue_for(Ticket& t);                         // defined once the issue kinds are known
-
 class Ticket {
 public:
     const std::string id; Ticket* next = nullptr;
@@ -328,7 +274,7 @@ public:
 
     // A claim made now: claimed | consumed | digest | expired | absent | unknown. `is`: its issue as the claim found it.
     const char* claimed_anew(const std::string& who, const std::string& sha, double at, uint64_t n, const Issue*& is) {
-        is = run_issue_for(*this);                                // made from its run if it was not here yet (lazy)
+        is = issue_.load(std::memory_order_acquire);
         if (const char* no = refuses(is, sha, at)) { if (is && now_s() > is->exp) not_unassigned(); return no; }   // past its expiry by this host's own clock (not the caller's word): not listed
         const Claim* w = won_.load(std::memory_order_acquire);
         if (!w) {
@@ -343,7 +289,7 @@ public:
 
     // The claim its winner brings back from an earlier memory. It stands whichever of it and the issue arrives first.
     const char* held_before(const std::string& who, const std::string& sha, double at, uint64_t n, const Issue*& is) {
-        is = run_issue_for(*this);                                // made from its run if it was not here yet (lazy)
+        is = issue_.load(std::memory_order_acquire);
         Claim* kept = nullptr;                                    // on the ticket's held list, the ticket's from then on
         if (!is) {                                                // its issuer has not made it in this memory yet
             kept = new Claim{who, sha, at, n};
@@ -444,16 +390,6 @@ public:
     void made() const override { Issue::made(); g_again.fetch_add(1, std::memory_order_relaxed); }
 };
 
-// A ticket covered by a run but not yet an object here: made now, from the run, as brought from an earlier memory --
-// [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] a fresh claim on it is answered "unknown", and only a holder's word
-// (op=won) wins it. `bn` is the ticket's index in its run: a stable per-ticket number, not read back by the verdict.
-static const Issue* run_issue_for(Ticket& t) {
-    if (const Issue* is = t.issue()) return is;
-    uint64_t k = 0; Run* r = run_of(t.id, k);
-    if (!r) return nullptr;
-    return t.issued_as(new BroughtFromAnEarlierMemory(ws_ticket_sha(t.id), r->by, r->exp, k));
-}
-
 // [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] (the acceptance study, 2 Dec 2026, on 0.20c: in a new memory, before the winner
 // returned, a member that said it held 4 tickets another SARA had won was given 4 of 4 -- the memory had only a
 // claimant's word. John: "Put that into the JSON that is the value of the tuple.") A ticket's creator holds a read on
@@ -527,7 +463,7 @@ public:
     // replaced went from 0.9's 0.7 s to 10-33 s on a 100 ms link.) op=again is every issue and every won claim of one
     // SARA in one call: a line {"who"}, then a line {"ticket","sha","exp","n"} for each issue and a line
     // {"ticket","sha","at","n"} for each won claim. Its claims are held claims.
-    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "saw" || op == "status" || op == "next" || op == "run" || op == "won"; }
+    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "saw" || op == "status" || op == "next"; }
     bool coalesces(const std::string& op) const override { (void)op; return false; }
     bool inline_operation(const std::string& op) const override { return handles(op); }
     static bool says(const Json& b, bool issuing) {
@@ -581,51 +517,6 @@ public:
             }
             g_next_none.fetch_add(1, std::memory_order_relaxed);
             return ribbit::Reply{200, "{\"ok\":true,\"ticket\":null}"};
-        }
-        if (op == "run") {
-            // [A_TICKET_IS_DERIVED_FROM_ITS_RUN_AND_INDEX_V1] the creator says its issuance as a run, not a record a ticket.
-            // Nothing is made here: a ticket in the run becomes an object only when a claim or a holder's word touches it.
-            if (b.type != Json::Obj || b["who"].s.empty() || b["run"].s.empty() || !is_number(b["count"]) || !is_number(b["exp"]))
-                return ribbit::error_reply(400, "run says \"who\", \"run\", \"count\" and \"exp\"");
-            const uint64_t ses = ribbit::current_session();
-            const std::string no = owns(ses, b["who"].s);
-            if (!no.empty()) { said("refused run from session " + std::to_string(ses) + " at " + peer_of(ses) + ": " + no); return ribbit::error_reply(403, no); }
-            count();
-            add_run(b["run"].s, b["who"].s, is_number(b["base"]) ? uint64_t(b["base"].n) : 0, uint64_t(b["count"].n), b["exp"].n);
-            return ribbit::Reply{200, "{\"ok\":true,\"run\":" + Json::quote(b["run"].s) + ",\"count\":" + std::to_string(uint64_t(b["count"].n)) + "}"};
-        }
-        if (op == "won") {
-            // [WHAT_IT_HOLDS_IS_SAID_AS_A_SET_V1] a SARA says which of a run's tickets are won, and by whom, as a bitmap over
-            // (k - base): a winner says its own (winner == who); a creator says what it saw each winner granted (winner != who,
-            // [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1], for a winner whose machine did not come back). Each set bit is a ticket,
-            // made from its run and won by its winner; won_by's one compare-and-swap keeps the exactly-once promise whoever says it first.
-            if (b.type != Json::Obj || b["who"].s.empty() || b["run"].s.empty() || b["winner"].s.empty() || b["by"].s.empty() || !is_number(b["count"]) || !is_number(b["exp"]) || b["bits"].type != Json::Str)
-                return ribbit::error_reply(400, "won says \"who\", \"run\", \"winner\", \"by\", \"count\", \"exp\" and \"bits\"");
-            const uint64_t ses = ribbit::current_session();
-            const std::string no = owns(ses, b["who"].s);
-            if (!no.empty()) { said("refused won from session " + std::to_string(ses) + " at " + peer_of(ses) + ": " + no); return ribbit::error_reply(403, no); }
-            count();
-            const std::string& run = b["run"].s; const std::string& winner = b["winner"].s; const std::string& by = b["by"].s; const std::string& bits = b["bits"].s;
-            const uint64_t base = is_number(b["base"]) ? uint64_t(b["base"].n) : 0, cnt = uint64_t(b["count"].n);
-            const double exp = b["exp"].n, at = is_number(b["at"]) ? b["at"].n : 0.0;
-            auto hexval = [](char c) -> int { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
-            uint64_t won = 0;
-            for (uint64_t j = 0; j < cnt; ++j) {
-                const size_t hi = size_t(j >> 3) * 2;
-                if (hi + 1 >= bits.size()) break;
-                const int a = hexval(bits[hi]), lo = hexval(bits[hi + 1]);
-                if (a < 0 || lo < 0) return ribbit::error_reply(400, "won: \"bits\" is not hex");
-                if (!((((a << 4) | lo) >> (j & 7)) & 1)) continue;
-                const std::string id = ws_ticket_id(run, base + j), sha = ws_ticket_sha(id);
-                Ticket& t = Ticket::named(id);
-                // self-sufficient: the ticket is made from the run constants this call carries, so a winner's word stands
-                // whether or not its creator's op=run has arrived. won_by's compare-and-swap still decides it, exactly once.
-                if (!t.issue()) t.issued_as(new BroughtFromAnEarlierMemory(sha, by, exp, base + j));
-                const Issue* is = nullptr;
-                const char* oc = t.held_before(winner, sha, at, base + j, is);
-                if (oc && !std::strcmp(oc, "claimed")) ++won;
-            }
-            return ribbit::Reply{200, "{\"ok\":true,\"won\":" + std::to_string(won) + "}"};
         }
         if (b.type != Json::Obj || b["who"].s.empty() || (!again && !says(b, issuing)))
             return ribbit::error_reply(400, op + " says \"who\", \"ticket\", \"sha\", \"n\" and " + (issuing ? "\"exp\"" : "\"at\""));

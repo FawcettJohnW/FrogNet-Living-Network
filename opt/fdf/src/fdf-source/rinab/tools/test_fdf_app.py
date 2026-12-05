@@ -532,7 +532,7 @@ try:
                             "won = 0\nfor i in range(5):\n    s.register(ticket_id='A%d' % i, ticket_sha256='s%d' % i, expires_at=time.time() + 600)\n"
                             "    won += s.claim(ticket_id='A%d' % i, ticket_sha256='s%d' % i, now=time.time()).ok\nprint('WON', won)", first],
                            env=dict(os.environ, PYTHONPATH=os.pathsep.join([SARA, WS, os.path.join(WS, "lib"), os.path.join(WS, "harness"), os.environ["FDF_PY"]]),
-                                    KARTRAM_LIB=os.path.join(WS, "lib")), capture_output=True, text=True, timeout=60)
+                                    WORLDSHEPHERD_LIB=os.path.join(WS, "lib")), capture_output=True, text=True, timeout=60)
         won = 5 if "WON 5" in q.stdout else (q.stdout + q.stderr).strip().splitlines()[-1:]
         s1, _ = wait_for(lambda: ev("stats", lambda e: any(c.get("tickets_consumed") == 5 for c in e.get("cells", {}).values())), 20)
         check(won == 5 and bool(cell0) and str(cell0[0].get("platform")).startswith("ribbit-platform ") and cell0[0].get("tickets_issued") == 0 and bool(s1) and s1["at"] == first,

@@ -77,7 +77,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.28 2026-12-05a [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.28 2026-12-05e [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [SLOW_IS_NOT_GONE_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 
 # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (John, 4 Dec 2026: "ALL client-server communications are from a client
@@ -142,6 +142,9 @@ class RibbitClaimStore:
         # made. A ticket it has not seen won is claimed in the memory, as before: the ticket decides. What it has seen
         # is of one memory; in a memory that replaced it, it begins again.
         self._seen = (None, {})                               # (the memory these were read in, ticket -> its state as its cells say)
+        # [THE_VERDICT_IS_WHAT_THE_CREATOR_HAS_READ_V1] every ticket this SARA created and ever read as granted, in any
+        # memory, and how far its read of the granted tuples has got in the memory it is on: (memory number, newest id read)
+        self._won_ever, self._tickets_read_to = {}, (0, 0)
         self._read_to = threading.Condition()                 # told each time the read held on the tickets has taken an answer in
         self._tickets_read_ended = False
         self.answered_here = 0                                # claims answered from what this participant had seen
@@ -214,22 +217,28 @@ class RibbitClaimStore:
         mine = list(self._mine.items())
         saw = dict(self._seen[1]) if self._seen[0] is not None else {}   # whom this SARA saw each ticket it created granted to
         try:
-            # [A_TICKET_IS_DERIVED_FROM_ITS_RUN_AND_INDEX_V1 / WHAT_IT_HOLDS_IS_SAID_AS_A_SET_V1] (John, 5 Dec 2026: "The role
-            # owns the entire process end-to-end, and it can build whatever optimized data structures are necessary to
-            # rebuild after a split or merge. This does not have to be one-at-a-time and it does not have to be full data
-            # sets for every record.") On a memory that replaced the one it was on, this SARA does not say its tickets
-            # back a record each. It says a run -- the issuance it created, as a generator {run, base, count, exp} (op=run)
-            # -- and sets -- which of a run's tickets are won, by whom, as a bitmap over (k - base) (op=won): its own
-            # ([ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1], winner == itself), and, for a winner whose machine did
-            # not come back, what it saw that winner granted ([THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1]). A 2,000,000-ticket
-            # failover crosses as a handful of lines. The same memory found again after only the session ended keeps them.
+            # [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] (John, 2 Dec 2026: "Tickets not claimed are not brought
+            # forward after a split or merge. Why would they be?" "...the tickets themselves must be reasserted by the
+            # claimants, only on failover.") What this SARA says again is the tickets it holds, from its own copies, in
+            # one call ([A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1]: a line for this SARA, then a line a ticket) -- and
+            # only into a memory that replaced the one it held them in. The same memory found again after only the
+            # session ended still has them. A ticket it issued and nobody holds is said by nobody: it is not there.
             same = self.memories > 0 and self._where == where and self._host_started is not None and self._started(memory) == self._host_started
             held = [b for (op, _), b in mine if op == "claim"]
-            created = [b for (op, _), b in mine if op == "issue"]
-            if not same:
-                self._reassert_as_runs(memory, created, held, saw)
-            self._phases["said_again_s"] = round(time.time() - began, 3)
-            self._phases["held"] = len(held) if not same else 0; self._phases["saw_granted"] = len(saw) if not same else 0
+            if held and not same:
+                self._says_again(memory, held)
+            self._phases["said_again_s"] = round(time.time() - began, 3); t1 = time.time()
+            # [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] (John, 2 Dec 2026: "Put that into the JSON that is the value of the
+            # tuple.") What this SARA created and saw granted is its own to say: in a memory that replaced the one it
+            # saw it in, its own tuple for each ticket, whose value says who won. The ticket takes it over the word
+            # of anyone who says it holds the ticket.
+            if saw and not same:
+                # [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] the same tuples, many to a call, a lot at a time, each lot
+                # timed by this SARA: until 0.26 a write a ticket (23,000 of them: 11 s; 802,000: not finished).
+                lines = [{"ticket": t, "sha": made["sha"], "exp": made["exp"], "bn": made["n"], "won": w["won"], "claim": w["wn"], "at": w["at"]}
+                         for t, w in saw.items() for made in [self._mine.get(("issue", t))] if made]
+                self._said_in_lots(memory, "saw", lines, "ticket(s) it created and saw granted")
+            self._phases["said_who_it_saw_granted_s"] = round(time.time() - t1, 3); self._phases["saw_granted"] = len(saw) if not same else 0
             for (sv, va, inst), (bag, own) in list(self._cells.items()):     # [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] its other
                 if own or not same:                                          # cells: one that stays is still in the same memory
                     memory.write(sv, va, inst, bag, own=own)
@@ -309,7 +318,7 @@ class RibbitClaimStore:
         self._gone_at = None
         if was is not None:
             was.replaced.set()                                # this SARA's calls proceed
-        holds = sum(a.get("lines", 0) for a in getattr(self, "_again", []) if a["what"] == "won")
+        holds = sum(a["lines"] for a in getattr(self, "_again", []) if a["what"] == "again")
         if holds:                                             # [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] the one check, a count, after all of it was sent
             threading.Thread(target=self._count_what_it_said_again, args=(memory, holds), daemon=True, name="worldshepherd-count-" + self.who).start()
 
@@ -599,6 +608,9 @@ class RibbitClaimStore:
                     bag = c["bag"]
                     if bag and bag.get("by") == self.who:
                         tickets[c["instance"]] = {"won": c["variable"], "wn": bag["claim"], "at": bag["at"]}
+                        self._won_ever[c["instance"]] = c["variable"]
+                was = 0 if again or self._tickets_read_to[0] != memory.number else self._tickets_read_to[1]
+                self._tickets_read_to = (memory.number, max([was] + [c["id"] for c in cells or ()]))
                 self._seen = (memory, tickets)
             self._read_to.notify_all()
 
@@ -639,64 +651,6 @@ class RibbitClaimStore:
         if len(given) == how_many:                            # a lot with nothing to give says nothing of the way there
             self.pace.took(how_many, time.monotonic() - began)
         return given, took
-
-    @staticmethod
-    def _run_and_k(ticket_id):
-        """a ticket's run and its index k, from its id ("<run>-<k:04d>-<sha24>", the Role's derivation, harness ticket_ids)"""
-        p = ticket_id.split("-"); return p[0], int(p[1])
-
-    @staticmethod
-    def _bits(ks, base, count):
-        """a bitmap over (k - base), one bit a ticket, as hex (each byte low bit first): what op=won reads"""
-        b = bytearray((count + 7) // 8)
-        for k in ks:
-            j = k - base; b[j >> 3] |= 1 << (j & 7)
-        return b.hex()
-
-    def _said(self, memory, op, body):
-        r = memory.call("POST", memory.api + "?op=" + op, json.dumps(body))
-        if not r.get("ok"):
-            raise RuntimeError("%s refused %s: %s" % (memory.where, op, r.get("error", r)))
-        return r
-
-    def _say_won_sets(self, memory, bs, winner_of):
-        """op=won, one call a (run, winner): the k's that winner holds in that run, as a bitmap. winner_of(b) names the
-        winner (itself for what it holds; what it saw for a winner it saw granted). by/exp are the run's, carried once."""
-        byrun = {}
-        for b in bs:
-            run, k = self._run_and_k(b["ticket"]); byrun.setdefault(run, []).append((k, b))
-        sets = 0
-        for run, group in byrun.items():
-            bywinner = {}
-            for k, b in group:
-                g = bywinner.setdefault(winner_of(b), {"ks": [], "by": b.get("by", self.who), "exp": b["exp"], "at": b.get("at", 0.0)})
-                g["ks"].append(k)
-            for w, g in bywinner.items():
-                ks = g["ks"]; lo = min(ks); hi = max(ks)
-                self._said(memory, "won", {"who": self.who, "winner": w, "run": run, "by": g["by"], "exp": g["exp"],
-                                           "base": lo, "count": hi - lo + 1, "at": g["at"], "bits": self._bits(ks, lo, hi - lo + 1)})
-                sets += 1
-        return sets
-
-    def _reassert_as_runs(self, memory, created, held, saw):
-        """[A_TICKET_IS_DERIVED_FROM_ITS_RUN_AND_INDEX_V1] say this SARA's own truth as runs and sets, not a record a
-        ticket: op=run for each contiguous issuance range it created; op=won for a bitmap of the tickets won -- its own
-        (winner == itself), and what it saw each winner granted, for a winner whose machine did not come back. The one
-        check after, as before, is a count of its own family (_count_what_it_said_again)."""
-        runs = {}
-        for b in created:
-            run, k = self._run_and_k(b["ticket"])
-            r = runs.get(run)
-            if r is None: runs[run] = {"lo": k, "hi": k, "exp": b["exp"]}
-            else: r["lo"] = min(r["lo"], k); r["hi"] = max(r["hi"], k)
-        for run, r in runs.items():
-            self._said(memory, "run", {"who": self.who, "run": run, "base": r["lo"], "count": r["hi"] - r["lo"] + 1, "exp": r["exp"]})
-        own = self._say_won_sets(memory, held, lambda b: self.who)
-        saw_sets = 0
-        if saw:
-            seen = [dict(self._mine[("issue", t)], won=w["won"], at=w["at"]) for t, w in saw.items() if ("issue", t) in self._mine]
-            saw_sets = self._say_won_sets(memory, seen, lambda b: b["won"])
-        self._again = [{"what": "run", "runs": len(runs)}, {"what": "won", "lines": len(held), "sets": own}, {"what": "saw", "sets": saw_sets}]
 
     def _says_again(self, memory, held):
         self._said_in_lots(memory, "again", held, "ticket(s) it holds")
@@ -820,6 +774,22 @@ class RibbitClaimStore:
             while len(self._seen[1]) < at_least and not self._tickets_read_ended:
                 self._read_to.wait()
             return {t: w["won"] for t, w in self._seen[1].items()}
+
+    def won_of_mine_as_read(self):
+        """[THE_VERDICT_IS_WHAT_THE_CREATOR_HAS_READ_V1] (John, 5 Dec 2026, of a run whose RAM host was reset in the middle:
+        "It seems to be hung". The controller waited until its family in the memory it was then on held as many wins as
+        the claimants had counted. The claimants counted across both memories; 155 of 50,000 wins were never said in the
+        second one, so the count was never reached and the wait never ended.)
+        {ticket: who won it} for every ticket this SARA created and has read as granted, in any memory it has been on.
+        It waits for one event only: its read of the granted tuples reaching the newest one written in this memory when
+        this was called. It waits for no count. A win a claimant counts that is not here is then missing from the
+        answer, and whoever asked says so."""
+        while True:
+            memory, newest = self._in_the_memory(lambda m: (m, m.newest(GRANTED, "")))
+            with self._read_to:
+                if self._tickets_read_ended or newest == 0 or (self._tickets_read_to[0] == memory.number and self._tickets_read_to[1] >= newest):
+                    return dict(self._won_ever)
+                self._read_to.wait(ribbit.HOLD_S)
 
     # ---- a claim: a call to the ticket; it takes the first, and any later call fails -----------------------
     def _claim_answered(self, body, r, after_another):

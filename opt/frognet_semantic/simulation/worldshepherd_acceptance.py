@@ -113,7 +113,7 @@ BUILD = "worldshepherd-acceptance 2026-11-30d [WS_ACCEPTANCE_V1] [WS_BOUNDARY_V1
 EXAMPLE = os.path.normpath(os.path.join(_HERE, "..", "ribbit", "examples", "worldshepherd"))
 FDF_PY = os.path.normpath(os.path.join(_HERE, "..", "..", "fdf", "src", "fdf-source", "fdf", "lib", "python"))
 os.environ.setdefault("FDF_PY", FDF_PY)
-os.environ["KARTRAM_LIB"] = os.path.join(EXAMPLE, "lib")
+os.environ["WORLDSHEPHERD_LIB"] = os.path.join(EXAMPLE, "lib")
 sys.path.insert(0, os.path.join(EXAMPLE, "lib"))
 RAM = os.environ.get("WS_RAM_HOST") or os.path.join(EXAMPLE, "bin", "worldshepherd-ram")
 API = "/FawcettInnovations.RINA.ram_interface.php"
@@ -950,7 +950,7 @@ def main():
     p.add_argument("--skip-long", action="store_true"); p.add_argument("--only", nargs="*", default=[]); p.add_argument("--out")
     p.add_argument("--new-sara-only", action="store_true", help="boundary cases 4 and 8 on a build whose SARAs wait for the SARAs they had seen (0.11): one case a run")
     a = p.parse_args()
-    for f in (RAM, os.path.join(EXAMPLE, "lib", "libkartram.so"), os.path.join(a.sara, "worldshepherd_sara", "connector_ticket_shared.py")):
+    for f in (RAM, os.path.join(EXAMPLE, "lib", "libworldshepherd.so"), os.path.join(a.sara, "worldshepherd_sara", "connector_ticket_shared.py")):
         if not os.path.exists(f):
             sys.exit("worldshepherd_acceptance: %s is not there (ribbit/examples/worldshepherd/README.md: Build)" % f)
     out = a.out or tempfile.mkdtemp(prefix="ws-acceptance-")

@@ -530,17 +530,12 @@ def controller(a):
         # the count of tickets that name it.
         asked = time.perf_counter()
         doing("checking: reading who each of %d won ticket(s) was granted to" % min(said_won, len(tickets)))
-        target = len(tickets) if silent else min(said_won, len(tickets))
-        if len(issuers) == 1:
-            who_won = store.won_of_mine(target)
-        else:
-            # [MANY_CREATIONS_AT_ONCE_V1] each creator's own family says who won its range; their union is every winner.
-            # Gathered until the union reaches the target the claimants reported, or every creator's read has ended.
-            who_won = {}
-            while len(who_won) < target and not all(getattr(iss, "_tickets_read_ended", False) for iss in issuers):
-                who_won = {}
-                for iss in issuers: who_won.update(iss.won_of_mine(0))
-                if len(who_won) < target: time.sleep(0.02)
+        # [THE_VERDICT_IS_WHAT_THE_CREATOR_HAS_READ_V1] every creator's own read says who won its tickets, in every memory
+        # it was on; each waits only for its read to reach the newest granted tuple written when it was asked. Nothing
+        # waits for a count: a win a claimant counted that no creator read is a ticket the verdict says was never won.
+        who_won = {}
+        for iss in (issuers if len(issuers) > 1 else [store]):
+            who_won.update(iss.won_of_mine_as_read())
         mine = set(tickets)
         wins = {t: [w] for t, w in who_won.items() if t in mine}
         named = collections.Counter(w[0] for w in wins.values())
