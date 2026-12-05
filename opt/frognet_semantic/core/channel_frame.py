@@ -394,6 +394,7 @@ def keep_secret(role: str, secret: bytes, step: int, secrets_dir: Optional[str] 
     one writes, and the rest find it done. Returns whether this call wrote."""
     import fcntl
     d = secrets_dir or SECRETS
+    role = role or NO_ROLE                          # [THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] the network's secret moves forward as a Role's own does
     path = os.path.join(d, role)
     tmp = "%s.next.%d" % (path, os.getpid())
     dfd = os.open(d, os.O_RDONLY)

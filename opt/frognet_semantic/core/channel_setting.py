@@ -541,6 +541,13 @@ def write(value: dict, dbhost: str = CONTROL_RAM, ram: Optional[str] = None) -> 
         else:
             value["check"] = c
     if not ram:
+        # [THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] (John, 5 Dec 2026: the SystemRam and the ControlRam sealed.) The system's
+        # own setting carries a check too, made with the network's secret (channel_secrets/default) at the setting's
+        # step, as a Role's is made with the Role's. An end that holds the network's secret takes no sealing, key or
+        # cipher for the system's traffic that does not carry it.
+        c = check_of("", value)
+        if c is not None:
+            value["check"] = c
         return _put_setting(dbhost, SCOPE, value)        # traffic of no Role: the system's own setting, in the ControlRam
     # [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] ONE write, into one memory of the Role: the one this machine hosts
     # when it hosts one ("the ram you own"), else the first by name that its hosts file names. Nothing is written to
@@ -869,6 +876,20 @@ def _take(v: Optional[dict], how: str, rams: Optional[dict] = None) -> None:
             if held is not None:
                 kept[role] = held
         rams = kept
+    # [THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] the system's own setting proves itself as a Role's does, with the network's
+    # secret. It is asked to when it seals, or when what this end holds is sealed: a setting that neither is nor
+    # replaces a sealed one (a protocol named for an unsealed network, as before 5 Dec) is taken as it always was.
+    if v is not None and v != _cur and not v.get("learned") and (v.get("number") or v.get("check") or (_cur or {}).get("number")):
+        why = _proved("", v, _cur)
+        if why is not None:
+            if _ignored.get("") != v:
+                _ignored[""] = v
+                print("[CHANNEL-SETTING] %.6f %s [A_SETTING_PROVES_ITSELF_V1] a setting for the system's own traffic (the SystemRam's and the "
+                      "ControlRam's) is IGNORED: %s. This end keeps running %s" % (time.time(), BUILD, why.replace("for  ", "for the network ").replace("secret for ;", "network secret;"),
+                      json.dumps({k: x for k, x in (_cur or {}).items() if k != "check"}, sort_keys=True) if _cur else "with no setting for it"), flush=True)
+            v = _cur
+        else:
+            _ignored.pop("", None)
     with _lock:
         new_rams = rams is not None and rams != _rams
         if v == _cur and not new_rams:

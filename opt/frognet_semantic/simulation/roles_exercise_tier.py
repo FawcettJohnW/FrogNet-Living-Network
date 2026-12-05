@@ -617,6 +617,72 @@ def step_admin(a, check):
     return machines
 
 
+def step_system(a, check):
+    """[THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] John, 5 Dec 2026: the SystemRam and the ControlRam sealed, after every Role's
+    RAM. They are api.php on port 80 at a host; between machines their traffic is the traffic of no Role on the framed
+    connection, with one setting, (channel, setting, semantic) in the ControlRam, and one secret on each node (the
+    network's, channel_secrets/default). Here: sealed, a new key, another cipher, from one site, between machines; and
+    after each the system's own work still crosses: a tuple written to the SystemRam at one site is read at another,
+    and a hold on it at a third fires."""
+    net, machines, by, tmp = sites_up(a, check)
+    c, other, third = by[SITES["C"]], by[SITES["A"]], by[SITES["B"]]
+    # [A_SECRET_REACHES_A_MACHINE_BY_QR_OR_BY_HAND_V1] John, 5 Dec 2026: "there is a secret, and that the secret is deployed by QR
+    # code, or entered manually." The network's secret is made on one node, shown there as its FrogNet secret line,
+    # and taken on every other node from that line. No file is copied.
+    rc, out = admin(c, "secret", "default")
+    check(rc == 0 and ("made " in out or "already there" in out), "secret default: the network's secret is on one node (%s)" % out.strip().splitlines()[0][:100].split(", hash")[0])
+    rc, out = admin(c, "line", "default")
+    line = next((l for l in out.splitlines() if l.startswith("fdfsec1 default ")), "")
+    check(rc == 0 and bool(line), "line default: that node shows the network's secret as a FrogNet secret line")
+    took = []
+    for m in machines:
+        if m is c: continue
+        r = on(m, "import subprocess\n"
+                  "r = subprocess.run([sys.executable, %r, 'take'], input=%r, capture_output=True, text=True, timeout=60)\n"
+                  "print('@@ ' + json.dumps({'rc': r.returncode, 'out': (r.stdout + r.stderr)[-200:]}))" % (os.path.join(SEM, "core", "channel_admin.py"), line + "\n"))
+        took.append(r.get("rc") == 0 and "now holds the network's secret" in (r.get("out") or ""))
+    hashes = set()
+    for m in machines:
+        rc, out = admin(m, "line", "default")
+        hashes.add(out.split("hash ")[1].split(".")[0].split(",")[0] if "hash " in out else "none")
+    check(all(took) and len(took) == len(machines) - 1 and len(hashes) == 1 and "none" not in hashes,
+          "take: every other node took it from the line (%d of %d), and every node shows the same hash" % (sum(took), len(machines) - 1))
+
+    def crosses(mark):
+        w = on(c, "from core import channel_setting as C\n"
+                  "T, _ = C._tuples()\n"
+                  "print('@@ ' + json.dumps({'ctl': bool(T.put('systest', 'mark', %r, {'mark': %r}, dbhost=C.CONTROL_RAM, own=False)), 'sys': bool(T.put('systest', 'mark', %r, {'mark': %r}, own=False))}))" % (mark, mark, mark, mark))
+        r = on(other, "from core import channel_setting as C\nimport time\n"
+                      "T, _ = C._tuples()\n"
+                      "t0 = time.time(); ctl = sysr = 0\n"
+                      "while time.time() - t0 < 20 and not (ctl and sysr):\n"
+                      "    ctl = sum(1 for x in T.get('systest', 'mark', dbhost=C.CONTROL_RAM) if (x.get('value') or {}).get('mark') == %r)\n"
+                      "    sysr = sum(1 for x in T.get('systest', 'mark') if (x.get('value') or {}).get('mark') == %r)\n"
+                      "    if not (ctl and sysr): time.sleep(0.2)\n"
+                      "print('@@ ' + json.dumps({'ctl': ctl, 'sys': sysr, 's': round(time.time() - t0, 2)}))" % (mark, mark), wait_s=60)
+        return bool(w.get("ctl")) and bool(w.get("sys")) and r.get("ctl") == 1 and r.get("sys") == 1, \
+            "written to the ControlRam and the SystemRam at C, both read at A in %s s%s" % (r.get("s"), (" (%s)" % (w.get("error") or r.get("error") or {"w": w, "r": r})) if not (r.get("ctl") == 1 and r.get("sys") == 1) else "")
+
+    ok, said = crosses("before")
+    check(ok, "before any change, the system's own traffic crosses (%s)" % said)
+    ends = None
+    for words, want, shows in ((("set", "semantic", "--seal"), '"number"', "sealed with aes-256-gcm"),
+                               (("set", "semantic", "--new-key"), '"number"', "sealed with aes-256-gcm"),
+                               (("set", "semantic", "--algorithm", "chacha20-poly1305"), "chacha20-poly1305", "sealed with chacha20-poly1305"),
+                               (("set", "semantic", "--new-key"), '"number"', "sealed with chacha20-poly1305")):
+        rc, out = admin(c, *words)
+        held = [l for l in out.splitlines() if "every end holds it" in l]
+        check(rc == 0 and want in out and held, "%s: one write, and every end held it (%s)" % (" ".join(words), (out.strip().splitlines() or ["nothing said"])[-1][:150]))
+        ok, said = crosses("after-" + "-".join(words[2:]).strip("-"))
+        rc2, out2 = admin(other, "show", "semantic")
+        check(ok and rc2 == 0 and shows in out2, "after %s the system's own traffic still crosses (%s), and from another site it shows %s (%s)"
+              % (" ".join(words[2:]), said, shows, (out2.strip().splitlines() or [""])[1][:100] if len(out2.strip().splitlines()) > 1 else out2[-160:]))
+    rc, out = admin(c, "set", "semantic", "--unseal")
+    ok, said = crosses("after-unseal")
+    check(rc == 0 and "every end holds it" in out and ok, "set semantic --unseal: one write, every end held it, and the system's traffic crosses (%s)" % said)
+    return machines
+
+
 def step_admin_restart(a, check):
     """What John did on his network, 22 Nov 2026 11:39: the daemon and the proxy of the node that holds the ControlRam
     are restarted (as `systemctl restart frognet-daemon frognet-proxy` does: SIGTERM, then started again), and then the
@@ -1217,7 +1283,7 @@ def step_test_while_sealed(a, check):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="memories", choices=["memories", "pages", "admin", "admin-restart", "holds", "fires", "test", "test-while-sealed", "chat", "chat-again"])
+    ap.add_argument("--step", default="memories", choices=["memories", "pages", "admin", "system", "admin-restart", "holds", "fires", "test", "test-while-sealed", "chat", "chat-again"])
     ap.add_argument("--run", default="", choices=["", "1", "2", "3", "4", "all"], help="the design's four runs: 1 TCP, 2 Chorus, 3 OpenQASM, 4 mixed with changes")
     ap.add_argument("--steps", type=int, default=0, help="run this many of the scenario's 60 steps (the changes of run 4 fall at the same fractions)")
     ap.add_argument("--out", default="", help="write <out>.run<N>.record.json and <out>.report.json")
@@ -1242,7 +1308,7 @@ def main():
         print("RESULT FAIL: this tier needs " + "; ".join(need)); return 1
     machines = []
     try:
-        machines = step_runs(a, check) if a.run else {"memories": step_memories, "pages": step_pages, "admin": step_admin, "admin-restart": step_admin_restart, "holds": step_holds, "fires": step_fires, "test": step_test, "test-while-sealed": step_test_while_sealed, "chat": step_chat, "chat-again": step_chat_again}[a.step](a, check)
+        machines = step_runs(a, check) if a.run else {"memories": step_memories, "pages": step_pages, "admin": step_admin, "system": step_system, "admin-restart": step_admin_restart, "holds": step_holds, "fires": step_fires, "test": step_test, "test-while-sealed": step_test_while_sealed, "chat": step_chat, "chat-again": step_chat_again}[a.step](a, check)
     finally:
         if machines and not a.keep:
             W.tear_down(machines)

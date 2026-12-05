@@ -616,6 +616,11 @@ def main():
     # where it must say FAIL and name that machine. About four minutes.
     results.append(_run_proc("a switch of key or algorithm is completed where it is read: nothing lost, nothing ended, whichever end is ahead (test_a_switch_is_completed_where_it_is_read_oracle)",
                              ["core/test_a_switch_is_completed_where_it_is_read_oracle.py"], retry=False))
+    # [THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] John, 5 Dec 2026: the SystemRam and the ControlRam sealed. The network's secret made
+    # on one node, shown as its FrogNet secret line, taken on the others; the system's own traffic sealed, a new key,
+    # another cipher, unsealed, from one site; after each a tuple written to each at one site is read at another.
+    results.append(_run_proc("the system's own channel sealed between machines: the SystemRam's and the ControlRam's traffic (roles_exercise_tier --step system)",
+                             ["simulation/roles_exercise_tier.py", "--step", "system"], retry=False))
     results.append(_run_proc("the full test for a real network, between machines, passing and failing (roles_exercise_tier --step test)",
                              ["simulation/roles_exercise_tier.py", "--step", "test"], retry=False))
     # [A_ROLE_WITH_A_SETTING_TRAVELS_IN_THE_FRAME_V1] the same with every machine's transport file saying only `auto`,

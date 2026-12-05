@@ -47,7 +47,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BUILD = "channel-admin-v10-20261204a"   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] state
+BUILD = "channel-admin-v12-20261205a"   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] state
 PROTOCOLS = ("tcp", "chorus", "openqasm")
 
 
@@ -215,6 +215,54 @@ def write_and_wait(role: str, value: dict, ends: int = 1, wait_s: float = 60.0) 
     return dict(last, ok=bool(ok), done=bool(finished), took=time.time() - t0, wrote=value)
 
 
+def write_and_wait_system(value: dict, wait_s: float = 60.0) -> dict:
+    """[THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] The one write of the system's own setting, (channel, setting, semantic) in the
+    ControlRam: the setting of traffic that belongs to no Role, which is the SystemRam's and the ControlRam's between
+    machines. Then a held read on the ends' reports there, (channel, at, <end>), until every end says it runs it.
+    Its check is made with the network's secret (channel_secrets/default); a new key moves that secret one step, on
+    every node, as a Role's own moves."""
+    from core import channel_setting as C
+    from core import channel_frame as F
+    T, H = C._tuples()
+    now = dict(settings().get(C.SCOPE) or {})
+    try:
+        _secret, at, _own = F.read_secret("")
+    except F.DoesNotOpen as e:
+        why = "this node holds no network secret (%s): the system's setting is written from a node that holds it" % e
+        print("[CHANNEL-ADMIN] %s %s" % (BUILD, why), flush=True)
+        return {"ok": False, "done": False, "took": 0.0, "refused": why}
+    if int(now.get("step") or 0) > at:
+        why = ("this node's network secret is at step %d and the setting the ControlRam holds is at step %d: a setting written here "
+               "would be refused by the nodes that are ahead, so it is NOT WRITTEN. Take the network's secret again on this node "
+               "(channel_admin.py take), from a node at step %d" % (at, int(now.get("step") or 0), int(now.get("step") or 0)))
+        print("[CHANNEL-ADMIN] %s [A_SETTING_IS_NOT_WRITTEN_FROM_BEHIND_V1] %s" % (BUILD, why), flush=True)
+        return {"ok": False, "done": False, "took": 0.0, "refused": why}
+    value = with_step("", value, now)
+    t0 = time.time()
+    ok = C.write(value)
+    pre, last = T.var_name("at", ""), {}
+    want = {k: x for k, x in value.items() if k != "check"}
+
+    def done(rows):
+        at_ = [(str(r.get("SensorName") or "")[len(pre):], r.get("data") or {}) for r in rows
+               if str(r.get("SensorName") or "").startswith(pre) and "~" not in str(r.get("SensorName") or "")[len(pre):]]
+        last["ends"] = len(at_)
+        last["hold"] = sum(1 for _n, d in at_ if {k: x for k, x in (d.get("is") or {}).items() if k not in ("check", "ts", "learned")} == want)
+        last["behind"] = sorted(n for n, d in at_ if {k: x for k, x in (d.get("is") or {}).items() if k not in ("check", "ts", "learned")} != want)
+        return last["ends"] >= 1 and last["hold"] == last["ends"]
+    try:
+        until = time.monotonic() + wait_s
+        while True:
+            rows = H.holder().wait_until(C.SERVICE, C.CONTROL_RAM, done, name_like=pre + "%", wait_s=max(0.0, until - time.monotonic()))
+            finished = done(rows)
+            if finished or time.monotonic() >= until:
+                break
+    except Exception as e:
+        finished = False
+        last["error"] = "%s: %s" % (type(e).__name__, e)
+    return dict(last, ok=bool(ok), done=bool(finished), took=time.time() - t0, wrote=value, run=last.get("hold", 0), carry=last.get("ends", 0))
+
+
 def settings() -> dict:
     """{Role: its setting} as the Roles' own memories hold them now, and "semantic" (traffic of no Role) as the
     ControlRam holds it. [A_ROLES_SETTING_IS_IN_THE_ROLES_OWN_RAM_V1]"""
@@ -291,6 +339,20 @@ def cmd_show(a) -> int:
         me = C._tuples()[0].my_ip()
     except Exception:
         me = ""
+    if (a.role or "").lower() in ("semantic", "default", "network", "system"):
+        # [THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] the system's own traffic (the SystemRam's and the ControlRam's between machines)
+        v = dict(held.get("semantic") or {})
+        want = {k: x for k, x in v.items() if k not in ("check", "ts")}
+        print("the system's own traffic: %s" % (_setting_text(v) if v else "no setting (as each node is told; not sealed)"))
+        try:
+            secret, at, _own = F.read_secret("")
+            print("    this node, %s: the network's secret is at step %d, hash %s" % (node_of(me, hosts) if me else "(no FrogNet address)", at, F.secret_fingerprint(secret)))
+        except F.DoesNotOpen:
+            print("    this node, %s: it holds no network secret (channel_admin.py take)" % (node_of(me, hosts) if me else "(no FrogNet address)"))
+        for end in sorted(C.reports()):
+            is_ = {k: x for k, x in ((C.reports().get(end) or {}).get("is") or {}).items() if k not in ("check", "ts", "learned")}
+            print("    %-46s %s" % (("%s %s" % (node_name(end, hosts), end)).strip(), "holds it" if is_ == want else "holds another: %s" % _setting_text(is_)))
+        return 0
     roles = sorted(r for r in held if r != "semantic" and (not a.role or r == a.role.lower()))
     if not roles:
         print("no Role has a channel setting%s" % (" named %r" % a.role if a.role else ""))
@@ -347,6 +409,8 @@ def cmd_set(a) -> int:
     from core import channel_frame as F
     from core import channel_protection as P
     role = a.role.lower()
+    if role in ("system", "network", "default"):       # the system's own traffic: its setting's name in the ControlRam is "semantic"
+        role = "semantic"
     now = dict(settings().get(role) or {})
     now.pop("check", None)
     now.pop("ts", None)                                # the store's own stamp on the tuple: not part of the setting
@@ -370,14 +434,17 @@ def cmd_set(a) -> int:
             if a.new_key and not now.get("number"):
                 print("%s is not sealed: --seal turns its encryption on" % role)
                 return 2
-            F.secret_of(role)                              # this node must hold a secret: it makes the setting's check
+            F.secret_of("" if role == "semantic" else role)   # this node must hold a secret: it makes the setting's check
             number = secrets.randbits(62) + 1              # (the step is raised with it, in write_and_wait: with_step)
             while number == now.get("number"):
                 number = secrets.randbits(62) + 1
             new["number"] = number                         # the Admin's random number: the key is computed from it
             new["protection"] = a.algorithm or now.get("protection") or "aes-256-gcm"
-    new.setdefault("driver", "tcp")
-    saw = write_and_wait(role, new, ends=1, wait_s=a.wait)
+    if role != "semantic":
+        new.setdefault("driver", "tcp")
+    saw = write_and_wait_system(new, wait_s=a.wait) if role == "semantic" else write_and_wait(role, new, ends=1, wait_s=a.wait)
+    if role == "semantic":
+        role = "the system's own traffic (the SystemRam's and the ControlRam's)"
     if saw.get("refused"):
         return 1                                        # said by write_and_wait, with the nodes that are ahead
     print("%s: %s" % (role, json.dumps(saw.get("wrote") or new, sort_keys=True)))
@@ -392,6 +459,72 @@ def cmd_set(a) -> int:
           % (saw["took"], saw.get("hold", 0), saw.get("ends", 0), saw.get("run", 0), saw.get("carry", 0), role,
              ", ".join(saw.get("behind") or []) or "(none reported)", "  (%s)" % saw["error"] if saw.get("error") else ""))
     return 1
+
+
+def cmd_line(a) -> int:
+    """[A_SECRET_IS_SHOWN_TO_BE_SCANNED_V1] [A_SECRET_REACHES_A_MACHINE_BY_QR_OR_BY_HAND_V1] (John, 5 Dec 2026: "there is a secret,
+    and that the secret is deployed by QR code, or entered manually.") Shows the secret this node holds for a Role, or
+    the network's (NAME default), as the FrogNet secret line a phone scans and another node takes:
+        fdfsec1 NAME STEP SECRET
+    (what the Communicator's "Show the secret as a QR code" shows and its Android app scans: SecretQr.java). It is
+    printed on this terminal, as a QR code when qrencode is installed and as the line itself, and nowhere else: not
+    logged, not written to a tuple. A copy of the secret FILE does not decode on another machine; this line does."""
+    import base64
+    import subprocess
+    from core import channel_frame as F
+    name = "default" if a.role.lower() in ("default", "semantic", "network", "system") else a.role.lower()
+    try:
+        secret, step, _own = F.read_secret("" if name == "default" else name)
+    except F.DoesNotOpen as e:
+        print("this node holds no secret for %s (%s). Make one (channel_admin.py secret %s) or take one (channel_admin.py take)." % (name, e, name))
+        return 1
+    line = "fdfsec1 %s %d %s" % (name, step, base64.urlsafe_b64encode(secret).rstrip(b"=").decode())
+    what = "the network's secret" if name == "default" else "the secret of the Role %r" % name
+    print("%s, hash %s%s. On another node:  channel_admin.py take   (then scan or type this line)" % (what, F.secret_fingerprint(secret), ", at step %d" % step if step else ""))
+    if subprocess.run(["sh", "-c", "command -v qrencode"], capture_output=True).returncode == 0:
+        subprocess.run(["qrencode", "-t", "ANSIUTF8", line])
+    print(line)
+    return 0
+
+
+def cmd_take(a) -> int:
+    """The other half: this node takes a secret from a FrogNet secret line, typed or pasted at the prompt (it is not
+    echoed and is not an argument, so it is in no shell history and no process list), and keeps it at its step, encoded
+    with this machine's own value. A secret this node already holds at the same or a later step is left alone."""
+    import base64
+    import getpass
+    from core import channel_frame as F
+    line = (getpass.getpass("the FrogNet secret line (fdfsec1 ...): ") if sys.stdin.isatty() else sys.stdin.readline()).strip()
+    p = line.split(" ")
+    if len(p) != 4 or p[0] != "fdfsec1" or not p[2].isdigit():
+        print("that is not a whole FrogNet secret line (fdfsec1 NAME STEP SECRET): nothing was changed")
+        return 2
+    name, step = p[1].lower(), int(p[2])
+    try:
+        secret = base64.urlsafe_b64decode(p[3] + "=" * (-len(p[3]) % 4))
+    except Exception:
+        secret = b""
+    if len(secret) < 32 or "/" in name or name.startswith("."):
+        print("that line's secret does not decode: nothing was changed")
+        return 2
+    what = "the network's secret" if name == "default" else "the secret of the Role %r" % name
+    try:
+        _have, at, _own = F.read_secret("" if name == "default" else name)
+    except F.DoesNotOpen:
+        at = None
+    if at is not None and at >= step:
+        print("this node already holds %s at step %d; the line is at step %d. Nothing was changed." % (what, at, step))
+        return 0
+    os.makedirs(F.SECRETS, mode=0o700, exist_ok=True)
+    if at is None:
+        fd = os.open(os.path.join(F.SECRETS, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(secret if not step else F.STEPPED + str(step).encode() + b"\n" + secret)
+        F.read_secret("" if name == "default" else name)          # (its first read stores it encoded with this machine's own value)
+    else:
+        F.keep_secret(name, secret, step)
+    print("this node now holds %s, hash %s%s." % (what, F.secret_fingerprint(secret), ", at step %d" % step if step else ""))
+    return 0
 
 
 def cmd_state(a) -> int:
@@ -417,6 +550,8 @@ def main(argv=None) -> int:
     p = sub.add_parser("secret"); p.add_argument("role"); p.set_defaults(fn=cmd_secret)
     p = sub.add_parser("show"); p.add_argument("role", nargs="?", default=""); p.set_defaults(fn=cmd_show)
     p = sub.add_parser("state"); p.add_argument("role"); p.set_defaults(fn=cmd_state)
+    p = sub.add_parser("line"); p.add_argument("role"); p.set_defaults(fn=cmd_line)
+    p = sub.add_parser("take"); p.set_defaults(fn=cmd_take)
     p = sub.add_parser("set"); p.add_argument("role")
     p.add_argument("--protocol", choices=PROTOCOLS)
     p.add_argument("--seal", action="store_true"); p.add_argument("--unseal", action="store_true")
