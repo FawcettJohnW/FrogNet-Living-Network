@@ -441,6 +441,42 @@ the same mistake. Entries are in the order they happened.
 
 ---
 
+## 32. Sealing that did not cover the tickets, and a secret placed by hand (4 December)
+
+**What was built.** The Admin app's Channel panel (0.27) set the Role's protocol, sealing, cipher and key. The
+serving machine carried it out with `core/channel_admin.py`.
+
+**What happened.** John sealed WorldShepherd from the app. The serving machine answered: "this machine holds no
+secret for 'worldshepherd' (/etc/frognet/channel_secrets/worldshepherd)". Placing that file on every node had been
+left as a step done by hand. Reading the code then showed a second fault: with the secret in place, the panel would
+have sealed only the Role's traffic through the proxies and daemons. WorldShepherd's RAM host and its claimants
+talked on plain sessions. Only the Communicator's own RAM host had been put under the frame (29 November), in the
+Communicator's code, although the rule it was built for covered every RAM host.
+
+**Why it was wrong.** John, 4 December: "ALL client-server communications are from a client to a RAM host of one
+sort or another. As such, there is a dedicated socket and all the rules apply." A rule stated for the platform had
+been applied to one application. And a control was shipped whose effect on the application's own traffic had not
+been checked.
+
+**What replaced it.** The Role channel in the platform (`ribbit/cpp/src/role_channel.cpp`): any RAM host or client
+started with its Role named is under that Role's frame. `fdf-app` makes the Role's secret from the admin key each
+machine already holds, and starts a RAM host that carries the Role channel with the Role named. The Java RAM client
+(`frognet-ram-java`, `RoleFrame.java`) speaks the frame for a RAM session, so the Admin app's own session is sealed.
+DESIGN.md, "Every session to the RAM is under the Role's channel", has the table.
+
+**Two things an AI will get wrong here.**
+1. Expecting "Sealed: off" to make a RAM connection plain. It does not: a RAM connection has no unsealed state
+   (John, 29 November: "We have a key"). The first version of the test expected the marker on the wire before any
+   setting and failed for that reason.
+2. Porting the whole frame to Java. The Java frame in `opt/fdf/src/frognet-android` is the frame of 28 November and
+   does not interoperate with the current one (the key is now made from the secret and the Role's name only). A RAM
+   session needs one case of the frame: the end that opened the connection, one Role, sequence 0, protocol tcp,
+   always sealed. `RoleFrame.java` is that case and nothing else.
+
+**What a test rig must do.** A rig that installs a Role with an admin must give each simulated machine its own
+secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the secret into the real
+`/etc/frognet/channel_secrets` of the machine the test runs on.
+
 ## Not determined
 
 - Why Seattle7's session to the RAM host ended three times about 5 seconds apart at 07:55 on 3 December 2026.

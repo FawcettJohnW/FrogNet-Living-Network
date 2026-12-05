@@ -191,15 +191,14 @@ def channel_setting_kept(app, r):
     that RAM holds a read on it). It is the setting's tuple as its Admin wrote it: no key and no secret is in it.
     Returns what was done, in words."""
     path = channel_setting_file(app, r)
+    # [THE_NEWEST_CELL_IS_THE_SETTING_V1] the Role's setting is the tuple (channel, setting, <role>) in the ControlRam: the
+    # cell the store stamped newest. Its "ts" and "stamp" are the store's and a host's own marks, not the setting's.
     try:
-        p = subprocess.run(CHANNEL_ADMIN + ["setting", app.lower()], capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return "the Role's setting was not read (%s): the file is as it was" % e
-    line = next((l for l in p.stdout.splitlines() if l.startswith('{"setting"')), "")
-    try:
-        v = json.loads(line)["setting"]
-    except (ValueError, KeyError):
-        return "the Role's setting was not read (%s): the file is as it was" % ((p.stdout + p.stderr).strip()[-200:] or "nothing said")
+        cells = [c for c in ctl_ram().read("channel", "setting", app.lower()) if not c.get("gone") and isinstance(c.get("bag"), dict)]
+    except fdfram.RamError as e:
+        return "the Role's setting was not read from the ControlRam (%s): the file is as it was" % e
+    cells.sort(key=lambda c: (float(c.get("updated") or c.get("updated_epoch") or 0), int(c.get("id") or 0)))
+    v = {k: x for k, x in (cells[-1]["bag"] if cells else {}).items() if k not in ("ts", "stamp")}
     if not v:
         return "the network holds no setting for %s: its RAM connections are sealed under the key each machine makes from the Role's secret" % app
     text = json.dumps(v, sort_keys=True)

@@ -137,3 +137,22 @@ Every participant keeps a record of what it was told and did, one JSON line each
 
 In a source tree, `SARA=/path/to/Sara_distclaim python3 harness/replay_scenario.py s.json` runs that scenario on one
 machine.
+
+## Sessions to the RAM are sealed (0.28)
+
+Every session to WorldShepherd's RAM (the RAM host's, each claimant's, the controller's, the Admin app's) is under
+the Role's channel: sealed from its first byte. Nothing is set up by hand. `fdf-app` makes the Role's secret on a
+machine when the machine is given the admin (`fdf-app install worldshepherd --admin USER:PASSWORD`); it is in
+`/etc/frognet/channel_secrets/worldshepherd`, mode 600, and is never sent.
+
+The journal of `fdf-app@worldshepherd` says which it is when it starts the RAM host:
+
+    worldshepherd's AppRam general: its connections are under the Role's channel; ...
+
+A machine that was installed with no admin holds no secret. Its programs open plain sessions, and a RAM host under
+the channel does not take them. Install the Role on it with the admin.
+
+All machines must be on 0.28: a 0.27 claimant opens a plain session, which a 0.28 RAM host does not take.
+
+In the Admin app's Channel panel, the cipher and New key apply to these sessions. Sealed applies to the Role's
+traffic that is carried on the network's shared wire; a session to the RAM is sealed either way.

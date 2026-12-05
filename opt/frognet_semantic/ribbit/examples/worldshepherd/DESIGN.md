@@ -215,6 +215,48 @@ address. Why a RAM moved is the platform's to say (fdf-app's log) and is not in 
 Everything on Metrics is read from memory. Nothing is asked of a machine or a program. What Brandon Davis asked to see
 on 1 December 2026, and the counter or panel that shows each, is the table in `ACCEPTANCE.md`, "What is shown".
 
+## Every session to the RAM is under the Role's channel (`[EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1]`, 0.28)
+
+John, 4 December 2026: "ALL client-server communications are from a client to a RAM host of one sort or another. As
+such, there is a dedicated socket and all the rules apply."
+
+WorldShepherd's RAM host, every claimant, the controller and the Admin app talk on sessions that are under the
+protocol layer's frame for the Role `worldshepherd`. The mechanism is the platform's, not WorldShepherd's:
+
+| Piece | Where | What it does |
+|---|---|---|
+| The Role channel | `ribbit/cpp/src/role_channel.cpp` | A RAM host or a client started with `RIBBIT_CHANNEL_ROLE=<role>` puts every connection under that Role's frame (`sealed_stream.cpp`) and holds the Role's setting by a held read on `(channel, setting, <role>)` in that RAM. |
+| The secret | `fdf-app`, `channel_secret_here` | A machine makes the Role's secret the moment it is given the Role's admin key: the first 32 bytes of HMAC-SHA384(admin key, "fdf-channel-secret\n" + role). Nothing is sent. The secrets are the same because the password was typed the same. |
+| Starting the RAM host | `fdf-app`, `start` | A RAM host program that carries the Role channel (its build tag is in the binary) is started with the Role named, on a machine that holds the secret. `fdf-app` keeps the Role's setting, as the ControlRam holds it, in `/opt/fdf/var/app-<app>-<ram>.channel-setting`; the RAM host puts it in its own memory when it starts and each time the file is written. |
+| The claimants and the controller | `ribbit_claim_store.py` | On a machine that holds the secret they name the Role before they open a session. |
+| The Admin app | `opt/fdf/src/frognet-ram-java`, `RoleFrame.java` | Its own session to the RAM host is under the frame. It makes the secret from the admin key, which it makes from the password typed into it. |
+
+Rules that follow from earlier rulings:
+
+- A connection to a RAM has no unsealed state (`[THE_RAM_CONNECTION_HAS_NO_UNSEALED_STATE_V1]`, 29 November). It is
+  sealed from its first byte with the key each end makes from the Role's secret. "Sealed" in the Admin app's Channel
+  panel is for the Role's traffic carried on the SystemRam's wire. The cipher and a new key apply to both.
+- A RAM on its own port has its own sockets, its own setting and its own failover. None of it touches the SystemRam.
+  The setting is in the Role's RAM and moves with it: the machine that serves the RAM next gives its RAM host the
+  setting from its own file.
+- A RAM host that names its Role takes no connection that is not under the frame and answers no HTTP. `fdf-app status`
+  says where its statistics are (its log).
+- A client that starts when the Role's key has moved on knows only the secret at its first step. The RAM host cannot
+  open what it sent, says where the Role is under the Role's own key, and ends the connection. The client moves its
+  secret forward until that opens, and opens its session once more.
+
+Measured in the sandbox, 20,000 tickets, one claimant beside the RAM host and one 100 ms away, one run each: plain
+3.02 s and 3.00 s; under the channel 3.27 s and 3.32 s.
+
+Tests: `harness/test_the_tickets_are_under_the_roles_channel.py` (a relay keeps every byte a client sends; no ticket
+text is on the wire before any setting, sealed, after a new key, after another cipher, and with the setting saying
+not sealed; a plain client and one with another secret get no session), `harness/test_the_apphost_moves.py` (the RAM
+moves and is killed with every session under the frame), `opt/fdf/src/frognet-ram-java/test/test_role_frame.py` (the
+Java session against the real RAM host), `rinab/tools/test_fdf_app.py` checks 19, 20, 20c and 20d.
+
+Not under the channel yet: the platform's generic RAM host (`fdf-ram`) and the Python programs that read it over
+HTTP. `fdf-app` says so in its log for each RAM host it starts.
+
 ## Not built
 
 1. SARA's events to ECHO as cells ECHO holds a read on.

@@ -579,6 +579,12 @@ def main():
                              ["core/test_pace_oracle.py"], retry=False))
     results.append(_run_proc("the sender paces itself: the proxy's window to each peer's daemon",
                              ["proxy/test_per_peer_window_oracle.py"], retry=False))
+    # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] John, 4 Dec 2026: "ALL client-server communications are from a client
+    # to a RAM host of one sort or another. As such, there is a dedicated socket and all the rules apply."
+    results.append(_run_proc("every session to a Role's RAM is under the Role's channel: no ticket text on the wire; a plain client gets no session",
+                             ["ribbit/examples/worldshepherd/harness/test_the_tickets_are_under_the_roles_channel.py"], retry=False))
+    results.append(_run_proc("the Java RAM session under the Role's frame, against a real RAM host (the Admin app's own session)",
+                             ["../fdf/src/frognet-ram-java/test/test_role_frame.py"], retry=False))
     # [THE_WHOLE_RANGE_OF_TOPOLOGIES_V1] John 2026-11-17: "The Homa tests in the simulator need to activate the driver
     # between machines on the topology and use that as the transport for a full battery of tests. That is passing";
     # "The simulator should be able to run it across the entire range of topologies." Every topology with a hardware

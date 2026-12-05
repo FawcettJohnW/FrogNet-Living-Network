@@ -1,5 +1,25 @@
 # Results -- worldshepherd-ribbit (newest first: 0.22 on six real nodes, 3 December 2026; then 0.12 of 2026-11-30)
 
+## 0.27 on real nodes: 1,000,000 and 2,000,000 tickets, seven claimant machines (4 December 2026)
+
+What was run: `node/worldshepherd race --claimants 7 --tickets 1000000`, then `--tickets 2000000`, on John Fawcett's
+FrogNet nodes. The RAM was served on BAMacBook (10.188.188.1:38035). The claimants were BAMacBook, BABox, Seattle3B,
+Seattle5, Seattle7, New-York-1 and New-York-2. These runs were on plain sessions (0.27); 0.28 seals them.
+
+| | 1,000,000 tickets (run 325e89a6) | 2,000,000 tickets (run cd9ad37c) |
+|---|---|---|
+| registered in | 231.7 s (4,317 a second) | 474.9 s (4,211 a second) |
+| claims made | 2,614,541 (11,271 a second) | 4,545,264 (9,572 a second) |
+| won once / twice / never | 1,000,000 / 0 / 0 | 2,000,000 / 0 / 0 |
+| the store says consumed | 1,000,000 | 2,000,000 |
+| median claim | 201.5 ms | 223.2 ms |
+| the controller read its own tickets in | 2.7 s | 6.1 s |
+| verdict | PASS | PASS |
+
+Won, of the 2,000,000: BAMacBook 822,176; BABox 474,170; Seattle7 166,939; Seattle3B 163,712; Seattle5 157,845;
+New-York-1 127,767; New-York-2 87,391. No claimant's window shrank; the slowest lot on any claimant took 1.97 s
+(Seattle7). The controller's window halved once, at 1,400,000 registered, when 1,000 calls took 2.1 s.
+
 ## 0.22 under load on real nodes: 2,000,000 tickets, six machines, two cities (3 December 2026)
 
 What was run: `node/worldshepherd race --tickets 2000000` on John Fawcett's FrogNet nodes. One controller registers

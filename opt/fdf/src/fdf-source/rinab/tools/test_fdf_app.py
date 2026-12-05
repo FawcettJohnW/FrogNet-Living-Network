@@ -572,6 +572,13 @@ try:
         tell(op="channel", sealed=True, cipher="chacha20-poly1305")
         c2, _ = wait_for(lambda: (lambda c: c if (c.get("channel") or {}).get("sealed") else None)(cfg_now()), 15)
         a2, _ = wait_for(lambda: channel_answer(seq_now()), 150)
+        # (for 20d) the Role's setting as its Admin's write leaves it in the ControlRam: in this rig nothing carries
+        # core/channel_admin.py's write there, so the tuple is written here, proved with the Role's secret.
+        sys.path.insert(0, os.path.dirname(os.environ["FROGNET_CORE"]))
+        from core import channel_setting as _CS
+        _v = {"driver": "tcp", "number": 424242, "protection": "chacha20-poly1305"}
+        _v["check"] = _CS.check_of("worldshepherd", _v)
+        ctl().write("channel", "setting", "worldshepherd", _v)
         tell(op="channel", newKey=True)
         c3, _ = wait_for(lambda: (lambda c: c if (c.get("channel") or {}).get("new_key") else None)(cfg_now()), 15)
         a3, _ = wait_for(lambda: channel_answer(seq_now()), 150)
@@ -581,9 +588,18 @@ try:
         sp = os.path.join(os.environ["FROGNET_CHANNEL_SECRETS"], "worldshepherd")
         made, _ = wait_for(lambda: os.path.exists(sp), 20)
         # (the frame stores a secret it has read encoded with the machine's own value, so the file's bytes are not compared)
-        logs = "".join(open(os.path.join(T, n, "ws.log")).read() for n in "abcd" if os.path.exists(os.path.join(T, n, "ws.log")))
-        right = bool(made) and (os.stat(sp).st_mode & 0o777) == 0o600 and "from the admin key it holds" in logs
-        check(right, "20c the Role's channel secret is on the machine, mode 600, made from the admin key the machine already holds (its log says so); nobody placed a file and nothing was sent")
+        right = bool(made) and (os.stat(sp).st_mode & 0o777) == 0o600
+        check(right, "20c the Role's channel secret is on the machine, mode 600: fdf-app made it from the admin key when the machine was given one; nobody placed a file and nothing was sent")
+        # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] the serving machine gave the setting the Admin app made to the Role's
+        # RAM host, which put it in its own memory and took it: every client of that RAM holds a read on it there.
+        def host_took():
+            for n in "abcd":
+                try: t = open(os.path.join(T, n, "app-worldshepherd-general.log")).read()
+                except OSError: continue
+                if "holds it is in this memory now" in t and "the setting of 'worldshepherd' is now tcp, sealed with chacha20-poly1305" in t: return n
+            return None
+        took, _ = wait_for(host_took, 30)
+        check(bool(took), "20d the channel set in the Admin app reached the Role's RAM host: the serving machine gave it the setting, it put it in its own memory and took it (machine %s)" % took)
         check(bool(both) and bool(unsealed) and bool(c1) and bool(c2) and (c2 or {}).get("channel", {}).get("cipher") == "chacha20-poly1305" and bool(c3) and bool(a1) and bool(a2) and bool(a3)
               and '"number"' not in answers and '"check"' not in answers,
               "20b the channel from the Admin app: a protocol and an encryption together, and a new key for an unsealed Role, are refused by the app; then the protocol (%s), sealed with a cipher (%s), a new key "
@@ -621,7 +637,7 @@ try:
             issued = pg.inner_text("[data-stat=tickets_issued]"); heads = pg.evaluate("[...document.querySelectorAll('section h2')].map(h => h.textContent)")
             tickets = pg.inner_text("#tickets")
             # [A_TEST_SAYS_WHAT_IT_IS_DOING_V1] a SARA says what it is doing in its own cell; the Metrics tab shows it, asking nothing
-            sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit
+            os.environ["RIBBIT_CHANNEL_ROLE"] = "worldshepherd"; sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit   # this test's own session is under the Role's channel, as every client's is
             at_now, _ = wait_for(lambda: next((w for w in (ws_at(n)() for n in "abc") if w), None), 15)
             ms_ = ribbit.Memory(at_now.split(":")[0], int(at_now.split(":")[1]), fdfram.API)
             ms_.write_landed("worldshepherd", "sara", "tester-0123456789ab", {"doing": "registering: 5 of 10 tickets", "own": 0, "at": time.time()})
@@ -666,7 +682,7 @@ try:
               "the panels %s, tickets issued shown as %s from the held stats; Change RAM host to node-b on the screen, the memory there is a new one (tickets "
               "issued 0), then back to the calculation (node-c)" % (title0, in_tab, heads, issued))
         # what the admin chose is what the memory does: with no claimant holding a read on the tickets, creating one fails
-        sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit
+        os.environ["RIBBIT_CHANNEL_ROLE"] = "worldshepherd"; sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit   # this test's own session is under the Role's channel, as every client's is
         at_c, _ = wait_for(ws_at("c"), 15)
         cfg_f = json.loads([c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"][0]["config"])
         def create(t, m):

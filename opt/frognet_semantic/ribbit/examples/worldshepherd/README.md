@@ -9,8 +9,9 @@ A ticket is an object in that memory. From its creation until it is assigned it 
 unassigned tickets. A machine that wants work asks for the next available ticket and is given one or told there is
 none. Nobody asks for a ticket that is taken. Each machine sets how fast it sends from how long its own calls take.
 
-Build 0.27 (4 December 2026). The largest run: 2,000,000 tickets on six machines in Seattle and New York, each won
-exactly once (`RESULTS.md`).
+Build 0.28 (4 December 2026): every session to the RAM is sealed, under WorldShepherd's own cipher and key (DESIGN.md,
+"Every session to the RAM is under the Role's channel"). The largest run, on 0.27: 2,000,000 tickets, seven claimant
+machines in Seattle and New York, each won exactly once (`RESULTS.md`).
 
 | read | for |
 |---|---|

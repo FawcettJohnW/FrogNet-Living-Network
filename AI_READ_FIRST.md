@@ -1363,7 +1363,21 @@ the reference of the machine making the requests, not the one running them."
   key. Every machine adopts it; the machine serving the Role's memory makes it so with `core/channel_admin.py`
   (fdf-app's `channel_made_so`, also `fdf-app apply-channel ROLE JSON LAST_KEY`), one change at a time, and says in
   its own `applied` answer, under `channel`, whether it did. A protocol and an encryption are never one write. The
-  Role's secret is placed on its nodes by hand and is never sent. Do not add a second path from a UI to a setting.
+  Role's secret is never sent and is not placed by hand (next entry). Do not add a second path from a UI to a setting.
+- `[EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1]` and `[A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1]` (4 Dec
+  2026): "ALL client-server communications are from a client to a RAM host of one sort or another. As such, there is
+  a dedicated socket and all the rules apply." The platform's Role channel (`ribbit/cpp/src/role_channel.cpp`): a RAM
+  host or a client started with `RIBBIT_CHANNEL_ROLE=<role>` has every connection under that Role's frame
+  (`sealed_stream.cpp`) and holds the Role's setting by a held read on `(channel, setting, <role>)` in that RAM. A
+  RAM connection has no unsealed state (29 Nov): "Sealed: off" is for the Role's traffic on the SystemRam's wire.
+  A machine makes the Role's secret when it is given the admin key: first 32 bytes of
+  HMAC-SHA384(admin key, "fdf-channel-secret\n" + role) (fdf-app `channel_secret_here`). fdf-app starts a RAM host
+  that carries the Role channel with the Role named and keeps the Role's setting for it in
+  `/opt/fdf/var/app-<app>-<ram>.channel-setting`. The Java client (`opt/fdf/src/frognet-ram-java/RoleFrame.java`) is
+  the frame for a RAM session; the Admin app's own session uses it. A RAM on its own port has its own sockets,
+  setting and failover, apart from the SystemRam. Under the channel today: WorldShepherd (0.28). Not yet: the generic
+  `fdf-ram` and the Python programs that read it over HTTP. Do not put this in an application: it is the platform's.
+  A test rig that installs a Role with an admin gives each machine its own `FROGNET_CHANNEL_SECRETS`.
 - `[RECORDS_ARE_THEIR_OWN_LEVEL_V1]` (4 Dec 2026): "put the heavy logging on a separate level." A program's JSON record
   lines go to its own file, `/var/log/frognet/records/<program>.<pid>.log` (`FROGNET_RECORDS` names another
   directory, or `-` for the terminal), by `core/pace.py`'s `write_record`. Its terminal and journal carry what a

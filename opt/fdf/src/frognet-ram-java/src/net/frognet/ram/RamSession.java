@@ -37,6 +37,7 @@ public final class RamSession {
     private final int port;
     private final Socket req, ret;
     private final OutputStream reqOut;
+    private final java.io.InputStream retIn;                    // the return socket's bytes: under the Role's frame when this process names a Role
     // [NO_LOCK_IN_THE_SESSION_V1] a request's number is its place among the frames on the request socket: one sender
     // thread takes each request from a lock-free queue, numbers it, registers it and sends it, in that order. A caller
     // enqueues, wakes the sender (park/unpark keeps a wake that comes first) and waits on its own slot's latch. No lock.
@@ -52,22 +53,38 @@ public final class RamSession {
 
     public RamSession(String host, int port, int connectTimeoutMs) throws Unreachable {
         this.host = host; this.port = port;
-        String token = token();
-        try {
-            req = open(host, port, connectTimeoutMs);
-            reqOut = req.getOutputStream();
-            sendFrame(reqOut, hello(token));
-            ret = open(host, port, connectTimeoutMs);
-            OutputStream ro = ret.getOutputStream();
-            sendFrame(ro, hello("RETURN:" + token));
-            ret.setSoTimeout(connectTimeoutMs);
-            byte[] f = recvFrame(new DataInputStream(ret.getInputStream()));
-            if (f == null || f.length < 5 || !magic(f, 0) || (f[4] & 0xFF) != OP_HELLO)
-                throw new Unreachable(host + ":" + port + " did not accept the session (no HELLO on the return socket)");
-            ret.setSoTimeout(0);
-        } catch (IOException e) {
-            throw new Unreachable(host + ":" + port + ": " + e.getMessage());
+        // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (4 Dec 2026) a process that names a Role (RoleFrame.role) has
+        // each of this session's sockets under the Role's frame, sealed from its first byte. A RAM host that cannot
+        // open what this end sent says where the Role is, under the Role's key, and ends the connection: if that
+        // taught this process something, the session is opened once more, from what it now knows. Nothing else is tried.
+        Socket q = null, t = null; OutputStream qo = null; java.io.InputStream ti = null;
+        for (int attempt = 0; ; attempt++) {
+            final long learnedBefore = RoleFrame.learned();
+            String token = token();
+            try {
+                q = open(host, port, connectTimeoutMs);
+                RoleFrame.Conn qc = RoleFrame.named() ? RoleFrame.under(q) : null;
+                qo = qc != null ? qc.out() : q.getOutputStream();
+                sendFrame(qo, hello(token));
+                t = open(host, port, connectTimeoutMs);
+                RoleFrame.Conn tc = RoleFrame.named() ? RoleFrame.under(t) : null;
+                OutputStream ro = tc != null ? tc.out() : t.getOutputStream();
+                ti = tc != null ? tc.in() : t.getInputStream();
+                sendFrame(ro, hello("RETURN:" + token));
+                t.setSoTimeout(connectTimeoutMs);
+                byte[] f = recvFrame(new DataInputStream(ti));
+                if (f == null || f.length < 5 || !magic(f, 0) || (f[4] & 0xFF) != OP_HELLO)
+                    throw new IOException("did not accept the session (no HELLO on the return socket)" + (RoleFrame.named() ? "; this end's sessions are under the Role's frame (" + RoleFrame.held() + ")" : ""));
+                t.setSoTimeout(0);
+                break;
+            } catch (IOException e) {
+                try { if (q != null) q.close(); } catch (IOException ignored) { }
+                try { if (t != null) t.close(); } catch (IOException ignored) { }
+                if (attempt == 0 && RoleFrame.learned() != learnedBefore) continue;
+                throw new Unreachable(host + ":" + port + ": " + e.getMessage());
+            }
         }
+        req = q; ret = t; reqOut = qo; retIn = ti;
         reader = new Thread(new Runnable() { public void run() { readReplies(); } }, "ram-replies");
         reader.setDaemon(true);
         sender = new Thread(new Runnable() { public void run() { sendLoop(); } }, "ram-send");
@@ -167,7 +184,7 @@ public final class RamSession {
     private void readReplies() {
         String why = "the return socket closed";
         try {
-            DataInputStream in = new DataInputStream(ret.getInputStream());
+            DataInputStream in = new DataInputStream(retIn);
             while (true) {
                 byte[] f = recvFrame(in);
                 if (f == null) break;
