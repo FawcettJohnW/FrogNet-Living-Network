@@ -123,7 +123,7 @@ RA.panel('RAM host', 'Where the Role\'s memory is served now. The machine is cho
 // ciphers, and to switch keys, added to them.") The Role's protocol, its sealing and cipher, and a new key: each is a
 // change to the Role's one configuration. The machine serving the Role's memory makes the change and says so.
 const PROTOCOLS = ['tcp', 'chorus', 'openqasm'], CIPHERS = ['aes-256-gcm', 'chacha20-poly1305']
-RA.panel('Channel', 'The protocol this Role\'s traffic is sent in, whether it is sealed and with which cipher, and its key. A protocol and an encryption are changed one at a time.', S => {
+RA.panel('Channel', 'The protocol this Role\'s traffic is sent in, whether it is sealed and with which cipher, and its key. A protocol and an encryption are changed one at a time. A connection to this Role\'s own RAM is always sealed, with the key each machine makes from the secret it holds for the Role; Sealed here is for the Role\'s traffic that is carried on the network\'s shared wire. The cipher and a new key apply to both.', S => {
   const ch = (S.current.channel || {}), protocol = ch.protocol || 'tcp', sealed = !!ch.sealed, cipher = ch.cipher || 'aes-256-gcm'
   const a = S.applied.filter(x => x.channel).sort((x, y) => (y.channel.at || 0) - (x.channel.at || 0))[0]
   const said = !a ? '<span class="mu">as installed: nothing has been changed from this app</span>'

@@ -56,7 +56,7 @@ import java.util.Map;
  */
 public class RoleAdminCore {
     public interface Ui { void deliver(String json); }
-    public static final String BUILD = "role-admin-2026-12-04-r6";   // [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
+    public static final String BUILD = "role-admin-2026-12-04-r7";   // [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
     /** the RAM hosts' API on a node (fdfram.API) */
     public static final String API = "/FawcettInnovations.RINA.ram_interface.php";
     /** what `fdf-app` ranks by when a Role has no selection (fdf_select.DEFAULT) */

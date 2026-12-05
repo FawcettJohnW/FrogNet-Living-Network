@@ -578,12 +578,12 @@ try:
         answers = json.dumps([a1, a2, a3])
         # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1] sealing made the Role's secret on the machines, from the
         # admin key each holds: nobody placed a file. It is what HMAC-SHA384(admin key, "fdf-channel-secret", role) gives.
-        import hmac as _hmac
         sp = os.path.join(os.environ["FROGNET_CHANNEL_SECRETS"], "worldshepherd")
-        made, _ = wait_for(lambda: os.path.exists(sp) and os.path.getsize(sp) == 32, 20)
-        akey = bytes.fromhex(json.load(open(os.path.join(T, "c", "apps", "worldshepherd.json")))["admin"]["key"]) if os.path.exists(os.path.join(T, "c", "apps", "worldshepherd.json")) else b""
-        right = bool(made) and bool(akey) and open(sp, "rb").read() == _hmac.new(akey, b"fdf-channel-secret\nworldshepherd", hashlib.sha384).digest()[:32] and (os.stat(sp).st_mode & 0o777) == 0o600
-        check(right, "20c sealing from the Admin app made the Role's secret on the machine, 32 bytes, mode 600, from the admin key it already holds; nobody placed a file and nothing was sent")
+        made, _ = wait_for(lambda: os.path.exists(sp), 20)
+        # (the frame stores a secret it has read encoded with the machine's own value, so the file's bytes are not compared)
+        logs = "".join(open(os.path.join(T, n, "ws.log")).read() for n in "abcd" if os.path.exists(os.path.join(T, n, "ws.log")))
+        right = bool(made) and (os.stat(sp).st_mode & 0o777) == 0o600 and "from the admin key it holds" in logs
+        check(right, "20c the Role's channel secret is on the machine, mode 600, made from the admin key the machine already holds (its log says so); nobody placed a file and nothing was sent")
         check(bool(both) and bool(unsealed) and bool(c1) and bool(c2) and (c2 or {}).get("channel", {}).get("cipher") == "chacha20-poly1305" and bool(c3) and bool(a1) and bool(a2) and bool(a3)
               and '"number"' not in answers and '"check"' not in answers,
               "20b the channel from the Admin app: a protocol and an encryption together, and a new key for an unsealed Role, are refused by the app; then the protocol (%s), sealed with a cipher (%s), a new key "

@@ -1281,7 +1281,9 @@ def status(app):
                     print("  machines offer it and none is named: the election has not run, or its result has not been written here (the tunnel daemon and the merge on this machine)")
             except Exception as e:
                 print("  the SystemRam was not read (%s): this machine cannot see who offers it" % e)
-        if at:
+        if at and under_channel(os.path.join(BIN, (mine.get("hosts") or {}).get(r) or "fdf-ram")) and os.path.exists(os.path.join(CHANNEL_SECRETS, app.lower())):
+            print("  its connections are under the Role's channel (sealed): its own statistics are in its log, %s" % os.path.join(VAR, "app-%s-%s.log" % (app, r)))
+        elif at:
             try:
                 for c in fdfram.Ram(at).read(app, "stats"):
                     if not c.get("gone") and isinstance(c.get("bag"), dict):
