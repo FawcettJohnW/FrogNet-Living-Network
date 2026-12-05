@@ -1,7 +1,7 @@
 // Copyright (C) 2016-2026 Fawcett Innovations LLC
 // SPDX-License-Identifier: GPL-2.0-only
 //
-// glibc_shim.cpp -- [NODE_BINARIES_V1] with rinab/kart/kartram_glibc.cpp, lets the node's libkartram.so load on glibc
+// glibc_shim.cpp -- [NODE_BINARIES_V1] with worldshepherd_glibc.cpp, lets the node's libworldshepherd.so load on glibc
 // 2.35 and later (a Pi on Debian 12 has 2.36; it was built on 2.39). glibc 2.38's headers send sscanf, strtoull and
 // strtoll to their C23 versions (__isoc23_*), which exist only in 2.38 and later. For the base-10 and base-16 text
 // this library parses the two behave the same, so it defines them itself, hidden, over the classic functions.

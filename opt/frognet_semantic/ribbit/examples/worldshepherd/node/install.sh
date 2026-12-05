@@ -9,6 +9,6 @@
 set -eu
 H=${ROLE_HOME:?run by fdf-app install}; B=${FDF_BIN:-/opt/fdf/bin}
 "$B/worldshepherd-ram" --version 2>&1 | cut -c1-110
-PYTHONPATH=$H/pydeps:$H/harness:$H:$H/lib:$H/Sara_pro KARTRAM_LIB=$H/lib python3 -c "
+PYTHONPATH=$H/pydeps:$H/harness:$H:$H/lib:$H/Sara_pro WORLDSHEPHERD_LIB=$H/lib python3 -c "
 import sys, fastapi, pydantic, pytest, worldshepherd_sara.connector_ticket_shared, ribbit
 print('python %d.%d; fastapi %s, pydantic %s, pytest %s from the tarball; SARA and the session library load' % (sys.version_info[0], sys.version_info[1], fastapi.__version__, pydantic.VERSION, pytest.__version__))"

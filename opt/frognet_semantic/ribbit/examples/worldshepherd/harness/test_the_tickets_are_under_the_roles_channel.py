@@ -9,7 +9,7 @@ tickets went on plain sessions.
 
 What this runs: WorldShepherd's RAM host (bin/worldshepherd-ram) started as fdf-app starts it for the Role, with
 RIBBIT_CHANNEL_ROLE=worldshepherd, and a client of it through the session library every claimant uses
-(lib/libkartram.so). Between them is a relay that keeps every byte the client sends. The Role's setting is written
+(lib/libworldshepherd.so). Between them is a relay that keeps every byte the client sends. The Role's setting is written
 into that RAM as (channel, setting, worldshepherd), the way the Role's Admin sets it: sealed, a new key, another
 cipher, not sealed. A RAM connection has no unsealed state: it is sealed from its first byte. After each, a ticket-sized write with a marker in it goes through, is read back, and the bytes
 on the wire are searched for the marker.
