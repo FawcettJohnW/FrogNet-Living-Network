@@ -404,6 +404,12 @@ def controller(a):
         return 2
     run = secrets.token_hex(4); now = time.time(); on = p.replaced
     store = p if a.store == "memory" else make_store(a.store, a.ram or fdf_where(), "issuer")   # the issuer: this participant
+    # [MANY_CREATIONS_AT_ONCE_V1] (John, 4 Dec 2026: with six machines draining, one issuer's single session was the floor
+    # -- claimants spent most calls told there was none. The controller issues from --creators sessions at once, each over
+    # its own disjoint range of the run's tickets, so the unassigned pool carries a cushion.) Each creator is its own
+    # issuer: its own session, its own pace, its own won family; a ticket is created once, by exactly one of them.
+    creators = max(1, a.creators) if a.store == "memory" else 1
+    issuers = [store] + [participant(a, "issuer%d" % k) for k in range(1, creators)]
     if a.store == "postgres": store.initialize()
     tickets = ticket_ids(run, a.tickets)
     print("[race] controller: [TICKETS_ARE_REGISTERED_AT_ONCE_V1] %s; %d claimant(s) present: %s; registering %d ticket(s); each claimant's claims on %s"
@@ -455,8 +461,9 @@ def controller(a):
         said_at[0], said_at[1] = time.time(), phase
         p.say(doing=text, run=run, at=time.time())
     if hasattr(store, "register_many"):
-        # [THE_ISSUER_REGISTERS_IN_LOTS_V1] the memory's own store: lots of 1,000, each lot in flight together on the one
-        # session, no thread for any ticket
+        # [THE_ISSUER_REGISTERS_IN_LOTS_V1] the memory's own store: lots of 1,000, each lot in flight together on one
+        # session, no thread for any ticket. [MANY_CREATIONS_AT_ONCE_V1] with --creators N, N issuers register at once,
+        # each on its own session over its own disjoint range; said(n) is the running total across them.
         shown = [0]
         def said(n):
             doing("registering: %d of %d tickets" % (n, len(tickets)))
@@ -464,15 +471,28 @@ def controller(a):
                 shown[0] = n // step
                 print("[race] controller: %d of %d registered, %.1f s" % (n, len(tickets), time.perf_counter() - t0), flush=True)
                 record(p.who, "registered", run=run, registered=n, s=round(time.perf_counter() - t0, 3), window=store.pace.window, memory=p.memory.number, slow=getattr(store, "slow", 0))
-        # [A_TICKET_LIVES_FROM_ITS_OWN_CREATION_V1] (John's nodes, 3 Dec 2026: 2,000,000 tickets, 1,609,997 won and then none: every
-        # ticket had been given one expiry, 300 s after the run began, and registering 2,000,000 took 322 s.) A ticket's
-        # life is counted from when it is created: the tickets are registered a part at a time, each part's expiry
-        # set when that part is sent.
+        # [A_TICKET_LIVES_FROM_ITS_OWN_CREATION_V1] a ticket's life is counted from when it is created: the tickets are
+        # registered a part at a time, each part's expiry set when that part is sent.
         PART = 20000
-        for k in range(0, len(tickets), PART):
-            ends = time.time() + a.ttl
-            store.register_many([(t, hashlib.sha256(t.encode()).hexdigest(), ends) for t in tickets[k:k + PART]], said=lambda n, k=k: said(k + n))
-        print("[race] the controller's registering: %d call(s) a window of them at a time on one session (the window ended at %d at once), no thread for each" % (len(tickets), store.pace.window), flush=True)
+        done2, lock2 = [0], threading.Lock()
+        def bump(delta):
+            with lock2:
+                done2[0] += delta
+                said(done2[0])
+        def register_slice(iss, mine):
+            prev = [0]
+            def s(n): bump(n - prev[0]); prev[0] = n           # register_many's n is cumulative within its own call
+            for k in range(0, len(mine), PART):
+                prev[0] = 0
+                ends = time.time() + a.ttl
+                iss.register_many([(t, hashlib.sha256(t.encode()).hexdigest(), ends) for t in mine[k:k + PART]], said=s)
+        if creators == 1:
+            register_slice(store, tickets)
+            print("[race] the controller's registering: %d call(s) a window of them at a time on one session (the window ended at %d at once), no thread for each" % (len(tickets), store.pace.window), flush=True)
+        else:
+            chunk = -(-len(tickets) // creators)               # ceil: each issuer a disjoint contiguous range
+            for w in start_all([(register_slice, (issuers[i], tickets[i * chunk:(i + 1) * chunk])) for i in range(creators) if tickets[i * chunk:(i + 1) * chunk]], "the controller's registering"): w.join()
+            print("[race] the controller's registering: %d call(s), a window at a time, on %d creator session(s) at once (each window ended at %d)" % (len(tickets), creators, store.pace.window), flush=True)
     else:
         run_each(tickets, register_one, 0, "the controller's registering")
     reg_s = time.perf_counter() - t0
@@ -510,7 +530,17 @@ def controller(a):
         # the count of tickets that name it.
         asked = time.perf_counter()
         doing("checking: reading who each of %d won ticket(s) was granted to" % min(said_won, len(tickets)))
-        who_won = store.won_of_mine(len(tickets) if silent else min(said_won, len(tickets)))
+        target = len(tickets) if silent else min(said_won, len(tickets))
+        if len(issuers) == 1:
+            who_won = store.won_of_mine(target)
+        else:
+            # [MANY_CREATIONS_AT_ONCE_V1] each creator's own family says who won its range; their union is every winner.
+            # Gathered until the union reaches the target the claimants reported, or every creator's read has ended.
+            who_won = {}
+            while len(who_won) < target and not all(getattr(iss, "_tickets_read_ended", False) for iss in issuers):
+                who_won = {}
+                for iss in issuers: who_won.update(iss.won_of_mine(0))
+                if len(who_won) < target: time.sleep(0.02)
         mine = set(tickets)
         wins = {t: [w] for t, w in who_won.items() if t in mine}
         named = collections.Counter(w[0] for w in wins.values())
@@ -581,7 +611,7 @@ def controller(a):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("role", choices=["claimant", "controller"]); p.add_argument("ram", nargs="?", default="", help="RAM_HOST:PORT; none: WorldShepherd's RAM, found and followed")
     p.add_argument("--name", default="sara"); p.add_argument("--claimants", type=int, default=0)
-    p.add_argument("--tickets", type=int, default=200); p.add_argument("--work-ms", type=float, default=0.0, help="what taking in one ticket costs a claimant, ms (it holds no read and asks for nothing meanwhile)"); p.add_argument("--ttl", type=float, default=300.0, help="how long a ticket lives from its creation, s"); p.add_argument("--lot", type=int, default=0, help="how many next tickets a claimant asks for at once; 0: 1 with --work-ms, else 1000"); p.add_argument("--store", default="memory")
+    p.add_argument("--tickets", type=int, default=200); p.add_argument("--work-ms", type=float, default=0.0, help="what taking in one ticket costs a claimant, ms (it holds no read and asks for nothing meanwhile)"); p.add_argument("--ttl", type=float, default=300.0, help="how long a ticket lives from its creation, s"); p.add_argument("--lot", type=int, default=0, help="how many next tickets a claimant asks for at once; 0: 1 with --work-ms, else 1000"); p.add_argument("--store", default="memory"); p.add_argument("--creators", type=int, default=1, help="issuer sessions that register the tickets at once, each over its own disjoint range (memory store)")
     p.add_argument("--label", default=""); p.add_argument("--store-ram", default=""); p.add_argument("--threads", type=int, default=0, help="claims a SARA makes at once; 0: all of them"); p.add_argument("--end", action="store_true")
     a = p.parse_args()
     if a.role == "claimant":
