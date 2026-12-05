@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-05-r70"   # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-05-r71"   # [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -494,6 +494,77 @@ def door_unit_written():
     print("fdf-app: %s written and started (the web door's helper for RAMs under a Role's channel)" % DOOR_UNIT)
 
 
+def _verified(v, pw):
+    try:
+        return (isinstance(v, dict) and isinstance(pw, str)
+                and hmac.compare_digest(str(v.get("hash") or ""), hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(str(v.get("salt") or "")), int(v.get("n") or 1)).hex()))
+    except ValueError:
+        return False
+
+
+def door_channel(q):
+    """[A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] (John, 5 Dec 2026: "there is a secret, and ... the secret is deployed
+    by QR code, or entered manually"; "Look at the OpenEOC credential propogation to understand how that should work".)
+    A device's app opens its own sessions to its Role's RAM, and every such session is under the Role's channel, so
+    the device needs the Role's secret. It gets it where it gets its role: at the door, with the same check the
+    door's login makes (the app's configuration in the ControlRam: a user by its password, a lead the Command Center
+    added by its own, a joined team's lead by the teams password; a view that needs no user, unless the app requires
+    login). The door is www-data and never reads a secret, so the check and the hand-over are here, in root's helper:
+    the device sends a P-256 key it made for this one connect, the secret is sealed to it (enrollseal: the
+    enrolment's seal), and the door passes on bytes it cannot open. The device keeps the secret in memory only.
+    q: {"app", "user", "password", "key"}. The answer: {"ok": true, "channel": the seal} or {"ok": false, "why"}."""
+    import re
+    app, user, pw, key = (str(q.get(k) or "") for k in ("app", "user", "password", "key"))
+    if not re.match(r"^[A-Za-z0-9_-]{1,40}$", app):
+        return {"ok": False, "why": "app needed"}
+    role = app.lower()
+    rm = ctl_ram()
+    bag = newest_config(rm, app)
+    cfg = parse_text((bag or {}).get("config")) if bag else None
+    if not isinstance(cfg, dict):
+        return {"ok": False, "why": "no configuration of %s in the ControlRam yet: its first install writes it" % app}
+    users = cfg.get("users") or {}
+
+    def newest(variable):                       # (fdf-app, VARIABLE, <app>.<name>): the newest of each name stands
+        o = {}
+        for c in reversed(rm.read(SVC, variable)):          # oldest first, as the door reads them
+            i, b = str(c.get("instance") or ""), c.get("bag")
+            if not isinstance(b, dict) or not b or not i.startswith(app + "."): continue
+            if b.get("removed"): o.pop(i[len(app) + 1:], None)
+            else: o[i[len(app) + 1:]] = b
+        return o
+    if user:
+        ok = False
+        if user in users:
+            ok = _verified((users[user] or {}).get("verifier"), pw)
+        else:
+            ld = newest("lead").get(user)
+            if isinstance(ld, dict): ok = _verified(ld.get("verifier"), pw)
+            elif user in newest("child"): ok = _verified(cfg.get("join"), pw)
+        if not ok:
+            log("door helper: %s's channel was NOT given to user %r: that user and password are not this app's" % (role, user))
+            return {"ok": False, "why": "that user and password are not this app's"}
+    elif cfg.get("login"):
+        return {"ok": False, "why": "this app requires login"}
+    import base64, roleframe, enrollseal
+    try:
+        from core import channel_frame as F
+        secret, step = F.read_secret(role, CHANNEL_SECRETS)[:2]
+    except Exception as e:
+        # this machine holds no secret for the Role (the app was installed with no admin): fdf-app starts the app's
+        # RAM host with no Role named by the same test (start), so the device's sessions name none either
+        log("door helper: this machine holds no secret for %s (%s): the device is told the Role has none here" % (role, type(e).__name__))
+        return {"ok": True, "channel": None}
+    try:
+        seal = enrollseal.seal_to(key, app, {"role": role, "step": int(step),
+                                             "secret": base64.urlsafe_b64encode(secret).rstrip(b"=").decode()})
+    except ValueError as e:
+        return {"ok": False, "why": "key: %s (a P-256 key the device made for this connect)" % e}
+    log("door helper: %s's channel given to %s, sealed to the key the device made (%s)"
+        % (role, ("user " + user) if user else "a device with no user (the app does not require login)", hashlib.sha256(key.encode()).hexdigest()[:8]))
+    return {"ok": True, "channel": seal}
+
+
 def door_helper():
     """the helper's service: one request a connection. A request is one line of JSON,
         {"rams": [[app, "host:port"], ...], "ram": "host:port" or "", "args": [the ram tool's arguments]}
@@ -522,6 +593,10 @@ def door_helper():
                 if not d: return
                 buf += d
             q = json.loads(buf.split(b"\n", 1)[0])
+            if isinstance(q.get("channel"), dict):      # a device's Role secret, sealed to the device's key
+                try: a = door_channel(q["channel"])
+                except (fdfram.RamError, OSError, RuntimeError) as e: a = {"ok": False, "why": "the helper could not check: %s" % e}
+                c.sendall(json.dumps(a).encode() + b"\n"); return
             args = [str(x) for x in q.get("args") or []]
             rams = [(str(a), str(w)) for a, w in (q.get("rams") or [])]
             if not args or any(not name.match(a) or not addr.match(w) for a, w in rams) or (q.get("ram") and not addr.match(q["ram"])):

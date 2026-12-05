@@ -76,6 +76,8 @@ class Door(BaseHTTPRequestHandler):      # ram.php's op=rams and op=login, as th
         else: self.answer({"ok": False, "error": "op"})
     def do_POST(self):
         q = parse_qs(urlparse(self.path).query); b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        # [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] this stand-in's machine holds no secret for the Role: its RAMs name none
+        if "op=channel" in self.path: self.answer({"ok": True, "channel": None}); return
         if q.get("op") == ["login"]:
             if b.get("user") == "EOCAdmin" and b.get("password") == "EOCAdmin": self.answer({"ok": True, "role": "eoc", "user": "EOCAdmin"})
             else: self.answer({"ok": False, "error": "that user and password are not this app's"})

@@ -63,18 +63,18 @@ public final class RamSession {
             String token = token();
             try {
                 q = open(host, port, connectTimeoutMs);
-                RoleFrame.Conn qc = RoleFrame.named() ? RoleFrame.under(q) : null;
+                RoleFrame.Conn qc = RoleFrame.named(host, port) ? RoleFrame.under(q) : null;
                 qo = qc != null ? qc.out() : q.getOutputStream();
                 sendFrame(qo, hello(token));
                 t = open(host, port, connectTimeoutMs);
-                RoleFrame.Conn tc = RoleFrame.named() ? RoleFrame.under(t) : null;
+                RoleFrame.Conn tc = RoleFrame.named(host, port) ? RoleFrame.under(t) : null;
                 OutputStream ro = tc != null ? tc.out() : t.getOutputStream();
                 ti = tc != null ? tc.in() : t.getInputStream();
                 sendFrame(ro, hello("RETURN:" + token));
                 t.setSoTimeout(connectTimeoutMs);
                 byte[] f = recvFrame(new DataInputStream(ti));
                 if (f == null || f.length < 5 || !magic(f, 0) || (f[4] & 0xFF) != OP_HELLO)
-                    throw new IOException("did not accept the session (no HELLO on the return socket)" + (RoleFrame.named() ? "; this end's sessions are under the Role's frame (" + RoleFrame.held() + ")" : ""));
+                    throw new IOException("did not accept the session (no HELLO on the return socket)" + (RoleFrame.named(host, port) ? "; this end's sessions are under the Role's frame (" + RoleFrame.held() + ")" : ""));
                 t.setSoTimeout(0);
                 break;
             } catch (IOException e) {

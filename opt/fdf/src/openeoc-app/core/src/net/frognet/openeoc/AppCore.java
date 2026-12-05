@@ -49,7 +49,7 @@ public final class AppCore {
 
     public static final String APP = "openeoc";
     public static final String API = "/FawcettInnovations.RINA.ram_interface.php";
-    public static final String BUILD = "openeoc-app-2026-11-10-r81";
+    public static final String BUILD = "openeoc-app-2026-12-05-r82";
 
     private final Ui ui;
     private String door = "", dev = "", name = "", role = "", team = "", user = "", mission = "";
@@ -358,11 +358,34 @@ public final class AppCore {
         else if (v.connect.equals("unit")) { role = want; team = Json.str(m.get("unit")); user = ""; }   // [RT_SUITE_APPS_V1] a unit's app
         else { role = want; team = ""; user = ""; }
         teamRam = Json.str(m.get("teamRam")).trim();
+        channel(user, Json.str(m.get("password")));
         doorRams = servedRams(); rams = withTeamRams(doorRams);
         if (!rams.containsKey("general")) throw new Exception("OpenEOC's general RAM is not served on this network yet");
         start();
         out("ev", "connected", "role", role, "team", team, "user", user, "rams", new HashMap<String, Object>(rams), "build", BUILD, "node", doorNode);
         if (!pub()) probeSensors();
+    }
+
+    /** [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] (John 2026-12-05: "there is a secret, and ... the secret is deployed by
+     *  QR code, or entered manually"; "Look at the OpenEOC credential propogation") every session to OpenEOC's RAMs is
+     *  under OpenEOC's channel, so this device needs the Role's secret. It is given it where it is given its role, at
+     *  the door, by login's own check (this user and password; no user when the app does not require login): the door's
+     *  helper seals it to a P-256 key made here for this one connect, and it is kept in memory only (RoleFrame), never
+     *  written and never said. A door whose machine holds no secret for the Role says so: its RAMs name no Role. */
+    private void channel(String u, String pw) throws Exception {
+        java.security.KeyPair kp = net.frognet.ram.Enroll.Seal.newPair();
+        Map<String, Object> o = doorCall("op=channel&app=" + APP, Json.write(Json.o("user", u, "password", u.isEmpty() ? "" : pw, "key", net.frognet.ram.Enroll.Seal.publicOf(kp))));
+        Map<String, Object> s = o.get("channel") instanceof Map ? Json.obj(o.get("channel")) : null;
+        if (s == null) {
+            net.frognet.ram.RoleFrame.role(null, null);
+            say("[A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] the node at " + door + " holds no secret for " + APP + ": its RAMs name no Role, and this device's sessions name none");
+            return;
+        }
+        Map<String, Object> c;
+        try { c = net.frognet.ram.Enroll.Seal.of(kp, s, APP).answer(s); }
+        catch (Exception e) { throw new Exception("the door's answer was not sealed to this device's key: " + APP + "'s channel was not taken (" + BUILD + ")"); }
+        net.frognet.ram.RoleFrame.role(Json.str(c.get("role")), java.util.Base64.getUrlDecoder().decode(Json.str(c.get("secret"))), (long) Json.num(c.get("step")));
+        say("[A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] this device's sessions to " + APP + "'s RAMs are under its Role's channel: " + net.frognet.ram.RoleFrame.held());
     }
 
     /** [RT_SENSORS_V1] said once at connect: whether this device reaches the network's sensor store, and how many nodes
@@ -474,6 +497,9 @@ public final class AppCore {
      *  team as it was given (a member on the hotspot) or as it serves it (the lead) */
     private Map<String, String> withTeamRams(Map<String, String> door) {
         Map<String, String> out = new HashMap<String, String>(door);
+        // [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] the RAMs the door serves are the Role's (fdf-app starts them under its
+        // channel); a team's RAM on its lead's phone is not, and a session to it names no Role
+        net.frognet.ram.RoleFrame.rams(door.values());
         Follower h = hostF;
         if (h != null) for (Map.Entry<String, Map<String, Object>> e : h.family("host").entrySet()) {
             String r = Json.str(e.getValue().get("ram"));

@@ -26,8 +26,8 @@ s=socket.socket(); s.bind(("127.0.0.1",0)); port=s.getsockname()[1]; s.close()
 log=open(T+"/host.log","w")
 host=subprocess.Popen([W+"/bin/worldshepherd-ram","--listen","127.0.0.1:%d"%port,"--api",API],stdout=log,stderr=log)
 time.sleep(1.5)
-def java(marker, key=akey, role=ROLE):
-    p=subprocess.run(["java","-cp",JAR+":"+J,"FrameProbe","127.0.0.1",str(port),API,role,key.hex(),marker],capture_output=True,text=True,timeout=60)
+def java(marker, key=akey, role=ROLE, rams=None):
+    p=subprocess.run(["java","-cp",JAR+":"+J,"FrameProbe","127.0.0.1",str(port),API,role,key.hex(),marker]+([rams] if rams else []),capture_output=True,text=True,timeout=60)
     out=[l for l in (p.stdout+p.stderr).splitlines() if "Picked up" not in l]
     return "\n".join(out)
 fails=0
@@ -45,6 +45,8 @@ try:
     o=java("JAVA-THREE"); check("JAVA-THREE" in o and "chacha20-poly1305" in o,"after another cipher and two more keys, the same: it opens, sealed with chacha20-poly1305",o)
     o=java("JAVA-FOUR",key=os.urandom(32)); check("READ" not in o,"a Java session with another password's key gets no session",o)
     o=java("JAVA-FIVE",role=""); check("READ" not in o,"a Java session that names no Role (plain) gets no session",o)
+    o=java("JAVA-SIX",rams="127.0.0.1:%d,10.9.9.9:1"%port); check("JAVA-SIX" in o and "READ" in o,"a program that names its Role's RAMs: a session to one of them is under the Role's frame",o)
+    o=java("JAVA-SEVEN",rams="10.9.9.9:1"); check("READ" not in o,"and a session to a RAM that is not one of them names no Role (this host, which is the Role's, gives it no session)",o)
 finally:
     host.terminate()
 print("RESULT %s   host log %s"%("PASS" if not fails else "FAIL",T+"/host.log"))

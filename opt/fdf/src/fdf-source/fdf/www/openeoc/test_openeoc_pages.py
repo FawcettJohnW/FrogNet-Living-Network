@@ -236,6 +236,43 @@ try:
         check(lg["kim at B"].get("role") == "hospitals" and not lg["kim, wrong password"].get("ok") and lg["eoc, a default role"].get("role") == "eoc"
               and not lg["hospitals, no login"].get("ok"),
               "0 login at the door, a read of the access tuples: %s" % {k: v.get("role") if v.get("ok") else v.get("why") for k, v in lg.items()})
+        # [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] a device's app is given the Role's secret at the door, sealed to a key
+        # it made: the door's own answer holds no byte of the secret, a wrong password is refused, and OpenEOC's app
+        # (its real core, CoreDriver) connects through this door and writes on the Role's sealed RAM
+        import base64
+        def door_channel(post, body):
+            rq = urllib.request.Request("http://%s/dc/ram.php?op=channel&app=openeoc" % posts[post], data=json.dumps(body).encode(), method="POST")
+            try:
+                with urllib.request.urlopen(rq, timeout=20) as r: return r.read().decode()
+            except urllib.error.HTTPError as e: return e.read().decode()
+        OE = os.path.join(FDF, "..", "..", "openeoc-app"); JCP = os.pathsep.join([os.path.join(OE, "build", "frognet-ram.jar"), os.path.join(OE, "build", "core"), T + "/jt"])
+        os.makedirs(T + "/jt")
+        open(T + "/jt/KeyProbe.java", "w").write("public class KeyProbe { public static void main(String[] a) throws Exception { System.out.println(net.frognet.ram.Enroll.Seal.publicOf(net.frognet.ram.Enroll.Seal.newPair())); } }")
+        subprocess.run(["javac", "-cp", JCP, "-d", T + "/jt", T + "/jt/KeyProbe.java", os.path.join(OE, "test", "CoreDriver.java")], check=True, stderr=subprocess.DEVNULL)
+        key = subprocess.run(["java", "-cp", JCP, "KeyProbe"], capture_output=True, text=True).stdout.strip()
+        sec = open(T + "/A/channel_secrets/openeoc", "rb").read()
+        ch = {"kim": door_channel("A", {"user": "kim", "password": "kim-pw", "key": key}), "kim, wrong password": door_channel("A", {"user": "kim", "password": "x", "key": key}),
+              "no user": door_channel("B", {"key": key}), "not a key": door_channel("A", {"user": "kim", "password": "kim-pw", "key": "AAAA"})}
+        cj = {k: json.loads(v) for k, v in ch.items()}
+        sealed = lambda j: j.get("ok") and sorted((j.get("channel") or {}).keys()) == ["ct", "epk", "iv", "seal"]
+        leak = [k for k, v in ch.items() if base64.urlsafe_b64encode(sec).rstrip(b"=").decode()[:20] in v or sec.hex()[:20] in v]
+        check(sealed(cj["kim"]) and sealed(cj["no user"]) and not cj["kim, wrong password"].get("ok") and not cj["not a key"].get("ok") and not leak,
+              "0c the Role's secret at the door: sealed to the device's key for kim and for a device with no user (the app does not require login), "
+              "refused for a wrong password and for no key, and no answer of the door holds the secret: %s"
+              % {k: ("sealed" if sealed(j) else j.get("why")) for k, j in cj.items()})
+        drv = subprocess.Popen(["java", "-cp", JCP, "CoreDriver"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        procs.append(drv); dlines = []
+        threading.Thread(target=lambda: [dlines.append(l) for l in drv.stdout], daemon=True).start()
+        drv.stdin.write(json.dumps({"op": "connect", "door": posts["A"], "dev": "dcore", "name": "Core", "role": "team", "team": "hospitals"}) + "\n"); drv.stdin.flush()
+        seen = []; t9 = time.time() + 30
+        while time.time() < t9 and not seen:
+            try: seen = [c for c in app_ram(map_of("A")["openeoc.general"]).read("openeoc-who") if "dcore" in json.dumps(c)]
+            except Exception: seen = []
+            if not seen: time.sleep(0.5)
+        said = [json.loads(l).get("text", "") for l in dlines if '"status"' in l or '"error"' in l]
+        check(bool(seen) and any("under its Role's channel: 'openeoc', sealed" in x for x in said) and any('"connected"' in l for l in dlines),
+              "0d OpenEOC's app (its core) connects through the door, is given the Role's secret sealed, and its presence is in the Role's sealed general RAM: %s"
+              % ([x for x in said if "channel" in x or "refused" in x or "not" in x][:3] or dlines[-3:]))
         check(st == ["laptop-a", "laptop-b, role hospitals", "phone, role hospitals"],
               "0 each device shown by its host name from its lease, or by its own name when it sent none (the phone); no station ID shown: %s" % st)
         def rows(pg): return pg.eval_on_selector_all("#rows tr", "rs => rs.map(r => [...r.children].map(c => c.textContent))")

@@ -48,7 +48,7 @@ import javax.crypto.spec.SecretKeySpec;
  * Threads: one thread writes a connection and one reads it.
  */
 public final class RoleFrame {
-    public static final String BUILD = "role-frame-java-v1-20261204a (a RAM session's end of channel-frame-cpp-v17)";
+    public static final String BUILD = "role-frame-java-v2-20261205a (a RAM session's end of channel-frame-cpp-v17)";
     static final int MAX_STEPS_AHEAD = 100, TAG = 16, MAX_FRAME = 64 << 20;
     private static final String[] PROTECTIONS = {"aes-256-gcm", "chacha20-poly1305"};
     private static final byte[] TCP = {'T', 'C', 'P', 1}, SWE = {'S', 'W', 'E', 1}, SWP = {'S', 'W', 'P', 1}, HRE = {'H', 'R', 'E', 1};
@@ -74,6 +74,20 @@ public final class RoleFrame {
         if (n.equals(role) && secret != null) return;     // named already: where the Role is now is kept
         role = n; secret = secretAtStep0.clone(); step = 0; protection = PROTECTIONS[0];
     }
+    /** [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] (5 Dec 2026) the same, with the secret where the Role is now: a device
+     *  is given the Role's secret by its door (sealed to the device's key), at the step the door's machine holds. */
+    public static synchronized void role(String name, byte[] secretNow, long stepNow) {
+        if (name == null || name.isEmpty() || secretNow == null) { role = ""; secret = null; return; }
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        if (n.equals(role) && secret != null && step >= stepNow) return;
+        role = n; secret = secretNow.clone(); step = stepNow; protection = PROTECTIONS[0];
+    }
+    /** The Role's RAMs, host:port each: only a session to one of them is under the Role's frame. null: every session
+     *  of this process (a program whose only RAM is its Role's). An app that also reaches RAMs that are not its Role's
+     *  (a team's RAM on its lead's phone) names the Role's here, each time it is told where they are. */
+    private static java.util.Set<String> rams = null;
+    public static synchronized void rams(java.util.Collection<String> hostPorts) { rams = hostPorts == null ? null : new java.util.HashSet<String>(hostPorts); }
+    public static synchronized boolean named(String host, int port) { return !role.isEmpty() && (rams == null || rams.contains(host + ":" + port)); }
     public static synchronized boolean named() { return !role.isEmpty(); }
     public static synchronized long learned() { return learned; }
     /** what this process holds for its Role, in words, with no secret, key or number */

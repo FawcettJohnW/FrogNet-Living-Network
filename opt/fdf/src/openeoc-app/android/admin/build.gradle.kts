@@ -14,7 +14,7 @@ android {
         minSdk = 29
         targetSdk = 34
         versionCode = 14
-        versionName = "openeoc-admin-2026-11-09-r20"
+        versionName = "openeoc-admin-2026-12-05-r21"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     sourceSets["main"].assets.srcDir(genAssets)

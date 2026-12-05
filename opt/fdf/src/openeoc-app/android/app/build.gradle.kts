@@ -15,8 +15,8 @@ android {
         applicationId = "net.frognet.openeoc"
         minSdk = 29
         targetSdk = 34
-        versionCode = 56
-        versionName = "openeoc-app-2026-11-10-r81"
+        versionCode = 57
+        versionName = "openeoc-app-2026-12-05-r82"
         manifestPlaceholders["rtLayers"] = rtLayers.joinToString(",")
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

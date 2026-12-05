@@ -1375,8 +1375,21 @@ the reference of the machine making the requests, not the one running them."
   that carries the Role channel with the Role named and keeps the Role's setting for it in
   `/opt/fdf/var/app-<app>-<ram>.channel-setting`. The Java client (`opt/fdf/src/frognet-ram-java/RoleFrame.java`) is
   the frame for a RAM session; the Admin app's own session uses it. A RAM on its own port has its own sockets,
-  setting and failover, apart from the SystemRam. Under the channel today: WorldShepherd (0.28). Not yet: the generic
-  `fdf-ram` and the Python programs that read it over HTTP. Do not put this in an application: it is the platform's.
+  setting and failover, apart from the SystemRam. Do not put this in an application: it is the platform's.
+- `[EVERY RAM HOST IS UNDER A CHANNEL]` (5 Dec 2026). Read `opt/frognet_semantic/docs/EVERY-RAM-HOST-IS-UNDER-A-CHANNEL-20261205.md`
+  before touching any connection to a RAM host. In short: (1) every app's RAM that `fdf-app` starts is under its Role's
+  channel: `fdf-ram`, `ram` and every C++ client tool carry it (`RIBBIT_CHANNEL_ROLE`, or `RIBBIT_CHANNEL_ROLES=
+  "host:port=role,..."`), Python through `fdfram.Ram(at, role=fdfram.role_of_ram(app))` (`roleframe.py`), Java through
+  `RoleFrame`. (2) The web door is `www-data` and never reads a Role's secret: it reaches an app's RAM through root's
+  helper, `fdf-app door-helper` (`/run/fdf/door-ram.sock`). Do not give `www-data` a secret or a second way in.
+  (3) `[A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1]` a device's app is given the Role's secret at the door
+  (`op=channel`), by login's own check made in the helper, sealed to a P-256 key the device made for that connect
+  (`enrollseal.py` = Java `Enroll.Seal`); the device keeps it in memory only. (4) The SystemRam's and the ControlRam's
+  traffic between machines is the system's channel: setting `(channel, setting, semantic)`, secret
+  `/etc/frognet/channel_secrets/default`, set with `channel_admin.py set system ...`; the secret reaches another node as
+  an `fdfsec1` line by QR code or typed (`channel_admin.py line default`, `take`), never by copying the file.
+  Not under a Role's channel: a team's RAM on its lead's phone (`libteamram.so`), and RAM hosts started by programs
+  other than `fdf-app` (area and region managers, mapping, `fdf-org` spaces, kart).
   A test rig that installs a Role with an admin gives each machine its own `FROGNET_CHANNEL_SECRETS`.
 - `[RECORDS_ARE_THEIR_OWN_LEVEL_V1]` (4 Dec 2026): "put the heavy logging on a separate level." A program's JSON record
   lines go to its own file, `/var/log/frognet/records/<program>.<pid>.log` (`FROGNET_RECORDS` names another

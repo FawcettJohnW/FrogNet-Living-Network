@@ -74,7 +74,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-BUILD = "channel-setting-kept-by-each-memory-host-v15-20261202a"
+BUILD = "channel-setting-kept-by-each-memory-host-v16-20261205a"
 SERVICE, VAR, SCOPE = "channel", "setting", "semantic"
 CONTROL_RAM = "databasehost_control.frognet"
 HOLD_S = 300.0

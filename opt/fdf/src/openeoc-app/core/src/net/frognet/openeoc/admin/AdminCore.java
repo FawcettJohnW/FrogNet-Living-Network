@@ -51,7 +51,7 @@ import java.util.Map;
  */
 public final class AdminCore {
     public interface Ui { void deliver(String json); }
-    public static final String BUILD = "openeoc-admin-2026-11-09-r20";
+    public static final String BUILD = "openeoc-admin-2026-12-05-r21";
 
     private final Ui ui;
     private volatile String door = "", app = "", user = "";
@@ -152,6 +152,10 @@ public final class AdminCore {
         byte[] k = pbkdf2(Json.str(m.get("password")), unhex(Json.str(adm.get("salt"))), (int) Json.num(adm.get("n")));
         if (!MessageDigest.isEqual(hmac(k, "fdf-admin-check").getBytes(StandardCharsets.UTF_8), Json.str(adm.get("check")).getBytes(StandardCharsets.UTF_8)))
             throw new Exception("that user and password are not " + app + "'s admin");
+        // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] this app's own sessions to the app's RAM (who is on now) are under
+        // the Role's frame: the Role's secret made from the admin key just made from the password typed, as every machine
+        // that was given this admin made it
+        net.frognet.ram.RoleFrame.role(app, net.frognet.ram.RoleFrame.secretFromAdminKey(k, app));
         key = k;
         out("ev", "connected", "app", app, "user", user, "door", door, "build", BUILD);
         deliverState(st);

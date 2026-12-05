@@ -49,7 +49,7 @@
 // the network, typed by nobody. A device this node gave no lease has none here, and is told so.
 header('Content-Type: application/json');
 // [DOOR_SAYS_ITS_BUILD_V1] every answer says which door answered: the header, and "door" in the admin and roles answers
-const DOOR_BUILD = 'dc-door-2026-12-05-helper1';   // [THE_DOOR_ASKS_A_ROOT_HELPER_V1]   // [ROLE_ADMIN_V1]   // [COMMAND_CENTER_V1] the EOC is the Command Center in what it says   // [ROLES_ON_API_V1] [EOC_LEADS_V1] [TEAM_ON_SYSTEMRAM_V1]
+const DOOR_BUILD = 'dc-door-2026-12-05-helper2';   // [THE_DOOR_ASKS_A_ROOT_HELPER_V1]   // [ROLE_ADMIN_V1]   // [COMMAND_CENTER_V1] the EOC is the Command Center in what it says   // [ROLES_ON_API_V1] [EOC_LEADS_V1] [TEAM_ON_SYSTEMRAM_V1]
 // [SENSORS_BY_THE_DOOR_V1] the sensor store (api.php on databasehost.frognet) by the address this node's /etc/hosts gives
 // it: an app through the tunnel has no .frognet names (the phone's DNS is its carrier's), the address routes
 // [DOOR_SENSORS_FROM_HOSTS_V1] host_ip() reads the election's hosts file (FDF_HOSTS), the one source; the resolver is not
@@ -88,6 +88,18 @@ function door_helper($rams, $ram, $args) {
     while (strlen($body) < $want && !feof($c)) { $d = fread($c, $want - strlen($body)); if ($d === false || $d === '') break; $body .= $d; }
     fclose($c);
     return [intval($h['rc'] ?? 1), substr($body, 0, intval($h['out'] ?? 0)), substr($body, intval($h['out'] ?? 0))];
+}
+// [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] one question to the helper whose answer is one line of JSON
+function door_helper_ask($q) {
+    $path = getenv('FDF_DOOR_SOCKET') ?: '/run/fdf/door-ram.sock';
+    $c = @stream_socket_client('unix://' . $path, $en, $es, 5);
+    if (!$c) fail(502, "the door's helper is not running on this node (" . $path . ': ' . $es . ')');
+    fwrite($c, json_encode($q, JSON_UNESCAPED_SLASHES) . "\n");
+    stream_set_timeout($c, 30);
+    $a = json_decode((string)fgets($c), true);
+    fclose($c);
+    if (!is_array($a)) fail(502, "the door's helper did not answer");
+    return $a;
 }
 function ram($env, $args) {
     global $door_rams, $where;
@@ -743,6 +755,18 @@ if ($op === 'read') {
     }
     echo json_encode(['ok' => true, 'user' => (string)$in['user'], 'role' => $role, 'lead' => !empty($u['lead']),
                       'invite' => region_identity(ident_name([$app, (string)$in['user']])), 'door' => DOOR_BUILD], JSON_UNESCAPED_SLASHES);
+} elseif ($op === 'channel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    // [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] (John 2026-12-05) a device's app opens its own sessions to the app's RAM,
+    // and every session to a Role's RAM is under the Role's channel: the device is given the Role's secret here, where it
+    // is given its role. The door never reads a secret: root's helper (fdf-app door-helper) makes login's own check (the
+    // user and password, or no user when the app does not require login) and seals the secret to the P-256 key the device
+    // made for this connect ("key"); what passes through here is the seal, which only that device opens.
+    $in = json_decode(file_get_contents('php://input'), true);
+    $app = $_GET['app'] ?? '';
+    if (!is_array($in) || !preg_match('/^[A-Za-z0-9_-]{1,40}$/', $app)) fail(400, 'app and a JSON body needed');
+    $a = door_helper_ask(['channel' => ['app' => $app, 'user' => (string)($in['user'] ?? ''), 'password' => (string)($in['password'] ?? ''), 'key' => (string)($in['key'] ?? '')]]);
+    if (empty($a['ok'])) fail(403, (string)($a['why'] ?? 'the channel was not given'));
+    echo json_encode(['ok' => true, 'channel' => $a['channel'], 'door' => DOOR_BUILD], JSON_UNESCAPED_SLASHES);
 } elseif ($op === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // [APP_ACCESS_V1] login is a read, here at the device's own edge: the app's access definition is in its configuration
     // tuple in databasehost-control (the Admin's one), and the password is checked against the verifier there. No
