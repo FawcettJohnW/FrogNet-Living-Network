@@ -56,7 +56,7 @@ import java.util.Map;
  */
 public class RoleAdminCore {
     public interface Ui { void deliver(String json); }
-    public static final String BUILD = "role-admin-2026-12-04-r7";   // [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
+    public static final String BUILD = "role-admin-2026-12-05-r8";   // [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
     /** the RAM hosts' API on a node (fdfram.API) */
     public static final String API = "/FawcettInnovations.RINA.ram_interface.php";
     /** what `fdf-app` ranks by when a Role has no selection (fdf_select.DEFAULT) */
@@ -172,10 +172,8 @@ public class RoleAdminCore {
         // client to a RAM host of one sort or another. As such, there is a dedicated socket and all the rules apply.")
         // This app's own sessions to the Role's RAM host are under the Role's frame, sealed. The Role's secret is
         // made here from the admin key, which was just made from the password typed: what every machine that has the
-        // Role made from the admin key it holds. A Role whose configuration names its own RAM host program has it
-        // built on the platform's host, which is under the Role's channel; the platform's generic host is not yet.
-        if (current.get("hosts") != null && !Json.obj(current.get("hosts")).isEmpty()) net.frognet.ram.RoleFrame.role(role, net.frognet.ram.RoleFrame.secretFromAdminKey(k, role));
-        else net.frognet.ram.RoleFrame.role(null, null);
+        // Role made from the admin key it holds. Every RAM host fdf-app starts for a Role is under the Role's channel.
+        net.frognet.ram.RoleFrame.role(role, net.frognet.ram.RoleFrame.secretFromAdminKey(k, role));
         out("ev", "connected", "role", role, "user", user, "door", door, "build", BUILD);
         deliverState(st);
         startWatch();

@@ -6,7 +6,7 @@
 #   remove DELETE ?op=remove&id=N -> {"ok":true,"removed":0|1}   (needs the fdf-ram with "DELE" in the HTTP front)
 #   rina   POST ?op=rina {"op":"participants"} -> {"ok":true,"participants":[...]}
 # Errors are raised, never swallowed: the caller says what failed.
-import http.client, json, os, socket, sys, urllib.parse, urllib.request
+import http.client, json, os, socket, sys, threading, urllib.parse, urllib.request
 
 API = "/FawcettInnovations.RINA.ram_interface.php"
 HOLD_S = 30.0
@@ -223,13 +223,57 @@ class _Bound(http.client.HTTPConnection):
         self.sock = s
 
 
+_role_sessions, _role_lock = {}, threading.Lock()      # (hostport, role) -> the one session this process has to that RAM
+
+
+def role_of_ram(app):
+    """[EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] the Role to name for an app's RAM on this machine: the app's name
+    when this machine holds the Role's secret (fdf-app made it from the admin key the machine was given), else None.
+    fdf-app starts the app's RAM host by the same test, so the two agree on a machine and across machines that were
+    given the same admin."""
+    import roleframe
+    return app.lower() if app and roleframe.held(app) else None
+
+
 class Ram:
-    def __init__(self, hostport=None, device=None):
+    def __init__(self, hostport=None, device=None, role=None):
+        """role: the Role whose RAM this is (role_of_ram(app)). Its calls then go on one session of this process to
+        that RAM host, under the Role's frame, sealed (fnw1.Session, roleframe.Conn). A RAM host that names its Role
+        answers nothing else: no plain HTTP."""
         self.hostport = hostport or where()
         self.device = device
+        self.role = (role or "").lower()
         self.base = "http://%s%s" % (self.hostport, API)
 
+    def _do_role(self, method, query, body, timeout):
+        import fnw1
+        key = (self.hostport, self.role)
+        with _role_lock:
+            se = _role_sessions.get(key)
+            if se is not None and se.dead:
+                _role_sessions.pop(key, None); se = None
+        try:
+            if se is None:
+                host, port = self.hostport.rsplit(":", 1)
+                se = fnw1.Session(host, int(port), API, role=self.role)
+                with _role_lock:
+                    other = _role_sessions.get(key)
+                    if other is not None and not other.dead:
+                        se.close(); se = other
+                    else:
+                        _role_sessions[key] = se
+            return se.call(method, API + "?" + urllib.parse.urlencode(query), json.dumps(body) if body is not None else "", timeout)
+        except fnw1.Gone as e:
+            with _role_lock:
+                if _role_sessions.get(key) is se:
+                    _role_sessions.pop(key, None)
+            raise RamError("%s %s (under the channel of '%s'): %s" % (method, self.hostport, self.role, e))
+        except fnw1.Refused as e:
+            raise RamError("%s op=%s refused: %s" % (method, query.get("op"), e))
+
     def _do(self, method, query, body=None, timeout=10.0):
+        if self.role:
+            return self._do_role(method, query, body, timeout)
         # [KEEPALIVE_5S_V1] every connection keeps alive, bound to a device or not: a held read on a RAM manager that
         # vanished ends in about 5 s, not when its HTTP timeout runs out (was: urllib, no keepalive -- 40 s)
         return self._do_bound(method, query, body, timeout)
@@ -272,7 +316,8 @@ class Ram:
             q["after"] = after
         if wait_s:
             q["wait_s"] = min(wait_s, HOLD_S)
-        return self._do("GET", q, timeout=10.0 + (wait_s or 0))["cells"]
+        j = self._do("GET", q, timeout=10.0 + (wait_s or 0))
+        return j["cells"] if "cells" in j else j["rows"]             # (a session answers "rows"; the HTTP front, "cells")
 
     def remove(self, row, variable=None, row_id=None):
         """[FAMILY_LOG_V1] remove a cell: a row as read (its service, variable and id), or (service, variable, id). An id

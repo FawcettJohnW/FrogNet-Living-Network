@@ -41,6 +41,7 @@ LIB = os.environ.get("FDF_PY") or os.path.join(os.environ.get("FDF_HOME", "/opt/
 sys.path.insert(0, LIB)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # the add-in ships fnw1.py beside this program
 import fnw1  # noqa: E402
+import fdfram  # noqa: E402
 
 VAR = os.environ.get("FDF_VAR", "/opt/fdf/var")
 import fdf_appram  # noqa: E402  [APP_SERVICES_V1]
@@ -327,7 +328,7 @@ class Writers:
         self.at = hp
 
     def add(self, h, p, w, k):
-        s = fnw1.Session(h, p); self.s[k] = s
+        s = fnw1.Session(h, p, role=fdfram.role_of_ram("openeoc")); self.s[k] = s
         who, pos = w.bags(k)
         s.write("openeoc-who", self.mission, k, who, own=True); s.write("openeoc-pos", self.mission, k, pos, own=True)
         v = w.u[k]
@@ -378,7 +379,7 @@ def main():
         try:
             if now != wr.at:                    # another RAM: every instance's own truth again, there
                 wr.open(now, w)
-                h, p = now.rsplit(":", 1); ms = fnw1.Session(h, p)
+                h, p = now.rsplit(":", 1); ms = fnw1.Session(h, p, role=fdfram.role_of_ram("openeoc"))
                 ms.write("openeoc-mission", "settings", a.mission, {"name": "Seattle metro exercise", "event": "Seattle metro exercise",
                                                                "opPeriod": 1, "by": "openeoc-sim", "sim": True}, wait=True)
                 for name, lat, lng in SAFE_PEOPLE:                  # people who said they are safe (Find someone)
@@ -412,7 +413,7 @@ def main():
             for k, team, text in w.chatter:
                 tr = m.get("openeoc." + team.lower(), "")
                 if tr and k in w.u:
-                    h, p = tr.rsplit(":", 1); ts = fnw1.Session(h, p)
+                    h, p = tr.rsplit(":", 1); ts = fnw1.Session(h, p, role=fdfram.role_of_ram("openeoc"))
                     ts.write("openeoc-team", a.mission, "%s.%d" % (k, stamp), {"from": k, "name": w.u[k]["name"], "team": team, "text": text, "at": stamp // 1000}, wait=True)
                     ts.close()
             for k, tid, bag in w.trs:                                 # [RT_TRANSPORT_V1] the unit's record, on its own session

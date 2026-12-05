@@ -16,7 +16,9 @@
 //     (channel, setting, <role>) IN THAT RAM, on a session of its own, and gives each setting it proves to every
 //     connection it has (sealed_stream::setting). The setting is in the Role's own RAM and moves with it: a RAM on
 //     its own port has its own sockets, its own setting and its own failover, and none of it touches the SystemRam.
-// A program started without the variable links this and does nothing with it: its sockets are as they were.
+// A program with RAMs of more than one Role is started with RIBBIT_CHANNEL_ROLES="host:port=role,host:port=role":
+// the Role of each RAM by its address (the door's one watch over several Roles' RAMs).
+// A program started with neither variable links this and does nothing with it: its sockets are as they were.
 //
 // Nothing is polled. The read is held. When the session it is on ends, the read is taken again when this program
 // next opens a session for the Role (a client that follows its RAM to another machine does exactly that), there.
@@ -24,7 +26,7 @@
 #include <string>
 
 namespace role_channel {
-constexpr const char* BUILD = "role-channel-v1-20261204a";
+constexpr const char* BUILD = "role-channel-v2-20261205a";
 constexpr const char* SERVICE = "channel";
 constexpr const char* SETTING = "setting";
 std::string role();                       // RIBBIT_CHANNEL_ROLE, lower case ("": this program's RAM sockets are as they were)

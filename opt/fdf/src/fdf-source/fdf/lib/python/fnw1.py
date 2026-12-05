@@ -69,24 +69,47 @@ def _exact(sock, n):
 
 
 class Session:
-    def __init__(self, host, port, api=API, timeout=5.0):
-        self.host, self.port, self.api = host, int(port), api
+    def __init__(self, host, port, api=API, timeout=5.0, role=None):
+        """role: [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] the Role whose RAM this is, on a machine that holds the
+        Role's secret: both sockets are then under the Role's frame, sealed from the first byte (roleframe.py). A RAM
+        host that cannot open what this end sent says where the Role is and ends the connection; if that taught this
+        process something, the session is opened once more, from what it now knows. Nothing else is tried."""
+        self.host, self.port, self.api, self.role = host, int(port), api, (role or "").lower()
         self.dead, self._seq, self._wait = None, 0, {}
         self._lock, self._send = threading.Lock(), threading.Lock()
-        tok = secrets.token_hex(8).encode()
-        try:
-            self.req = socket.create_connection((host, self.port), timeout=timeout)
-            self.req.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            self.req.sendall(_frame(MAGIC + bytes([OP_HELLO, len(tok)]) + tok))
-            self.ret = socket.create_connection((host, self.port), timeout=timeout)
-            rt = b"RETURN:" + tok
-            self.ret.sendall(_frame(MAGIC + bytes([OP_HELLO, len(rt)]) + rt))
-            f = _recv(self.ret)
-            if not f or f[:4] != MAGIC or f[4] != OP_HELLO:
-                raise OSError("did not accept the session (no HELLO on the return socket)")
-            self.ret.settimeout(None); self.req.settimeout(None)
-        except OSError as e:
-            raise Gone("%s:%d: %s" % (host, self.port, e))
+        if self.role:
+            import roleframe
+        attempt = 0
+        while True:
+            before = roleframe.learned(self.role) if self.role else 0
+            tok = secrets.token_hex(8).encode()
+            self.req = self.ret = None
+            try:
+                self.req = socket.create_connection((host, self.port), timeout=timeout)
+                self.req.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                if self.role:
+                    self.req = roleframe.Conn(self.req, self.role)
+                self.req.sendall(_frame(MAGIC + bytes([OP_HELLO, len(tok)]) + tok))
+                self.ret = socket.create_connection((host, self.port), timeout=timeout)
+                if self.role:
+                    self.ret = roleframe.Conn(self.ret, self.role)
+                rt = b"RETURN:" + tok
+                self.ret.sendall(_frame(MAGIC + bytes([OP_HELLO, len(rt)]) + rt))
+                f = _recv(self.ret)
+                if not f or f[:4] != MAGIC or f[4] != OP_HELLO:
+                    raise OSError("did not accept the session (no HELLO on the return socket)" + ("; this end's session is under the frame of the Role '%s'" % self.role if self.role else ""))
+                self.ret.settimeout(None); self.req.settimeout(None)
+                break
+            except OSError as e:
+                for s in (self.req, self.ret):
+                    try:
+                        if s is not None: s.close()
+                    except OSError:
+                        pass
+                if self.role and attempt == 0 and roleframe.learned(self.role) != before:
+                    attempt = 1
+                    continue
+                raise Gone("%s:%d: %s" % (host, self.port, e))
         threading.Thread(target=self._replies, daemon=True).start()
 
     def _replies(self):

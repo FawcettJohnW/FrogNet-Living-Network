@@ -161,7 +161,7 @@ std::string Stream::running() {
 namespace {
 struct Registry {
     std::mutex m;
-    std::map<std::string, Under> by_api;
+    std::map<std::string, Under> by_api, by_far;
     std::optional<Under> hosted;
     std::unordered_map<int, std::pair<std::shared_ptr<Stream>, std::string>> by_fd;      // socket -> its stream, its Role
     std::map<std::string, std::optional<channel_frame::Setting>> held;                   // Role -> the setting held
@@ -174,7 +174,9 @@ namespace {
 std::shared_ptr<socket_under::Io> hook_of(int fd) { return of(fd); }
 void hook_detach(int fd) { detach(fd); }
 std::string hook_dialled(int fd, const std::string& api, const std::string& far) {
-    auto u = under_for(api);
+    std::optional<Under> u;
+    { auto& r = reg(); std::lock_guard<std::mutex> g(r.m); auto it = r.by_far.find(far); if (it != r.by_far.end()) u = it->second; }   // the Role of that RAM, when the program named one for its address
+    if (!u) u = under_for(api);
     if (!u) return "";
     auto ss = attach(fd, true, *u, far);
     (void)ss;                                                  // nothing is said to find a key: each end has it
@@ -199,6 +201,8 @@ void keep_proved(const std::string& role, const channel_frame::Setting& p) {
 }
 
 void host(Under u) { fill_hooks(); auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.hosted = std::move(u); }
+
+void under_far(const std::string& far_end, Under u) { fill_hooks(); auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.by_far[far_end] = std::move(u); }
 
 void under(const std::string& api_path, Under u) { fill_hooks(); auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.by_api[api_path] = std::move(u); }
 

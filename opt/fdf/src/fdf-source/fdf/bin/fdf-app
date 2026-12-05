@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-04-r69"   # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-05-r70"   # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -451,12 +451,116 @@ WantedBy=multi-user.target
 """
 
 
+# [THE_DOOR_ASKS_A_ROOT_HELPER_V1] (John, 5 Dec 2026, asked how the web door reaches a sealed RAM: "Root helper".)
+# The door (www/dc/ram.php, www-data) reaches an app's RAM by running the `ram` tool. A sealed RAM needs the Role's
+# secret, which only root reads. So the door asks this helper, over a socket only root and www-data can open, to run
+# `ram` for it. The helper names the Role of each RAM in the request that is an app's RAM this machine holds the
+# secret for, runs /opt/fdf/bin/ram with the door's arguments and nothing else, and hands back what it printed.
+# www-data never reads a secret. One helper on a machine, for every Role on it: the door's one watch spans Roles.
+DOOR_SOCKET = os.environ.get("FDF_DOOR_SOCKET", "/run/fdf/door-ram.sock")
+DOOR_UNIT = "/etc/systemd/system/fdf-door-ram.service"
+DOOR_UNIT_TEXT = """# [THE_DOOR_ASKS_A_ROOT_HELPER_V1] runs /opt/fdf/bin/ram for the web door (www-data), under each Role's channel:
+# www-data never reads a Role's secret. Written by fdf-app (config, install) when it is not there (DOOR_UNIT_TEXT).
+[Unit]
+Description=FD&F: the web door's helper for RAMs under a Role's channel
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/fdf/bin/fdf-app door-helper
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def door_unit_written():
+    """fdf-door-ram.service is there, is this build's text, and runs (written, enabled and started when it is not)"""
+    if os.environ.get("FDF_VAR"):                       # a test's machine: its rig starts the helper itself
+        return
+    try:
+        if open(DOOR_UNIT).read() == DOOR_UNIT_TEXT:
+            return
+    except OSError:
+        pass
+    try:
+        with open(DOOR_UNIT + ".tmp", "w") as f:
+            f.write(DOOR_UNIT_TEXT)
+        os.replace(DOOR_UNIT + ".tmp", DOOR_UNIT)
+    except OSError as e:
+        print("fdf-app: %s could NOT be written (%s): the web door cannot reach a RAM under a Role's channel on this machine" % (DOOR_UNIT, e)); return
+    systemctl("daemon-reload"); systemctl("enable", "--now", "fdf-door-ram.service"); systemctl("restart", "fdf-door-ram.service")
+    print("fdf-app: %s written and started (the web door's helper for RAMs under a Role's channel)" % DOOR_UNIT)
+
+
+def door_helper():
+    """the helper's service: one request a connection. A request is one line of JSON,
+        {"rams": [[app, "host:port"], ...], "ram": "host:port" or "", "args": [the ram tool's arguments]}
+    and the answer is one line of JSON, {"rc": n, "out": n bytes, "err": n bytes}, then those bytes."""
+    import grp, re, socket as so
+    os.makedirs(os.path.dirname(DOOR_SOCKET), exist_ok=True)
+    try: os.unlink(DOOR_SOCKET)
+    except OSError: pass
+    ls = so.socket(so.AF_UNIX, so.SOCK_STREAM)
+    ls.bind(DOOR_SOCKET)
+    try:
+        os.chown(DOOR_SOCKET, 0, grp.getgrnam(os.environ.get("FDF_DOOR_GROUP", "www-data")).gr_gid); os.chmod(DOOR_SOCKET, 0o660)
+    except (KeyError, OSError) as e:
+        os.chmod(DOOR_SOCKET, 0o600)
+        log("door helper: the socket is root's alone (%s): the web door cannot open it" % e)
+    ls.listen(64)
+    log("door helper %s: at %s; runs %s for the web door, each app's RAM under its Role's channel where this machine holds the Role's secret" % (BUILD_TAG, DOOR_SOCKET, os.path.join(BIN, "ram")))
+    addr = re.compile(r"^[0-9.]+:[0-9]+$"); name = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$")
+
+    def one(c):
+        proc = None
+        try:
+            buf = b""
+            while b"\n" not in buf and len(buf) < (1 << 20):
+                d = c.recv(65536)
+                if not d: return
+                buf += d
+            q = json.loads(buf.split(b"\n", 1)[0])
+            args = [str(x) for x in q.get("args") or []]
+            rams = [(str(a), str(w)) for a, w in (q.get("rams") or [])]
+            if not args or any(not name.match(a) or not addr.match(w) for a, w in rams) or (q.get("ram") and not addr.match(q["ram"])):
+                c.sendall(json.dumps({"rc": 2, "out": 0, "err": 0, "why": "not a request this helper runs"}).encode() + b"\n"); return
+            env = dict(os.environ)
+            roles = ["%s=%s" % (w, a.lower()) for a, w in rams if os.path.exists(os.path.join(CHANNEL_SECRETS, a.lower()))]
+            if roles: env["RIBBIT_CHANNEL_ROLES"] = ",".join(roles)
+            if q.get("ram"): env["RINA_RAM"] = q["ram"]
+            proc = subprocess.Popen([os.path.join(BIN, "ram")] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+            gone = threading.Event()
+
+            def watch_the_door():                       # the door went away (its page closed): the tool is ended
+                try:
+                    while c.recv(1): pass
+                except OSError: pass
+                if not gone.is_set() and proc.poll() is None: proc.kill()
+            threading.Thread(target=watch_the_door, daemon=True).start()
+            out, err = proc.communicate()
+            gone.set()
+            c.sendall(json.dumps({"rc": proc.returncode, "out": len(out), "err": len(err)}).encode() + b"\n" + out + err)
+        except (OSError, ValueError) as e:
+            log("door helper: a request ended (%s)" % e)
+        finally:
+            if proc is not None and proc.poll() is None: proc.kill()
+            try: c.close()
+            except OSError: pass
+
+    while True:
+        c, _ = ls.accept()
+        threading.Thread(target=one, args=(c,), daemon=True).start()
+
+
 def systemctl(*a):
     return subprocess.run(["systemctl"] + list(a), capture_output=True, text=True)
 
 
 def unit_written():
     """fdf-app@.service is there and is this build's text (written, and systemd told, when it is not)"""
+    door_unit_written()
     try:
         if open(UNIT).read() == UNIT_TEXT:
             return
@@ -1280,11 +1384,9 @@ def status(app):
                     print("  machines offer it and none is named: the election has not run, or its result has not been written here (the tunnel daemon and the merge on this machine)")
             except Exception as e:
                 print("  the SystemRam was not read (%s): this machine cannot see who offers it" % e)
-        if at and under_channel(os.path.join(BIN, (mine.get("hosts") or {}).get(r) or "fdf-ram")) and os.path.exists(os.path.join(CHANNEL_SECRETS, app.lower())):
-            print("  its connections are under the Role's channel (sealed): its own statistics are in its log, %s" % os.path.join(VAR, "app-%s-%s.log" % (app, r)))
-        elif at:
+        if at:
             try:
-                for c in fdfram.Ram(at).read(app, "stats"):
+                for c in fdfram.Ram(at, role=fdfram.role_of_ram(app) if under_channel(os.path.join(BIN, (mine.get("hosts") or {}).get(r) or "fdf-ram")) else None).read(app, "stats"):
                     if not c.get("gone") and isinstance(c.get("bag"), dict):
                         print("  " + json.dumps(c["bag"], sort_keys=True))
             except Exception as e:   # the RAM host did not answer: said, and the rest is still shown
@@ -1558,6 +1660,8 @@ def place(app, ram, machine, given_admin):
 
 
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "door-helper":
+        return door_helper()
     if len(argv) >= 5 and argv[1] == "place":
         given = [argv[i + 1] for i, x in enumerate(argv[:-1]) if x == "--admin"]
         return place(argv[2], argv[3], argv[4], given[0] if given else "")

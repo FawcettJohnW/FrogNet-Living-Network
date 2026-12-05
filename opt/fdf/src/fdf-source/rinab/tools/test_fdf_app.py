@@ -172,6 +172,12 @@ def hosts():
     try: return {l.split()[1]: l.split()[0] for l in open(HOSTS) if len(l.split()) >= 2}
     except OSError: return {}
 def answers(hp):
+    # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] an app's RAM host is under its Role's channel and answers nothing
+    # plain: it is asked on a session under the Role whose secret this rig's machines hold, whichever Role's RAM it is
+    for role in sorted(os.listdir(os.environ["FROGNET_CHANNEL_SECRETS"])) if os.path.isdir(os.environ["FROGNET_CHANNEL_SECRETS"]) else []:
+        try:
+            if fdfram.Ram(hp, role=role).version(timeout=2): return True
+        except Exception: pass
     try: return bool(fdfram.Ram(hp).version(timeout=2))
     except Exception: return False
 def wait_for(pred, limit=15.0):

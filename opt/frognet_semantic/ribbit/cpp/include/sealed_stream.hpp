@@ -96,6 +96,10 @@ private:
 struct Under { std::string role, fnid, secrets = channel_frame::DEFAULT_SECRETS; Stream::Say say = nullptr; };
 void under(const std::string& api_path, Under u);                    // the client's RAM connections for this API path
 std::optional<Under> under_for(const std::string& api_path);
+// [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] a program with RAMs of more than one Role (the door's one watch over
+// several Roles' RAMs) names the Role of each RAM by its address, "host:port". An address named here comes before
+// the API path's Role.
+void under_far(const std::string& far_end, Under u);
 void host(Under u);                                                  // a host: what its accepted connections are under
 std::shared_ptr<Stream> attach(int fd, bool opener, const Under& u, const std::string& far_end);
 std::shared_ptr<Stream> of(int fd);                                  // null: this socket is read and written as it is

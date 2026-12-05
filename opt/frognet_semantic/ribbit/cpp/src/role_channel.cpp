@@ -35,7 +35,27 @@ struct State {
     std::optional<channel_frame::Setting> held;
     std::atomic<unsigned long long> changes{0};
 };
-State& st() { static State* s = new State; return *s; }   // (never destroyed: threads read it until the process ends)
+// one for each Role this process has RAM connections of (never destroyed: threads read them until the process ends)
+State& st(const std::string& r) {
+    static std::mutex m; static std::map<std::string, State*>* all = new std::map<std::string, State*>;
+    std::lock_guard<std::mutex> g(m);
+    auto it = all->find(r);
+    if (it == all->end()) it = all->emplace(r, new State).first;
+    return *it->second;
+}
+// RIBBIT_CHANNEL_ROLES="host:port=role,host:port=role": the Role of each RAM this program talks to, by its address
+std::string role_at(const std::string& far) {
+    const char* e = std::getenv("RIBBIT_CHANNEL_ROLES");
+    if (!e || !*e) return "";
+    const std::string all = e;
+    for (size_t i = 0; i < all.size(); ) {
+        size_t j = all.find(',', i); if (j == std::string::npos) j = all.size();
+        const std::string one = all.substr(i, j - i); const size_t eq = one.find('=');
+        if (eq != std::string::npos && one.substr(0, eq) == far) { std::string r = one.substr(eq + 1); std::transform(r.begin(), r.end(), r.begin(), [](unsigned char c) { return char(std::tolower(c)); }); return r; }
+        i = j + 1;
+    }
+    return "";
+}
 thread_local bool t_the_watch = false;              // this thread is the watch: its own session does not move the watch
 
 // What the frame says of itself names the setting's number. The number is not said here: no log carries it.
@@ -79,7 +99,7 @@ std::map<std::string, std::string> fields_of(const frogram::Json& v) {
 }
 
 void take(const std::string& r, const std::map<std::string, std::string>& fields) {
-    auto& s = st();
+    auto& s = st(r);
     const channel_frame::Taken t = channel_frame::take_setting(r, fields, secrets_dir());
     std::optional<channel_frame::Setting> was;
     { std::lock_guard<std::mutex> g(s.m); was = s.held; }
@@ -93,10 +113,9 @@ void take(const std::string& r, const std::map<std::string, std::string>& fields
     sealed_stream::setting(r, t.setting);
 }
 
-void watch() {
+void watch(std::string r) {
     t_the_watch = true;
-    auto& s = st();
-    const std::string r = role();
+    auto& s = st(r);
     uint64_t seen = 0;
     for (;;) {
         std::string host, api; int port = 0;
@@ -127,15 +146,15 @@ void watch() {
     }
 }
 
-void point_at(const std::string& api, const std::string& host, int port) {
-    auto& s = st();
+void point_at(const std::string& r, const std::string& api, const std::string& host, int port) {
+    auto& s = st(r);
     bool start = false;
     {
         std::lock_guard<std::mutex> g(s.m);
         s.api = api; s.host = host; s.port = port; s.opened++;
         if (!s.watching) { s.watching = true; start = true; }
     }
-    if (start) std::thread(watch).detach();
+    if (start) std::thread(watch, r).detach();
     s.cv.notify_all();
 }
 
@@ -182,22 +201,23 @@ void host_starting(const std::string& r) {
 }
 void host_listening(const std::string& r, const std::string& api, const std::string& host, int port) {
     sealed_stream::under(api, under_of(r));                        // its own read of the setting, in its own memory
-    point_at(api, host, port);
+    point_at(r, api, host, port);
     const char* f = std::getenv("RIBBIT_CHANNEL_SETTING_FILE");
     if (f && *f) std::thread(file_to_memory, r, api, host, port, std::string(f)).detach();
 }
 void session_opening(const std::string& api, const std::string& host, int port) {
     if (t_the_watch) return;
-    const std::string r = role();
+    const std::string far = host + ":" + std::to_string(port);
+    const std::string by_address = role_at(far);
+    const std::string r = by_address.empty() ? role() : by_address;
     if (r.empty()) return;
-    auto& s = st();
+    auto& s = st(r);
     bool first = false;
     { std::lock_guard<std::mutex> g(s.m); if (!s.named) { s.named = true; first = true; } }
-    if (first) {
-        if (!sealed_stream::under_for(api)) sealed_stream::under(api, under_of(r));
-        say("this program's RAM sessions for " + api + " are the Role '" + r + "': each is under the Role's frame from its first byte");
-    }
-    point_at(api, host, port);
+    if (!by_address.empty()) sealed_stream::under_far(far, under_of(r));
+    else if (first && !sealed_stream::under_for(api)) sealed_stream::under(api, under_of(r));
+    if (first) say("this program's RAM sessions for the Role '" + r + "' are under the Role's frame from the first byte");
+    point_at(r, api, host, port);
 }
 
 const int filled = [] {
@@ -213,7 +233,7 @@ std::string role() {
     std::transform(r.begin(), r.end(), r.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     return r;
 }
-std::string held() { auto& s = st(); std::lock_guard<std::mutex> g(s.m); return words(s.held); }
-unsigned long long changes() { return st().changes.load(); }
+std::string held() { auto& s = st(role()); std::lock_guard<std::mutex> g(s.m); return words(s.held); }
+unsigned long long changes() { return st(role()).changes.load(); }
 
 }   // namespace role_channel
