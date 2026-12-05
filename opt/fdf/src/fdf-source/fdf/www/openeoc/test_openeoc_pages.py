@@ -139,7 +139,12 @@ up = {}
 def member_env(post):
     R = T + "/" + post
     return dict(os.environ, RINA_RAM=via[post].addr, FDF_HOSTS=R + "/etc/hosts", FDF_FACTS=R + "/facts.json", FDF_VAR=R, FDF_APPS=R + "/apps",
-                FDF_BIN=T + "/bin", FDF_PY=os.path.join(FDF, "lib", "python"), FDF_NAME="post-" + post)
+                FDF_BIN=T + "/bin", FDF_PY=os.path.join(FDF, "lib", "python"), FDF_NAME="post-" + post,
+                # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] each post is given the Role's admin, so it holds the Role's
+                # secret (its own directory) and the app's RAM is under the Role's channel; [THE_DOOR_ASKS_A_ROOT_HELPER_V1]
+                # the post's door reaches that RAM through the post's helper
+                FROGNET_CHANNEL_SECRETS=R + "/channel_secrets", FDF_DOOR_SOCKET=R + "/door-ram.sock", FDF_DOOR_GROUP=__import__("grp").getgrgid(os.getgid()).gr_name,
+                FROGNET_GUID_FILE=R + "/fnid", FROGNET_CORE=CORE)
 def session(post):                # the member's session as its unit runs it (fdf-join: Restart=always)
     up[post] = True
     def run():
@@ -157,12 +162,15 @@ for i, name in enumerate(("A", "B"), start=1):
                "capability": {"mem_total_kb": 8_000_000 if name == "A" else 4_000_000, "cores": 4}}, open(R + "/facts.json", "w"))
     if name == "A":       # the app's first install, at A; B installs it from its one configuration tuple
         subprocess.run([os.path.join(FDF, "bin", "fdf-app"), "config", "openeoc", "general,hospitals",
-                        "--role", "hospitals", "--role", "eoc:default", "--user", "kim:kim-pw=hospitals", "--user", "lee:lee-pw=hospitals"], env=member_env(name), check=True, stdout=subprocess.DEVNULL)
+                        "--role", "hospitals", "--role", "eoc:default", "--user", "kim:kim-pw=hospitals", "--user", "lee:lee-pw=hospitals", "--admin", "boss:boss-pw"], env=member_env(name), check=True, stdout=subprocess.DEVNULL)
     else:
-        subprocess.run([os.path.join(FDF, "bin", "fdf-app"), "install", "openeoc"], env=dict(member_env(name), FDF_APP_RESTART="true"), check=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        subprocess.run([os.path.join(FDF, "bin", "fdf-app"), "install", "openeoc", "--admin", "boss:boss-pw"], env=dict(member_env(name), FDF_APP_RESTART="true"), check=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
     session(name)
     procs.append(subprocess.Popen([os.path.join(FDF, "bin", "fdf-app"), "serve", "openeoc"], env=member_env(name),
                                   stdout=open(R + "/app.log", "w"), stderr=subprocess.STDOUT))
+    open(R + "/fnid", "w").write("fnid-post-%s\n" % name)
+    procs.append(subprocess.Popen([os.path.join(FDF, "bin", "fdf-app"), "door-helper"], env=member_env(name),
+                                  stdout=open(R + "/door-helper.log", "w"), stderr=subprocess.STDOUT))
     post309[name] = post309_start(name)
     shutil.copytree(HERE, R + "/www/openeoc", ignore=shutil.ignore_patterns("*.py", "*.mjs", "__pycache__"))
     shutil.copytree(VL, R + "/www/vendor/leaflet")
@@ -173,8 +181,12 @@ for i, name in enumerate(("A", "B"), start=1):
     open(R + "/fdf.env", "w").write("export FDF_BIN=%s/bin FDF_VAR=%s RINA_RAM=%s FDF_HOSTS=%s FROGNET_CORE=%s\n" % (T, R, via[name].addr, R + "/etc/hosts", CORE))
     p = free(); posts[name] = "127.0.0.1:%d" % p
     # PHP_CLI_SERVER_WORKERS: the built-in server is one process otherwise, and a held read would hold every page
-    procs.append(subprocess.Popen(["php", "-S", "127.0.0.1:%d" % p, "-t", R + "/www"], env=dict(os.environ, PHP_CLI_SERVER_WORKERS="16"),
+    procs.append(subprocess.Popen(["php", "-S", "127.0.0.1:%d" % p, "-t", R + "/www"], env=dict(os.environ, PHP_CLI_SERVER_WORKERS="16", FDF_DOOR_SOCKET=R + "/door-ram.sock"),
                                   stdout=subprocess.DEVNULL, stderr=open(T + "/php-%s.log" % name, "w")))
+def app_ram(at):
+    """the app's RAM, as a member of the Role reads it: on a session under the Role's channel (post A's secret)"""
+    os.environ["FROGNET_CHANNEL_SECRETS"] = T + "/A/channel_secrets"
+    return fdfram.Ram(at, role="openeoc")
 def map_of(post):
     """where the post's door finds each AppRam: its AppHost in the post's /etc/hosts, its port in the configuration"""
     try:
@@ -293,7 +305,7 @@ try:
             if mark_on(b, 0) == "!": ok3 = True; break
             time.sleep(0.02)
         e0 = a.get_attribute("#rows tr:nth-child(1)", "data-i")
-        cells = [c for c in fdfram.Ram(map_of("A")["openeoc.general"]).read("openeoc-handled", "26-0142") if (c.get("bag") or {}).get("entry") == e0]
+        cells = [c for c in app_ram(map_of("A")["openeoc.general"]).read("openeoc-handled", "26-0142") if (c.get("bag") or {}).get("entry") == e0]
         check(ok3 and len(cells) == 2 and len({c["bag"]["by"] for c in cells}) == 2,
               "7 A marked it too: ! on B in %d ms; the RAM holds one mark cell per handler: %s"
               % ((time.time() - t0) * 1000, sorted((c["bag"]["by"], c["bag"]["mark"]) for c in cells)))
@@ -363,10 +375,10 @@ try:
         ok_r = wait_rows(b, n_before, 20); n_own = sum(1 for x in rows(b) if x[7] == "scribe-b")
         recs, t1 = [], time.time()
         while time.time() - t1 < 15:
-            recs = [c["bag"] for c in fdfram.Ram(map_of("B")["openeoc.general"]).read("fdf-app", "device")]
+            recs = [c["bag"] for c in app_ram(map_of("B")["openeoc.general"]).read("fdf-app", "device")]
             if any(r.get("station") == "laptop-b" and r.get("role") == "hospitals" for r in recs): break
             time.sleep(0.1)
-        on_region = [c["bag"]["station"] for c in fdfram.Ram(map_of("A")["openeoc.general"]).read("fdf-app", "device")]
+        on_region = [c["bag"]["station"] for c in app_ram(map_of("A")["openeoc.general"]).read("fdf-app", "device")]
         check(any(r.get("station") == "laptop-b" and r.get("role") == "hospitals" for r in recs) and "phone" in on_region,
               "11 [APP_ACCESS_V1] the devices' own access records: B's written again in its side's general AppRam (%s); A's has %s"
               % ([(r["station"], r["role"]) for r in recs], sorted(set(on_region))))
@@ -437,8 +449,8 @@ try:
         a_dm = tab(ma, "dm")
         send(mb, "@", "hospitals: two beds at St. Mark")
         t3 = until(lambda: "hospitals: two beds at St. Mark" in tab(mf, "team"))
-        hosp = fdfram.Ram(map_of("A")["openeoc.hospitals"]).read("openeoc-team", "26-0142")
-        gen = fdfram.Ram(map_of("A")["openeoc.general"]).read("openeoc-team", "26-0142")
+        hosp = app_ram(map_of("A")["openeoc.hospitals"]).read("openeoc-team", "26-0142")
+        gen = app_ram(map_of("A")["openeoc.general"]).read("openeoc-team", "26-0142")
         check(t1 is not None and t2 is not None and "B: water at the trailhead?" not in a_dm and t3 is not None
               and [c["bag"]["text"] for c in hosp] == ["hospitals: two beds at St. Mark"] and gen == [],
               "14 messages: announcement on B and the phone in %s s; the phone's DM on B in %s s, not in A's direct list (%s); "
