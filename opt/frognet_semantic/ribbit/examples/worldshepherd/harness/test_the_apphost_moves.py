@@ -151,7 +151,7 @@ for n in ("control", "system"): threading.Thread(target=watch, args=(n,), daemon
 
 members = {}
 def env_of(n):
-    return dict(os.environ, FDF_HOSTS=HOSTS, FDF_FACTS=T + "/%s/facts.json" % n, FDF_VAR=T + "/" + n, FDF_APPS=T + "/%s/apps" % n,
+    return dict(os.environ, FDF_HOSTS=HOSTS, FDF_FACTS=T + "/%s/facts.json" % n, FDF_VAR=T + "/" + n, FDF_APPS=T + "/%s/apps" % n, FROGNET_CHANNEL_SECRETS=T + "/%s/channel_secrets" % n,
                 FDF_BIN=T + "/bin", FDF_APP_RESTART="true")
 for n in "abcd":
     d = T + "/" + n; os.makedirs(d + "/apps")
@@ -172,7 +172,11 @@ def hosts():
     try: return {l.split()[1]: l.split()[0] for l in open(HOSTS) if len(l.split()) >= 2}
     except OSError: return {}
 def answers(hp):
-    try: fdfram.Ram(hp).read("worldshepherd", "sara"); return True      # a read: what every RAM host answers (op=rina is fdf-ram's region's)
+    # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] the RAM host takes no plain connection: the read is on a session
+    # under the Role's frame, as machine a (which holds the Role's secret, made from the admin key it was given)
+    code = ("import sys; sys.path[:0]=%r; import ribbit; m=ribbit.Memory(%r,%d,%r); m.read('worldshepherd','sara'); print('ANSWERED')"
+            % ([os.path.join(HERE, "lib")], hp.split(":")[0], int(hp.split(":")[1]), fdfram.API))
+    try: return "ANSWERED" in subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30, env=dict(env_of("a"), RIBBIT_CHANNEL_ROLE="worldshepherd")).stdout
     except Exception: return False
 def wait_for(pred, limit=15.0):
     t0 = time.monotonic()
@@ -204,7 +208,7 @@ try:
           "1 the service: one configuration tuple (%s); %sHost.frognet elected on c and worldshepherd-ram answering at %s (%.0f ms)" % (APP, APP, w0, dt * 1000))
 
     # ---- three SARAs on node a: they find the RAM as fdf_appram does (this hosts file, a's copy of the configuration)
-    os.environ.update(FDF_HOSTS=HOSTS, FDF_APPS=T + "/a/apps", FDF_VAR=T + "/a")
+    os.environ.update(FDF_HOSTS=HOSTS, FDF_APPS=T + "/a/apps", FDF_VAR=T + "/a", FROGNET_CHANNEL_SECRETS=T + "/a/channel_secrets")
     sys.path[:0] = [HERE, os.path.join(HERE, "lib"), A.sara]
     import ribbit_claim_store as S  # noqa: E402
     issuer, winner, loser = (S.RibbitClaimStore(name=n) for n in ("issuer", "winner", "loser"))

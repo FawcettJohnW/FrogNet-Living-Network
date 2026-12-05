@@ -47,7 +47,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BUILD = "channel-admin-v10-20261204a"   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] state
+BUILD = "channel-admin-v11-20261204b"   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] state
 PROTOCOLS = ("tcp", "chorus", "openqasm")
 
 
@@ -411,12 +411,23 @@ def cmd_state(a) -> int:
     return 0
 
 
+def cmd_setting(a) -> int:
+    """[EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] one line of JSON: the Role's setting as the network holds it, the
+    tuple as its Admin wrote it (its check with it). fdf-app gives it to the Role's RAM host on this machine, which
+    puts it in its own memory for the clients of that RAM. {} when there is none."""
+    v = dict(settings().get(a.role.lower()) or {})
+    v.pop("ts", None)
+    print(json.dumps({"setting": v}, sort_keys=True))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="The Admin's acts on a Role's channel (%s)." % BUILD)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("secret"); p.add_argument("role"); p.set_defaults(fn=cmd_secret)
     p = sub.add_parser("show"); p.add_argument("role", nargs="?", default=""); p.set_defaults(fn=cmd_show)
     p = sub.add_parser("state"); p.add_argument("role"); p.set_defaults(fn=cmd_state)
+    p = sub.add_parser("setting"); p.add_argument("role"); p.set_defaults(fn=cmd_setting)
     p = sub.add_parser("set"); p.add_argument("role")
     p.add_argument("--protocol", choices=PROTOCOLS)
     p.add_argument("--seal", action="store_true"); p.add_argument("--unseal", action="store_true")

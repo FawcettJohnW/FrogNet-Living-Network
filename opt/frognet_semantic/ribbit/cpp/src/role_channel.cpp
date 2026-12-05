@@ -18,6 +18,10 @@
 #include <optional>
 #include <thread>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/inotify.h>
+#endif
+#include <cerrno>
 
 namespace role_channel {
 namespace {
@@ -135,6 +139,42 @@ void point_at(const std::string& api, const std::string& host, int port) {
     s.cv.notify_all();
 }
 
+// ---- a host: the Role's setting, from the file whoever started it keeps, into its own memory
+// fdf-app keeps the Role's setting as the network holds it in the file RIBBIT_CHANNEL_SETTING_FILE names, and writes
+// the file again when the Role's Admin changes the setting. This writes what the file holds into this RAM as
+// (channel, setting, <role>): once when the host starts, and each time the file is written (inotify: the event).
+// Every client of this RAM holds a read on that tuple, and so does this host, so each proves it and switches.
+void file_to_memory(std::string r, std::string api, std::string host, int port, std::string path) {
+#ifdef __linux__
+    t_the_watch = true;
+    const size_t sl = path.rfind('/');
+    const std::string dir = sl == std::string::npos ? "." : path.substr(0, sl), name = sl == std::string::npos ? path : path.substr(sl + 1);
+    const int in = inotify_init1(IN_CLOEXEC);
+    if (in < 0 || inotify_add_watch(in, dir.c_str(), IN_CLOSE_WRITE | IN_MOVED_TO) < 0) { say("the directory of " + path + " could not be watched: the Role's setting is not taken from that file"); return; }
+    std::string last;
+    try {
+        frogram::Session se(host, port, api);
+        frogram::Memory mem(se, api);
+        for (;;) {
+            std::string text;
+            if (FILE* f = std::fopen(path.c_str(), "rb")) { char b[4096]; size_t n; while ((n = std::fread(b, 1, sizeof b, f)) > 0) text.append(b, n); std::fclose(f); }
+            if (!text.empty() && text != last) {
+                try { (void)frogram::Json::parse(text); mem.write(SERVICE, SETTING, r, text); last = text; say("the setting of '" + r + "' as " + path + " holds it is in this memory now"); }
+                catch (const frogram::Refused& e) { say(path + " does not hold a setting (" + e.what() + "): nothing is written"); }
+            }
+            for (bool mine = false; !mine; ) {                       // held: until that file is written
+                alignas(inotify_event) char buf[4096];
+                const long n = ::read(in, buf, sizeof buf);
+                if (n <= 0) { if (errno == EINTR) continue; say("the watch on " + dir + " ended: the Role's setting is no longer taken from " + path); return; }
+                for (long o = 0; o < n; ) { auto* ev = reinterpret_cast<inotify_event*>(buf + o); if (ev->len && name == ev->name) mine = true; o += long(sizeof(inotify_event)) + ev->len; }
+            }
+        }
+    } catch (const std::exception& e) { say(std::string("the session that writes the Role's setting into this memory ended (") + e.what() + ")"); }
+#else
+    (void)r; (void)api; (void)host; (void)port; (void)path;
+#endif
+}
+
 // ---- what the RAM host and the client call (socket_under.hpp)
 void host_starting(const std::string& r) {
     sealed_stream::host(under_of(r));
@@ -143,6 +183,8 @@ void host_starting(const std::string& r) {
 void host_listening(const std::string& r, const std::string& api, const std::string& host, int port) {
     sealed_stream::under(api, under_of(r));                        // its own read of the setting, in its own memory
     point_at(api, host, port);
+    const char* f = std::getenv("RIBBIT_CHANNEL_SETTING_FILE");
+    if (f && *f) std::thread(file_to_memory, r, api, host, port, std::string(f)).detach();
 }
 void session_opening(const std::string& api, const std::string& host, int port) {
     if (t_the_watch) return;
