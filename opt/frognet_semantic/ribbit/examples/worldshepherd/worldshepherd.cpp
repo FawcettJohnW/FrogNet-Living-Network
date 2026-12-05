@@ -1,3 +1,5 @@
+// Copyright (C) 2016-2026 Fawcett Innovations LLC
+// SPDX-License-Identifier: GPL-2.0-only
 // worldshepherd.cpp -- [WORLDSHEPHERD_ON_THE_SESSION_V1] WorldShepherd's session client, as a C interface (libworldshepherd.so / worldshepherd.dll) over
 // this tree's own session client, frogram::Session: one permanent FNW1 connection per region, semantically
 // compressed, the same client fdf-client uses. Python reaches it through ctypes (ribbit.py).

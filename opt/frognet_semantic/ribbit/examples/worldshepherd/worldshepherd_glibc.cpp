@@ -1,3 +1,5 @@
+// Copyright (C) 2016-2026 Fawcett Innovations LLC
+// SPDX-License-Identifier: GPL-2.0-only
 // worldshepherd_glibc.cpp -- [WORLDSHEPHERD_GLIBC_2_35_V1] lets libworldshepherd.so run on glibc 2.35 (Ubuntu 22.04, the droplet).
 // glibc 2.38's headers send strtol/strtoul to their C23 versions (__isoc23_*) whenever _GNU_SOURCE is on, which g++
 // always sets; those exist only in glibc 2.38+. For base-10/16 parsing of our own wire text the two behave the same

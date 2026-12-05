@@ -499,3 +499,40 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
 7. When the cause is not known, say so, instrument, and run until it shows.
 8. The incumbent's tests judge the work. A failing test after a rule change means the test changes.
 9. No call, read or write, may grow with everything so far. No number of seconds may stand for "it has stopped".
+
+## 33. Removing the 5-second limits from a RAM socket, with nothing in their place (5 Dec 2026): taken back
+
+**The rule it was for.** John Fawcett, 4 Dec 2026: "The only way the RAM goes down is a closed socket, as in a socket
+error. Just being slow is not an error." Every RAM socket, at both ends (`ribbit/cpp/src/ram_host.cpp`, `serve`;
+`ribbit/cpp/src/frogram.cpp`, the connect), sets TCP keepalive (idle 2 s, 3 probes 1 s apart) and
+`TCP_USER_TIMEOUT` 5000 ms (`[KEEPALIVE_5S_V1]`). On 5 Dec, in a 4,000,000-ticket run on his nodes, New-York-2's
+session to a RAM host that was up was closed by the far end after lots of 4.9 s on a 150 to 300 ms path.
+
+**What was tried.** Both settings were deleted at both ends (commit 9866a0cb).
+
+**What happened.** The full simulator failed 3 of 46 tiers: `admin_state_tier --run all` ("while Seattle3B is away
+... NOT every end is on it after 20 s"), `roles_exercise_tier --step system`, and with them the split-and-merge
+checks. In those tiers a machine goes away without closing its sockets. With the limits gone, nothing told the other
+ends the machine was gone: their sockets stayed open and they waited. With the limits restored (commit reverting
+9866a0cb) the same two tiers passed, 28 of 28 and 21 of 21.
+
+**What this means for whoever does it next.** The limit cannot simply be deleted. It is the only thing that ends a
+session to a machine that vanished. To meet the rule, replace it with the platform's own event: a machine whose
+capability tuple is gone from the SystemRam has its sessions closed (the RAM host must be told, by `fdf-app`, which
+machines are gone; a client must leave a RAM host when the SystemRam says the RAM is served elsewhere). Then remove
+the socket limits. Do not remove them first.
+
+## 34. Saying a failover as runs and bitmaps (5 Dec 2026): taken out
+
+A parallel session rewrote the reassert after a RAM loss (commit dfc6f681): a creator said its issuance as a run
+`{run, base, count, exp}` (`op=run`) and each SARA said its wins as a bitmap over the run's index (`op=won`), with
+every ticket's id and digest regenerated from `(run, k)`. It was taken out (commit c6be317a) for three reasons read
+in the code. (1) The derivation is the race harness's (`harness/race.py`, `ticket_ids`: `<run>-<k>-<hash>`).
+Brandon Davis's SARA makes ticket ids with `secrets.token_hex(24)` (`connector_ticket_lifecycle.py`): random, with
+no run and no index, so `_run_and_k` raised on the first real ticket. (2) A set carried one expiry, one creator and
+one claim time, so tickets that differed were said wrong: `harness/test_the_ram_moves_during_a_run.py` failed, with
+none of the won tickets standing consumed in the new memory. (3) A bitmap is small only because the harness's ids can
+be regenerated; real tickets would cross at full size, so the race would measure what production never does.
+The goal stands (John Fawcett, 5 Dec 2026: "on split, the RAM does not need to reassert the world"). The way to it is
+to say fewer tickets: each won ticket once, by its winner; the creator only for a winner whose machine is gone.
+The rename from the same session was kept: the session library is `libworldshepherd.so`.
