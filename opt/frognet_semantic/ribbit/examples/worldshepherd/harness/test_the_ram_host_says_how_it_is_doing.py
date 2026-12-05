@@ -14,7 +14,7 @@ stats cell, (worldshepherd, stats, <its address>), in its own memory: the base's
 import json, os, subprocess, sys, threading, time
 H = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [H, os.path.join(H, "lib"), os.path.join(H, "harness")]
-os.environ.setdefault("KARTRAM_LIB", os.path.join(H, "lib"))
+os.environ.setdefault("WORLDSHEPHERD_LIB", os.path.join(H, "lib"))
 T = os.path.abspath(os.path.join(H, "../../../.."))
 sys.path.insert(0, os.path.join(T, "fdf/src/fdf-source/fdf/lib/python"))
 import fdfram  # noqa: E402

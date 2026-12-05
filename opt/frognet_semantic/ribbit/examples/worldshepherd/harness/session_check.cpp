@@ -15,7 +15,7 @@
  *                                                             *
  *  See COPYRIGHT and LICENSE at the root of this tree.        *
  **************************************************************/
-// session_check.cpp -- the session library itself (libkartram.so, as a SARA's Python loads it), exercised from C++
+// session_check.cpp -- the session library itself (libworldshepherd.so, as a SARA's Python loads it), exercised from C++
 // so it can be run on a machine type that has no Python here: under emulation, for aarch64.
 //   session_check HOST PORT API TICKETS CLAIMANTS
 // One session issues TICKETS tickets; CLAIMANTS sessions each claim every one of them, a thread a claim, all at once.

@@ -31,10 +31,10 @@
                     ["harness/scenario_from_logs.py", "harness/scenario_from_logs.py"],
                     ["node/worldshepherd", "node/worldshepherd", "755"], ["node/install.sh", "node/install.sh", "755"],
                     ["node/NODE.md", "node/NODE.md"], ["admin/splash.svg", "admin/splash.svg"],
-                    ["node/{arch}/libkartram.so", "lib/libkartram.so"]],
+                    ["node/ribbit.py", "lib/ribbit.py", "644"],
+                    ["node/{arch}/libworldshepherd.so", "lib/libworldshepherd.so"]],
           "root": [["node/{arch}/worldshepherd-ram", "opt/fdf/bin/worldshepherd-ram", "755"]],
           "base": [["fdf/bin/fdf-app", "opt/fdf/bin/fdf-app", "755"],
-                   ["fdf/lib/python/fdf_role.py", "opt/fdf/lib/python/fdf_role.py", "644"],
-                   ["rinab/kart/ribbit.py", "opt/frognet_semantic/ribbit/examples/worldshepherd/lib/ribbit.py", "644"]],
+                   ["fdf/lib/python/fdf_role.py", "opt/fdf/lib/python/fdf_role.py", "644"]],
           "more": "node/pack-more.sh"}
 }

@@ -291,7 +291,7 @@ try:
     # runs it (no address: the RAM found and followed), with the memory replaced while the claims are in flight.
     race = os.path.join(HERE, "harness", "race.py")
     renv = dict(os.environ, PYTHONPATH=os.pathsep.join([HERE, os.path.join(HERE, "lib"), os.path.join(HERE, "harness"), A.sara, os.environ.get("PYTHONPATH", "")]),
-                KARTRAM_LIB=os.path.join(HERE, "lib"))
+                WORLDSHEPHERD_LIB=os.path.join(HERE, "lib"))
     def a_race(tag, tickets, break_it):
         cl = [subprocess.Popen([sys.executable, race, "claimant", "--name", "%s%d" % (tag, i)], env=renv, stdout=subprocess.DEVNULL, stderr=open(T + "/race-%s-claimant-%d.log" % (tag, i), "w"))
               for i in range(3)]

@@ -14,7 +14,7 @@ The path stops carrying while the SARA is claiming; the RAM host is never stoppe
 import io, os, re, socket, subprocess, sys, threading, time, contextlib
 H = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [H, os.path.join(H, "lib"), os.path.join(H, "harness")]
-os.environ.setdefault("KARTRAM_LIB", os.path.join(H, "lib"))
+os.environ.setdefault("WORLDSHEPHERD_LIB", os.path.join(H, "lib"))
 FAILS = []
 def check(ok, what):
     print(("PASS  " if ok else "FAIL  ") + what, flush=True)

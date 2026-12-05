@@ -154,11 +154,11 @@ each side; what follows is the same thing by hand.
 On every machine that takes part (add `--name Seattle7` to see the node in each line), with `RAM=` what
 `fdf-app where worldshepherd general` prints:
 
-    KARTRAM_LIB=$PWD/lib PYTHONPATH=$PWD/harness:$PWD:$PWD/lib:$SARA python3 harness/race.py claimant $RAM
+    WORLDSHEPHERD_LIB=$PWD/lib PYTHONPATH=$PWD/harness:$PWD:$PWD/lib:$SARA python3 harness/race.py claimant $RAM
 
 Then on one machine:
 
-    KARTRAM_LIB=$PWD/lib PYTHONPATH=$PWD/harness:$PWD:$PWD/lib:$SARA python3 harness/race.py controller $RAM --claimants N --tickets 400 --store memory
+    WORLDSHEPHERD_LIB=$PWD/lib PYTHONPATH=$PWD/harness:$PWD:$PWD/lib:$SARA python3 harness/race.py controller $RAM --claimants N --tickets 400 --store memory
 
 `--work-ms N` on the controller gives taking in one ticket a cost of N ms at each claimant; `--lot N` is how many
 next tickets a claimant asks for at once (default 1 with `--work-ms`, else 1000).

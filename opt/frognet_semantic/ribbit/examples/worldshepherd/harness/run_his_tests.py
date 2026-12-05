@@ -23,7 +23,7 @@ ap.add_argument("--ram", default=os.environ.get("WS_RAM_HOST") or os.path.join(H
 ap.add_argument("--claimants", type=int, default=8)
 ap.add_argument("--tickets", type=int, default=400)
 A = ap.parse_args()
-for f in (A.ram, os.path.join(HERE, "lib", "libkartram.so"), os.path.join(A.sara, "worldshepherd_sara", "connector_ticket_shared.py")):
+for f in (A.ram, os.path.join(HERE, "lib", "libworldshepherd.so"), os.path.join(A.sara, "worldshepherd_sara", "connector_ticket_shared.py")):
     if not os.path.exists(f):
         sys.exit("run_his_tests: %s is not there (README.md: Build)" % f)
 s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
