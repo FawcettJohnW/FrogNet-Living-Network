@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-06-r75"   # [THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-06-r76"   # [A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -1155,7 +1155,6 @@ class Server:
         and diverts a connection made to one of them at another machine to its proxy (core/role_stream.py: the
         definitions under /etc/frognet/roles.d and the firewall's nat rules). Said when it changes."""
         for a, c in sorted(served().items()):
-            ports = sorted({int(p) for p in (c.get("ports") or {}).values() if p})
             # [THE_HANDLER_HANDLES_THE_ROLE_V1] the Role's description names its handler ("handler": one of its
             # "handlers", placed in FDF_HANDLERS by its install); a Role that names none is handled by the base class
             try:
@@ -1163,10 +1162,18 @@ class Server:
             except (fdf_role.RoleError, OSError, ValueError):
                 role = None
             handler = str((role.d.get("handler") if role else "") or "")
+            # [A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1] (John, 6 Dec 2026: "The ram runs where the ram runs and it listens on
+            # whatever port it listens on. The only change was that the definition of a role can include that it shares
+            # a ram host transport with another service.") Only a Role whose description says "transport": "shared" has
+            # its ports put on the node's connection to its service host; any other Role's RAM is reached on its own
+            # port, as it always was. Each port names its RAM's service host (<app>Host.frognet, <team>Host.<app>):
+            # [THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1] the Role's handler looks that name up in this machine's hosts file.
+            shared = bool(role) and role.d.get("transport") == "shared"
+            ports = sorted("%d=%s" % (int(p), host_name(a, r)) for r, p in (c.get("ports") or {}).items() if p) if shared else []
             if self.ports_said.get(a) == (ports, handler):
                 continue
             try:
-                r = subprocess.run([sys.executable, ROLE_STREAM, "ports", a.lower()] + [str(p) for p in ports] + (["--handler", handler] if handler else []),
+                r = subprocess.run([sys.executable, ROLE_STREAM, "ports", a.lower()] + ports + (["--handler", handler] if handler else []),
                                    capture_output=True, text=True, timeout=60)
             except (OSError, subprocess.TimeoutExpired) as e:
                 log("%s: its ports could NOT be put on the wire (%s could not be run: %s); tried again at the next event" % (a, ROLE_STREAM, e))

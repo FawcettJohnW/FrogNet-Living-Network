@@ -112,3 +112,34 @@ open it. If Role 1's RAM moves to B, Role 1's participants reassert there; Roles
 5. **Per-Role capability and election by the Role's participants only.**
 6. **The Role's secret is its own phrase; no check value outside the Role.**
 7. **The fourteen scenarios** as simulator tests; the full simulator; documents, site and Croakus.
+
+## The flow as John Fawcett confirmed it (6 Dec 2026, 13:39). Where this differs from anything above, this governs.
+
+1. The Role is a service. Installing it on a machine makes that machine a participant. Only participants know
+   anything about the Role.
+2. Its RAM host is elected from the Role's participants, from the Role's own capability tuples. The result is the
+   name `<role>Host.frognet` (a Team's: `<team>Host.<app>`) in each participant's hosts file.
+3. "The ram runs where the ram runs and it listens on whatever port it listens on." A droplet can host any RAM.
+4. A program opens a raw socket to the Role's port with the session library. It knows nothing else about the network.
+5. The node takes that socket only if the Role's definition says it shares the transport (`role.json`:
+   `"transport": "shared"`). "The only change was that the definition of a role can include that it shares a ram host
+   transport with another service." A Role that does not say so gets no firewall rule and is reached on its own port.
+6. "The role looks up the service host." The Role's handler resolves `<role>Host.frognet` from the machine's hosts
+   file, whatever address the program dialed. A machine whose hosts file does not name it is not in the Role, and the
+   socket is closed with the reason in the proxy's log.
+7. It goes on the node's one permanent socket to that host's daemon, the one port 80 uses, marked with its Role and
+   sealed under the Role's key. "It should go via the dedicated socket to the daemon. Not separate channels."
+8. The daemon unpacks it and calls the Role's handler, which hands it to the RAM manager on that machine. When the
+   service host is the program's own machine, it is handed to the manager there and nothing crosses the wire.
+9. Answers and held-read fires come back on the connection they arrived on. The RAM host never dials toward a node.
+10. A participant's order, on start and after any change of RAM host: write its own, set its holds, then read.
+
+In the code: 4, 5, 6, 7, 8, 9 (`core/role_stream.py` v5, `core/unrest_handler.py` `route()`, `fdf-app` r76;
+`simulation/role_port_tier.py` checks 1, 1b, 1c, 2). Not built: the per-Role capability tuples of 2 (they are in the
+SystemRam, read by every machine). Not tested as a sequence over the wire: 10.
+
+Two things were built earlier on 6 Dec and changed the same day, and must not be built again: the node diverting
+every Role's port whether or not the Role said it shares the transport (it would have taken a connection meant for a
+RAM on a droplet, which has no daemon, and closed it); and the connection going to whatever address the program
+dialed instead of the Role's service host.
+

@@ -31,8 +31,8 @@ class SkeletonRole(UnRESTHandler):
     ROLE_NAME = "skeleton"                            # CHANGE: your Role's name, lower case, as in role.json
 
     def route(self, dialed: Tuple[str, int], peer: Tuple[str, int], definition: Dict[str, Any]) -> Tuple[str, str]:
-        # The base: it goes to the address the program dialed. Change this when the Role knows better than the
-        # program where it goes, e.g. by something the Role holds in its own RAM.
+        # The base: it goes to the Role's service host, <role>Host.frognet in this machine's hosts file, whatever
+        # address the program dialed. Change this when the Role decides by something else it holds.
         return super().route(dialed, peer, definition)
 
     def far_target(self, ask: Dict[str, Any], definition: Dict[str, Any]) -> Optional[Tuple[str, int]]:

@@ -37,7 +37,7 @@ import wire_between_machines_tier as W  # noqa: E402
 import roles_exercise_tier as R  # noqa: E402
 import role_port_tier as P  # noqa: E402
 
-BUILD = "two-roles-one-wire-tier-v1-20261206a"
+BUILD = "two-roles-one-wire-tier-v2-20261206b"
 SEM = os.path.dirname(HERE)
 WS = os.path.join(SEM, "ribbit", "examples", "worldshepherd")
 COMMS = os.path.join(SEM, "ribbit", "examples", "communicator")
@@ -109,8 +109,8 @@ def main():
         rs = os.path.join(SEM, "core", "role_stream.py")
         # 1 ---------------------------------------------------------------------------
         for m in (s5, ny1):
-            r1 = m.exec([W.PY, rs, "ports", UNITS, str(UNITS_PORT)], env=m.env)
-            r2 = m.exec([W.PY, rs, "ports", MEDIA, str(RAM_PORT), str(MEDIA_PORT)], env=m.env)
+            r1 = m.exec([W.PY, rs, "ports", UNITS, "%d=unitsHost.exercise" % UNITS_PORT], env=m.env)
+            r2 = m.exec([W.PY, rs, "ports", MEDIA, "%d=mediahostHost.exercise" % RAM_PORT, "%d=mediahostHost.exercise" % MEDIA_PORT], env=m.env)
             rules = m.exec(["iptables", "-w", "-t", "nat", "-S", "OUTPUT"]).stdout
             check(r1.returncode == 0 and r2.returncode == 0 and all("--dport %d" % p in rules for p in (UNITS_PORT, RAM_PORT, MEDIA_PORT)),
                   "1. %s: %s; %s" % (m.name, r1.stdout.strip().splitlines()[-1:] or r1.stderr[-160:], r2.stdout.strip().splitlines()[-1:] or r2.stderr[-160:]))

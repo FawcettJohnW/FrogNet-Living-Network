@@ -30,6 +30,10 @@ it there). Everything fdf-app is told about the Role is in it, so the Role's aut
                 derived from core.unrest_handler.UnRESTHandler (core/handlers/skeleton_role.py is one to copy). The
                 node's proxy and daemon call it for every connection to one of the Role's ports: where it goes, and
                 what is called on the far machine. Absent: the base class handles the Role.
+    transport   "shared": the Role's RAMs share the node's one connection to their service host with the node's other
+                traffic: a program's socket to one of the Role's ports is taken by the node, the Role's handler looks
+                up the RAM's service host (<role>Host.frognet) and it crosses under the Role's key. Absent: the Role's
+                RAM is reached on its own port, wherever it runs.
     bin         [file]: placed in FDF_BIN, executable: its RAM host, where the tarball did not put it there
     install     a program under home, run once on each node for each build of the Role: packages, pip, whatever the
                 Role needs. Its exit status is the install's: not zero, and nothing of the Role is installed here.

@@ -3,6 +3,7 @@
  "name": "WorldShepherd",
  "build": "VERSION",
  "rams": {"general": {"host": "worldshepherd-ram"}},
+ "transport": "shared",
  "api": [],
  "handlers": [],
  "bin": [],

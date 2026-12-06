@@ -40,7 +40,8 @@ sys.path.insert(0, HERE)
 import wire_between_machines_tier as W  # noqa: E402
 import roles_exercise_tier as R  # noqa: E402
 
-BUILD = "role-port-tier-v3-20261206c"
+BUILD = "role-port-tier-v4-20261206d"
+SERVICE_HOST = "unitsHost.exercise"             # the Role's service host, as the election names it in each machine's hosts file
 PORT_SHARED = 38780                             # a port of the Role that uses the system's channel, port 80's (4e)
 RANGE = (38790, 38799)                         # a range of ports of the Role (4f)
 PORT_ROUTED, PORT_REFUSED = 38778, 38779      # two more ports of the Role, handled by the Role's own handler (4c, 4d)
@@ -134,10 +135,10 @@ def main():
             % (BUILD, ROLE, ny1.ip, PORT, s5.ip, s3b.ip))
         rs = os.path.join(SEM, "core", "role_stream.py")
         for m in (s5, ny1):
-            r = m.exec([W.PY, rs, "define", ROLE, str(PORT)], env=m.env)
-            d = m.exec([W.PY, rs, "divert"], env=m.env)
-            check(r.returncode == 0 and "diverted to the proxy's Role listener" in d.stdout,
-                  "%s has the Role's definition and diverts its port: %s" % (m.name, (d.stdout.strip().splitlines() or [d.stderr.strip()[-200:]])[-1][-120:]))
+            r = m.exec([W.PY, rs, "ports", ROLE, "%d=%s" % (PORT, SERVICE_HOST)], env=m.env)
+            rules = m.exec(["iptables", "-w", "-t", "nat", "-S"]).stdout
+            check(r.returncode == 0 and rules.count("--dport %d " % PORT) >= 2,
+                  "%s has the Role's definition, naming its service host, and diverts its port: %s" % (m.name, (r.stdout.strip().splitlines() or [r.stderr.strip()[-200:]])[-1][-120:]))
         ny1.exec(["iptables", "-w", "-A", "INPUT", "-p", "tcp", "--dport", str(PORT), "!", "-s", ny1.ip, "-j", "DROP"])
         host_log = os.path.join(ny1.dir, "ram-manager.log")
         env = {k: v for k, v in ny1.env.items() if k not in ("RIBBIT_CHANNEL_ROLE", "RIBBIT_CHANNEL_SETTING_FILE")}
@@ -156,6 +157,18 @@ def main():
               "1. Seattle5's proxy says the connection went through the RAM manager at New-York-1 on the framed connection to that machine")
         check(log_has(ny1.daemon_log, "is handed to %s:%d on this machine" % (ny1.ip, PORT), marks["New-York-1"][1]),
               "1. New-York-1's daemon says it handed the connection to the manager on its own machine (the firewall there drops the port from anywhere else)")
+
+        # 1b, 1c ---------------------------------------------------------------------- the Role looks up its service host
+        # [THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1] John, 6 Dec 2026: "The role looks up the service host"; it goes to
+        # <role>Host in the machine's hosts file, whatever address the program dialed.
+        got = session(s5, s3b.ip, "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]")
+        check(got.get("read") == [{"ready": 1, "marker": "MARKER-ONE"}],
+              "1b. a program on Seattle5 dialed the Role's port at Seattle3B's address; the Role looked up %s in Seattle5's hosts file (New-York-1) and it read what check 1 wrote there: %s"
+              % (SERVICE_HOST, got))
+        mark = os.path.getsize(ny1.proxy_log)
+        got = session(ny1, s5.ip, "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]")
+        check(got.get("read") == [{"ready": 1, "marker": "MARKER-ONE"}] and log_has(ny1.proxy_log, "is for this machine, the Role's service host", mark),
+              "1c. a program on New-York-1 dialed the Role's port at Seattle5's address; New-York-1 is the Role's service host, so it was handed to the manager there and nothing crossed the wire: %s" % got)
 
         # 2 --------------------------------------------------------------------------- a held read, fired from the other machine
         import threading
@@ -231,7 +244,7 @@ def main():
             open(os.path.join(m.env["FDF_HANDLERS"], "units_handler.py"), "w").write(HANDLER_TEXT.replace("REFUSED", str(PORT_REFUSED)))
             open(os.path.join(m.env["FROGNET_ROLES_DIR"], "units_ram_at"), "w").write(ny1.ip)
             for p in (PORT_ROUTED, PORT_REFUSED):
-                m.exec([W.PY, rs, "define", ROLE, str(p), str(PORT), "units_handler"], env=m.env)
+                m.exec([W.PY, rs, "define", ROLE, str(p), str(PORT), "units_handler", "", "", SERVICE_HOST], env=m.env)
             m.exec([W.PY, rs, "divert"], env=m.env)
         marks = {m.name: (os.path.getsize(m.proxy_log), os.path.getsize(m.daemon_log)) for m in machines}
         got = session(s5, s3b.ip, "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]", port=PORT_ROUTED)
@@ -249,7 +262,7 @@ def main():
         # whose definition says "channel": "system" crosses in the system's own channel, with no sequence or key of the
         # Role's: here the Role is sealed (check 3) and the system's channel is not, and the frame says which it used.
         for m in (s5, ny1):
-            m.exec([W.PY, rs, "define", ROLE, str(PORT_SHARED), str(PORT), "", "", "system"], env=m.env)
+            m.exec([W.PY, rs, "define", ROLE, str(PORT_SHARED), str(PORT), "", "", "system", SERVICE_HOST], env=m.env)
             m.exec([W.PY, rs, "divert"], env=m.env)
         marks = {m.name: (os.path.getsize(m.proxy_log), os.path.getsize(m.daemon_log)) for m in machines}
         got = session(s5, ny1.ip, "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]", port=PORT_SHARED)
@@ -262,8 +275,8 @@ def main():
 
         # 4f -------------------------------------------------------------------------- a range of ports
         for m in (s5, ny1):
-            m.exec([W.PY, "-c", "import sys; sys.path.insert(0, %r)\nfrom core import role_stream as S\nS.define(%r, %d, target_port=%d, port_to=%d)\nS.divert()"
-                    % (SEM, ROLE, RANGE[0], PORT, RANGE[1])], env=m.env)
+            m.exec([W.PY, "-c", "import sys; sys.path.insert(0, %r)\nfrom core import role_stream as S\nS.define(%r, %d, target_port=%d, port_to=%d, service_host=%r)\nS.divert()"
+                    % (SEM, ROLE, RANGE[0], PORT, RANGE[1], SERVICE_HOST)], env=m.env)
         got = session(s5, ny1.ip, "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]", port=RANGE[0] + 4)
         got2 = session(s5, ny1.ip, "out['read'] = 1", wait_s=60, port=RANGE[1] + 1)
         check(got.get("read") == [{"ready": 1, "marker": "MARKER-ONE"}] and "read" not in got2,

@@ -216,14 +216,24 @@ class UnRESTHandler:
     def route(self, dialed: Tuple[str, int], peer: Tuple[str, int],
               definition: Dict[str, Any]) -> Tuple[str, str]:
         """(the proxy) "The Role says This message came from Z and needs to go through the RAM manager at Q."
-        Returns (Z, Q). The default: Q is the address the program dialed -- its library looked up where the Role's
-        RAM is served."""
-        return "%s:%d" % (peer[0], peer[1]), dialed[0]
+        Returns (Z, Q). [THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1] (John, 6 Dec 2026: "The role looks up the service host";
+        "It goes to <role>-host.frognet, right?") The default: Q is where this machine's hosts file puts the Role's
+        service host -- the definition's "service_host", <role>Host.frognet when it names none -- whatever address the
+        program dialed. A machine whose hosts file does not name it is not in the Role: LookupError, and the
+        program's socket is closed."""
+        from core import hosts_only
+        name = str(definition.get("service_host") or "%sHost.frognet" % definition.get("role"))
+        # the file itself, read now: a connection is opened seldom, and hosts_only's timed copy can be older than the
+        # election that has just named the host (seen in the simulator: a machine told it was not in the Role)
+        q = hosts_only._read_hosts_map().get(name)
+        if not q:
+            raise LookupError("this machine's hosts file does not name %s: it is not in the Role" % name)
+        return "%s:%d" % (peer[0], peer[1]), q
 
     def far_target(self, ask: Dict[str, Any], definition: Dict[str, Any]) -> Optional[Tuple[str, int]]:
         """(the daemon) what is called on this machine for a connection that came off the wire: (address, port), or
         None when the handler says it is not to be handed on. `ask` is what the proxy sent: {"port": the port dialed,
-        "from": Z, "to": the address dialed}. The default: the definition's target port (the port dialed, when it names none) at the address dialed, which
+        "from": Z, "to": Q, the service host's address}. The default: the definition's target port (the port dialed, when it names none) at the address dialed, which
         is this machine's (the Role's own RAM manager); a definition with "target_host" names another address."""
         return (str(definition.get("target_host") or ask.get("to") or ""), int(definition.get("target_port") or ask.get("port") or definition["port"]))
 

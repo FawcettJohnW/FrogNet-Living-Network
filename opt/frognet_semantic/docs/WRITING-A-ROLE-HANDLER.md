@@ -25,9 +25,10 @@ write nothing.
 
 A Role with a RAM manager of its own names it in `role.json` (`"rams": {"general": {"host": "<program>"}}`). The
 Role's service gives the manager a port, writes the port's definition on every machine that has the Role
-(`/etc/frognet/roles.d/<role>-<port>.json`) and adds the firewall rule that diverts it. With no handler named, the
-base class handles the port: the connection goes to the address the program dialed, and the daemon there connects to
-the same port on its own machine. WorldShepherd is this kind of Role.
+(`/etc/frognet/roles.d/<role>-<port>.json`) and adds the firewall rule that diverts it. A Role's ports are put on the wire only when its `role.json`
+says `"transport": "shared"`; without it the RAM is reached on its own port. With no handler named, the base class
+handles the port: it looks up the Role's service host in the hosts file, the connection goes there, and the daemon
+there connects to the same port on its own machine. WorldShepherd is this kind of Role.
 
 ## A Role that writes a handler
 
@@ -44,7 +45,7 @@ ends with `HANDLER = <YourClass>()`, and the class is derived from `UnRESTHandle
 | Method | Runs in | What it answers |
 |---|---|---|
 | `role_on_the_wire(definition)` | proxy and daemon | The Role whose sequence, protocol, cipher and key the connection crosses under. The base returns `ROLE_NAME`. |
-| `route(dialed, peer, definition)` | the proxy | `(Z, Q)`: who it came from and the machine of the RAM manager it goes through. The base returns the address the program dialed. |
+| `route(dialed, peer, definition)` | the proxy | `(Z, Q)`: who it came from and the machine of the RAM manager it goes through. The base looks up the Role's service host (`<role>Host.frognet`) in the machine's hosts file, whatever address the program dialed. |
 | `far_target(ask, definition)` | the daemon | `(address, port)` to call on the far machine, or `None`: it is not handed on, and the program's connection is closed. The base returns the definition's target port on the far machine itself. |
 | `score(cand)` | the election | How good a host one machine is for the Role's RAM, from the Role's own capability tuple. |
 
