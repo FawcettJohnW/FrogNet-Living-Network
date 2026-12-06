@@ -22,6 +22,7 @@ REPO=$(cd "$TOP/../../../.." && pwd)       # fdf-source is REPO/opt/fdf/src/fdf-
 for d in opt/frognet_semantic usr/local/bin etc var/www/html; do
   [ -d "$REPO/$d" ] || { echo "make_deliverables: $REPO/$d missing: $REPO is not the FrogNet repo top" >&2; exit 1; }; done
 FROGNET_FILES=(
+  etc/setup_iptables
   etc/NetworkManager/dispatcher.d/90-frognet-merge
   etc/apache2/sites-available/000-default.conf
   etc/sudoers.d/frognet-snapshot
