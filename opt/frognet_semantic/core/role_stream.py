@@ -16,21 +16,28 @@ socket time limits were built for them (docs/ROLES-ON-THE-WIRE-DESIGN-20261206.m
 
 What this is:
 
-  the definition   A Role that has a port of its own says so in <ROLES_DIR>/<role>.json on every machine that has the
-                   Role: {"role", "port", "target_port"}. `port` is what programs dial; `target_port` is what the
-                   Role's handler connects to on the machine that hosts the Role's RAM (the Role's own RAM manager,
-                   or whatever else the Role names). A machine with no such file knows nothing of the Role.
+  the definition   A Role that has a port of its own says so in <ROLES_DIR>/<role>-<port>.json on every machine that
+                   has the Role: {"role", "port", "target_port", "target_host", "handler"}. `port` is what programs
+                   dial; `target_port` (and `target_host`, when it is not the machine itself) is what is called on the
+                   machine that hosts the Role's RAM: the Role's own RAM manager, or whatever else the Role names.
+                   A machine with no such file knows nothing of the Role.
+  the handler      [THE_HANDLER_HANDLES_THE_ROLE_V1] John: "The port is not the role. The handler is identified and it
+                   handles the role." The definition names the port's handler: <name>.py in core/handlers (placed
+                   there by the Role's install) whose HANDLER is an object of a class derived from
+                   core.unrest_handler.UnRESTHandler. The proxy and the daemon call its wire slot: role_on_the_wire(),
+                   route(), far_target(). A definition that names none is handled by the base class itself.
   the diversion    On a machine that has the Role, a TCP connection to that port at another machine's address is
                    diverted to the proxy's Role listener (divert(), the firewall's nat table; a connection to this
                    machine's own address is not diverted: the RAM manager is here).
   the near end     (the proxy) The listener takes the diverted connection and reads the address and port the program
-                   dialed. The port says the Role. The Role's handler says where it goes (route(): the RAM manager's
-                   machine; the address dialed unless the Role says otherwise) and who it came from. Its bytes go on
+                   dialed. The port's definition names the handler. The handler says the Role, where it goes (route():
+                   the RAM manager's machine; the address dialed unless the handler says otherwise) and who it came
+                   from. Its bytes go on
                    the one framed connection to that machine as that Role's own sequence, under that Role's
                    protocol, cipher and key (core/channel_carrier.py, core/channel_frame.py): the frame, not this
                    file, seals them.
   the far end      (the daemon) What arrives for the Role is handed to the Role's target on that machine: a
-                   connection to target_port there. What the target sends back rides the same framed connection the
+                   connection to what the handler's far_target() says, when it says to. What the target sends back rides the same framed connection the
                    other way, on the sequence the near end named, as a held read's fire does
                    ([THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1]): the far end never opens a connection toward a node.
 
@@ -56,12 +63,13 @@ import sys
 import threading
 from typing import Dict, Optional, Tuple
 
-BUILD = "role-stream-v1-20261206a"
+BUILD = "role-stream-v2-20261206b"
 MARK = b"ROLESTRM\x01"
 OPEN, DATA, CLOSE = 1, 2, 3
 PIECE = 32 * 1024
 IN_FLIGHT = 64
 ROLES_DIR = os.environ.get("FROGNET_ROLES_DIR") or "/etc/frognet/roles.d"
+HANDLERS_DIR = os.environ.get("FDF_HANDLERS") or "/opt/frognet_semantic/core/handlers"   # where a Role's install places them (fdf_role.py)
 LISTEN_PORT = int(os.environ.get("FROGNET_ROLE_STREAM_PORT", "18434"))
 _HEAD = len(MARK) + 1 + 8
 
@@ -83,8 +91,37 @@ def definitions() -> list:
         except (OSError, ValueError, KeyError, TypeError) as e:
             say("%s is not a Role's definition (%s: %s): not used" % (path, type(e).__name__, e))
             continue
-        out.append({"role": role, "port": port, "target_port": int(d.get("target_port") or port), "handler": str(d.get("handler") or "")})
+        out.append({"role": role, "port": port, "target_port": int(d.get("target_port") or port), "target_host": str(d.get("target_host") or ""),
+                    "handler": str(d.get("handler") or "")})
     return out
+
+
+_handlers: Dict[str, object] = {}
+
+
+def handler_of(d: dict):
+    """[THE_HANDLER_HANDLES_THE_ROLE_V1] the handler a port's definition names: HANDLER in <HANDLERS_DIR>/<name>.py, an object
+    of a class derived from core.unrest_handler.UnRESTHandler. A definition that names none is handled by the base
+    class. A named handler that cannot be loaded is an error, said by the caller: nothing else handles the port."""
+    from core.unrest_handler import UnRESTHandler
+    name = d.get("handler") or ""
+    if name not in _handlers:
+        if not name:
+            _handlers[name] = UnRESTHandler()
+        else:
+            import importlib.util
+            path = os.path.join(HANDLERS_DIR, name + ".py")
+            if not name.replace("_", "").isalnum() or not os.path.isfile(path):
+                raise FileNotFoundError("the handler %r is not on this machine (%s)" % (name, path))
+            spec = importlib.util.spec_from_file_location("frognet_role_handler_" + name, path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            h = getattr(mod, "HANDLER", None)
+            if not isinstance(h, UnRESTHandler):
+                raise TypeError("HANDLER in %s is not an object of a class derived from core.unrest_handler.UnRESTHandler" % path)
+            _handlers[name] = h
+            say("the handler %s (%s) is loaded; it handles the Role %s" % (name, type(h).__name__, h.role_on_the_wire(d)))
+    return _handlers[name]
 
 
 def role_of_port(port: int, role: str = "") -> Optional[dict]:
@@ -98,11 +135,11 @@ def role_of_port(port: int, role: str = "") -> Optional[dict]:
     return hits[0] if hits else None
 
 
-def define(role: str, port: int, target_port: Optional[int] = None, handler: str = "") -> str:
+def define(role: str, port: int, target_port: Optional[int] = None, handler: str = "", target_host: str = "") -> str:
     """write this machine's definition of one port of a Role (the Role's install does this); returns the file"""
     os.makedirs(ROLES_DIR, exist_ok=True)
     path = os.path.join(ROLES_DIR, "%s-%d.json" % (role.lower(), int(port)))
-    text = json.dumps({"role": role.lower(), "port": int(port), "target_port": int(target_port or port), "handler": handler}, sort_keys=True)
+    text = json.dumps({"role": role.lower(), "port": int(port), "target_port": int(target_port or port), "target_host": target_host, "handler": handler}, sort_keys=True)
     try:
         if open(path).read() == text:
             return path
@@ -270,35 +307,28 @@ def _open_far(link, role: str, stream: int, cid: bytes, body: bytes) -> None:
             sent()
     try:
         ask = json.loads(body.decode("utf-8"))
-        d = role_of_port(int(ask.get("port") or 0), role)
-        if d is None:
+        d = role_of_port(int(ask.get("port") or 0))
+        h = handler_of(d) if d else None
+        if h is None or h.role_on_the_wire(d) != role:    # it crossed under this Role's key: only this Role's port is its
             raise ValueError("this machine does not have the Role %r on port %s" % (role, ask.get("port")))
-        to = str(ask.get("to") or "")
-        s = socket.create_connection((to, d["target_port"]), timeout=10)
+        target = h.far_target(ask, d)
+        if target is None:
+            raise ValueError("the Role's handler says it is not handed on")
+        to, port = target
+        s = socket.create_connection((to, port), timeout=10)
         s.settimeout(None)
         s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-    except (OSError, ValueError) as e:
+    except Exception as e:                            # the handler is the Role's own code: whatever it raises is said
         say("%s: a connection from %s for %s was NOT handed on: %s" % (role, link.far[0], body[:120].decode("utf-8", "replace"), e))
         back(CLOSE, cid, ("the far machine did not hand it on: %s" % e).encode("utf-8", "replace")[:400], None)
         return
-    c = _Conn(cid, role, s, back, "from %s (%s) to this machine's %s:%d" % (link.far[0], ask.get("from"), to, d["target_port"]))
+    c = _Conn(cid, role, s, back, "from %s (%s) to %s:%d" % (link.far[0], ask.get("from"), to, port))
     _keep(link, c)
-    say("%s: a connection from %s (the program at %s) is handed to %s:%d on this machine" % (role, link.far[0], ask.get("from"), to, d["target_port"]))
+    say("%s: a connection from %s (the program at %s) is handed to %s:%d%s" % (role, link.far[0], ask.get("from"), to, port, " on this machine" if to == ask.get("to") else ""))
     threading.Thread(target=c.read, daemon=True, name="role-stream-far-read").start()
 
 
 # ---------------------------------------------------------------- the near end (the proxy)
-def route(d: dict, dialed: Tuple[str, int], peer: Tuple[str, int]) -> Tuple[str, str]:
-    """[THE_ROLE_SAYS_WHERE_A_MESSAGE_GOES_V1] John, 6 Dec 2026: "The Role says This message came from Z and needs to go
-    through the RAM manager at Q." Returns (Z, Q): who it came from and the machine of the RAM manager it goes through.
-    The base: Q is the address the program dialed (its library looked the Role's RAM host up). A Role's own handler
-    says otherwise by naming a module with route() in its definition ("handler")."""
-    if d.get("handler"):
-        import importlib
-        return importlib.import_module(d["handler"]).route(d, dialed, peer)
-    return "%s:%d" % peer, dialed[0]
-
-
 class NearEnd:
     """the proxy's Role listener: every diverted Role connection arrives here"""
 
@@ -331,7 +361,9 @@ class NearEnd:
             return
         role = d["role"]
         try:
-            came_from, q = route(d, dialed, peer)
+            h = handler_of(d)
+            role = h.role_on_the_wire(d)
+            came_from, q = h.route(dialed, peer, d)
             carrier = self.carrier_for_role(role)
             link = carrier._link_to((q, self.daemon_port))
         except Exception as e:
@@ -356,16 +388,20 @@ class NearEnd:
 
 if __name__ == "__main__":
     # the Role's install and the node's firewall script: python3 role_stream.py divert [LAN_IFACE ...]
-    #                                                    python3 role_stream.py define ROLE PORT [TARGET_PORT]
+    #                                                    python3 role_stream.py define ROLE PORT [TARGET_PORT [HANDLER [TARGET_HOST]]]
+    #                                                    python3 role_stream.py ports ROLE [PORT ...] [--handler NAME]
     if sys.argv[1:2] == ["divert"]:
         divert(sys.argv[2:])
     elif sys.argv[1:2] == ["define"] and len(sys.argv) >= 4:
-        print(define(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else None))
+        print(define(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else None, *sys.argv[5:7]))
     elif sys.argv[1:2] == ["ports"] and len(sys.argv) >= 3:       # ROLE PORT...: exactly these are the Role's ports here
-        for p in sys.argv[3:]:
-            define(sys.argv[2], int(p))
-        gone = undefine(sys.argv[2], [int(p) for p in sys.argv[3:]])
+        args, hname = sys.argv[3:], ""
+        if "--handler" in args:
+            i = args.index("--handler"); hname = args[i + 1]; del args[i:i + 2]
+        for p in args:
+            define(sys.argv[2], int(p), handler=hname)
+        gone = undefine(sys.argv[2], [int(p) for p in args])
         divert()
-        print("%s: port(s) %s on this machine%s" % (sys.argv[2], ", ".join(sys.argv[3:]) or "none", "; no longer %s" % gone if gone else ""))
+        print("%s: port(s) %s on this machine%s%s" % (sys.argv[2], ", ".join(args) or "none", ", handled by %s" % hname if hname else "", "; no longer %s" % gone if gone else ""))
     else:
-        sys.exit("usage: role_stream.py divert [LAN_IFACE ...] | define ROLE PORT [TARGET_PORT] | ports ROLE [PORT ...]")
+        sys.exit("usage: role_stream.py divert [LAN_IFACE ...] | define ROLE PORT [TARGET_PORT [HANDLER [TARGET_HOST]]] | ports ROLE [PORT ...] [--handler NAME]")

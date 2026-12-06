@@ -1034,21 +1034,17 @@ the same world alone, to run a desktop app against.
 - The kart app still has its own copy of the session code; it moves onto `frognet-ram-java` when next built.
 - Map tiles are OpenStreetMap's, over the Internet; without it the map is plain and everything is still on it.
 
-## The app's sessions are under OpenEOC's channel (r82, 5 Dec 2026) [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1]
+## How the app reaches OpenEOC's RAMs (6 Dec 2026) [A_ROLES_PORT_RIDES_THE_WIRE_V1]
 
-Every RAM `fdf-app` starts for OpenEOC is under OpenEOC's Role channel: sealed from the first byte, with no unsealed
-state. The app opens its own sessions to those RAMs, so at every connect it is given the Role's secret by the door:
+The app opens plain RAM sessions to the RAMs the door names (`op=rams`). It holds no secret of the Role and seals
+nothing. The device is on a node's network; the node is the gateway and carries the session: to a RAM on that node
+directly, to a RAM on another node over the one framed connection between the two nodes, as OpenEOC's own sequence
+under OpenEOC's protocol, cipher and key (`opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md`). John
+Fawcett, 6 Dec 2026: "Devices attached to the network serving a role do not need special credentials to access the
+role."
 
-- `AppCore.channel` makes a P-256 key pair for this connect and POSTs `{user, password, key}` to
-  `/dc/ram.php?op=channel&app=openeoc`. The door's root helper (`fdf-app door-helper`) makes login's own check and
-  seals `{role, secret, step}` to the key. The door cannot open what it passes on.
-- The app opens it and names the Role (`RoleFrame.role`). The secret is in memory only: it is not written on the
-  device and is asked for again at the next connect.
-- The RAMs the door serves (`op=rams`) are the Role's (`RoleFrame.rams`). A team's RAM on its lead's phone is not
-  one of them, and a session to it names no Role.
-- A view with no user (Team, Public, a unit) is given the secret unless the app's configuration requires login.
-- The OpenEOC Admin app (r21) makes the Role's secret from the admin key, which it made from the password typed.
-
-The design, for every kind of program: `opt/frognet_semantic/docs/EVERY-RAM-HOST-IS-UNDER-A-CHANNEL-20261205.md`.
-Gates: `fdf/www/openeoc/test_openeoc_pages.py` checks `0c` and `0d`; `frognet-ram-java/test/test_role_frame.py`.
-The stand-in doors of this directory's tests answer `op=channel` with no secret, so their RAMs name no Role.
+From r82 (5 Dec) to 6 Dec the app was given the Role's secret by the door at each connect (`op=channel`) and sealed
+its own sockets with it (`RoleFrame`). That was removed with the rest of the sockets beside the wire
+(`opt/frognet_semantic/ribbit/examples/worldshepherd/ARCHITECTURAL-HISTORY.md`, entry 35). The door now answers
+`op=channel` with no secret and `RoleFrame.named()` is false for every RAM, so the calls left in `AppCore.channel`
+do nothing; they come out at the app's next build.

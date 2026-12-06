@@ -192,6 +192,34 @@ class UnRESTHandler:
         floated host carries this node's current capability for the next election round."""
         return self.advertise()
 
+    # ---- wire slot [THE_HANDLER_HANDLES_THE_ROLE_V1] --------------------------
+    # John W. Fawcett, 6 Dec 2026: "The proxy captures a request coming across port X, vectors it to the handler for
+    # that port, builds the bits for the wire, and puts them on. On the other side, the bits are pulled off the wire
+    # and sent to the handler, where they, if the handler says to, run the local command." And: "The port is not the
+    # role. The handler is identified and it handles the role." And: "On the daemon side, it is not necessarily Apache
+    # that is invoked."
+    #
+    # A port's definition on a machine (core/role_stream.py) names its handler. These three are what the proxy and the
+    # daemon call on it. The defaults serve a Role whose port is its own RAM manager and that needs nothing else: such
+    # a Role writes no handler at all.
+    def role_on_the_wire(self, definition: Dict[str, Any]) -> str:
+        """the Role this handler handles: whose sequence, protocol, cipher and key the connection crosses under"""
+        return (self.ROLE_NAME or str(definition.get("role") or "")).lower()
+
+    def route(self, dialed: Tuple[str, int], peer: Tuple[str, int],
+              definition: Dict[str, Any]) -> Tuple[str, str]:
+        """(the proxy) "The Role says This message came from Z and needs to go through the RAM manager at Q."
+        Returns (Z, Q). The default: Q is the address the program dialed -- its library looked up where the Role's
+        RAM is served."""
+        return "%s:%d" % (peer[0], peer[1]), dialed[0]
+
+    def far_target(self, ask: Dict[str, Any], definition: Dict[str, Any]) -> Optional[Tuple[str, int]]:
+        """(the daemon) what is called on this machine for a connection that came off the wire: (address, port), or
+        None when the handler says it is not to be handed on. `ask` is what the proxy sent: {"port": the port dialed,
+        "from": Z, "to": the address dialed}. The default: the definition's target port at the address dialed, which
+        is this machine's (the Role's own RAM manager); a definition with "target_host" names another address."""
+        return (str(definition.get("target_host") or ask.get("to") or ""), int(definition.get("target_port") or definition["port"]))
+
     # ---- shared helper ------------------------------------------------------
     @staticmethod
     def _probe_capability(probe: str, logger) -> Optional[Dict[str, Any]]:

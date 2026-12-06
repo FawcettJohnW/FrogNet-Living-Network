@@ -522,9 +522,10 @@ capability tuple is gone from the SystemRam has its sessions closed (the RAM hos
 machines are gone; a client must leave a RAM host when the SystemRam says the RAM is served elsewhere). Then remove
 the socket limits. Do not remove them first.
 
-**What was built in its place, the same day.** The platform's event now exists and the limit is off wherever it
-applies: `opt/frognet_semantic/docs/SLOW-IS-NOT-GONE-20261205.md` (commit 22176af3; WorldShepherd 0.29). The limit
-remains only on a session the platform cannot speak for.
+**What was built in its place, the same day, and removed the next.** A file of the machines that are up, written by
+`fdf-app`, by which the RAM host and each client ended the sessions of a machine that had left (WorldShepherd 0.29,
+commit 22176af3). It was removed on 6 Dec with the sockets it served: entry 35. A program's socket is now to its own
+machine, and the wire reports a machine that has gone.
 
 ## 34. Saying a failover as runs and bitmaps (5 Dec 2026): taken out
 
@@ -540,3 +541,51 @@ be regenerated; real tickets would cross at full size, so the race would measure
 The goal stands (John Fawcett, 5 Dec 2026: "on split, the RAM does not need to reassert the world"). The way to it is
 to say fewer tickets: each won ticket once, by its winner; the creator only for a winner whose machine is gone.
 The rename from the same session was kept: the session library is `libworldshepherd.so`.
+
+## 35. A Role's RAM manager reached by sockets of its own beside the wire (4 to 6 Dec 2026): removed
+
+**What was built.** WorldShepherd's RAM manager listens on its own port (38035). From the first build, a SARA's
+session library dialed that port on the manager's machine itself: three TCP connections from each program on each
+machine straight to the manager, beside the node's one permanent connection (proxy to daemon). On 4 Dec John Fawcett
+ruled "ALL client-server communications are from a client to a RAM host of one sort or another. As such, there is a
+dedicated socket and all the rules apply", meaning the Role's protocol, cipher and key apply to that traffic. It was
+read as "seal those sockets", and five things were built on them in two days:
+
+1. a second frame on the RAM sockets: `ribbit/cpp/src/role_channel.cpp` and `sealed_stream.cpp` linked into the RAM
+   host and the session library, a Java `RoleFrame` and a Python `roleframe` for the other clients;
+2. a second way of giving that frame the Role's setting: `fdf-app` read it and wrote a file the RAM host watched and
+   copied into its own memory, where every client held a read on it;
+3. a door operation that sealed the Role's secret to a device so the device could seal its own socket;
+4. 5-second kernel limits on those sockets, then (5 Dec) a file of machines that are up, written by `fdf-app`, by
+   which the RAM host and each client ended the sessions of a machine that had left;
+5. tests of each of these.
+
+**Why it was wrong.** John's design, restated on 6 Dec: "Each RAM client is a library on the client machines. Its job
+is to make the connection to the RAM manager it is using. That happens on both sides of the wire, but the wire itself
+is set up between the proxy and daemon." And on 30 Nov, already: "We divert the previous port specific traffic to use
+the permanent socket." A Role's port exists only between a program and its own machine. Told on 6 Dec that the
+Role's RAM on its own port was a separate socket, he answered: "No it is not a separate socket." The wire already
+carried each Role as its own sequence under its own protocol, cipher and key, with the setting in the Role's own
+memory, and had worked on his nodes since 22 Nov. Everything in the list above duplicated it, and each duplicate had
+its own faults (entries 36 and 37).
+
+**What replaced it.** `core/role_stream.py`: the node diverts a connection to a Role's port to its proxy; it crosses
+on the framed connection as that Role's sequence; the daemon hands it to the manager. All five items were deleted.
+The rule: before building anything for a Role, find what the wire already does for it.
+
+## 36. fdf-app read a Role's setting from the ControlRam (4 to 6 Dec 2026): it read a name nothing writes
+
+Part of item 2 of entry 35. `fdf-app` read the tuple `(channel, setting.<role>)` in the ControlRam. The Admin's
+command (`core/channel_admin.py set`) writes a Role's setting in the Role's own memory, as
+`(channel, SD:setting.<role>)`; the ControlRam holds nothing of any Role. So on a node no RAM host was ever given a
+setting, and a protocol or cipher an Admin set never reached the RAM sockets. It went unseen because
+`tools/test_fdf_app.py` wrote the tuple by hand at the name `fdf-app` read. John's races of 6 Dec showed it: he
+changed protocol and cipher during them and every line said `tcp`, `aes-256-gcm`. The rule: a test makes its input
+the way the product does.
+
+## 37. A setting's number taken through a double (4 to 6 Dec 2026)
+
+Part of item 1 of entry 35. `role_channel.cpp` turned a setting's fields into text for its check. A number went
+through a `double`; the Admin's command draws a 62-bit number, which came out as another number, so the check failed
+and every sealed setting would have been ignored. The tests wrote seven-digit numbers. The rule: test with values of
+the size the product makes.

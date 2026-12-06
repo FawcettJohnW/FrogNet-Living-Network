@@ -215,47 +215,27 @@ address. Why a RAM moved is the platform's to say (fdf-app's log) and is not in 
 Everything on Metrics is read from memory. Nothing is asked of a machine or a program. What Brandon Davis asked to see
 on 1 December 2026, and the counter or panel that shows each, is the table in `ACCEPTANCE.md`, "What is shown".
 
-## Every session to the RAM is under the Role's channel (`[EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1]`, 0.28)
+## How a program reaches WorldShepherd's RAM manager (0.31, 6 Dec 2026) [A_ROLES_PORT_RIDES_THE_WIRE_V1]
 
-John, 4 December 2026: "ALL client-server communications are from a client to a RAM host of one sort or another. As
-such, there is a dedicated socket and all the rules apply."
+WorldShepherd's RAM manager is its own program (the ticket manager, `worldshepherd-ram`), started by the Role's
+service on the Role's elected machine. It listens on the Role's port there and takes plain connections. A SARA, the
+race, the Admin app and the door are RAM clients: each connects to the manager's address and port with the session
+library and knows nothing else about the network.
 
-WorldShepherd's RAM host, every claimant, the controller and the Admin app talk on sessions that are under the
-protocol layer's frame for the Role `worldshepherd`. The mechanism is the platform's, not WorldShepherd's:
+On the manager's own machine that connection is the manager. On any other machine the node diverts it to its proxy
+(`core/role_stream.py`; every machine that has the Role defines the Role's port and its firewall rule, written by the
+Role's service). The proxy carries it on the one framed connection to the manager's machine as WorldShepherd's own
+sequence, under WorldShepherd's protocol, cipher and key, and the daemon there hands it to the manager. The Role's
+setting is in the Role's own memory; the wire's ends run it. Nothing in WorldShepherd seals anything or holds the
+Role's secret.
 
-| Piece | Where | What it does |
-|---|---|---|
-| The Role channel | `ribbit/cpp/src/role_channel.cpp` | A RAM host or a client started with `RIBBIT_CHANNEL_ROLE=<role>` puts every connection under that Role's frame (`sealed_stream.cpp`) and holds the Role's setting by a held read on `(channel, setting, <role>)` in that RAM. |
-| The secret | `fdf-app`, `channel_secret_here` | A machine makes the Role's secret the moment it is given the Role's admin key: the first 32 bytes of HMAC-SHA384(admin key, "fdf-channel-secret\n" + role). Nothing is sent. The secrets are the same because the password was typed the same. |
-| Starting the RAM host | `fdf-app`, `start` | A RAM host program that carries the Role channel (its build tag is in the binary) is started with the Role named, on a machine that holds the secret. `fdf-app` keeps the Role's setting, as the ControlRam holds it, in `/opt/fdf/var/app-<app>-<ram>.channel-setting`; the RAM host puts it in its own memory when it starts and each time the file is written. |
-| The claimants and the controller | `ribbit_claim_store.py` | On a machine that holds the secret they name the Role before they open a session. |
-| The Admin app | `opt/fdf/src/frognet-ram-java`, `RoleFrame.java` | Its own session to the RAM host is under the frame. It makes the secret from the admin key, which it makes from the password typed into it. |
+When the framed connection to the manager's machine ends, or the manager stops, the program's socket is closed. That
+closed socket is how a SARA learns its RAM is gone; it then attaches where the Role's RAM is served now and says
+again what it owns. There is no time limit on a session and no list of machines.
 
-Rules that follow from earlier rulings:
-
-- A connection to a RAM has no unsealed state (`[THE_RAM_CONNECTION_HAS_NO_UNSEALED_STATE_V1]`, 29 November). It is
-  sealed from its first byte with the key each end makes from the Role's secret. "Sealed" in the Admin app's Channel
-  panel is for the Role's traffic carried on the SystemRam's wire. The cipher and a new key apply to both.
-- A RAM on its own port has its own sockets, its own setting and its own failover. None of it touches the SystemRam.
-  The setting is in the Role's RAM and moves with it: the machine that serves the RAM next gives its RAM host the
-  setting from its own file.
-- A RAM host that names its Role takes no connection that is not under the frame and answers no HTTP. `fdf-app status`
-  says where its statistics are (its log).
-- A client that starts when the Role's key has moved on knows only the secret at its first step. The RAM host cannot
-  open what it sent, says where the Role is under the Role's own key, and ends the connection. The client moves its
-  secret forward until that opens, and opens its session once more.
-
-Measured in the sandbox, 20,000 tickets, one claimant beside the RAM host and one 100 ms away, one run each: plain
-3.02 s and 3.00 s; under the channel 3.27 s and 3.32 s.
-
-Tests: `harness/test_the_tickets_are_under_the_roles_channel.py` (a relay keeps every byte a client sends; no ticket
-text is on the wire before any setting, sealed, after a new key, after another cipher, and with the setting saying
-not sealed; a plain client and one with another secret get no session), `harness/test_the_apphost_moves.py` (the RAM
-moves and is killed with every session under the frame), `opt/fdf/src/frognet-ram-java/test/test_role_frame.py` (the
-Java session against the real RAM host), `rinab/tools/test_fdf_app.py` checks 19, 20, 20c and 20d.
-
-Not under the channel yet: the platform's generic RAM host (`fdf-ram`) and the Python programs that read it over
-HTTP. `fdf-app` says so in its log for each RAM host it starts.
+Measured between three simulated machines (`simulation/role_port_tier.py`, check 4b): the manager on New-York-1, the
+controller and two claimants on Seattle5 over the wire and sealed, one claimant on New-York-1; 20,000 tickets, each
+won once, registered 3,293 a second and claimed 12,018 a second.
 
 ## Not built
 
@@ -266,26 +246,18 @@ HTTP. `fdf-app` says so in its log for each RAM host it starts.
    3,537 MB after 2,000,000 tickets.
 5. Proof of a restored winner whose creator did not see the win.
 
-## What ends a session to the RAM (0.29, 5 Dec 2026) [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1]
-
-John Fawcett, 4 Dec 2026: "The only way the RAM goes down is a closed socket, as in a socket error. Just being slow
-is not an error."
-
-A WorldShepherd program on a node has no time limit on its session to the RAM, and the RAM host has none on its end
-of it. A slow RAM host, or a slow path to it, ends nothing. Three things end the session, each as a socket error:
-
-1. A real socket error.
-2. The platform says this program's machine is gone: the RAM host shuts that machine's sessions.
-3. The platform says the RAM host's machine is gone, or names another place for the RAM: this program shuts its own
-   session (`_leave_when_the_ram_is_elsewhere`, and the session library) and attaches where the RAM is served now.
-
-After any of them the program does what it always did after a loss: finds the RAM, says its own truth again, and
-goes on. The whole design, and what still keeps the limit, is in
-`opt/frognet_semantic/docs/SLOW-IS-NOT-GONE-20261205.md`. The gate is `harness/test_slow_is_not_gone.py`.
-
 ## The verdict of a race (0.28 2026-12-05e) [THE_VERDICT_IS_WHAT_THE_CREATOR_HAS_READ_V1]
 
 The controller's verdict is every win it has read, in every memory it was on (`won_of_mine_as_read`). It waits for one
 event: its read reaching the newest granted tuple written when it asked. It waits for no count. Before this it waited
 until the memory it was then on held as many wins as the claimants had counted, and after a RAM host was reset in the
 middle of a run that count was never reached (155 of 50,000 wins were only in the first memory), so it hung.
+
+## A run says the channel it ran under (0.31, 6 Dec 2026) [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1]
+
+John Fawcett, 6 Dec 2026: "I was making key and protocol changes during this run. I need to have those reflected in
+the log." The race's controller reads the Role's setting in the Role's own memory as it starts and holds a read on
+it. It prints the protocol, cipher and key step the run starts under, each change with its time and how far
+registration had got, and what the run ends under, and carries them in the result line
+(`channel_as_the_run_started`, `channel_as_the_run_ended`, `channel_changes_during_the_race`). The setting's number
+and check are never printed.

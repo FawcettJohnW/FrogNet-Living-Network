@@ -1364,43 +1364,20 @@ the reference of the machine making the requests, not the one running them."
   (fdf-app's `channel_made_so`, also `fdf-app apply-channel ROLE JSON LAST_KEY`), one change at a time, and says in
   its own `applied` answer, under `channel`, whether it did. A protocol and an encryption are never one write. The
   Role's secret is never sent and is not placed by hand (next entry). Do not add a second path from a UI to a setting.
-- `[EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1]` and `[A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1]` (4 Dec
-  2026): "ALL client-server communications are from a client to a RAM host of one sort or another. As such, there is
-  a dedicated socket and all the rules apply." The platform's Role channel (`ribbit/cpp/src/role_channel.cpp`): a RAM
-  host or a client started with `RIBBIT_CHANNEL_ROLE=<role>` has every connection under that Role's frame
-  (`sealed_stream.cpp`) and holds the Role's setting by a held read on `(channel, setting, <role>)` in that RAM. A
-  RAM connection has no unsealed state (29 Nov): "Sealed: off" is for the Role's traffic on the SystemRam's wire.
-  A machine makes the Role's secret when it is given the admin key: first 32 bytes of
-  HMAC-SHA384(admin key, "fdf-channel-secret\n" + role) (fdf-app `channel_secret_here`). fdf-app starts a RAM host
-  that carries the Role channel with the Role named and keeps the Role's setting for it in
-  `/opt/fdf/var/app-<app>-<ram>.channel-setting`. The Java client (`opt/fdf/src/frognet-ram-java/RoleFrame.java`) is
-  the frame for a RAM session; the Admin app's own session uses it. A RAM on its own port has its own sockets,
-  setting and failover, apart from the SystemRam. Do not put this in an application: it is the platform's.
-- `[SLOW IS NOT GONE]` `[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1]` (5 Dec 2026). Read
-  `opt/frognet_semantic/docs/SLOW-IS-NOT-GONE-20261205.md` before touching what ends a RAM session, any socket option
-  on one, or any timer near one. John Fawcett: "The only way the RAM goes down is a closed socket, as in a socket
-  error. Just being slow is not an error." A session between two machines the platform says are up has NO time limit
-  at either end; it is ended by the platform's word: `fdf-app` writes the machines that are up
-  (`/opt/fdf/var/machines-up`, from `fdfram.machines_now`), the RAM host shuts a gone machine's sessions
-  (`ram_host.cpp`, `namespace machines`), and every program shuts its sessions to a gone machine (`frogram.cpp`,
-  `namespace platform_says`). Do not add a time limit to such a session. Do not delete the 5 s limit from a session the
-  platform cannot speak for (a phone's app, an unknown address): that was tried and failed three simulator tiers,
-  because nothing else ends such a session.
-- `[EVERY RAM HOST IS UNDER A CHANNEL]` (5 Dec 2026). Read `opt/frognet_semantic/docs/EVERY-RAM-HOST-IS-UNDER-A-CHANNEL-20261205.md`
-  before touching any connection to a RAM host. In short: (1) every app's RAM that `fdf-app` starts is under its Role's
-  channel: `fdf-ram`, `ram` and every C++ client tool carry it (`RIBBIT_CHANNEL_ROLE`, or `RIBBIT_CHANNEL_ROLES=
-  "host:port=role,..."`), Python through `fdfram.Ram(at, role=fdfram.role_of_ram(app))` (`roleframe.py`), Java through
-  `RoleFrame`. (2) The web door is `www-data` and never reads a Role's secret: it reaches an app's RAM through root's
-  helper, `fdf-app door-helper` (`/run/fdf/door-ram.sock`). Do not give `www-data` a secret or a second way in.
-  (3) `[A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1]` a device's app is given the Role's secret at the door
-  (`op=channel`), by login's own check made in the helper, sealed to a P-256 key the device made for that connect
-  (`enrollseal.py` = Java `Enroll.Seal`); the device keeps it in memory only. (4) The SystemRam's and the ControlRam's
-  traffic between machines is the system's channel: setting `(channel, setting, semantic)`, secret
-  `/etc/frognet/channel_secrets/default`, set with `channel_admin.py set system ...`; the secret reaches another node as
-  an `fdfsec1` line by QR code or typed (`channel_admin.py line default`, `take`), never by copying the file.
-  Not under a Role's channel: a team's RAM on its lead's phone (`libteamram.so`), and RAM hosts started by programs
-  other than `fdf-app` (area and region managers, mapping, `fdf-org` spaces, kart).
-  A test rig that installs a Role with an admin gives each machine its own `FROGNET_CHANNEL_SECRETS`.
+- `[ROLES ON THE WIRE]` `[A_ROLES_PORT_RIDES_THE_WIRE_V1]` (6 Dec 2026). Read
+  `opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md` before touching anything about a Role, a RAM
+  manager, a RAM session or a socket. In short: (1) between machines there is one permanent connection, proxy to
+  daemon, and everything rides it; a program NEVER opens a socket to another machine. (2) A Role's own RAM manager
+  listens on a port on its machine and takes plain connections; a program dials that address and port; on another
+  machine the node diverts the connection to its proxy and it crosses as that Role's own sequence on the framed
+  connection, under the Role's protocol, cipher and key (`core/role_stream.py`, `core/channel_carrier.py`); the daemon
+  there hands it to the manager. (3) Nothing seals a RAM socket itself, nothing gives a RAM manager the Role's setting,
+  and there is no time limit or list of machines to end a RAM session: when the framed connection ends, the program's
+  socket is closed. (4) The Role's setting (protocol, cipher, key) is in the Role's own memory and the wire's ends run
+  it (`core/channel_setting.py`). (5) A device on a network whose gateway serves the Role needs no credential. From 4
+  to 6 Dec all of (2) to (4) was built the other way, beside the wire, and was removed:
+  `ribbit/examples/worldshepherd/ARCHITECTURAL-HISTORY.md` entries 35 to 37 say what and why. Do not build any of it
+  again. Test: `simulation/role_port_tier.py`.
 - `[RECORDS_ARE_THEIR_OWN_LEVEL_V1]` (4 Dec 2026): "put the heavy logging on a separate level." A program's JSON record
   lines go to its own file, `/var/log/frognet/records/<program>.<pid>.log` (`FROGNET_RECORDS` names another
   directory, or `-` for the terminal), by `core/pace.py`'s `write_record`. Its terminal and journal carry what a

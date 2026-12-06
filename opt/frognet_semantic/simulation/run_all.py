@@ -618,6 +618,10 @@ def main():
     # is set up between the proxy and daemon."
     results.append(_run_proc("a Role's own RAM manager reached over the wire between machines: a session, a held read, sealed by its Admin, a machine without the Role, a WorldShepherd race, the manager gone (role_port_tier)",
                              ["simulation/role_port_tier.py"], retry=False))
+    # [TWO_ROLES_ON_ONE_WIRE_V1] John, 6 Dec 2026: "Do the Communicator alongside WorldShepherd so we see two coming
+    # together." (the race in it needs SARA=<Sara_pro checkout>; the Communicator's build is ribbit/examples/communicator/build)
+    results.append(_run_proc("two Roles on one connection between machines: WorldShepherd's ticket manager and the Communicator's servers, each under its own cipher, a call during a race, a new key during a call (two_roles_one_wire_tier)",
+                             ["simulation/two_roles_one_wire_tier.py"], retry=False))
     results.append(_run_proc("the system's own channel sealed between machines: the SystemRam's and the ControlRam's traffic (roles_exercise_tier --step system)",
                              ["simulation/roles_exercise_tier.py", "--step", "system"], retry=False))
     results.append(_run_proc("the full test for a real network, between machines, passing and failing (roles_exercise_tier --step test)",

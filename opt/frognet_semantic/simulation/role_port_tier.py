@@ -40,7 +40,8 @@ sys.path.insert(0, HERE)
 import wire_between_machines_tier as W  # noqa: E402
 import roles_exercise_tier as R  # noqa: E402
 
-BUILD = "role-port-tier-v1-20261206a"
+BUILD = "role-port-tier-v2-20261206b"
+PORT_ROUTED, PORT_REFUSED = 38778, 38779      # two more ports of the Role, handled by the Role's own handler (4c, 4d)
 ROLE, PORT = "units", 38777
 SEM = os.path.dirname(HERE)
 WS = os.path.join(SEM, "ribbit", "examples", "worldshepherd")
@@ -51,9 +52,33 @@ def say(line=""):
     print(line, flush=True)
 
 
-def session(m, to, body, wait_s=120):
+HANDLER_TEXT = '''# the Role "units"'s own handler in this tier [THE_HANDLER_HANDLES_THE_ROLE_V1]
+import os
+from core.unrest_handler import UnRESTHandler
+
+
+class Units(UnRESTHandler):
+    ROLE_NAME = "units"
+
+    def _ram_at(self):                                # where the Role says its RAM manager is (the tier wrote it)
+        return open(os.path.join(os.environ["FROGNET_ROLES_DIR"], "units_ram_at")).read().strip()
+
+    def route(self, dialed, peer, definition):        # whatever address the program dialed, it goes to the manager
+        return "%s:%d" % peer, self._ram_at()
+
+    def far_target(self, ask, definition):
+        if int(ask["port"]) == REFUSED:
+            return None                               # the handler says this one is not handed on
+        return self._ram_at(), definition["target_port"]
+
+
+HANDLER = Units()
+'''
+
+
+def session(m, to, body, wait_s=120, port=None):
     """a program on machine m with one RAM session to `to`:PORT; `body` uses `mem` and sets `out`"""
-    code = ("sys.path.insert(0, %r)\nimport ribbit\nout = {}\ntry:\n    mem = ribbit.Memory(%r, %d, %r)\n" % (os.path.join(WS, "lib"), to, PORT, API)
+    code = ("sys.path.insert(0, %r)\nimport ribbit\nout = {}\ntry:\n    mem = ribbit.Memory(%r, %d, %r)\n" % (os.path.join(WS, "lib"), to, port or PORT, API)
             + "".join("    %s\n" % l for l in body.splitlines())
             + "except ribbit.RibbitError as e:\n    out['error'] = str(e)[:300]\nprint('@@ ' + json.dumps(out))")
     env = {k: v for k, v in m.env.items() if k != "RIBBIT_CHANNEL_ROLE"}
@@ -94,7 +119,9 @@ def main():
 
     def start_with_roles(self, word):
         self.env["FROGNET_ROLES_DIR"] = os.path.join(self.dir, "roles.d")
+        self.env["FDF_HANDLERS"] = os.path.join(self.dir, "handlers")
         os.makedirs(self.env["FROGNET_ROLES_DIR"], exist_ok=True)
+        os.makedirs(self.env["FDF_HANDLERS"], exist_ok=True)
         return start_wire(self, word)
     W.Machine.start_wire = start_with_roles
     machines = []
@@ -167,29 +194,53 @@ def main():
 
         # 4b -------------------------------------------------------------------------- a WorldShepherd race over the wire
         sara = os.environ.get("SARA", "")
-        # (SARA's own packages: on a machine of this tier /usr/local/bin is the checkout's, so an interpreter that
-        # lives there is not run; the tier's interpreter is given the packages of SARA's environment instead)
-        py, sp = W.PY, ""
-        if os.environ.get("SARA_PYTHON"):
-            import glob as _g
-            sp = os.pathsep.join(_g.glob(os.path.join(os.path.dirname(os.path.dirname(os.environ["SARA_PYTHON"])), "lib", "python3*", "site-packages")))
-        penv = lambda m: dict({k: v for k, v in m.env.items() if k != "RIBBIT_CHANNEL_ROLE"}, WORLDSHEPHERD_LIB=os.path.join(WS, "lib"),
-                              FROGNET_RECORDS=os.path.join(m.dir, "records"),
-                              PYTHONPATH=os.pathsep.join([p for p in (sara, WS, os.path.join(WS, "lib"), os.path.join(WS, "harness"), R.FDF_PY, os.path.join(SEM, "core"), HERE, sp) if p]))
-        race = os.path.join(WS, "harness", "race.py")
-        at = "%s:%d" % (ny1.ip, PORT)
-        claimants = [m.run([py, race, "claimant", at, "--name", n], env=penv(m), stdout=open(os.path.join(m.dir, "claimant-%s.log" % n), "w"), stderr=subprocess.STDOUT)
-                     for m, n in ((s5, "seattle5-a"), (s5, "seattle5-b"), (ny1, "newyork1-a"))]
-        t0 = time.time()
-        ctl = s5.exec([py, race, "controller", at, "--claimants", "3", "--tickets", str(a.tickets)], env=penv(s5))
-        out = next((json.loads(l) for l in reversed(ctl.stdout.splitlines()) if l.startswith("{") and '"verdict"' in l), {})
-        for c in claimants:
-            c.terminate()
-        check(out.get("verdict") == "PASS" and out.get("won_once") == a.tickets and out.get("won_twice") == 0,
-              "4b. a WorldShepherd race, the ticket manager on New-York-1, the controller and two claimants on Seattle5 (over the wire, sealed under the Role's key) "
-              "and one claimant on New-York-1: %s tickets, %s won once, %s twice; registered %s a second, claimed %s a second, in %.0f s (%s)"
-              % (a.tickets, out.get("won_once"), out.get("won_twice"), out.get("register_per_s"), out.get("claims_per_s"), time.time() - t0,
-                 out.get("verdict") or (ctl.stdout + ctl.stderr)[-300:]))
+        if not sara:
+            say("  [NOT RUN] 4b. the WorldShepherd race over the wire: it needs SARA=<Brandon Ray Davis's Sara_pro checkout>, which is not in this tree")
+        else:
+            # (SARA's own packages: on a machine of this tier /usr/local/bin is the checkout's, so an interpreter that
+            # lives there is not run; the tier's interpreter is given the packages of SARA's environment instead)
+            py, sp = W.PY, ""
+            if os.environ.get("SARA_PYTHON"):
+                import glob as _g
+                sp = os.pathsep.join(_g.glob(os.path.join(os.path.dirname(os.path.dirname(os.environ["SARA_PYTHON"])), "lib", "python3*", "site-packages")))
+            penv = lambda m: dict({k: v for k, v in m.env.items() if k != "RIBBIT_CHANNEL_ROLE"}, WORLDSHEPHERD_LIB=os.path.join(WS, "lib"),
+                                  FROGNET_RECORDS=os.path.join(m.dir, "records"),
+                                  PYTHONPATH=os.pathsep.join([p for p in (sara, WS, os.path.join(WS, "lib"), os.path.join(WS, "harness"), R.FDF_PY, os.path.join(SEM, "core"), HERE, sp) if p]))
+            race = os.path.join(WS, "harness", "race.py")
+            at = "%s:%d" % (ny1.ip, PORT)
+            claimants = [m.run([py, race, "claimant", at, "--name", n], env=penv(m), stdout=open(os.path.join(m.dir, "claimant-%s.log" % n), "w"), stderr=subprocess.STDOUT)
+                         for m, n in ((s5, "seattle5-a"), (s5, "seattle5-b"), (ny1, "newyork1-a"))]
+            t0 = time.time()
+            ctl = s5.exec([py, race, "controller", at, "--claimants", "3", "--tickets", str(a.tickets)], env=penv(s5))
+            out = next((json.loads(l) for l in reversed(ctl.stdout.splitlines()) if l.startswith("{") and '"verdict"' in l), {})
+            for c in claimants:
+                c.terminate()
+            check(out.get("verdict") == "PASS" and out.get("won_once") == a.tickets and out.get("won_twice") == 0,
+                  "4b. a WorldShepherd race, the ticket manager on New-York-1, the controller and two claimants on Seattle5 (over the wire, sealed under the Role's key) "
+                  "and one claimant on New-York-1: %s tickets, %s won once, %s twice; registered %s a second, claimed %s a second, in %.0f s (%s)"
+                  % (a.tickets, out.get("won_once"), out.get("won_twice"), out.get("register_per_s"), out.get("claims_per_s"), time.time() - t0,
+                     out.get("verdict") or (ctl.stdout + ctl.stderr)[-300:]))
+
+        # 4c, 4d -------------------------------------------------------------------- the Role's own handler
+        # [THE_HANDLER_HANDLES_THE_ROLE_V1] two more ports of the Role, whose definitions name the Role's handler. The
+        # handler is in each machine's handlers directory, as the Role's install places it; the proxies and daemons
+        # are already running and load it at the first connection.
+        for m in (s5, ny1):
+            open(os.path.join(m.env["FDF_HANDLERS"], "units_handler.py"), "w").write(HANDLER_TEXT.replace("REFUSED", str(PORT_REFUSED)))
+            open(os.path.join(m.env["FROGNET_ROLES_DIR"], "units_ram_at"), "w").write(ny1.ip)
+            for p in (PORT_ROUTED, PORT_REFUSED):
+                m.exec([W.PY, rs, "define", ROLE, str(p), str(PORT), "units_handler"], env=m.env)
+            m.exec([W.PY, rs, "divert"], env=m.env)
+        marks = {m.name: (os.path.getsize(m.proxy_log), os.path.getsize(m.daemon_log)) for m in machines}
+        got = session(s5, s3b.ip, "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]", port=PORT_ROUTED)
+        check(got.get("read") == [{"ready": 1, "marker": "MARKER-ONE"}] and log_has(s5.proxy_log, "the handler units_handler (Units) is loaded; it handles the Role units", marks["Seattle5"][0])
+              and log_has(s5.proxy_log, "goes through the RAM manager at %s" % ny1.ip, marks["Seattle5"][0]),
+              "4c. a program on Seattle5 dialed port %d at Seattle3B's address; the Role's handler said the RAM manager is at New-York-1, and it read what check 1 wrote there: %s"
+              % (PORT_ROUTED, got))
+        got = session(s5, ny1.ip, "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]", wait_s=60, port=PORT_REFUSED)
+        check("read" not in got and "error" in got and log_has(ny1.daemon_log, "the Role's handler says it is not handed on", marks["New-York-1"][1]),
+              "4d. a program on Seattle5 dialed port %d; the Role's handler on New-York-1 said it is not handed on: the program's session ended (%s) and New-York-1's daemon says why"
+              % (PORT_REFUSED, str(got.get("error"))[:80]))
 
         # 5 --------------------------------------------------------------------------- the manager goes
         box = {}
