@@ -265,3 +265,27 @@ HTTP. `fdf-app` says so in its log for each RAM host it starts.
 4. Removing an expired ticket's record from the RAM host. A record stays for the life of the memory: the host was at
    3,537 MB after 2,000,000 tickets.
 5. Proof of a restored winner whose creator did not see the win.
+
+## What ends a session to the RAM (0.29, 5 Dec 2026) [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1]
+
+John Fawcett, 4 Dec 2026: "The only way the RAM goes down is a closed socket, as in a socket error. Just being slow
+is not an error."
+
+A WorldShepherd program on a node has no time limit on its session to the RAM, and the RAM host has none on its end
+of it. A slow RAM host, or a slow path to it, ends nothing. Three things end the session, each as a socket error:
+
+1. A real socket error.
+2. The platform says this program's machine is gone: the RAM host shuts that machine's sessions.
+3. The platform says the RAM host's machine is gone, or names another place for the RAM: this program shuts its own
+   session (`_leave_when_the_ram_is_elsewhere`, and the session library) and attaches where the RAM is served now.
+
+After any of them the program does what it always did after a loss: finds the RAM, says its own truth again, and
+goes on. The whole design, and what still keeps the limit, is in
+`opt/frognet_semantic/docs/SLOW-IS-NOT-GONE-20261205.md`. The gate is `harness/test_slow_is_not_gone.py`.
+
+## The verdict of a race (0.28 2026-12-05e) [THE_VERDICT_IS_WHAT_THE_CREATOR_HAS_READ_V1]
+
+The controller's verdict is every win it has read, in every memory it was on (`won_of_mine_as_read`). It waits for one
+event: its read reaching the newest granted tuple written when it asked. It waits for no count. Before this it waited
+until the memory it was then on held as many wins as the claimants had counted, and after a RAM host was reset in the
+middle of a run that count was never reached (155 of 50,000 wins were only in the first memory), so it hung.

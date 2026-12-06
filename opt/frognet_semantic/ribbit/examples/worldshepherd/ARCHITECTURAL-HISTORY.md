@@ -522,6 +522,10 @@ capability tuple is gone from the SystemRam has its sessions closed (the RAM hos
 machines are gone; a client must leave a RAM host when the SystemRam says the RAM is served elsewhere). Then remove
 the socket limits. Do not remove them first.
 
+**What was built in its place, the same day.** The platform's event now exists and the limit is off wherever it
+applies: `opt/frognet_semantic/docs/SLOW-IS-NOT-GONE-20261205.md` (commit 22176af3; WorldShepherd 0.29). The limit
+remains only on a session the platform cannot speak for.
+
 ## 34. Saying a failover as runs and bitmaps (5 Dec 2026): taken out
 
 A parallel session rewrote the reassert after a RAM loss (commit dfc6f681): a creator said its issuance as a run

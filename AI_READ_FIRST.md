@@ -1376,6 +1376,16 @@ the reference of the machine making the requests, not the one running them."
   `/opt/fdf/var/app-<app>-<ram>.channel-setting`. The Java client (`opt/fdf/src/frognet-ram-java/RoleFrame.java`) is
   the frame for a RAM session; the Admin app's own session uses it. A RAM on its own port has its own sockets,
   setting and failover, apart from the SystemRam. Do not put this in an application: it is the platform's.
+- `[SLOW IS NOT GONE]` `[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1]` (5 Dec 2026). Read
+  `opt/frognet_semantic/docs/SLOW-IS-NOT-GONE-20261205.md` before touching what ends a RAM session, any socket option
+  on one, or any timer near one. John Fawcett: "The only way the RAM goes down is a closed socket, as in a socket
+  error. Just being slow is not an error." A session between two machines the platform says are up has NO time limit
+  at either end; it is ended by the platform's word: `fdf-app` writes the machines that are up
+  (`/opt/fdf/var/machines-up`, from `fdfram.machines_now`), the RAM host shuts a gone machine's sessions
+  (`ram_host.cpp`, `namespace machines`), and every program shuts its sessions to a gone machine (`frogram.cpp`,
+  `namespace platform_says`). Do not add a time limit to such a session. Do not delete the 5 s limit from a session the
+  platform cannot speak for (a phone's app, an unknown address): that was tried and failed three simulator tiers,
+  because nothing else ends such a session.
 - `[EVERY RAM HOST IS UNDER A CHANNEL]` (5 Dec 2026). Read `opt/frognet_semantic/docs/EVERY-RAM-HOST-IS-UNDER-A-CHANNEL-20261205.md`
   before touching any connection to a RAM host. In short: (1) every app's RAM that `fdf-app` starts is under its Role's
   channel: `fdf-ram`, `ram` and every C++ client tool carry it (`RIBBIT_CHANNEL_ROLE`, or `RIBBIT_CHANNEL_ROLES=
