@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-05-r72"   # [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-06-r73"   # [THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -194,22 +194,31 @@ def channel_setting_kept(app, r):
     """the Role's setting as the network holds it now, kept in a file the Role's RAM host on this machine reads when
     it starts and each time the file is written (role_channel.cpp puts it in its own memory, where every client of
     that RAM holds a read on it). It is the setting's tuple as its Admin wrote it: no key and no secret is in it.
-    Returns what was done, in words."""
+    Returns what was done, in words.
+    [THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1] (6 Dec 2026) The setting is read where its Admin's command writes
+    it, by that command (core/channel_admin.py setting ROLE: the cell stamped newest among the Role's own memories).
+    Until r73 this read (channel, setting.<role>) in the ControlRam, a name nothing writes: no RAM host on a node was
+    ever given a setting. What the command prints is the setting whole, and none of it is logged here."""
     path = channel_setting_file(app, r)
-    # [THE_NEWEST_CELL_IS_THE_SETTING_V1] the Role's setting is the tuple (channel, setting, <role>) in the ControlRam: the
-    # cell the store stamped newest. Its "ts" and "stamp" are the store's and a host's own marks, not the setting's.
     try:
-        cells = [c for c in ctl_ram().read("channel", "setting", app.lower()) if not c.get("gone") and isinstance(c.get("bag"), dict)]
-    except fdfram.RamError as e:
-        return "the Role's setting was not read from the ControlRam (%s): the file is as it was" % e
-    cells.sort(key=lambda c: (float(c.get("updated") or c.get("updated_epoch") or 0), int(c.get("id") or 0)))
-    v = {k: x for k, x in (cells[-1]["bag"] if cells else {}).items() if k not in ("ts", "stamp")}
+        got = subprocess.run(CHANNEL_ADMIN + ["setting", app.lower()], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return "the Role's setting was not read (%s could not be run: %s): the file is as it was" % (CHANNEL_ADMIN[-1], type(e).__name__)
+    v, read = None, False
+    for l in (got.stdout or "").splitlines():
+        if l.startswith('{"setting"'):
+            try:
+                v, read = json.loads(l).get("setting"), True
+            except ValueError:
+                pass
+    if not read:
+        return "the Role's setting was not read from the Role's memory (%s setting %s ended %d and printed no setting): the file is as it was" % (os.path.basename(CHANNEL_ADMIN[-1]), app.lower(), got.returncode)
     if not v:
-        return "the network holds no setting for %s: its RAM connections are sealed under the key each machine makes from the Role's secret" % app
+        return "the Role's own memory holds no setting for %s: its RAM connections are sealed under the key each machine makes from the Role's secret" % app
     text = json.dumps(v, sort_keys=True)
     try:
         if open(path).read() == text:
-            return "the setting its RAM host holds is the network's"
+            return "the setting its RAM host holds is the Role's (%s, %s)" % (v.get("driver", "tcp"), "sealed with %s" % v.get("protection") if v.get("number") else "not sealed")
     except OSError:
         pass
     tmp = path + ".new"

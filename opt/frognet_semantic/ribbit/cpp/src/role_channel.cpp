@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
@@ -17,6 +18,7 @@
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <vector>
 #include <unistd.h>
 #ifdef __linux__
 #include <sys/inotify.h>
@@ -88,6 +90,12 @@ std::map<std::string, std::string> fields_of(const frogram::Json& v) {
         const frogram::Json& x = kv.second;
         if (x.type == frogram::Json::Str) f[kv.first] = x.s;
         else if (x.type == frogram::Json::Bool) f[kv.first] = x.b ? "true" : "false";
+        else if (x.type == frogram::Json::Num && !x.s.empty()) f[kv.first] = x.s;
+        // [A_SETTINGS_NUMBER_IS_TAKEN_AS_IT_WAS_WRITTEN_V1] (6 Dec 2026) the number as its Admin's command wrote it, digit
+        // for digit. The command draws a 62-bit number; taken through a double, one above 2^53 came out as another
+        // number, the check made over the real one did not verify, and the setting was IGNORED. Every sealed setting a
+        // node's Admin wrote would have been; none was seen because no RAM host was given a setting before fdf-app r73
+        // ([THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1]), and the tests wrote numbers of seven digits.
         else if (x.type == frogram::Json::Num) {
             char b[64];
             if (x.n == std::floor(x.n) && std::fabs(x.n) < 9e15) std::snprintf(b, sizeof b, "%lld", static_cast<long long>(x.n));
@@ -220,7 +228,27 @@ void session_opening(const std::string& api, const std::string& host, int port) 
     point_at(r, api, host, port);
 }
 
+// [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] every change of what this process runs for a Role, with its time, kept for
+// the program to print in its own log (a race's result says which protocol, cipher and key step it ran under, and when
+// each changed)
+struct News { std::mutex m; std::vector<std::string> lines; };
+News& news_kept() { static News* n = new News; return *n; }
+std::string full_words(const channel_frame::Setting& s) {
+    return s.driver + (s.number ? ", sealed with " + s.protection : ", sealed with " + s.protection + " under the Role's own key (no setting seals it)")
+           + (s.step >= 0 ? ", key step " + std::to_string(s.step) : "");
+}
+void changed(const std::string& r, const channel_frame::Setting& now, bool given) {
+    if (r != role_channel::role() && !role_channel::role().empty()) return;
+    const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    char t[48]; std::snprintf(t, sizeof t, "%lld.%03lld", ms / 1000, ms % 1000);
+    const std::string how = given ? "the Role's setting was given to this program" : "a frame from the RAM host proved it";
+    say("[A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] '" + r + "' runs " + full_words(now) + " from now (" + how + ")");
+    auto& n = news_kept(); std::lock_guard<std::mutex> g(n.m);
+    n.lines.push_back(std::string(t) + "\t" + full_words(now) + "\t" + how);
+}
+
 const int filled = [] {
+    sealed_stream::when_changed(changed);
     auto& h = socket_under::hooks();
     h.host_starting = host_starting; h.host_listening = host_listening; h.session_opening = session_opening;
     return 0;
@@ -235,5 +263,16 @@ std::string role() {
 }
 std::string held() { auto& s = st(role()); std::lock_guard<std::mutex> g(s.m); return words(s.held); }
 unsigned long long changes() { return st(role()).changes.load(); }
+std::string now() {
+    if (role().empty()) return "";                         // this program's RAM sockets are under no Role's channel
+    const auto h = sealed_stream::held(role());
+    return h ? full_words(*h) : std::string("tcp, sealed with ") + channel_frame::DEFAULT_PROTECTION + " under the Role's own key (no setting was given and no frame has proved one)";
+}
+std::string news() {
+    auto& n = news_kept(); std::lock_guard<std::mutex> g(n.m);
+    std::string out; for (auto& l : n.lines) out += l + "\n";
+    n.lines.clear();
+    return out;
+}
 
 }   // namespace role_channel

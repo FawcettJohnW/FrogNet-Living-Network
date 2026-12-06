@@ -131,11 +131,11 @@ try:
     # [THE_RAM_CONNECTION_HAS_NO_UNSEALED_STATE_V1] (John, 29 Nov 2026: "We have a key.") before any setting, and under a
     # setting that says not sealed, a RAM connection is sealed with the key each end makes from the Role's secret.
     check(through("MARKER-FIRST-ONE") and not relay.has("MARKER-FIRST-ONE"), "before any setting is written: a write goes through, is read back, and its text is NOT on the wire (a RAM connection has no unsealed state)")
-    s1 = set_to({"driver": "tcp", "number": 1234567, "protection": "aes-256-gcm"}, {}, "sealed with aes-256-gcm")
+    s1 = set_to({"driver": "tcp", "number": 3141592653589793238, "protection": "aes-256-gcm"}, {}, "sealed with aes-256-gcm")
     check(through("MARKER-SEALED-TWO") and not relay.has("MARKER-SEALED-TWO"), "sealed with aes-256-gcm: a write goes through, is read back, and its text is NOT on the wire")
-    s2 = set_to({"driver": "tcp", "number": 7654321, "protection": "aes-256-gcm"}, s1, "sealed with aes-256-gcm (a new key)")
+    s2 = set_to({"driver": "tcp", "number": 2718281828459045235, "protection": "aes-256-gcm"}, s1, "sealed with aes-256-gcm (a new key)")
     check(through("MARKER-NEWKEY-THREE") and not relay.has("MARKER-NEWKEY-THREE"), "a new key: a write goes through on the same session, is read back, and its text is NOT on the wire")
-    s3 = set_to({"driver": "tcp", "number": 2223334, "protection": "chacha20-poly1305"}, s2, "sealed with chacha20-poly1305")
+    s3 = set_to({"driver": "tcp", "number": 1618033988749894848, "protection": "chacha20-poly1305"}, s2, "sealed with chacha20-poly1305")
     check(through("MARKER-CIPHER-FOUR") and not relay.has("MARKER-CIPHER-FOUR"), "another cipher (chacha20-poly1305): a write goes through, is read back, and its text is NOT on the wire")
 
     # a second client that starts now knows only the Role's secret: the sealed host tells it, under its key
@@ -160,7 +160,7 @@ try:
     set_to(s4, s3, "not sealed")
     check(through("MARKER-UNSEALED-SIX") and not relay.has("MARKER-UNSEALED-SIX"), "the setting says not sealed (that is for the Role's traffic on the SystemRam's wire): a write on the RAM's own socket goes through, is read back, and its text is still NOT on the wire")
     said = open(T + "/host.log").read()
-    check(not any(str(n) in said for n in (1234567, 7654321, 2223334)), "the RAM host's log names no key number")
+    check(not any(str(n) in said for n in (3141592653589793238, 2718281828459045235, 1618033988749894848)), "the RAM host's log names no key number")
 finally:
     host.terminate()
     try: host.wait(5)

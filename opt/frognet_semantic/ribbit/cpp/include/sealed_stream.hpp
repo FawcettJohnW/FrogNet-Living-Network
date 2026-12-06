@@ -107,5 +107,10 @@ void detach(int fd);                                                 // before t
 void setting(const std::string& role, std::optional<channel_frame::Setting> s);
 bool sealed(const std::string& role);                                // the setting this process holds for the Role is sealed
 void when_sealed(std::function<void(const std::string& role)> f);    // told each time a Role's setting becomes sealed
+// [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] (John, 6 Dec 2026: "I was making key and protocol changes during this run. I
+// need to have those reflected in the log.") told each time what this process runs for a Role changes: the setting
+// it was given (given = true), or what a frame from the far end proved (given = false)
+void when_changed(std::function<void(const std::string& role, const channel_frame::Setting& now, bool given)> f);
+std::optional<channel_frame::Setting> held(const std::string& role);   // what this process runs for the Role now
 
 }   // namespace sealed_stream

@@ -63,6 +63,30 @@ def free():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 
 T = tempfile.mkdtemp(prefix="fdf-app-")
+# [THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1] On a node the hosts file IS /etc/hosts: the core's programs (the
+# Admin's channel command fdf-app runs) look a memory's name up through it. This rig's hosts file is its own, so the
+# command is run by an interpreter that looks a name up in FDF_HOSTS first, as the node's resolver does in /etc/hosts.
+_py = T + "/python-with-the-rigs-hosts"
+open(_py, "w").write("""#!%s
+import os, runpy, socket, sys
+_real = socket.getaddrinfo
+def _in_the_hosts_file(host, *a, **k):
+    try:
+        for line in open(os.environ["FDF_HOSTS"]):
+            p = line.split("#", 1)[0].split()
+            if len(p) > 1 and str(host).lower() in [x.lower() for x in p[1:]]:
+                host = p[0]; break
+    except (OSError, KeyError):
+        pass
+    return _real(host, *a, **k)
+socket.getaddrinfo = _in_the_hosts_file
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+""" % sys.executable)
+os.chmod(_py, 0o755)
+os.environ["FROGNET_PYTHON"] = _py
+open(T + "/fnid", "w").write("fnid-rig-0001\n")                  # a node has /etc/fnid: the secret file is kept under it
+os.environ["FROGNET_GUID_FILE"] = T + "/fnid"
 os.makedirs(T + "/bin")
 for b in ("fdf-ram", "ram"): shutil.copy(os.path.join(B, b), T + "/bin/")
 procs = []
@@ -102,6 +126,13 @@ if subprocess.run(["ip", "-o", "addr", "show", "fnt0"], capture_output=True, tex
     for d in ("fnt0p", "fnt0"): subprocess.run(["ip", "link", "set", d, "up"], capture_output=True)
 serve_www("127.0.0.2", ["api.php", "config.php"], db="fatest_a")       # the role hosts
 serve_www("127.0.0.3", ["api.php", "config.php"], db="fatest_b")
+# [THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1] (6 Dec 2026) every node serves api.php on its own .1, and a Role's
+# memory is the api.php of the machine its host name points at: the Role's setting is written and read there. Until
+# this the rig's four machines served none, so the Admin's write of a setting had nowhere to go and 20d was fed a
+# tuple written by hand.
+for _n, _i in sorted({"a": 1, "b": 2, "c": 3, "d": 4}.items()):
+    subprocess.run(["ip", "addr", "add", "127.0.%d.1/8" % _i, "dev", "lo"], capture_output=True)
+    serve_www("127.0.%d.1" % _i, ["api.php", "config.php"], db="fatest_m" + _n)
 import frognet_tuples  # noqa: E402
 # [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1] (22 Nov 2026) a role host's api.php hands each fire to its node's daemon, which
 # puts it on the holder's connection. Every holder here is on this one machine, so this process is that daemon's
@@ -578,13 +609,10 @@ try:
         tell(op="channel", sealed=True, cipher="chacha20-poly1305")
         c2, _ = wait_for(lambda: (lambda c: c if (c.get("channel") or {}).get("sealed") else None)(cfg_now()), 15)
         a2, _ = wait_for(lambda: channel_answer(seq_now()), 150)
-        # (for 20d) the Role's setting as its Admin's write leaves it in the ControlRam: in this rig nothing carries
-        # core/channel_admin.py's write there, so the tuple is written here, proved with the Role's secret.
-        sys.path.insert(0, os.path.dirname(os.environ["FROGNET_CORE"]))
-        from core import channel_setting as _CS
-        _v = {"driver": "tcp", "number": 424242, "protection": "chacha20-poly1305"}
-        _v["check"] = _CS.check_of("worldshepherd", _v)
-        ctl().write("channel", "setting", "worldshepherd", _v)
+        # [THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1] (for 20d) Until 6 Dec 2026 a setting was written here by hand at
+        # (channel, setting.worldshepherd) in the ControlRam, the name fdf-app read, "because in this rig nothing carries
+        # core/channel_admin.py's write there". Nothing carries it there on a node either: that was the fault. The
+        # setting 20d looks for is now the one the Admin app's own changes above left in the Role's memory.
         tell(op="channel", newKey=True)
         c3, _ = wait_for(lambda: (lambda c: c if (c.get("channel") or {}).get("new_key") else None)(cfg_now()), 15)
         a3, _ = wait_for(lambda: channel_answer(seq_now()), 150)
@@ -602,7 +630,7 @@ try:
             for n in "abcd":
                 try: t = open(os.path.join(T, n, "app-worldshepherd-general.log")).read()
                 except OSError: continue
-                if "holds it is in this memory now" in t and "the setting of 'worldshepherd' is now tcp, sealed with chacha20-poly1305" in t: return n
+                if "holds it is in this memory now" in t and "the setting of 'worldshepherd' is now chorus, sealed with chacha20-poly1305" in t and "IGNORED" not in t: return n
             return None
         took, _ = wait_for(host_took, 30)
         check(bool(took), "20d the channel set in the Admin app reached the Role's RAM host: the serving machine gave it the setting, it put it in its own memory and took it (machine %s)" % took)

@@ -26,10 +26,16 @@
 #include <string>
 
 namespace role_channel {
-constexpr const char* BUILD = "role-channel-v2-20261205a";
+constexpr const char* BUILD = "role-channel-v2-20261206a";
 constexpr const char* SERVICE = "channel";
 constexpr const char* SETTING = "setting";
 std::string role();                       // RIBBIT_CHANNEL_ROLE, lower case ("": this program's RAM sockets are as they were)
 std::string held();                       // what this process holds for its Role, in words, with no number or key
 unsigned long long changes();             // how many settings this process has taken
+// [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] what this process's RAM connections for its Role run now, in words: the
+// protocol, sealed with which cipher, and the key's step ("tcp, sealed with aes-256-gcm, key step 2"); and each change
+// of it since the last call, one a line: "<unix time>\t<those words>\t<how it came: the Role's setting was given to
+// this program | a frame from the RAM host proved it>". No number, key or check is in either.
+std::string now();
+std::string news();
 }

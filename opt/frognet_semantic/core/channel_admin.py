@@ -47,7 +47,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BUILD = "channel-admin-v12-20261205a"   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] state
+BUILD = "channel-admin-v13-20261206a"   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] state
 PROTOCOLS = ("tcp", "chorus", "openqasm")
 
 
@@ -544,12 +544,29 @@ def cmd_state(a) -> int:
     return 0
 
 
+def cmd_setting(a) -> int:
+    """[THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1] (6 Dec 2026) one line of JSON: the Role's setting as the Role's
+    own memories hold it now, whole (its tuple as its Admin wrote it: the protocol, the cipher, the number, the step and
+    the check; no key and no secret is in a setting). fdf-app runs this on the machine that serves a RAM of the Role
+    and keeps what it prints in the file that RAM's host reads; it logs none of it.
+    Until this, fdf-app read (channel, setting.<role>) in the ControlRam. `set` writes the setting in the Role's own
+    memory under the core's own name for it; nothing was ever at the name fdf-app read, so on John's nodes no RAM host
+    was given a setting, no program on a Role's RAM was told one, and a protocol or cipher its Admin set never reached
+    the Role's RAM sessions (his five races of 6 Dec: "driver=tcp protection=aes-256-gcm" in every line while he
+    changed both). The test that covered it wrote the tuple by hand at the name fdf-app read."""
+    role = a.role.lower()
+    v = settings().get(role)
+    print(json.dumps({"setting": ({k: x for k, x in v.items() if k not in ("ts", "stamp")} if v else None)}, sort_keys=True))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="The Admin's acts on a Role's channel (%s)." % BUILD)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("secret"); p.add_argument("role"); p.set_defaults(fn=cmd_secret)
     p = sub.add_parser("show"); p.add_argument("role", nargs="?", default=""); p.set_defaults(fn=cmd_show)
     p = sub.add_parser("state"); p.add_argument("role"); p.set_defaults(fn=cmd_state)
+    p = sub.add_parser("setting"); p.add_argument("role"); p.set_defaults(fn=cmd_setting)
     p = sub.add_parser("line"); p.add_argument("role"); p.set_defaults(fn=cmd_line)
     p = sub.add_parser("take"); p.set_defaults(fn=cmd_take)
     p = sub.add_parser("set"); p.add_argument("role")
