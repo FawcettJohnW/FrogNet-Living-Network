@@ -87,6 +87,7 @@ os.chmod(_py, 0o755)
 os.environ["FROGNET_PYTHON"] = _py
 open(T + "/fnid", "w").write("fnid-rig-0001\n")                  # a node has /etc/fnid: the secret file is kept under it
 os.environ["FROGNET_GUID_FILE"] = T + "/fnid"
+os.environ["FROGNET_ROLES_DIR"] = T + "/roles.d"                   # [A_ROLES_PORT_RIDES_THE_WIRE_V1] this rig's own, not the machine's
 os.makedirs(T + "/bin")
 for b in ("fdf-ram", "ram"): shutil.copy(os.path.join(B, b), T + "/bin/")
 procs = []
@@ -624,16 +625,24 @@ try:
         # (the frame stores a secret it has read encoded with the machine's own value, so the file's bytes are not compared)
         right = bool(made) and (os.stat(sp).st_mode & 0o777) == 0o600
         check(right, "20c the Role's channel secret is on the machine, mode 600: fdf-app made it from the admin key when the machine was given one; nobody placed a file and nothing was sent")
-        # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] the serving machine gave the setting the Admin app made to the Role's
-        # RAM host, which put it in its own memory and took it: every client of that RAM holds a read on it there.
-        def host_took():
-            for n in "abcd":
-                try: t = open(os.path.join(T, n, "app-worldshepherd-general.log")).read()
-                except OSError: continue
-                if "holds it is in this memory now" in t and "the setting of 'worldshepherd' is now chorus, sealed with chacha20-poly1305" in t and "IGNORED" not in t: return n
+        # [A_ROLES_PORT_RIDES_THE_WIRE_V1] (6 Dec 2026) The channel the Admin app set is the Role's setting in the Role's own
+        # memory, where the wire's ends read it (core/channel_setting.py); the Role's RAM manager is not given it and
+        # seals nothing itself: it takes plain connections on its own machine, and another machine reaches it over the
+        # wire (simulation/role_port_tier.py runs that between machines). Until 6 Dec this check looked for the setting
+        # in the RAM manager's own log.
+        def setting_now():
+            r = subprocess.run([os.environ["FROGNET_PYTHON"], os.path.join(os.environ["FROGNET_CORE"], "channel_admin.py"), "setting", "worldshepherd"],
+                               env=env_of("c"), capture_output=True, text=True, timeout=120)
+            for l in r.stdout.splitlines():
+                if l.startswith('{"setting"'):
+                    v = json.loads(l).get("setting") or {}
+                    return v if v.get("driver") == "chorus" and v.get("protection") == "chacha20-poly1305" and v.get("number") else None
             return None
-        took, _ = wait_for(host_took, 30)
-        check(bool(took), "20d the channel set in the Admin app reached the Role's RAM host: the serving machine gave it the setting, it put it in its own memory and took it (machine %s)" % took)
+        took, _ = wait_for(setting_now, 30)
+        logs = "".join(open(os.path.join(T, n, "app-worldshepherd-general.log"), errors="replace").read() for n in "abcd" if os.path.exists(os.path.join(T, n, "app-worldshepherd-general.log")))
+        check(bool(took) and "[role-channel]" not in logs,
+              "20d the channel set in the Admin app is the Role's setting in the Role's own memory (%s, sealed with %s, step %s); the Role's RAM manager names no Role and seals nothing itself"
+              % ((took or {}).get("driver"), (took or {}).get("protection"), (took or {}).get("step")))
         check(bool(both) and bool(unsealed) and bool(c1) and bool(c2) and (c2 or {}).get("channel", {}).get("cipher") == "chacha20-poly1305" and bool(c3) and bool(a1) and bool(a2) and bool(a3)
               and '"number"' not in answers and '"check"' not in answers,
               "20b the channel from the Admin app: a protocol and an encryption together, and a new key for an unsealed Role, are refused by the app; then the protocol (%s), sealed with a cipher (%s), a new key "
@@ -671,7 +680,7 @@ try:
             issued = pg.inner_text("[data-stat=tickets_issued]"); heads = pg.evaluate("[...document.querySelectorAll('section h2')].map(h => h.textContent)")
             tickets = pg.inner_text("#tickets")
             # [A_TEST_SAYS_WHAT_IT_IS_DOING_V1] a SARA says what it is doing in its own cell; the Metrics tab shows it, asking nothing
-            os.environ["RIBBIT_CHANNEL_ROLE"] = "worldshepherd"; sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit   # this test's own session is under the Role's channel, as every client's is
+            os.environ.pop("RIBBIT_CHANNEL_ROLE", None); sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit   # [A_ROLES_PORT_RIDES_THE_WIRE_V1] a plain session to the manager, as every client's is
             at_now, _ = wait_for(lambda: next((w for w in (ws_at(n)() for n in "abc") if w), None), 15)
             ms_ = ribbit.Memory(at_now.split(":")[0], int(at_now.split(":")[1]), fdfram.API)
             ms_.write_landed("worldshepherd", "sara", "tester-0123456789ab", {"doing": "registering: 5 of 10 tickets", "own": 0, "at": time.time()})
@@ -716,7 +725,7 @@ try:
               "the panels %s, tickets issued shown as %s from the held stats; Change RAM host to node-b on the screen, the memory there is a new one (tickets "
               "issued 0), then back to the calculation (node-c)" % (title0, in_tab, heads, issued))
         # what the admin chose is what the memory does: with no claimant holding a read on the tickets, creating one fails
-        os.environ["RIBBIT_CHANNEL_ROLE"] = "worldshepherd"; sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit   # this test's own session is under the Role's channel, as every client's is
+        os.environ.pop("RIBBIT_CHANNEL_ROLE", None); sys.path[:0] = [os.path.join(WS, "lib")]; import ribbit   # [A_ROLES_PORT_RIDES_THE_WIRE_V1] a plain session to the manager, as every client's is
         at_c, _ = wait_for(ws_at("c"), 15)
         cfg_f = json.loads([c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"][0]["config"])
         def create(t, m):
@@ -734,46 +743,9 @@ try:
               "chosen and applied: in force at the RAM host %d ms after, the Role's other settings kept (%s); with no read on the tickets a ticket is not created (%s); "
               "with a standing read it is, and the read is given it (%s); with that read suspended it is not (%s)"
               % (fam0, fam_options, fam_ms, cfg_f.get("role"), none_reads[-90:], given, suspended[-40:]))
-    # 23 [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] slow is not gone, and gone is said by the platform: the machine that
-    # serves WorldShepherd's RAM keeps the file of machines that are up; a program on another machine that names its
-    # machine has a session with no time limit; that machine's fdf-app is stopped where it stands (a lock-up: its
-    # capability is no longer written again), and when the platform's rule says it is not up the RAM host ends its session
-    if "wenv" in dir() and all(k + "/ws" in members for k in "abc"):
-        b = [c["bag"] for c in live(ctl(), "config") if c["instance"] == "worldshepherd"]
-        at = "%s:%s" % (hosts().get(app_hosts.host_name("worldshepherd", "general"), ""), json.loads(b[0]["config"])["ports"]["general"])
-        H = next(n for n in "abc" if at.startswith("127.0.%d.1:" % IDX[n])); X = next(n for n in "abc" if n != H)
-        upf = T + "/%s/machines-up" % H
-        up0, _ = wait_for(lambda: os.path.exists(upf) and "guid-" + X in open(upf).read().split() and open(upf).read().split(), 20)
-        hostlog = lambda: open(T + "/%s/app-worldshepherd-general.log" % H).read()
-        open(T + "/c23.py", "w").write("""
-import os, sys, time
-sys.path.insert(0, sys.argv[1]); import ribbit
-m = ribbit.Memory(sys.argv[2], int(sys.argv[3]), sys.argv[4]); m.write("c23", "here", "x", {"pid": os.getpid()}, own=True); print("OPEN", flush=True)
-while True:
-    try: m.read("c23", "nothing", "", after=0, wait_s=1.0); print("ALIVE %.1f" % time.time(), flush=True)
-    except ribbit.RibbitError as e: print("DEAD %.1f %s" % (time.time(), str(e)[:120]), flush=True); break
-""")
-        cenv = dict(wenv(X), RIBBIT_CHANNEL_ROLE="worldshepherd", RIBBIT_SESSION_MACHINE="guid-" + X)
-        cp = subprocess.Popen([sys.executable, T + "/c23.py", os.path.join(WS, "lib"), at.split(":")[0], at.split(":")[1], "/FawcettInnovations.RINA.ram_interface.php"],
-                              stdout=open(T + "/c23.out", "w"), stderr=open(T + "/c23.err", "w"), env=cenv); procs.append(cp)
-        out23 = lambda: open(T + "/c23.out").read().split("\n")
-        opened, _ = wait_for(lambda: any(l.startswith("ALIVE") for l in out23()), 15)
-        took_file = "machine(s) up by the platform's rule" in hostlog()
-        import signal as _sg
-        of_x = [p for k, p in members.items() if k == X or k.startswith(X + "/")]      # every fdf-app service of that machine
-        for p in of_x: p.send_signal(_sg.SIGSTOP)
-        try:
-            dead, dead_s = wait_for(lambda: next((l for l in out23() if l.startswith("DEAD")), None), 40)
-        finally:
-            for p in of_x: p.send_signal(_sg.SIGCONT)
-        left = "guid-" + X not in open(upf).read().split() if dead else None
-        back, _ = wait_for(lambda: "guid-" + X in open(upf).read().split(), 30)
-        check(bool(up0) and bool(opened) and took_file and bool(dead) and left and bool(back)
-              and "the machine guid-%s is no longer up by the platform's rule" % X in hostlog(),
-              "23 a machine gone is said by the platform: node-%s, which serves WorldShepherd's RAM, wrote the machines that are up (%s) and its RAM host took the file (%s); "
-              "a program on node-%s that named its machine held a session with no time limit; every fdf-app service of node-%s was stopped where it stood, and %.1f s later (the "
-              "platform's rule: 3 capability writes of %ss behind) the RAM host ended that session (%s); node-%s left the file (%s) and is back in it once its fdf-app ran again (%s)"
-              % (H, up0, took_file, X, X, dead_s if dead else -1, os.environ["FDF_CAPABILITY_S"], (dead or "NOT ENDED")[:60], X, left, bool(back)))
+    # (check 23, 5 Dec 2026, is gone with what it tested: the file of machines that are up, by which a RAM host ended the
+    # sessions of a machine that left. A program's connection to a RAM manager on another machine is on the wire now
+    # and ends when the wire's connection does: simulation/role_port_tier.py, check 5.)
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()

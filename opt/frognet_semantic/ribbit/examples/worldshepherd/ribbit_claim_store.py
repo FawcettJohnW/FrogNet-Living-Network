@@ -86,8 +86,13 @@ APP, RAM = "worldshepherd", "general"
 # session this program opens to WorldShepherd's RAM is under the Role's frame: sealed from its first byte, under the
 # cipher and key its Admin sets (ribbit/cpp role_channel.cpp, in the session library). The RAM host is started the
 # same way by fdf-app. A machine with no secret for the Role names none, and its sessions are as they were.
-if "RIBBIT_CHANNEL_ROLE" not in os.environ and os.path.exists(os.path.join(os.environ.get("FROGNET_CHANNEL_SECRETS") or "/etc/frognet/channel_secrets", APP)):
-    os.environ["RIBBIT_CHANNEL_ROLE"] = APP
+# [A_ROLES_PORT_RIDES_THE_WIRE_V1] (John, 6 Dec 2026: "Each RAM client is a library on the client machines. Its job is to
+# make the connection to the RAM manager it is using. That happens on both sides of the wire, but the wire itself is
+# set up between the proxy and daemon.") This program's session to WorldShepherd's RAM manager is a plain connection to
+# the manager's address and port. On the manager's own machine that is the manager. On any other machine the node
+# diverts it to its proxy and it crosses on the framed connection under the Role's protocol, cipher and key
+# (core/role_stream.py). From 4 to 6 Dec this program named the Role and sealed its own sockets; it no longer does.
+os.environ.pop("RIBBIT_CHANNEL_ROLE", None)
 API = fdfram.API
 SERVICE = "worldshepherd"
 GRANTED = "ticketmanager"                # (ticketmanager, <winner>, <ticket>): "ticket granted", written by the ticket when it is won

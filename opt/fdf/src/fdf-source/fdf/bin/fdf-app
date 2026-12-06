@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-06-r73"   # [THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-06-r74"   # [A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -179,54 +179,6 @@ def under_channel(prog_path):
             return b"role-channel-v" in f.read()
     except OSError:
         return False
-
-
-def channel_setting_file(app, r):
-    return os.path.join(VAR, "app-%s-%s.channel-setting" % (app, r))
-
-
-# [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] the machines that are up by the platform's rule, one guid a line: every RAM host
-# fdf-app starts reads it when it is written (RIBBIT_MACHINES_UP_FILE) and ends the sessions of a machine that left it
-MACHINES_UP = os.path.join(VAR, "machines-up")
-
-
-def channel_setting_kept(app, r):
-    """the Role's setting as the network holds it now, kept in a file the Role's RAM host on this machine reads when
-    it starts and each time the file is written (role_channel.cpp puts it in its own memory, where every client of
-    that RAM holds a read on it). It is the setting's tuple as its Admin wrote it: no key and no secret is in it.
-    Returns what was done, in words.
-    [THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1] (6 Dec 2026) The setting is read where its Admin's command writes
-    it, by that command (core/channel_admin.py setting ROLE: the cell stamped newest among the Role's own memories).
-    Until r73 this read (channel, setting.<role>) in the ControlRam, a name nothing writes: no RAM host on a node was
-    ever given a setting. What the command prints is the setting whole, and none of it is logged here."""
-    path = channel_setting_file(app, r)
-    try:
-        got = subprocess.run(CHANNEL_ADMIN + ["setting", app.lower()], capture_output=True, text=True, timeout=120)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return "the Role's setting was not read (%s could not be run: %s): the file is as it was" % (CHANNEL_ADMIN[-1], type(e).__name__)
-    v, read = None, False
-    for l in (got.stdout or "").splitlines():
-        if l.startswith('{"setting"'):
-            try:
-                v, read = json.loads(l).get("setting"), True
-            except ValueError:
-                pass
-    if not read:
-        return "the Role's setting was not read from the Role's memory (%s setting %s ended %d and printed no setting): the file is as it was" % (os.path.basename(CHANNEL_ADMIN[-1]), app.lower(), got.returncode)
-    if not v:
-        return "the Role's own memory holds no setting for %s: its RAM connections are sealed under the key each machine makes from the Role's secret" % app
-    text = json.dumps(v, sort_keys=True)
-    try:
-        if open(path).read() == text:
-            return "the setting its RAM host holds is the Role's (%s, %s)" % (v.get("driver", "tcp"), "sealed with %s" % v.get("protection") if v.get("number") else "not sealed")
-    except OSError:
-        pass
-    tmp = path + ".new"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(text)
-    os.replace(tmp, path)
-    return "the Role's setting (%s, %s) given to its RAM host" % (v.get("driver", "tcp"), "sealed with %s" % v.get("protection") if v.get("number") else "not sealed")
 
 
 def channel_made_so(role, want, last_key, seq=0):
@@ -531,6 +483,13 @@ def door_channel(q):
     app, user, pw, key = (str(q.get(k) or "") for k in ("app", "user", "password", "key"))
     if not re.match(r"^[A-Za-z0-9_-]{1,40}$", app):
         return {"ok": False, "why": "app needed"}
+    # [A_ROLES_PORT_RIDES_THE_WIRE_V1] (John, 6 Dec 2026: "Devices attached to the network serving a role do not need
+    # special credentials to access the role.") A device's app connects to the Role's RAM manager plainly; the node it
+    # is attached to is its gateway, traps the connection and carries it on the wire under the Role's key. No secret
+    # is handed to a device here. (5 to 6 Dec this sealed the Role's secret to the device's key and handed it over,
+    # so the device could seal a socket of its own to the manager.) A device whose gateway does not serve the Role
+    # is given the secret by QR code or by hand, not by a door.
+    return {"ok": True, "channel": None}
     role = app.lower()
     rm = ctl_ram()
     bag = newest_config(rm, app)
@@ -746,6 +705,7 @@ def save_installed(app, cfg):
 
 # ---------------------------------------------------------------- the one configuration tuple
 TEXT_KEYS = ("rams", "ports", "partition", "login", "roles", "categories", "users", "join", "select")
+ROLE_STREAM = os.path.join(os.environ.get("FROGNET_CORE") or "/opt/frognet_semantic/core", "role_stream.py")   # [A_ROLES_PORT_RIDES_THE_WIRE_V1]
 CHANNEL_ADMIN = [os.environ.get("FROGNET_PYTHON") or "/opt/frognet_semantic/venv/bin/python3",
                  os.path.join(os.environ.get("FROGNET_CORE") or "/opt/frognet_semantic/core", "channel_admin.py")]
 
@@ -878,6 +838,7 @@ class Server:
         self.addr = os.environ.get("FDF_APP_LISTEN") or dot1(self.f)
         self.procs = {}                      # (app, ram) -> (Popen, port)
         self.secret_said = set()
+        self.ports_said = {}                        # [A_ROLES_PORT_RIDES_THE_WIRE_V1] app -> the ports last defined and diverted
         self.channel_lock, self.keys_asked = threading.Lock(), {}   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
         self.socks = {}                      # (app, ram) -> its listening socket, kept while served here
         self.events = queue.Queue()
@@ -968,9 +929,6 @@ class Server:
             ok, said = channel_made_so(app.lower(), want, self.keys_asked.get(app, self.kept_key(app)), seq=answer["seq"])
             if ok:
                 self.keys_asked[app] = want["new_key"]; self.keep_key(app, want["new_key"])
-            for (a2, r2) in list(self.procs):          # the Role's RAM hosts here take the setting as it stands now
-                if a2 == app and under_channel(os.path.join(BIN, ((installed().get(app) or {}).get("hosts") or {}).get(r2) or "fdf-ram")):
-                    said.append("its RAM %s: %s" % (r2, channel_setting_kept(a2, r2)))
             log("%s: its channel as its Admin set it in configuration %d: %s" % (app, answer["seq"], "; ".join(said) or "it is so already"))
             try:
                 sys_ram().write(SVC, "applied", "%s.%s" % (app, self.me), dict(answer, channel={"ok": ok, "why": "; ".join(said) or "it is so already", "at": int(time.time())}))
@@ -990,41 +948,6 @@ class Server:
             json.dump({"new_key": int(n)}, f)
 
     # ---- which machines are up, said to the RAM hosts this machine runs
-    def machines_up_said(self):
-        """[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] (John, 4 Dec 2026: "The only way the RAM goes down is a closed socket,
-        as in a socket error. Just being slow is not an error.") A RAM host must not end a session because its far end
-        is slow, and something must still end the sessions of a machine that is gone. That something is the platform's
-        own rule (fdfram.machines_now: each machine writes its capability tuples again every minute; one three writes
-        behind the newest is not up; one that leaves withdraws them or has them removed with its permanent socket).
-        The machines that are up are written to MACHINES_UP, one "guid address" a line, whenever that set changes:
-        on every capability event and after this machine's own write each minute. A RAM host this machine runs gives
-        no time limit to a session that names a machine in the file, and ends that machine's sessions when it leaves
-        the file (ribbit/cpp/src/ram_host.cpp, namespace machines). When the SystemRam cannot be read the file is
-        left as it is: nothing is called gone because this machine could not ask."""
-        rm = _quiet(fdfram.system_ram)
-        if not rm:
-            return
-        try:
-            now = fdfram.machines_now(rm)
-        except (fdfram.RamError, OSError, ValueError, KeyError) as e:
-            log("which machines are up was not read from the SystemRam (%s): %s is left as it is" % (e, MACHINES_UP)); return
-        up = sorted(g for g, m in now.items() if m["up"])
-        text = "".join("%s %s\n" % (g, now[g]["addr"] or "-") for g in up)      # a line: the machine's guid and its address
-        try:
-            if os.path.exists(MACHINES_UP) and open(MACHINES_UP).read() == text:
-                return
-            was = set(l.split()[0] for l in open(MACHINES_UP) if l.split()) if os.path.exists(MACHINES_UP) else set()
-            with open(MACHINES_UP + ".tmp", "w") as f:
-                f.write(text)
-            os.replace(MACHINES_UP + ".tmp", MACHINES_UP)
-        except OSError as e:
-            log("%s was not written (%s)" % (MACHINES_UP, e)); return
-        name = lambda g: "%s (%s)" % (now[g]["name"], g[:8]) if g in now else g[:8]
-        log("[A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] %d machine(s) up by the platform's rule: %s%s; written to %s for the RAM hosts this machine runs"
-            % (len(up), ", ".join(name(g) for g in up) or "none",
-               ("; no longer up: " + ", ".join(name(g) for g in sorted(was - set(up)))) if was - set(up) else "", MACHINES_UP))
-
-    # ---- this machine's capability, said again every minute
     def reassert_capability(self):
         """[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] (John, 3 Dec 2026: "Its system status should be out of date. Its
         capability tuple or whatever the base heartbeat in the system ram is. That's how you tell if the other machine
@@ -1038,7 +961,6 @@ class Server:
         while True:
             time.sleep(fdfram.CAPABILITY_S)
             self.hold_capability(again=True)
-            self.machines_up_said()
 
     # ---- this machine's capability, announced
     def hold_capability(self, again=False):
@@ -1151,21 +1073,18 @@ class Server:
         # the RAM host's own line for it -- "session down", with the socket's retransmits and losses -- had gone to
         # /dev/null: only its stderr was kept.) Everything a RAM host says, stdout and stderr, is in its one log.
         hostlog = open(os.path.join(VAR, "app-%s-%s.log" % (app, r)), "a")
-        # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (John, 4 Dec 2026: "ALL client-server communications are from a
-        # client to a RAM host of one sort or another. As such, there is a dedicated socket and all the rules apply.")
-        # A RAM host that carries the platform's Role channel is started with its Role named, on a machine that holds
-        # the Role's secret: every connection it accepts is then under the Role's frame, sealed from its first byte.
-        env.pop("RIBBIT_CHANNEL_ROLE", None); env.pop("RIBBIT_CHANNEL_SETTING_FILE", None)
-        env["RIBBIT_MACHINES_UP_FILE"] = MACHINES_UP        # [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1]
-        if under_channel(os.path.join(BIN, prog)):
-            if os.path.exists(os.path.join(CHANNEL_SECRETS, app.lower())):
-                env["RIBBIT_CHANNEL_ROLE"] = app.lower()
-                env["RIBBIT_CHANNEL_SETTING_FILE"] = channel_setting_file(app, r)
-                log("%s's AppRam %s: its connections are under the Role's channel; %s" % (app, r, channel_setting_kept(app, r)))
-            else:
-                log("%s's AppRam %s: this machine holds no secret for the Role (it was installed with no admin: fdf-app install %s --admin USER:PASSWORD), so its RAM's connections are NOT under the Role's channel" % (app, r, app))
-        else:
-            log("%s's AppRam %s: %s does not carry the platform's Role channel: its connections are as they were, not under the Role's channel" % (app, r, prog))
+        # [A_ROLES_PORT_RIDES_THE_WIRE_V1] (John, 6 Dec 2026: "Each RAM client is a library on the client machines. Its job
+        # is to make the connection to the RAM manager it is using. That happens on both sides of the wire, but the wire
+        # itself is set up between the proxy and daemon.") A Role's RAM manager takes plain connections on its port,
+        # and only this machine reaches that port: a program here connects to it; a program on another machine dials
+        # the same address and port, its node diverts that to its proxy, and it crosses on the one framed connection
+        # under the Role's protocol, cipher and key (core/role_stream.py, core/channel_frame.py), where this machine's
+        # daemon hands it to the manager. From 4 to 6 Dec the manager was started with the Role named and sealed its
+        # own sockets, which other machines dialed themselves: a second frame, a second way of giving it the Role's
+        # setting, socket time limits and a list of machines to end them were built for those sockets. They are gone
+        # (opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md).
+        for k in ("RIBBIT_CHANNEL_ROLE", "RIBBIT_CHANNEL_ROLES", "RIBBIT_CHANNEL_SETTING_FILE", "RIBBIT_MACHINES_UP_FILE"):
+            env.pop(k, None)
         proc = subprocess.Popen([os.path.join(BIN, prog), "--listen", "%s:%d" % (self.addr, port), "--api", fdfram.API],
                                 env=env, stdout=hostlog, pass_fds=(ls.fileno(),), stderr=hostlog)
         self.procs[(app, r)] = (proc, port)
@@ -1227,8 +1146,26 @@ class Server:
                 except (OSError, ValueError) as e:
                     log("%s: its channel's secret could NOT be made on this machine (%s)" % (a, e))
         self.hold_capability()
+        self.roles_ports()
         self.serve(why)
         self.say_serving()
+
+    def roles_ports(self):
+        """[A_ROLES_PORT_RIDES_THE_WIRE_V1] every machine that has a Role knows the ports of the Role's own RAM managers
+        and diverts a connection made to one of them at another machine to its proxy (core/role_stream.py: the
+        definitions under /etc/frognet/roles.d and the firewall's nat rules). Said when it changes."""
+        for a, c in sorted(served().items()):
+            ports = sorted({int(p) for p in (c.get("ports") or {}).values() if p})
+            if self.ports_said.get(a) == ports:
+                continue
+            try:
+                r = subprocess.run([sys.executable, ROLE_STREAM, "ports", a.lower()] + [str(p) for p in ports], capture_output=True, text=True, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                log("%s: its ports could NOT be put on the wire (%s could not be run: %s); tried again at the next event" % (a, ROLE_STREAM, e))
+                continue
+            if r.returncode == 0:
+                self.ports_said[a] = ports
+            log("%s: %s" % (a, ((r.stdout or "").strip().splitlines() or [(r.stderr or "").strip()[-300:]])[-1]))
 
     # ---- the events
     def watch_config(self):
@@ -1284,14 +1221,12 @@ class Server:
         threading.Thread(target=self.watch_config, daemon=True).start()
         threading.Thread(target=self.watch_capability, daemon=True).start()
         threading.Thread(target=self.reassert_capability, daemon=True).start()
-        self.machines_up_said()
         self.decide("again: start")
         while True:
             why = self.events.get()
             while not self.events.empty():           # a burst is one decision, on the newest state
                 self.events.get()
             self.decide(why)
-            self.machines_up_said()
 
     def shutdown(self, *_):
         for k in list(self.procs):
@@ -1514,7 +1449,7 @@ def status(app):
                 print("  the SystemRam was not read (%s): this machine cannot see who offers it" % e)
         if at:
             try:
-                for c in fdfram.Ram(at, role=fdfram.role_of_ram(app) if under_channel(os.path.join(BIN, (mine.get("hosts") or {}).get(r) or "fdf-ram")) else None).read(app, "stats"):
+                for c in fdfram.Ram(at).read(app, "stats"):
                     if not c.get("gone") and isinstance(c.get("bag"), dict):
                         print("  " + json.dumps(c["bag"], sort_keys=True))
             except Exception as e:   # the RAM host did not answer: said, and the rest is still shown

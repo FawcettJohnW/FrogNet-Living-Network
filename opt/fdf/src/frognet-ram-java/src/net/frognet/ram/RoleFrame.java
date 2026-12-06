@@ -48,7 +48,7 @@ import javax.crypto.spec.SecretKeySpec;
  * Threads: one thread writes a connection and one reads it.
  */
 public final class RoleFrame {
-    public static final String BUILD = "role-frame-java-v2-20261205a (a RAM session's end of channel-frame-cpp-v17)";
+    public static final String BUILD = "role-frame-java-v3-20261206a (a RAM session is plain: its gateway carries it on the wire)";
     static final int MAX_STEPS_AHEAD = 100, TAG = 16, MAX_FRAME = 64 << 20;
     private static final String[] PROTECTIONS = {"aes-256-gcm", "chacha20-poly1305"};
     private static final byte[] TCP = {'T', 'C', 'P', 1}, SWE = {'S', 'W', 'E', 1}, SWP = {'S', 'W', 'P', 1}, HRE = {'H', 'R', 'E', 1};
@@ -87,7 +87,14 @@ public final class RoleFrame {
      *  (a team's RAM on its lead's phone) names the Role's here, each time it is told where they are. */
     private static java.util.Set<String> rams = null;
     public static synchronized void rams(java.util.Collection<String> hostPorts) { rams = hostPorts == null ? null : new java.util.HashSet<String>(hostPorts); }
-    public static synchronized boolean named(String host, int port) { return !role.isEmpty() && (rams == null || rams.contains(host + ":" + port)); }
+    // [A_ROLES_PORT_RIDES_THE_WIRE_V1] (John W. Fawcett, 6 Dec 2026: "Devices attached to the network serving a role do not
+    // need special credentials to access the role." "Each RAM client is a library on the client machines. Its job is to
+    // make the connection to the RAM manager it is using. That happens on both sides of the wire, but the wire itself
+    // is set up between the proxy and daemon.") A RAM session is a plain connection to the RAM manager's address and
+    // port. The node the device is attached to is its gateway: it traps the connection and carries it on the wire
+    // under the Role's protocol, cipher and key. No session is framed by this end. (4 to 6 Dec 2026 a session to a
+    // Role's RAM was framed and sealed here with the Role's secret, on a socket of its own to the manager.)
+    public static synchronized boolean named(String host, int port) { return false; }
     public static synchronized boolean named() { return !role.isEmpty(); }
     public static synchronized long learned() { return learned; }
     /** what this process holds for its Role, in words, with no secret, key or number */

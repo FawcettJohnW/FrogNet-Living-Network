@@ -51,11 +51,9 @@ import json
 import os
 import queue
 import socket
-import struct
 import subprocess
 import sys
 import threading
-import time
 from typing import Dict, Optional, Tuple
 
 BUILD = "role-stream-v1-20261206a"
@@ -73,10 +71,10 @@ def say(text: str) -> None:
 
 
 # ---------------------------------------------------------------- the definitions on this machine
-def definitions() -> Dict[str, dict]:
-    """{role: its definition} for the Roles on this machine that have a port of their own. Read when asked: a Role
-    installed after this process started is there at the next connection."""
-    out = {}
+def definitions() -> list:
+    """the definitions on this machine: one for each port a Role has of its own (a Role with several RAM managers has
+    several). Read when asked: a Role installed after this process started is there at the next connection."""
+    out = []
     for path in sorted(glob.glob(os.path.join(ROLES_DIR, "*.json"))):
         try:
             with open(path) as f:
@@ -85,13 +83,13 @@ def definitions() -> Dict[str, dict]:
         except (OSError, ValueError, KeyError, TypeError) as e:
             say("%s is not a Role's definition (%s: %s): not used" % (path, type(e).__name__, e))
             continue
-        out[role] = {"role": role, "port": port, "target_port": int(d.get("target_port") or port),
-                     "handler": str(d.get("handler") or "")}
+        out.append({"role": role, "port": port, "target_port": int(d.get("target_port") or port), "handler": str(d.get("handler") or "")})
     return out
 
 
-def role_of_port(port: int) -> Optional[dict]:
-    hits = [d for d in definitions().values() if d["port"] == int(port)]
+def role_of_port(port: int, role: str = "") -> Optional[dict]:
+    """the definition that names this port (and, when given, this Role)"""
+    hits = [d for d in definitions() if d["port"] == int(port) and (not role or d["role"] == role.lower())]
     if len(hits) > 1:
         # (the ruling of 30 Nov: two Roles that name one port on a machine are a configuration error; no rule picks)
         say("the Roles %s all name port %d on this machine: that is a configuration error and none of them is served on it"
@@ -101,14 +99,33 @@ def role_of_port(port: int) -> Optional[dict]:
 
 
 def define(role: str, port: int, target_port: Optional[int] = None, handler: str = "") -> str:
-    """write this machine's definition of a Role's port (the Role's install does this); returns the file"""
+    """write this machine's definition of one port of a Role (the Role's install does this); returns the file"""
     os.makedirs(ROLES_DIR, exist_ok=True)
-    path = os.path.join(ROLES_DIR, "%s.json" % role.lower())
+    path = os.path.join(ROLES_DIR, "%s-%d.json" % (role.lower(), int(port)))
+    text = json.dumps({"role": role.lower(), "port": int(port), "target_port": int(target_port or port), "handler": handler}, sort_keys=True)
+    try:
+        if open(path).read() == text:
+            return path
+    except OSError:
+        pass
     tmp = path + ".new"
     with open(tmp, "w") as f:
-        json.dump({"role": role.lower(), "port": int(port), "target_port": int(target_port or port), "handler": handler}, f, sort_keys=True)
+        f.write(text)
     os.replace(tmp, path)
     return path
+
+
+def undefine(role: str, keep_ports=()) -> list:
+    """remove this machine's definitions of a Role's ports that are not in keep_ports (the Role no longer has them)"""
+    gone = []
+    for path in glob.glob(os.path.join(ROLES_DIR, "%s-*.json" % role.lower())):
+        try:
+            port = int(os.path.basename(path)[len(role) + 1:-5])
+        except ValueError:
+            continue
+        if port not in keep_ports:
+            os.remove(path); gone.append(port)
+    return gone
 
 
 # ---------------------------------------------------------------- the diversion
@@ -122,11 +139,12 @@ def divert(lan_ifaces=()) -> list:
     """[A_ROLES_PORT_RIDES_THE_WIRE_V1] the firewall rules that divert every defined Role's port to the proxy's Role
     listener: what this machine's own programs dial (OUTPUT) and what arrives from each network it is the gateway of
     (PREROUTING; John: "FrogNet Hosts are the gateway machines for their networks and they will trap ALL traffic from
-    the entire network"). A connection to one of this machine's own addresses is left alone. Each rule is added if it
+    the entire network"; with no device named, every device). A connection to one of this machine's own addresses is
+    left alone. Each rule is added if it
     is not there. Returns what was done, in words."""
     done = []
-    for d in definitions().values():
-        for chain, lan in [("OUTPUT", "")] + [("PREROUTING", i) for i in lan_ifaces]:
+    for d in definitions():
+        for chain, lan in [("OUTPUT", ""), ("PREROUTING", "")] + [("PREROUTING", i) for i in lan_ifaces if i]:
             rule = _rule(chain, d["port"], lan)
             there = subprocess.run(["iptables", "-w"] + rule[:2] + ["-C"] + rule[2:], capture_output=True).returncode == 0
             if not there:
@@ -252,11 +270,9 @@ def _open_far(link, role: str, stream: int, cid: bytes, body: bytes) -> None:
             sent()
     try:
         ask = json.loads(body.decode("utf-8"))
-        d = definitions().get(role.lower())
+        d = role_of_port(int(ask.get("port") or 0), role)
         if d is None:
-            raise ValueError("this machine does not have the Role %r" % role)
-        if int(ask.get("port") or 0) != d["port"]:
-            raise ValueError("the Role %r is port %d here, and port %s was dialed" % (role, d["port"], ask.get("port")))
+            raise ValueError("this machine does not have the Role %r on port %s" % (role, ask.get("port")))
         to = str(ask.get("to") or "")
         s = socket.create_connection((to, d["target_port"]), timeout=10)
         s.settimeout(None)
@@ -294,7 +310,7 @@ class NearEnd:
         self.ls.listen(256)
         threading.Thread(target=self._accept, daemon=True, name="role-stream-listen").start()
         say("[A_ROLES_PORT_RIDES_THE_WIRE_V1] the proxy's Role listener is on %s:%d; the Roles with a port of their own on "
-            "this machine: %s" % (bind, port, ", ".join("%s (port %d)" % (r, d["port"]) for r, d in sorted(definitions().items())) or "none"))
+            "this machine: %s" % (bind, port, ", ".join("%s (port %d)" % (d["role"], d["port"]) for d in definitions()) or "none"))
 
     def _accept(self) -> None:
         while True:
@@ -345,5 +361,11 @@ if __name__ == "__main__":
         divert(sys.argv[2:])
     elif sys.argv[1:2] == ["define"] and len(sys.argv) >= 4:
         print(define(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else None))
+    elif sys.argv[1:2] == ["ports"] and len(sys.argv) >= 3:       # ROLE PORT...: exactly these are the Role's ports here
+        for p in sys.argv[3:]:
+            define(sys.argv[2], int(p))
+        gone = undefine(sys.argv[2], [int(p) for p in sys.argv[3:]])
+        divert()
+        print("%s: port(s) %s on this machine%s" % (sys.argv[2], ", ".join(sys.argv[3:]) or "none", "; no longer %s" % gone if gone else ""))
     else:
-        sys.exit("usage: role_stream.py divert [LAN_IFACE ...] | define ROLE PORT [TARGET_PORT]")
+        sys.exit("usage: role_stream.py divert [LAN_IFACE ...] | define ROLE PORT [TARGET_PORT] | ports ROLE [PORT ...]")

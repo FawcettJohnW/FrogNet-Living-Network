@@ -227,12 +227,12 @@ _role_sessions, _role_lock = {}, threading.Lock()      # (hostport, role) -> the
 
 
 def role_of_ram(app):
-    """[EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] the Role to name for an app's RAM on this machine: the app's name
-    when this machine holds the Role's secret (fdf-app made it from the admin key the machine was given), else None.
-    fdf-app starts the app's RAM host by the same test, so the two agree on a machine and across machines that were
-    given the same admin."""
-    import roleframe
-    return app.lower() if app and roleframe.held(app) else None
+    """[A_ROLES_PORT_RIDES_THE_WIRE_V1] None: a program does not seal its own connection to a Role's RAM manager. It
+    connects to the manager's address and port; on another machine its node diverts that to its proxy and it crosses
+    on the framed connection under the Role's protocol, cipher and key (opt/frognet_semantic/core/role_stream.py).
+    From 4 to 6 Dec 2026 this named the Role when the machine held its secret, and the client sealed the socket
+    itself (roleframe, fnw1): a second frame beside the wire's. (John, 6 Dec: "No it is not a separate socket.")"""
+    return None
 
 
 class Ram:
