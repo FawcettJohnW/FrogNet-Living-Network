@@ -203,7 +203,14 @@ class UnRESTHandler:
     # daemon call on it. The defaults serve a Role whose port is its own RAM manager and that needs nothing else: such
     # a Role writes no handler at all.
     def role_on_the_wire(self, definition: Dict[str, Any]) -> str:
-        """the Role this handler handles: whose sequence, protocol, cipher and key the connection crosses under"""
+        """the Role this handler handles: whose sequence, protocol, cipher and key the connection crosses under.
+        [A_ROLE_MAY_USE_THE_PORT_80_CHANNEL_V1] "" is the system's own channel, the one the SystemRam's and the
+        ControlRam's port 80 traffic crosses in: a Role whose definition says "channel": "system" has no sequence or
+        key of its own and is mixed into that traffic (John, 4 Dec 2026: "A Role is not required to share the System
+        RAM wire, but it can if it wants to be obscured"; 6 Dec: "The Kart game and OpenEOC should use the port 80
+        channel")."""
+        if str(definition.get("channel") or "") == "system":
+            return ""
         return (self.ROLE_NAME or str(definition.get("role") or "")).lower()
 
     def route(self, dialed: Tuple[str, int], peer: Tuple[str, int],
@@ -216,9 +223,9 @@ class UnRESTHandler:
     def far_target(self, ask: Dict[str, Any], definition: Dict[str, Any]) -> Optional[Tuple[str, int]]:
         """(the daemon) what is called on this machine for a connection that came off the wire: (address, port), or
         None when the handler says it is not to be handed on. `ask` is what the proxy sent: {"port": the port dialed,
-        "from": Z, "to": the address dialed}. The default: the definition's target port at the address dialed, which
+        "from": Z, "to": the address dialed}. The default: the definition's target port (the port dialed, when it names none) at the address dialed, which
         is this machine's (the Role's own RAM manager); a definition with "target_host" names another address."""
-        return (str(definition.get("target_host") or ask.get("to") or ""), int(definition.get("target_port") or definition["port"]))
+        return (str(definition.get("target_host") or ask.get("to") or ""), int(definition.get("target_port") or ask.get("port") or definition["port"]))
 
     # ---- shared helper ------------------------------------------------------
     @staticmethod

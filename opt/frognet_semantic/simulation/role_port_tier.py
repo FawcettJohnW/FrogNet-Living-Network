@@ -40,7 +40,9 @@ sys.path.insert(0, HERE)
 import wire_between_machines_tier as W  # noqa: E402
 import roles_exercise_tier as R  # noqa: E402
 
-BUILD = "role-port-tier-v2-20261206b"
+BUILD = "role-port-tier-v3-20261206c"
+PORT_SHARED = 38780                             # a port of the Role that uses the system's channel, port 80's (4e)
+RANGE = (38790, 38799)                         # a range of ports of the Role (4f)
 PORT_ROUTED, PORT_REFUSED = 38778, 38779      # two more ports of the Role, handled by the Role's own handler (4c, 4d)
 ROLE, PORT = "units", 38777
 SEM = os.path.dirname(HERE)
@@ -241,6 +243,32 @@ def main():
         check("read" not in got and "error" in got and log_has(ny1.daemon_log, "the Role's handler says it is not handed on", marks["New-York-1"][1]),
               "4d. a program on Seattle5 dialed port %d; the Role's handler on New-York-1 said it is not handed on: the program's session ended (%s) and New-York-1's daemon says why"
               % (PORT_REFUSED, str(got.get("error"))[:80]))
+
+        # 4e -------------------------------------------------------------------------- the port 80 channel
+        # [A_ROLE_MAY_USE_THE_PORT_80_CHANNEL_V1] John: "The Kart game and OpenEOC should use the port 80 channel." A port
+        # whose definition says "channel": "system" crosses in the system's own channel, with no sequence or key of the
+        # Role's: here the Role is sealed (check 3) and the system's channel is not, and the frame says which it used.
+        for m in (s5, ny1):
+            m.exec([W.PY, rs, "define", ROLE, str(PORT_SHARED), str(PORT), "", "", "system"], env=m.env)
+            m.exec([W.PY, rs, "divert"], env=m.env)
+        marks = {m.name: (os.path.getsize(m.proxy_log), os.path.getsize(m.daemon_log)) for m in machines}
+        got = session(s5, ny1.ip, "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]", port=PORT_SHARED)
+        new = open(s5.proxy_log, errors="replace").read()[marks["Seattle5"][0]:]
+        frame = [l for l in new.splitlines() if "[CHANNEL-FRAME]" in l and "is ''" in l]
+        check(got.get("read") == [{"ready": 1, "marker": "MARKER-ONE"}] and "units (in the system's channel): the connection from" in new and bool(frame)
+              and not any("[CHANNEL-FRAME]" in l and "is 'units'" in l for l in new.splitlines()),
+              "4e. a program on Seattle5 dialed port %d, which the Role says uses the system's channel: it read what check 1 wrote, and Seattle5's frame carried it as traffic of no Role (%s)"
+              % (PORT_SHARED, (frame or ["no frame line"])[-1].split("] ", 1)[-1][-110:]))
+
+        # 4f -------------------------------------------------------------------------- a range of ports
+        for m in (s5, ny1):
+            m.exec([W.PY, "-c", "import sys; sys.path.insert(0, %r)\nfrom core import role_stream as S\nS.define(%r, %d, target_port=%d, port_to=%d)\nS.divert()"
+                    % (SEM, ROLE, RANGE[0], PORT, RANGE[1])], env=m.env)
+        got = session(s5, ny1.ip, "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]", port=RANGE[0] + 4)
+        got2 = session(s5, ny1.ip, "out['read'] = 1", wait_s=60, port=RANGE[1] + 1)
+        check(got.get("read") == [{"ready": 1, "marker": "MARKER-ONE"}] and "read" not in got2,
+              "4f. the Role has ports %d to %d: a program on Seattle5 dialed %d and reached the manager; %d, one past the range, is no port of the Role and got no session"
+              % (RANGE[0], RANGE[1], RANGE[0] + 4, RANGE[1] + 1))
 
         # 5 --------------------------------------------------------------------------- the manager goes
         box = {}

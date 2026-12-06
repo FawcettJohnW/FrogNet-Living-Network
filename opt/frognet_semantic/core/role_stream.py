@@ -20,7 +20,11 @@ What this is:
                    has the Role: {"role", "port", "target_port", "target_host", "handler"}. `port` is what programs
                    dial; `target_port` (and `target_host`, when it is not the machine itself) is what is called on the
                    machine that hosts the Role's RAM: the Role's own RAM manager, or whatever else the Role names.
-                   A machine with no such file knows nothing of the Role.
+                   A machine with no such file knows nothing of the Role. "port_to" makes it a range of ports,
+                   port..port_to (a Role that starts memories as it needs them takes their ports from its range).
+                   "channel": "system" [A_ROLE_MAY_USE_THE_PORT_80_CHANNEL_V1]: the Role has no sequence or key of its
+                   own on the wire; its connections cross in the system's own channel, the one port 80's traffic
+                   crosses in, under the system's protocol, cipher and key.
   the handler      [THE_HANDLER_HANDLES_THE_ROLE_V1] John: "The port is not the role. The handler is identified and it
                    handles the role." The definition names the port's handler: <name>.py in core/handlers (placed
                    there by the Role's install) whose HANDLER is an object of a class derived from
@@ -63,7 +67,7 @@ import sys
 import threading
 from typing import Dict, Optional, Tuple
 
-BUILD = "role-stream-v3-20261206c"
+BUILD = "role-stream-v4-20261206d"
 MARK = b"ROLESTRM\x01"
 OPEN, DATA, CLOSE = 1, 2, 3
 PIECE = 32 * 1024
@@ -91,8 +95,12 @@ def definitions() -> list:
         except (OSError, ValueError, KeyError, TypeError) as e:
             say("%s is not a Role's definition (%s: %s): not used" % (path, type(e).__name__, e))
             continue
-        out.append({"role": role, "port": port, "target_port": int(d.get("target_port") or port), "target_host": str(d.get("target_host") or ""),
-                    "handler": str(d.get("handler") or "")})
+        to = int(d.get("port_to") or port)
+        if to < port:
+            say("%s names ports %d to %d: not used" % (path, port, to))
+            continue
+        out.append({"role": role, "port": port, "port_to": to, "target_port": int(d.get("target_port") or 0), "target_host": str(d.get("target_host") or ""),
+                    "handler": str(d.get("handler") or ""), "channel": str(d.get("channel") or "")})
     return out
 
 
@@ -126,7 +134,7 @@ def handler_of(d: dict):
 
 def role_of_port(port: int, role: str = "") -> Optional[dict]:
     """the definition that names this port (and, when given, this Role)"""
-    hits = [d for d in definitions() if d["port"] == int(port) and (not role or d["role"] == role.lower())]
+    hits = [dict(d, dialed_port=int(port)) for d in definitions() if d["port"] <= int(port) <= d["port_to"] and (not role or d["role"] == role.lower())]
     if len(hits) > 1:
         # (the ruling of 30 Nov: two Roles that name one port on a machine are a configuration error; no rule picks)
         say("the Roles %s all name port %d on this machine: that is a configuration error and none of them is served on it"
@@ -135,11 +143,12 @@ def role_of_port(port: int, role: str = "") -> Optional[dict]:
     return hits[0] if hits else None
 
 
-def define(role: str, port: int, target_port: Optional[int] = None, handler: str = "", target_host: str = "") -> str:
+def define(role: str, port: int, target_port: Optional[int] = None, handler: str = "", target_host: str = "", channel: str = "", port_to: int = 0) -> str:
     """write this machine's definition of one port of a Role (the Role's install does this); returns the file"""
     os.makedirs(ROLES_DIR, exist_ok=True)
     path = os.path.join(ROLES_DIR, "%s-%d.json" % (role.lower(), int(port)))
-    text = json.dumps({"role": role.lower(), "port": int(port), "target_port": int(target_port or port), "target_host": target_host, "handler": handler}, sort_keys=True)
+    text = json.dumps({"role": role.lower(), "port": int(port), "port_to": int(port_to or port), "target_port": int(target_port or 0), "target_host": target_host,
+                       "handler": handler, "channel": channel}, sort_keys=True)
     try:
         if open(path).read() == text:
             return path
@@ -166,7 +175,7 @@ def undefine(role: str, keep_ports=()) -> list:
 
 
 # ---------------------------------------------------------------- the diversion
-def _rule(chain: str, port: int, lan: str = "") -> list:
+def _rule(chain: str, port, lan: str = "") -> list:
     r = ["-t", "nat", chain, "-p", "tcp", "-d", "10.0.0.0/8", "--dport", str(port), "-m", "addrtype", "!", "--dst-type", "LOCAL",
          "-j", "REDIRECT", "--to-ports", str(LISTEN_PORT)]
     return r[:3] + (["-i", lan] if lan else []) + r[3:]
@@ -182,11 +191,12 @@ def divert(lan_ifaces=()) -> list:
     done = []
     for d in definitions():
         for chain, lan in [("OUTPUT", ""), ("PREROUTING", "")] + [("PREROUTING", i) for i in lan_ifaces if i]:
-            rule = _rule(chain, d["port"], lan)
+            ports = str(d["port"]) if d["port_to"] == d["port"] else "%d:%d" % (d["port"], d["port_to"])
+            rule = _rule(chain, ports, lan)
             there = subprocess.run(["iptables", "-w"] + rule[:2] + ["-C"] + rule[2:], capture_output=True).returncode == 0
             if not there:
                 r = subprocess.run(["iptables", "-w"] + rule[:2] + ["-A"] + rule[2:], capture_output=True, text=True)
-                done.append("%s port %d (%s%s): %s" % (d["role"], d["port"], chain, " from " + lan if lan else "",
+                done.append("%s port %s (%s%s): %s" % (d["role"], ports, chain, " from " + lan if lan else "",
                                                       "diverted to the proxy's Role listener" if r.returncode == 0 else "NOT diverted: " + (r.stderr or "").strip()[:160]))
     for line in done:
         say(line)
@@ -301,8 +311,10 @@ def arrived(link, role: str, stream: int, payload: bytes, server: bool) -> None:
 
 # ---------------------------------------------------------------- the far end (the daemon)
 def _open_far(link, role: str, stream: int, cid: bytes, body: bytes) -> None:
+    wire = role                                       # the Role it crossed under ("" is the system's own channel)
+
     def back(kind, cid_, piece, sent):                # on the sequence the near end named for this Role
-        link.submit_on(stream, role, _unit(kind, cid_, piece))
+        link.submit_on(stream, wire, _unit(kind, cid_, piece))
         if sent:
             sent()
     try:
@@ -310,7 +322,8 @@ def _open_far(link, role: str, stream: int, cid: bytes, body: bytes) -> None:
         d = role_of_port(int(ask.get("port") or 0))
         h = handler_of(d) if d else None
         if h is None or h.role_on_the_wire(d) != role:    # it crossed under this Role's key: only this Role's port is its
-            raise ValueError("this machine does not have the Role %r on port %s" % (role, ask.get("port")))
+            raise ValueError("this machine does not have %s on port %s" % ("the Role %r" % role if role else "a Role that uses the system's channel", ask.get("port")))
+        role = d["role"] + ("" if role else " (in the system's channel)")      # from here on, the name it is said by
         target = h.far_target(ask, d)
         if target is None:
             raise ValueError("the Role's handler says it is not handed on")
@@ -362,9 +375,10 @@ class NearEnd:
         role = d["role"]
         try:
             h = handler_of(d)
-            role = h.role_on_the_wire(d)
+            wire = h.role_on_the_wire(d)              # "" is the system's own channel [A_ROLE_MAY_USE_THE_PORT_80_CHANNEL_V1]
+            role = (wire or d["role"]) + ("" if wire else " (in the system's channel)")
             came_from, q = h.route(dialed, peer, d)
-            carrier = self.carrier_for_role(role)
+            carrier = self.carrier_for_role(wire)
             link = carrier._link_to((q, self.daemon_port))
         except Exception as e:
             say("%s: the connection %s:%d made to %s:%d could not be put on the wire (%s: %s): closed" % (role, peer[0], peer[1], dialed[0], dialed[1], type(e).__name__, e))
@@ -374,7 +388,7 @@ class NearEnd:
         cid = os.urandom(8)
 
         def send(kind, cid_, piece, sent):
-            link.submit(role, _unit(kind, cid_, piece), (lambda _pid: sent()) if sent else None)
+            link.submit(wire, _unit(kind, cid_, piece), (lambda _pid: sent()) if sent else None)
         c = _Conn(cid, role, s, send, "%s to the RAM manager at %s (dialed %s:%d)" % (came_from, q, dialed[0], dialed[1]))
         _keep(link, c)
         try:
@@ -388,20 +402,24 @@ class NearEnd:
 
 if __name__ == "__main__":
     # the Role's install and the node's firewall script: python3 role_stream.py divert [LAN_IFACE ...]
-    #                                                    python3 role_stream.py define ROLE PORT [TARGET_PORT [HANDLER [TARGET_HOST]]]
-    #                                                    python3 role_stream.py ports ROLE [PORT ...] [--handler NAME]
+    #                                                    python3 role_stream.py define ROLE PORT [TARGET_PORT [HANDLER [TARGET_HOST [CHANNEL]]]]
+    #                                                    python3 role_stream.py ports ROLE [PORT | FROM-TO ...] [--handler NAME] [--system-channel]
     if sys.argv[1:2] == ["divert"]:
         divert(sys.argv[2:])
     elif sys.argv[1:2] == ["define"] and len(sys.argv) >= 4:
-        print(define(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else None, *sys.argv[5:7]))
+        print(define(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else None, *sys.argv[5:8]))
     elif sys.argv[1:2] == ["ports"] and len(sys.argv) >= 3:       # ROLE PORT...: exactly these are the Role's ports here
-        args, hname = sys.argv[3:], ""
+        args, hname, chan = sys.argv[3:], "", ""
         if "--handler" in args:
             i = args.index("--handler"); hname = args[i + 1]; del args[i:i + 2]
-        for p in args:
-            define(sys.argv[2], int(p), handler=hname)
-        gone = undefine(sys.argv[2], [int(p) for p in args])
+        if "--system-channel" in args:                # [A_ROLE_MAY_USE_THE_PORT_80_CHANNEL_V1]
+            args.remove("--system-channel"); chan = "system"
+        spans = [(int(p.split("-")[0]), int(p.split("-")[-1])) for p in args]       # PORT or FROM-TO
+        for lo, hi in spans:
+            define(sys.argv[2], lo, handler=hname, channel=chan, port_to=hi)
+        gone = undefine(sys.argv[2], [lo for lo, _hi in spans])
         divert()
-        print("%s: port(s) %s on this machine%s%s" % (sys.argv[2], ", ".join(args) or "none", ", handled by %s" % hname if hname else "", "; no longer %s" % gone if gone else ""))
+        print("%s: port(s) %s on this machine%s%s%s" % (sys.argv[2], ", ".join(args) or "none", ", handled by %s" % hname if hname else "",
+                                                       ", in the system's channel (port 80's)" if chan else "", "; no longer %s" % gone if gone else ""))
     else:
-        sys.exit("usage: role_stream.py divert [LAN_IFACE ...] | define ROLE PORT [TARGET_PORT [HANDLER [TARGET_HOST]]] | ports ROLE [PORT ...] [--handler NAME]")
+        sys.exit("usage: role_stream.py divert [LAN_IFACE ...] | define ROLE PORT [TARGET_PORT [HANDLER [TARGET_HOST [CHANNEL]]]] | ports ROLE [PORT | FROM-TO ...] [--handler NAME] [--system-channel]")
