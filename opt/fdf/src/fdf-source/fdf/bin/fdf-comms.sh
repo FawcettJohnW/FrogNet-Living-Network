@@ -27,13 +27,20 @@ try: f=json.load(open(sys.argv[1]))
 except Exception: sys.exit(0)
 print(next((r["ip"] for r in f.get("addrs") or [] if r.get("kind")=="own" and str(r.get("ip","")).endswith(".1")),""))' "$FACTS" 2>/dev/null || true)
 HOSTS=${FDF_HOSTS:-/etc/hosts}
-echo "fdf-comms: fdf-comms-2026-11-27-r3 (the Communicator's servers run on the SystemRam's node)"
+echo "fdf-comms: fdf-comms-2026-12-06-r4 (the Communicator's servers run on the SystemRam's node; its ports ride the wire as the Role mediahost)"
 if [ -z "$DOT1" ]; then                                    # the droplet: no .1, no SystemRam of its own
     "$B/comms-ram" --listen 0.0.0.0:8800 & R=$!
     trap 'kill $R 2>/dev/null' EXIT
     for i in $(seq 100); do (exec 3<>/dev/tcp/127.0.0.1/8800) 2>/dev/null && break; sleep 0.05; done
     exec "$B/comms-media" --listen 0.0.0.0:8994 --ram 127.0.0.1:8800
 fi
+# [A_ROLES_PORT_RIDES_THE_WIRE_V1] (r4, 6 Dec 2026) the Communicator's two ports are its Role's (mediahost) on every node
+# that has the Communicator: a connection to them at another node's address -- this node's own programs' and those of
+# the devices on its network -- is diverted to this node's proxy and crosses on the one framed connection to that
+# node, as the Role's own sequence under the Role's protocol, cipher and key (core/role_stream.py).
+RS=${ROLE_STREAM:-/opt/frognet_semantic/core/role_stream.py}
+if [ -f "$RS" ]; then python3 "$RS" ports mediahost 8800 8994 || echo "fdf-comms: the Communicator's ports were NOT put on the wire ($RS failed)"
+else echo "fdf-comms: no $RS on this node: the Communicator's ports are not on the wire"; fi
 [ -f /opt/fdf/var/join.env ] && . /opt/fdf/var/join.env
 [ -n "${RINA_RAM:-}" ] || { echo "fdf-comms: this node has no RINA_RAM (/opt/fdf/var/join.env): it is not in a pond"; exit 1; }
 export RINA_RAM FDF_FACTS="$FACTS"

@@ -63,7 +63,7 @@ import sys
 import threading
 from typing import Dict, Optional, Tuple
 
-BUILD = "role-stream-v2-20261206b"
+BUILD = "role-stream-v3-20261206c"
 MARK = b"ROLESTRM\x01"
 OPEN, DATA, CLOSE = 1, 2, 3
 PIECE = 32 * 1024
@@ -210,7 +210,6 @@ class _Conn:
                 break
             try:
                 self.sock.sendall(piece)
-                self.n_out += len(piece)
             except OSError as e:
                 self.end("this end's socket could not be written (%s)" % e, tell=True)
                 return
@@ -294,6 +293,7 @@ def arrived(link, role: str, stream: int, payload: bytes, server: bool) -> None:
     if c is None:
         return                                        # ended here already: what was still on the wire for it is dropped
     if kind == DATA:
+        c.n_out += len(body)                          # counted as it arrives: the ending line is said before the writer is done
         c.out.put(body)
     elif kind == CLOSE:
         c.end("the other end: " + body.decode("utf-8", "replace"), tell=False)
