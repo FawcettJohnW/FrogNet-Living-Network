@@ -22,11 +22,9 @@
 //                                                     kr_follow_hold(f, on, &err): suspend (0) or resume (1) it;
 //                                                     kr_follow_free(f)
 //   kr_end(h)                                         ends the session (its sockets are shut down); kr_close frees it
-//   kr_channel_now(); kr_channel_news()              the Role's channel as this process runs it, and its changes
 //   kr_close(h); kr_free(s)
 // A failure returns NULL / -1 and sets *err (free it with kr_free). Nothing is retried here: the caller says it.
 #include "frogram.hpp"
-#include "role_channel.hpp"
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -71,12 +69,6 @@ KR_API void kr_close(void* h) { delete static_cast<KR*>(h); }
 // (a held read on another thread included) fails as it does for a closed socket, and kr_close frees it later
 KR_API void kr_end(void* h) { if (h) static_cast<KR*>(h)->s.shutdown(); }
 KR_API void kr_free(char* s) { free(s); }
-// [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] (John, 6 Dec 2026: "I was making key and protocol changes during this run. I
-// need to have those reflected in the log.") what this process's RAM connections for its Role run now, in words
-// (protocol, cipher, key step); and each change of it since the last call, one a line "<unix time>\t<words>\t<how>".
-// Free each with kr_free.
-KR_API char* kr_channel_now() { return strdup(role_channel::now().c_str()); }
-KR_API char* kr_channel_news() { return strdup(role_channel::news().c_str()); }
 KR_API int kr_write(void* h, const char* s, const char* v, const char* i, const char* bag, int flags, char** err) {
     KR* k = static_cast<KR*>(h);
     try { k->s.post("POST", k->api + "?op=write", "{\"service\":" + Json::quote(s) + ",\"variable\":" + Json::quote(v) + ",\"instance\":" +

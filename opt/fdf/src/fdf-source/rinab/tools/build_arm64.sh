@@ -14,8 +14,6 @@ PL=../../../../frognet_semantic/ribbit/cpp   # [FDF_RAM_ON_PLATFORM_V1] the clie
 $CXX -std=c++20 -I$PL/include -c $PL/src/frogram.cpp -o build/arm64/frogram.o
 # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] the client library carries the platform's Role channel: every program
 # linked with frogram.o (the host and every client) is under its Role's frame when it is started with the Role named.
-for s in role_channel sealed_stream channel_frame; do $CXX -std=c++20 -I$PL/include $I -c $PL/src/$s.cpp -o build/arm64/rc_$s.o; done
-mv build/arm64/frogram.o build/arm64/rc_frogram.o; $CXX -r -nostdlib -o build/arm64/frogram.o build/arm64/rc_frogram.o build/arm64/rc_role_channel.o build/arm64/rc_sealed_stream.o build/arm64/rc_channel_frame.o; rm -f build/arm64/rc_*.o
 $CXX -std=c++20 -I$PL/include -c $PL/src/lf_ebr.cpp -o build/arm64/lf_ebr.o
 for t in fdf_client:fdf-client fdf_participants:fdf-participants ram_tool:ram fdf_events:fdf-events fdf_attention:fdf-attention fdf_where:fdf-where; do
   $CXX -std=c++20 -I$PL/include -Isrc src/${t%%:*}.cpp build/arm64/frogram.o build/arm64/lf_ebr.o $FL $FLIGHT_LD $L -o build/arm64/${t##*:}; done

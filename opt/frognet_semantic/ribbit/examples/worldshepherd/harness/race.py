@@ -32,7 +32,7 @@
 import argparse, collections, hashlib, json, os, random, re, secrets, sys, threading, time
 
 import ribbit
-from ribbit_claim_store import BUILD, RibbitClaimStore, record
+from ribbit_claim_store import APP, BUILD, RibbitClaimStore, record
 
 from ribbit_claim_store import API
 S = "ws.race"
@@ -229,7 +229,6 @@ def claimant(a):
                 print("[race] claimant %s: run %s is run without this claimant (its controller did not name it): sitting it out" % (who, g["run"]), flush=True)
                 continue
             done.add(g["run"]); on = p.replaced
-            ribbit.channel_news()                              # [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] what came before this run is not this run's
             record(who, "go", go=g, cell=go["id"], memory=p.memory.number)
             here = getattr(p, "answered_here", 0)      # [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] claims answered with no call
             if g["store"] == "memory" and not a.store_ram:
@@ -285,8 +284,7 @@ def claimant(a):
                 for _, ok, why, _ in answers:
                     if not ok: reasons[why] = reasons.get(why, 0) + 1
                 result = ({"won": len(won), "lost": reasons, "claims": calls, "s": dt, "memories": p.replaced - on, "answered_here": 0, "answered_none": none, "window": store.pace.window, "window_shrank": store.pace.shrank, "slowest_lot_s": round(store.pace.slowest, 3), "made_again_slow": store.slow,
-                       "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2),
-                       "channel": ribbit.channel_now(), "channel_changes": [list(c) for c in ribbit.channel_news()]})
+                       "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
                 p.keep(S, "result." + g["run"], who, result); record(who, "result", run=g["run"], result=result, memory=p.memory.number)
                 p.say(doing="done: %d call(s) for the next ticket in %.1f s, given %d; a call took p50 %.1f ms, p99 %.1f ms" % (calls, dt, len(won), 1000 * each[len(each) // 2], 1000 * each[min(len(each) - 1, (99 * len(each)) // 100)]),
                       run=g["run"], at=time.time(), claims=calls, won=len(won), claim_p50_ms=round(1000 * each[len(each) // 2], 2), claim_p99_ms=round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2))
@@ -316,8 +314,7 @@ def claimant(a):
                     p.keep(S, "won." + g["run"], t + "|" + who, {"t": t})
             p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": len(tickets), "s": dt, "memories": p.replaced - on,
                    "answered_here": getattr(store, "answered_here", 0) - (here if store is p else 0),
-                   "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2),
-                   "channel": ribbit.channel_now(), "channel_changes": [list(c) for c in ribbit.channel_news()]})
+                   "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
             print("[race] claimant %s: run %s (%s): %d claims in %.3f s, won %d; %d answered here from the ticket as seen, with no call%s" % (who, g["run"], g["store"], len(tickets), dt, len(won),
                   getattr(store, "answered_here", 0) - (here if store is p else 0),
                   "; the memory was replaced %d time(s) during it" % (p.replaced - on) if p.replaced > on else ""), flush=True)
@@ -407,19 +404,43 @@ def controller(a):
         return 2
     run = secrets.token_hex(4); now = time.time(); on = p.replaced
     # [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] (John, 6 Dec 2026: "I was making key and protocol changes during this run. I
-    # need to have those reflected in the log." His five runs' logs said the key's step only inside a line of the
-    # frame's own, and nothing of when it changed.) This run says the protocol, cipher and key step its RAM sessions
-    # are under as it starts; each change of them as the session library records it, with its time and how far the run
-    # had got; and the same for every claimant, from its result. All of it is in the result line.
-    ribbit.channel_news()                                    # what came before this run is not this run's
-    chan = {"start": ribbit.channel_now(), "now": ribbit.channel_now(), "changes": [], "wall0": time.time()}
+    # need to have those reflected in the log.") The Role's protocol, cipher and key step are the Role's one setting, in
+    # the Role's own memory (core/channel_setting.py); the wire's ends run it and this program does not seal anything
+    # itself ([A_ROLES_PORT_RIDES_THE_WIRE_V1]). This run reads that setting as it starts and holds a read on it: each
+    # change is said with its time and how far the run had got, and all of it is in the result line. The setting's
+    # number and check are never printed.
+    def channel_words(bag):
+        if not bag:
+            return "no setting: tcp, not sealed"
+        return "%s, %s, key step %s" % (bag.get("driver") or "tcp", "sealed with %s" % (bag.get("protection") or "aes-256-gcm") if bag.get("number") else "not sealed", bag.get("step") or 0)
+    chan = {"start": "", "now": "", "changes": [], "wall0": time.time(), "news": [], "why": ""}
     clock = lambda at: time.strftime("%H:%M:%S", time.localtime(at)) + ".%03d" % int((at % 1) * 1000)
-    print("[race] controller: the Role's channel as run %s starts: %s" % (run, chan["start"] or "none: this program's RAM sessions are under no Role's channel"), flush=True)
+    try:
+        import fdfram
+        setting_ram = fdfram.role_ram("%sHost.frognet" % APP, "")
+        read_setting = lambda held: next(iter([c["bag"] for c in setting_ram.read("channel", "SD:setting", APP.lower(), after=0 if held else -1, wait_s=ribbit.HOLD_S if held else 0)]), None)
+        chan["start"] = chan["now"] = channel_words(read_setting(False))
+    except Exception as e:
+        setting_ram, chan["why"] = None, "%s: %s" % (type(e).__name__, str(e)[:160])
+    print("[race] controller: the Role's channel as run %s starts: %s" % (run, chan["start"] or "its setting was not read from the Role's memory (%s)" % chan["why"]), flush=True)
+    chan_done = threading.Event()
+    def channel_held():
+        while setting_ram is not None and not chan_done.is_set():
+            try:
+                words = channel_words(read_setting(True))
+            except Exception:
+                return                                 # the Role's memory is elsewhere or gone: the run's own lines say that
+            if words != chan["now"] and not chan_done.is_set():
+                chan["news"].append((time.time(), words))
+    threading.Thread(target=channel_held, daemon=True, name="race-channel").start()
     def channel_said(when):
-        for at, words, how in ribbit.channel_news():
-            chan["changes"].append({"who": "controller", "at": clock(at), "s_into_the_run": round(at - chan["wall0"], 1), "when": when, "now": words, "was": chan["now"], "how": how})
-            print("[race] controller: THE ROLE'S CHANNEL CHANGED at %s, %.1f s into the run, %s: it is %s now; it was %s (%s)" % (clock(at), at - chan["wall0"], when, words, chan["now"], how), flush=True)
-            record(p.who, "channel-changed", run=run, at=at, now=words, was=chan["now"], how=how, when=when)
+        while chan["news"]:
+            at, words = chan["news"].pop(0)
+            if words == chan["now"]:
+                continue
+            chan["changes"].append({"at": clock(at), "s_into_the_run": round(at - chan["wall0"], 1), "when": when, "now": words, "was": chan["now"]})
+            print("[race] controller: THE ROLE'S CHANNEL CHANGED at %s, %.1f s into the run, %s: it is %s now; it was %s" % (clock(at), at - chan["wall0"], when, words, chan["now"]), flush=True)
+            record(p.who, "channel-changed", run=run, at=at, now=words, was=chan["now"], when=when)
             chan["now"] = words
     store = p if a.store == "memory" else make_store(a.store, a.ram or fdf_where(), "issuer")   # the issuer: this participant
     # [MANY_CREATIONS_AT_ONCE_V1] (John, 4 Dec 2026: with six machines draining, one issuer's single session was the floor
@@ -538,18 +559,14 @@ def controller(a):
                 print("[race] controller: result %d of %d: %s: %d claims in %.3f s, won %d"
                       % (len(results), len(racers), c["instance"], c["bag"]["claims"], c["bag"]["s"], c["bag"]["won"]), flush=True)
                 channel_said("with every ticket registered, while the claimants' results were read")
-                for at, words, how in c["bag"].get("channel_changes") or []:      # its own changes during the run, by its own clock
-                    chan["changes"].append({"who": c["instance"], "at": clock(at), "now": words, "how": how})
-                    print("[race] controller: THE ROLE'S CHANNEL CHANGED on %s at %s by its own clock: it is %s now (%s)" % (c["instance"], clock(at), words, how), flush=True)
                 doing("gathering: %d of %d claimant(s) have said what they won" % (len(results), len(racers)))
     silent = sorted(set(racers) - set(results))       # racers whose machine stopped being up before they said what they won
     for c in silent:
         print("[race] controller: NOT HEARD FROM: %s: its machine is no longer up. What the tickets say of it is below" % c, flush=True)
     said_won = sum(r["won"] for r in results.values())
     channel_said("after every result was read")
-    elsewhere = {c: r.get("channel") for c, r in sorted(results.items()) if r.get("channel") and r.get("channel") != chan["now"]}
-    print("[race] controller: the Role's channel as run %s ends: %s; %d change(s) during the run%s" % (run, chan["now"] or "none", len(chan["changes"]),
-          "".join("; %s ended on %s" % (c, w) for c, w in elsewhere.items())), flush=True)
+    chan_done.set()
+    print("[race] controller: the Role's channel as run %s ends: %s; %d change(s) during the run" % (run, chan["now"] or "not read", len(chan["changes"])), flush=True)
     if hasattr(store, "won_of_mine"):
         # [THE_ISSUER_READS_WHO_WON_V1] (John, 2 Dec 2026: "Are we doing unnecessary queries for things like verification
         # when we don't need to?" Each winner wrote a cell for every win, this controller read them all back, then got
@@ -626,7 +643,6 @@ def controller(a):
            "claim_ms_p50": sorted(r["p50_ms"] for r in results.values())[len(results) // 2],
            "claim_ms_p99_worst": max(r["p99_ms"] for r in results.values()), "builds": [str(b).split(" [")[0] for b in builds],
            "channel_as_the_run_started": chan["start"], "channel_as_the_run_ended": chan["now"], "channel_changes_during_the_race": chan["changes"],
-           **({"claimants_that_ended_on_another_channel": elsewhere} if elsewhere else {}),
            "verdict": ("PASS" if not never else "PASS: no ticket won twice; the memory was replaced during the race and %d ticket(s) nobody had won were granted to nobody after" % len(never)) if ok else "FAIL"}
     doing("done: %s; %d ticket(s), %d won once, %d a claimant and the tickets disagree on; registered %.0f/s, claimed %.0f/s"
           % (out["verdict"].split(":")[0], len(tickets), out["won_once"], out["won_twice"], out["register_per_s"], out["claims_per_s"]), now_=True)

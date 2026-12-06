@@ -166,7 +166,6 @@ struct Registry {
     std::unordered_map<int, std::pair<std::shared_ptr<Stream>, std::string>> by_fd;      // socket -> its stream, its Role
     std::map<std::string, std::optional<channel_frame::Setting>> held;                   // Role -> the setting held
     std::vector<std::function<void(const std::string&)>> told;
-    std::vector<std::function<void(const std::string&, const channel_frame::Setting&, bool)>> changed;   // [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1]
 };
 Registry& reg() { static Registry* r = new Registry; return *r; }                         // (never destroyed: sockets close late)
 }   // namespace
@@ -196,18 +195,9 @@ void fill_hooks() {
 }   // namespace
 
 void keep_proved(const std::string& role, const channel_frame::Setting& p) {
-    auto& r = reg();
-    std::vector<std::function<void(const std::string&, const channel_frame::Setting&, bool)>> tell;
-    {
-        std::lock_guard<std::mutex> g(r.m);
-        auto& h = r.held[role];
-        if (!h || !h->number || p.step > (h->step < 0 ? 0 : h->step)) {
-            const bool differs = !h || h->driver != p.driver || h->protection != p.protection || h->step != p.step || !h->number != !p.number;
-            h = p; socket_under::hooks().proved++;
-            if (differs) tell = r.changed;
-        }
-    }
-    for (auto& f : tell) f(role, p, false);                    // (outside the registry's lock)
+    auto& r = reg(); std::lock_guard<std::mutex> g(r.m);
+    auto& h = r.held[role];
+    if (!h || !h->number || p.step > (h->step < 0 ? 0 : h->step)) { h = p; socket_under::hooks().proved++; }
 }
 
 void host(Under u) { fill_hooks(); auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.hosted = std::move(u); }
@@ -249,33 +239,21 @@ void detach(int fd) {
 void setting(const std::string& role, std::optional<channel_frame::Setting> s) {
     auto& r = reg();
     std::vector<std::shared_ptr<Stream>> streams; std::vector<std::function<void(const std::string&)>> tell;
-    std::vector<std::function<void(const std::string&, const channel_frame::Setting&, bool)>> changed;
     {
         std::lock_guard<std::mutex> g(r.m);
         const bool was = r.held.count(role) && r.held[role] && r.held[role]->number != 0;
-        const auto& h = r.held[role];
-        if (s && (!h || h->driver != s->driver || h->protection != s->protection || h->step != s->step || !h->number != !s->number)) changed = r.changed;
         r.held[role] = s;
         for (auto& kv : r.by_fd) if (kv.second.second == role) streams.push_back(kv.second.first);
         if (!was && s && s->number != 0) tell = r.told;
     }
     for (auto& st : streams) st->setting(s);                   // (outside the registry's lock: a stream writes its switch)
     for (auto& f : tell) f(role);
-    for (auto& f : changed) f(role, *s, true);
 }
 
 bool sealed(const std::string& role) {
     auto& r = reg(); std::lock_guard<std::mutex> g(r.m);
     auto it = r.held.find(role);
     return it != r.held.end() && it->second && it->second->number != 0;
-}
-
-void when_changed(std::function<void(const std::string&, const channel_frame::Setting&, bool)> f) { auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.changed.push_back(std::move(f)); }
-
-std::optional<channel_frame::Setting> held(const std::string& role) {
-    auto& r = reg(); std::lock_guard<std::mutex> g(r.m);
-    auto it = r.held.find(role);
-    return it == r.held.end() ? std::nullopt : it->second;
 }
 
 void when_sealed(std::function<void(const std::string&)> f) { auto& r = reg(); std::lock_guard<std::mutex> g(r.m); r.told.push_back(std::move(f)); }

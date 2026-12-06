@@ -16,8 +16,6 @@ mkdir -p build/obj; F=build/fdfram; mkdir -p $F; rm -rf build/platform
 $CXX -std=c++20 -I$PL/include -c $PL/src/frogram.cpp -o build/obj/frogram.o      # the client library (with lf_ebr.o)
 # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] the client library carries the platform's Role channel: every program
 # linked with frogram.o (the host and every client) is under its Role's frame when it is started with the Role named.
-for s in role_channel sealed_stream channel_frame; do $CXX -std=c++20 -I$PL/include -c $PL/src/$s.cpp -o build/obj/rc_$s.o; done
-mv build/obj/frogram.o build/obj/rc_frogram.o; $CXX -r -nostdlib -o build/obj/frogram.o build/obj/rc_frogram.o build/obj/rc_role_channel.o build/obj/rc_sealed_stream.o build/obj/rc_channel_frame.o; rm -f build/obj/rc_*.o
 $CXX -std=c++20 -I$PL/include -c $PL/src/lf_ebr.cpp -o build/obj/lf_ebr.o
 $CXX -std=c++20 $W -Werror -Isrc -Isrc/door -I$PL/include -c src/fdf_region.cpp -o $F/fdf_region.o
 $CXX -std=c++20 -Isrc -Isrc/door -I$PL/include -c src/ctl_host.cpp -o $F/ctl_host.o

@@ -60,8 +60,6 @@ def _load():
     lib.kr_follow_next.restype = p; lib.kr_follow_next.argtypes = [p, ctypes.c_double, e]
     lib.kr_follow_hold.restype = ctypes.c_int; lib.kr_follow_hold.argtypes = [p, ctypes.c_int, e]
     lib.kr_follow_free.argtypes = [p]
-    lib.kr_channel_now.restype = p; lib.kr_channel_now.argtypes = []
-    lib.kr_channel_news.restype = p; lib.kr_channel_news.argtypes = []
     return lib
 
 
@@ -71,21 +69,6 @@ HOLD_S = 30.0          # the region holds a read at most 30 s; a hold that ends 
 
 def _text(lib, ptr):
     s = ctypes.cast(ptr, ctypes.c_char_p).value.decode("utf-8", "replace"); lib.kr_free(ptr); return s
-
-
-def channel_now():
-    """[A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] what this process's RAM connections for its Role run now, in words: the
-    protocol, sealed with which cipher, the key's step. No number, key or check is in it."""
-    return _text(_lib, _lib.kr_channel_now()) if _lib else ""
-
-
-def channel_news():
-    """each change of that since the last call: [(unix time, the words, how it came)], oldest first"""
-    out = []
-    for l in (_text(_lib, _lib.kr_channel_news()) if _lib else "").splitlines():
-        at, words, how = (l.split("\t") + ["", ""])[:3]
-        out.append((float(at), words, how))
-    return out
 
 
 class Standing:
