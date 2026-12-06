@@ -623,6 +623,11 @@ def main():
     # [THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] John, 5 Dec 2026: the SystemRam and the ControlRam sealed. The network's secret made
     # on one node, shown as its FrogNet secret line, taken on the others; the system's own traffic sealed, a new key,
     # another cipher, unsealed, from one site; after each a tuple written to each at one site is read at another.
+    # [A_ROLES_PORT_RIDES_THE_WIRE_V1] John, 6 Dec 2026: "Each RAM client is a library on the client machines. Its job is to
+    # make the connection to the RAM manager it is using. That happens on both sides of the wire, but the wire itself
+    # is set up between the proxy and daemon."
+    results.append(_run_proc("a Role's own RAM manager reached over the wire between machines: a session, a held read, sealed by its Admin, a machine without the Role, a WorldShepherd race, the manager gone (role_port_tier)",
+                             ["simulation/role_port_tier.py"], retry=False))
     results.append(_run_proc("the system's own channel sealed between machines: the SystemRam's and the ControlRam's traffic (roles_exercise_tier --step system)",
                              ["simulation/roles_exercise_tier.py", "--step", "system"], retry=False))
     results.append(_run_proc("the full test for a real network, between machines, passing and failing (roles_exercise_tier --step test)",

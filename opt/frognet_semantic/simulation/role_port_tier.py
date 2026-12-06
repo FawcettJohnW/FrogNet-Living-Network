@@ -22,6 +22,8 @@ What is checked:
   2  a read held on Seattle5 is fired by a write made on New-York-1 itself (straight to the port: the manager is there)
   3  the Role's Admin seals the Role; the next write crosses sealed under the Role's key, with no reconnect
   4  a program on Seattle3B, which does not have the Role, dials the same address and port and gets nothing
+  4b a WorldShepherd race (harness/race.py; SARA=<Sara_pro checkout>) with the ticket manager on New-York-1, the
+     controller and two claimants on Seattle5 and one claimant on New-York-1
   5  the manager is killed: the session on Seattle5 ends with a closed socket, with no time limit waited out
 
     sudo -E python3 simulation/role_port_tier.py        (as the other machine tiers are run)
@@ -29,6 +31,7 @@ What is checked:
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -73,6 +76,7 @@ def main():
     ap.add_argument("--links", default="none")
     ap.add_argument("--told", default="auto")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--tickets", type=int, default=20000)
     a = ap.parse_args()
     R.START = a.told
     ok = True
@@ -160,6 +164,32 @@ def main():
         got = session(s3b, ny1.ip, "mem.write('units', 'state', 'x', {'a': 1})\nout['read'] = 1", wait_s=90)
         check("read" not in got and "error" in got,
               "4. a program on Seattle3B, which does not have the Role, dialed %s:%d and got no session (%.0f s): %s" % (ny1.ip, PORT, time.time() - t0, (got.get("error") or "")[:120]))
+
+        # 4b -------------------------------------------------------------------------- a WorldShepherd race over the wire
+        sara = os.environ.get("SARA", "")
+        # (SARA's own packages: on a machine of this tier /usr/local/bin is the checkout's, so an interpreter that
+        # lives there is not run; the tier's interpreter is given the packages of SARA's environment instead)
+        py, sp = W.PY, ""
+        if os.environ.get("SARA_PYTHON"):
+            import glob as _g
+            sp = os.pathsep.join(_g.glob(os.path.join(os.path.dirname(os.path.dirname(os.environ["SARA_PYTHON"])), "lib", "python3*", "site-packages")))
+        penv = lambda m: dict({k: v for k, v in m.env.items() if k != "RIBBIT_CHANNEL_ROLE"}, WORLDSHEPHERD_LIB=os.path.join(WS, "lib"),
+                              FROGNET_RECORDS=os.path.join(m.dir, "records"),
+                              PYTHONPATH=os.pathsep.join([p for p in (sara, WS, os.path.join(WS, "lib"), os.path.join(WS, "harness"), R.FDF_PY, os.path.join(SEM, "core"), HERE, sp) if p]))
+        race = os.path.join(WS, "harness", "race.py")
+        at = "%s:%d" % (ny1.ip, PORT)
+        claimants = [m.run([py, race, "claimant", at, "--name", n], env=penv(m), stdout=open(os.path.join(m.dir, "claimant-%s.log" % n), "w"), stderr=subprocess.STDOUT)
+                     for m, n in ((s5, "seattle5-a"), (s5, "seattle5-b"), (ny1, "newyork1-a"))]
+        t0 = time.time()
+        ctl = s5.exec([py, race, "controller", at, "--claimants", "3", "--tickets", str(a.tickets)], env=penv(s5))
+        out = next((json.loads(l) for l in reversed(ctl.stdout.splitlines()) if l.startswith("{") and '"verdict"' in l), {})
+        for c in claimants:
+            c.terminate()
+        check(out.get("verdict") == "PASS" and out.get("won_once") == a.tickets and out.get("won_twice") == 0,
+              "4b. a WorldShepherd race, the ticket manager on New-York-1, the controller and two claimants on Seattle5 (over the wire, sealed under the Role's key) "
+              "and one claimant on New-York-1: %s tickets, %s won once, %s twice; registered %s a second, claimed %s a second, in %.0f s (%s)"
+              % (a.tickets, out.get("won_once"), out.get("won_twice"), out.get("register_per_s"), out.get("claims_per_s"), time.time() - t0,
+                 out.get("verdict") or (ctl.stdout + ctl.stderr)[-300:]))
 
         # 5 --------------------------------------------------------------------------- the manager goes
         box = {}
