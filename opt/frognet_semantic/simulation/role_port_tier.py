@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
+"""role_port_tier.py -- [A_ROLES_PORT_RIDES_THE_WIRE_V1] a Role's own RAM manager, reached over the wire, between machines.
+
+John W. Fawcett, 6 Dec 2026: "Each RAM client is a library on the client machines. Its job is to make the connection to
+the RAM manager it is using. That happens on both sides of the wire, but the wire itself is set up between the proxy
+and daemon." The design is docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md; the code is core/role_stream.py.
+
+Three machines of the Roles exercise (a network namespace each, the real daemon and proxy, its own api.php and
+database): Seattle5, Seattle3B, New-York-1. The Role `units` has a RAM manager of its own, a real RAM host
+(ribbit/examples/worldshepherd/bin/worldshepherd-ram, started with no Role named: it takes plain sessions on its
+port), on New-York-1. Seattle5 and New-York-1 have the Role's definition (its port); Seattle3B does not.
+
+On New-York-1 the firewall drops anything for the manager's port that does not come from New-York-1 itself. So a
+session from another machine works only if it arrived over the wire and was handed to the manager by the daemon
+there.
+
+What is checked:
+  1  a program on Seattle5 opens a RAM session to the manager's address and port with the session library every Role
+     uses, writes and reads back; the proxy on Seattle5 and the daemon on New-York-1 say they carried it
+  2  a read held on Seattle5 is fired by a write made on New-York-1 itself (straight to the port: the manager is there)
+  3  the Role's Admin seals the Role; the next write crosses sealed under the Role's key, with no reconnect
+  4  a program on Seattle3B, which does not have the Role, dials the same address and port and gets nothing
+  5  the manager is killed: the session on Seattle5 ends with a closed socket, with no time limit waited out
+
+    sudo -E python3 simulation/role_port_tier.py        (as the other machine tiers are run)
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import wire_between_machines_tier as W  # noqa: E402
+import roles_exercise_tier as R  # noqa: E402
+
+BUILD = "role-port-tier-v1-20261206a"
+ROLE, PORT = "units", 38777
+SEM = os.path.dirname(HERE)
+WS = os.path.join(SEM, "ribbit", "examples", "worldshepherd")
+API = "/FawcettInnovations.RINA.ram_interface.php"
+
+
+def say(line=""):
+    print(line, flush=True)
+
+
+def session(m, to, body, wait_s=120):
+    """a program on machine m with one RAM session to `to`:PORT; `body` uses `mem` and sets `out`"""
+    code = ("sys.path.insert(0, %r)\nimport ribbit\nout = {}\ntry:\n    mem = ribbit.Memory(%r, %d, %r)\n" % (os.path.join(WS, "lib"), to, PORT, API)
+            + "".join("    %s\n" % l for l in body.splitlines())
+            + "except ribbit.RibbitError as e:\n    out['error'] = str(e)[:300]\nprint('@@ ' + json.dumps(out))")
+    env = {k: v for k, v in m.env.items() if k != "RIBBIT_CHANNEL_ROLE"}
+    keep, m.env = m.env, env
+    try:
+        return R.on(m, code, wait_s=wait_s)
+    finally:
+        m.env = keep
+
+
+def log_has(path, text, since=0):
+    try:
+        return text in open(path, errors="replace").read()[since:]
+    except OSError:
+        return False
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--links", default="none")
+    ap.add_argument("--told", default="auto")
+    ap.add_argument("--keep", action="store_true")
+    a = ap.parse_args()
+    R.START = a.told
+    ok = True
+
+    def check(cond, msg):
+        nonlocal ok
+        ok = ok and bool(cond)
+        say("  [%s] %s" % ("PASS" if cond else "FAIL", msg))
+
+    need = W.missing()
+    if need:
+        print("RESULT FAIL: this tier needs " + "; ".join(need)); return 1
+    # each machine's own directory of Role definitions, named before its daemon and proxy start
+    start_wire = W.Machine.start_wire
+
+    def start_with_roles(self, word):
+        self.env["FROGNET_ROLES_DIR"] = os.path.join(self.dir, "roles.d")
+        os.makedirs(self.env["FROGNET_ROLES_DIR"], exist_ok=True)
+        return start_wire(self, word)
+    W.Machine.start_wire = start_with_roles
+    machines = []
+    try:
+        net, machines, by, tmp = R.sites_up(a, check)
+        s5, s3b, ny1 = by["Seattle5"], by["Seattle3B"], by["New-York-1"]
+        say("== %s: the Role %s has its own RAM manager on New-York-1 (%s), port %d; Seattle5 (%s) has the Role; Seattle3B (%s) does not"
+            % (BUILD, ROLE, ny1.ip, PORT, s5.ip, s3b.ip))
+        rs = os.path.join(SEM, "core", "role_stream.py")
+        for m in (s5, ny1):
+            r = m.exec([W.PY, rs, "define", ROLE, str(PORT)], env=m.env)
+            d = m.exec([W.PY, rs, "divert"], env=m.env)
+            check(r.returncode == 0 and "diverted to the proxy's Role listener" in d.stdout,
+                  "%s has the Role's definition and diverts its port: %s" % (m.name, (d.stdout.strip().splitlines() or [d.stderr.strip()[-200:]])[-1][-120:]))
+        ny1.exec(["iptables", "-w", "-A", "INPUT", "-p", "tcp", "--dport", str(PORT), "!", "-s", ny1.ip, "-j", "DROP"])
+        host_log = os.path.join(ny1.dir, "ram-manager.log")
+        env = {k: v for k, v in ny1.env.items() if k not in ("RIBBIT_CHANNEL_ROLE", "RIBBIT_CHANNEL_SETTING_FILE")}
+        manager = ny1.run([os.path.join(WS, "bin", "worldshepherd-ram"), "--listen", "%s:%d" % (ny1.ip, PORT), "--api", API], env=env,
+                          stdout=open(host_log, "w"), stderr=open(host_log, "a"))
+        time.sleep(1.0)
+
+        # 1 --------------------------------------------------------------------------- a session over the wire
+        marks = {m.name: (os.path.getsize(m.proxy_log), os.path.getsize(m.daemon_log)) for m in machines}
+        t0 = time.time()
+        got = session(s5, ny1.ip, "mem.write('units', 'state', 'alpha', {'ready': 1, 'marker': 'MARKER-ONE'})\n"
+                                  "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'alpha')]")
+        check(got.get("read") == [{"ready": 1, "marker": "MARKER-ONE"}],
+              "1. a program on Seattle5 opened a RAM session to %s:%d, wrote and read back, in %.1f s: %s" % (ny1.ip, PORT, time.time() - t0, got))
+        check(log_has(s5.proxy_log, "goes through the RAM manager at %s" % ny1.ip, marks["Seattle5"][0]),
+              "1. Seattle5's proxy says the connection went through the RAM manager at New-York-1 on the framed connection to that machine")
+        check(log_has(ny1.daemon_log, "is handed to %s:%d on this machine" % (ny1.ip, PORT), marks["New-York-1"][1]),
+              "1. New-York-1's daemon says it handed the connection to the manager on its own machine (the firewall there drops the port from anywhere else)")
+
+        # 2 --------------------------------------------------------------------------- a held read, fired from the other machine
+        import threading
+        box = {}
+        th = threading.Thread(target=lambda: box.update(session(s5, ny1.ip,
+              "first = mem.read('units', 'order', 'one')\n"
+              "open(%r, 'w').write('holding')\n"
+              "t0 = time.time()\n"
+              "cells = mem.read('units', 'order', 'one', after=max([c['id'] for c in first] + [0]), wait_s=30)\n"
+              "out['fired'] = [c['bag'] for c in cells]; out['took'] = time.time() - t0" % (os.path.join(tmp, "holding"),))))
+        th.start()
+        end = time.time() + 60
+        while not os.path.exists(os.path.join(tmp, "holding")) and time.time() < end:
+            time.sleep(0.05)
+        time.sleep(0.5)
+        wrote = session(ny1, ny1.ip, "mem.write('units', 'order', 'one', {'go': 7})\nout['ok'] = 1")
+        th.join(90)
+        check(wrote.get("ok") == 1 and box.get("fired") == [{"go": 7}] and box.get("took", 99) < 10,
+              "2. a read held by a program on Seattle5 was fired by a write a program on New-York-1 made straight to the manager there, %.2f s after it was held: %s"
+              % (box.get("took", -1), box.get("fired") or box.get("error")))
+
+        # 3 --------------------------------------------------------------------------- sealed by the Role's Admin
+        rc, out = R.admin(ny1, "set", ROLE, "--seal")
+        mark5 = os.path.getsize(s5.proxy_log)
+        got = session(s5, ny1.ip, "mem.write('units', 'state', 'bravo', {'marker': 'MARKER-SEALED'})\n"
+                                  "out['read'] = [c['bag'] for c in mem.read('units', 'state', 'bravo')]")
+        running = R.on(s5, "from core import channel_setting as C\nprint('@@ ' + json.dumps({'s': C.read_setting(%r)}))" % ROLE)
+        sealed = bool((running.get("s") or {}).get("number"))
+        check(rc == 0 and sealed and got.get("read") == [{"marker": "MARKER-SEALED"}],
+              "3. the Role's Admin sealed the Role (%s); a new session from Seattle5 wrote and read back under it: %s"
+              % ((out.strip().splitlines() or [""])[-1][:110], got))
+
+        # 4 --------------------------------------------------------------------------- a machine without the Role
+        t0 = time.time()
+        got = session(s3b, ny1.ip, "mem.write('units', 'state', 'x', {'a': 1})\nout['read'] = 1", wait_s=90)
+        check("read" not in got and "error" in got,
+              "4. a program on Seattle3B, which does not have the Role, dialed %s:%d and got no session (%.0f s): %s" % (ny1.ip, PORT, time.time() - t0, (got.get("error") or "")[:120]))
+
+        # 5 --------------------------------------------------------------------------- the manager goes
+        box = {}
+        th = threading.Thread(target=lambda: box.update(session(s5, ny1.ip,
+              "open(%r, 'w').write('holding')\nt0 = time.time()\n"
+              "try:\n    mem.read('units', 'never', 'written', after=0, wait_s=30)\n    out['ended'] = 'the read returned'\n"
+              "except ribbit.RibbitError as e:\n    out['ended'] = str(e)[:200]\n"
+              "out['took'] = time.time() - t0" % (os.path.join(tmp, "holding2"),))))
+        th.start()
+        end = time.time() + 60
+        while not os.path.exists(os.path.join(tmp, "holding2")) and time.time() < end:
+            time.sleep(0.05)
+        time.sleep(0.5)
+        t_kill = time.time()
+        manager.kill()
+        th.join(90)
+        check(box.get("ended") not in (None, "the read returned") and box.get("took", 99) < 5.0,
+              "5. the manager was killed while a program on Seattle5 held a read: its session ended %.2f s into the read with a closed socket (%s)"
+              % (box.get("took", -1), box.get("ended")))
+    finally:
+        W.Machine.start_wire = start_wire
+        if machines and not a.keep:
+            W.tear_down(machines)
+    say("")
+    say("RESULT %s" % ("PASS" if ok else "FAIL"))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

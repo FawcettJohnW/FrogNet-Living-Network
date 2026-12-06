@@ -1007,6 +1007,24 @@ def run_proxy(listen: str, upstream_host: str, upstream_port: int, daemon_port: 
         flush=True,
     )
 
+    # [A_ROLES_PORT_RIDES_THE_WIRE_V1] (John, 6 Dec 2026: "The proxy captures a request coming across port X, vectors it to
+    # the handler for that port, builds the bits for the wire, and puts them on.") A connection a program makes to a
+    # Role's own port is diverted here and carried on the one framed connection to the RAM manager's machine, as that
+    # Role's own sequence (core/role_stream.py). The frame carrier is this process's one carrier for Roles.
+    def _carrier_for_role(role: str):
+        from core import channel_carrier as _cc, homa_transport as _ht
+        from proxy import transport_homa as _th
+        _ht._take_the_frame_for(role)
+        c = _th._get_mux().carrier
+        if not isinstance(c, _cc.FrameCarrier):
+            raise RuntimeError("this proxy's carrier for Roles is %s, not the frame carrier" % type(c).__name__)
+        return c
+    try:
+        from core import role_stream as _rs
+        _rs.NearEnd(_carrier_for_role, int(daemon_port), bind=host)
+    except OSError as e:
+        print(f"[Proxy] WARNING: the Role listener could not be started ({e}): a Role's own port is not carried from this node", flush=True)
+
     # ---- Ensure the FrogNetAdmin .2 probe alias is bound ----
     # Must run before serve_forever() so the very first inbound probe
     # finds a kernel that can ARP-answer for our .2.

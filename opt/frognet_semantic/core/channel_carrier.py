@@ -44,7 +44,9 @@ from core import channel_frame_lib as FL     # [THE_DAEMON_CALLS_THE_FRAME_LIBRA
 from core.homa_socket import Msg, RpcFailed, CarrierClosed, HomaUnavailable, PeerConnectionEnded
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-carrier-v10-20261201a"
+from core import role_stream as _RS      # [A_ROLES_PORT_RIDES_THE_WIRE_V1]
+
+BUILD = "channel-carrier-v11-20261206a"
 WORD = b"FRM\x01"                     # what the end that opens a connection says first
 DEFAULT_DRIVER = "chorus"            # the protocol of a Role (or of no Role) whose setting names none: this carrier's own
 SERVER = None                        # this process's daemon end, when it has one: adopt() is its call
@@ -496,6 +498,11 @@ class FrameCarrier:
         if len(link._in) != getattr(link, "_reported", 0):     # a Role this end had not carried: it is in the report from here
             link._reported = len(link._in)
             threading.Thread(target=self._report, daemon=True, name="frame-report").start()
+        if not reply and payload.startswith(_RS.MARK):
+            # [A_ROLES_PORT_RIDES_THE_WIRE_V1] a program's connection to a Role's port, carried as that Role's own sequence:
+            # it asks for no reply and is not the semantic engine's (core/role_stream.py)
+            _RS.arrived(link, role, stream, payload, bool(self.server))
+            return
         if self.server:
             if reply:
                 return
@@ -536,6 +543,7 @@ class FrameCarrier:
     def _ended(self, link: FL.Link, why: str, ours: bool = False) -> int:
         """A connection has ended. Gone is gone: every request outstanding on it ends here, and nothing is used in its
         place. It is opened again when there is next something to send."""
+        _RS.link_ended(link, why)                     # [A_ROLES_PORT_RIDES_THE_WIRE_V1] the program connections it carried close with it
         if not self._closed and (self.server or link.received):
             # An event: read what the settings are now. A connection the far end said nothing on is not one: nothing
             # was missed on it, and the read would go to what has just turned this end away.

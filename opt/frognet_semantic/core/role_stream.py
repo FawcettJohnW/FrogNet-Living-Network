@@ -1,0 +1,349 @@
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
+"""core/role_stream.py -- [A_ROLES_PORT_RIDES_THE_WIRE_V1] a connection to a Role's port, carried on the wire.
+
+John W. Fawcett, 6 Dec 2026: "Each RAM client is a library on the client machines. Its job is to make the connection to
+the RAM manager it is using. That happens on both sides of the wire, but the wire itself is set up between the proxy
+and daemon." "The proxy captures a request coming across port X, vectors it to the handler for that port, builds the
+bits for the wire, and puts them on. On the other side, the bits are pulled off the wire and sent to the handler,
+where they, if the handler says to, run the local command. The proxy and daemon are a single connection between
+machines, but they are by Role, and there can be multiples of those." And 30 Nov 2026: "We divert the previous port
+specific traffic to use the permanent socket."
+
+Until this, a program reached a Role's own RAM manager (WorldShepherd's, port 38035) by dialing that port on the other
+machine itself: sockets beside the wire, and a second frame, a second way of giving them the Role's setting and
+socket time limits were built for them (docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md says what and why it is removed).
+
+What this is:
+
+  the definition   A Role that has a port of its own says so in <ROLES_DIR>/<role>.json on every machine that has the
+                   Role: {"role", "port", "target_port"}. `port` is what programs dial; `target_port` is what the
+                   Role's handler connects to on the machine that hosts the Role's RAM (the Role's own RAM manager,
+                   or whatever else the Role names). A machine with no such file knows nothing of the Role.
+  the diversion    On a machine that has the Role, a TCP connection to that port at another machine's address is
+                   diverted to the proxy's Role listener (divert(), the firewall's nat table; a connection to this
+                   machine's own address is not diverted: the RAM manager is here).
+  the near end     (the proxy) The listener takes the diverted connection and reads the address and port the program
+                   dialed. The port says the Role. The Role's handler says where it goes (route(): the RAM manager's
+                   machine; the address dialed unless the Role says otherwise) and who it came from. Its bytes go on
+                   the one framed connection to that machine as that Role's own sequence, under that Role's
+                   protocol, cipher and key (core/channel_carrier.py, core/channel_frame.py): the frame, not this
+                   file, seals them.
+  the far end      (the daemon) What arrives for the Role is handed to the Role's target on that machine: a
+                   connection to target_port there. What the target sends back rides the same framed connection the
+                   other way, on the sequence the near end named, as a held read's fire does
+                   ([THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1]): the far end never opens a connection toward a node.
+
+A machine between the two that does not have the Role carries the framed connection's packets and cannot open them.
+When the framed connection to the far machine ends, every program connection it carried is closed at both ends: that
+closed socket is how a program learns its RAM is gone, and nothing here waits on a clock.
+
+How much one Role has handed to the wire for one far machine and not yet seen written is bounded here (IN_FLIGHT
+pieces), for each Role and each far machine apart: a busy Role does not hold up another on the same connection.
+
+On the wire, inside the frame: MARK, one byte of kind, eight bytes naming the program connection, then
+  OPEN   {"port": the port dialed, "from": "ip:port" of the program's end, "to": the address dialed}
+  DATA   the bytes
+  CLOSE  why, in words
+"""
+import glob
+import json
+import os
+import queue
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+from typing import Dict, Optional, Tuple
+
+BUILD = "role-stream-v1-20261206a"
+MARK = b"ROLESTRM\x01"
+OPEN, DATA, CLOSE = 1, 2, 3
+PIECE = 32 * 1024
+IN_FLIGHT = 64
+ROLES_DIR = os.environ.get("FROGNET_ROLES_DIR") or "/etc/frognet/roles.d"
+LISTEN_PORT = int(os.environ.get("FROGNET_ROLE_STREAM_PORT", "18434"))
+_HEAD = len(MARK) + 1 + 8
+
+
+def say(text: str) -> None:
+    print("[ROLE-STREAM] %s %s" % (BUILD, text), flush=True)
+
+
+# ---------------------------------------------------------------- the definitions on this machine
+def definitions() -> Dict[str, dict]:
+    """{role: its definition} for the Roles on this machine that have a port of their own. Read when asked: a Role
+    installed after this process started is there at the next connection."""
+    out = {}
+    for path in sorted(glob.glob(os.path.join(ROLES_DIR, "*.json"))):
+        try:
+            with open(path) as f:
+                d = json.load(f)
+            role, port = str(d["role"]).lower(), int(d["port"])
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            say("%s is not a Role's definition (%s: %s): not used" % (path, type(e).__name__, e))
+            continue
+        out[role] = {"role": role, "port": port, "target_port": int(d.get("target_port") or port),
+                     "handler": str(d.get("handler") or "")}
+    return out
+
+
+def role_of_port(port: int) -> Optional[dict]:
+    hits = [d for d in definitions().values() if d["port"] == int(port)]
+    if len(hits) > 1:
+        # (the ruling of 30 Nov: two Roles that name one port on a machine are a configuration error; no rule picks)
+        say("the Roles %s all name port %d on this machine: that is a configuration error and none of them is served on it"
+            % (", ".join(sorted(h["role"] for h in hits)), port))
+        return None
+    return hits[0] if hits else None
+
+
+def define(role: str, port: int, target_port: Optional[int] = None, handler: str = "") -> str:
+    """write this machine's definition of a Role's port (the Role's install does this); returns the file"""
+    os.makedirs(ROLES_DIR, exist_ok=True)
+    path = os.path.join(ROLES_DIR, "%s.json" % role.lower())
+    tmp = path + ".new"
+    with open(tmp, "w") as f:
+        json.dump({"role": role.lower(), "port": int(port), "target_port": int(target_port or port), "handler": handler}, f, sort_keys=True)
+    os.replace(tmp, path)
+    return path
+
+
+# ---------------------------------------------------------------- the diversion
+def _rule(chain: str, port: int, lan: str = "") -> list:
+    r = ["-t", "nat", chain, "-p", "tcp", "-d", "10.0.0.0/8", "--dport", str(port), "-m", "addrtype", "!", "--dst-type", "LOCAL",
+         "-j", "REDIRECT", "--to-ports", str(LISTEN_PORT)]
+    return r[:3] + (["-i", lan] if lan else []) + r[3:]
+
+
+def divert(lan_ifaces=()) -> list:
+    """[A_ROLES_PORT_RIDES_THE_WIRE_V1] the firewall rules that divert every defined Role's port to the proxy's Role
+    listener: what this machine's own programs dial (OUTPUT) and what arrives from each network it is the gateway of
+    (PREROUTING; John: "FrogNet Hosts are the gateway machines for their networks and they will trap ALL traffic from
+    the entire network"). A connection to one of this machine's own addresses is left alone. Each rule is added if it
+    is not there. Returns what was done, in words."""
+    done = []
+    for d in definitions().values():
+        for chain, lan in [("OUTPUT", "")] + [("PREROUTING", i) for i in lan_ifaces]:
+            rule = _rule(chain, d["port"], lan)
+            there = subprocess.run(["iptables", "-w"] + rule[:2] + ["-C"] + rule[2:], capture_output=True).returncode == 0
+            if not there:
+                r = subprocess.run(["iptables", "-w"] + rule[:2] + ["-A"] + rule[2:], capture_output=True, text=True)
+                done.append("%s port %d (%s%s): %s" % (d["role"], d["port"], chain, " from " + lan if lan else "",
+                                                      "diverted to the proxy's Role listener" if r.returncode == 0 else "NOT diverted: " + (r.stderr or "").strip()[:160]))
+    for line in done:
+        say(line)
+    return done
+
+
+# ---------------------------------------------------------------- one program connection, at either end
+class _Conn:
+    def __init__(self, cid: bytes, role: str, sock: socket.socket, send, what: str):
+        self.cid, self.role, self.sock, self.send, self.what = cid, role, sock, send, what
+        self.out = queue.Queue()                      # what the far end sent, for this end's socket, in order
+        self.closed = threading.Event()
+        self.flight = threading.Semaphore(IN_FLIGHT)
+        self.n_in = self.n_out = 0
+        threading.Thread(target=self._write, daemon=True, name="role-stream-write").start()
+
+    def _write(self) -> None:
+        while True:
+            piece = self.out.get()
+            if piece is None:
+                break
+            try:
+                self.sock.sendall(piece)
+                self.n_out += len(piece)
+            except OSError as e:
+                self.end("this end's socket could not be written (%s)" % e, tell=True)
+                return
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.sock.close()
+
+    def read(self) -> None:
+        """this end's socket, read until it ends; each piece handed to the wire"""
+        why = "the program's end closed"
+        try:
+            while not self.closed.is_set():
+                piece = self.sock.recv(PIECE)
+                if not piece:
+                    break
+                self.n_in += len(piece)
+                self.flight.acquire()                 # this Role's own bound for this far machine's connection
+                self.send(DATA, self.cid, piece, self.flight.release)
+        except OSError as e:
+            why = "this end's socket ended (%s)" % e
+        except ConnectionError as e:
+            why = "the framed connection ended (%s)" % e
+        self.end(why, tell=True)
+
+    def end(self, why: str, tell: bool) -> None:
+        if self.closed.is_set():
+            return
+        self.closed.set()
+        _forget(self)
+        if tell:
+            try:
+                self.send(CLOSE, self.cid, why.encode("utf-8", "replace")[:400], None)
+            except ConnectionError:
+                pass
+        self.out.put(None)
+        say("%s: %s: ended (%s); %d bytes this way, %d that way" % (self.role, self.what, why, self.n_in, self.n_out))
+
+
+_lock = threading.Lock()
+_conns: Dict[Tuple[int, bytes], _Conn] = {}           # (the framed connection, the program connection's name) -> it
+_of_link: Dict[int, set] = {}
+
+
+def _keep(link, c: _Conn) -> None:
+    with _lock:
+        _conns[(id(link), c.cid)] = c
+        _of_link.setdefault(id(link), set()).add(c.cid)
+        c.link_id = id(link)
+
+
+def _forget(c: _Conn) -> None:
+    with _lock:
+        _conns.pop((getattr(c, "link_id", 0), c.cid), None)
+        _of_link.get(getattr(c, "link_id", 0), set()).discard(c.cid)
+
+
+def link_ended(link, why: str) -> None:
+    """the framed connection ended: every program connection it carried is closed here (core/channel_carrier.py calls)"""
+    with _lock:
+        mine = [_conns.get((id(link), cid)) for cid in list(_of_link.pop(id(link), ()))]
+    for c in mine:
+        if c is not None:
+            c.end("the framed connection to the other machine ended: %s" % why, tell=False)
+
+
+def _unit(kind: int, cid: bytes, payload: bytes) -> bytes:
+    return MARK + bytes([kind]) + cid + payload
+
+
+def arrived(link, role: str, stream: int, payload: bytes, server: bool) -> None:
+    """a Role-stream message opened on a framed connection (core/channel_carrier.py calls, on the connection's reader)"""
+    kind, cid, body = payload[len(MARK)], payload[len(MARK) + 1:_HEAD], payload[_HEAD:]
+    if kind == OPEN:
+        if server:
+            _open_far(link, role, stream, cid, body)
+        return
+    with _lock:
+        c = _conns.get((id(link), cid))
+    if c is None:
+        return                                        # ended here already: what was still on the wire for it is dropped
+    if kind == DATA:
+        c.out.put(body)
+    elif kind == CLOSE:
+        c.end("the other end: " + body.decode("utf-8", "replace"), tell=False)
+
+
+# ---------------------------------------------------------------- the far end (the daemon)
+def _open_far(link, role: str, stream: int, cid: bytes, body: bytes) -> None:
+    def back(kind, cid_, piece, sent):                # on the sequence the near end named for this Role
+        link.submit_on(stream, role, _unit(kind, cid_, piece))
+        if sent:
+            sent()
+    try:
+        ask = json.loads(body.decode("utf-8"))
+        d = definitions().get(role.lower())
+        if d is None:
+            raise ValueError("this machine does not have the Role %r" % role)
+        if int(ask.get("port") or 0) != d["port"]:
+            raise ValueError("the Role %r is port %d here, and port %s was dialed" % (role, d["port"], ask.get("port")))
+        to = str(ask.get("to") or "")
+        s = socket.create_connection((to, d["target_port"]), timeout=10)
+        s.settimeout(None)
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except (OSError, ValueError) as e:
+        say("%s: a connection from %s for %s was NOT handed on: %s" % (role, link.far[0], body[:120].decode("utf-8", "replace"), e))
+        back(CLOSE, cid, ("the far machine did not hand it on: %s" % e).encode("utf-8", "replace")[:400], None)
+        return
+    c = _Conn(cid, role, s, back, "from %s (%s) to this machine's %s:%d" % (link.far[0], ask.get("from"), to, d["target_port"]))
+    _keep(link, c)
+    say("%s: a connection from %s (the program at %s) is handed to %s:%d on this machine" % (role, link.far[0], ask.get("from"), to, d["target_port"]))
+    threading.Thread(target=c.read, daemon=True, name="role-stream-far-read").start()
+
+
+# ---------------------------------------------------------------- the near end (the proxy)
+def route(d: dict, dialed: Tuple[str, int], peer: Tuple[str, int]) -> Tuple[str, str]:
+    """[THE_ROLE_SAYS_WHERE_A_MESSAGE_GOES_V1] John, 6 Dec 2026: "The Role says This message came from Z and needs to go
+    through the RAM manager at Q." Returns (Z, Q): who it came from and the machine of the RAM manager it goes through.
+    The base: Q is the address the program dialed (its library looked the Role's RAM host up). A Role's own handler
+    says otherwise by naming a module with route() in its definition ("handler")."""
+    if d.get("handler"):
+        import importlib
+        return importlib.import_module(d["handler"]).route(d, dialed, peer)
+    return "%s:%d" % peer, dialed[0]
+
+
+class NearEnd:
+    """the proxy's Role listener: every diverted Role connection arrives here"""
+
+    def __init__(self, carrier_for_role, daemon_port: int, bind: str = "0.0.0.0", port: int = LISTEN_PORT):
+        self.carrier_for_role, self.daemon_port = carrier_for_role, int(daemon_port)
+        self.ls = socket.socket()
+        self.ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.ls.bind((bind, port))
+        self.ls.listen(256)
+        threading.Thread(target=self._accept, daemon=True, name="role-stream-listen").start()
+        say("[A_ROLES_PORT_RIDES_THE_WIRE_V1] the proxy's Role listener is on %s:%d; the Roles with a port of their own on "
+            "this machine: %s" % (bind, port, ", ".join("%s (port %d)" % (r, d["port"]) for r, d in sorted(definitions().items())) or "none"))
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                s, peer = self.ls.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._taken, args=(s, peer), daemon=True, name="role-stream-near").start()
+
+    def _taken(self, s: socket.socket, peer) -> None:
+        from proxy.dialed import dialed_destination
+        dialed = dialed_destination(s)
+        d = role_of_port(dialed[1]) if dialed else None
+        if d is None:
+            say("a connection from %s:%d %s: closed" % (peer[0], peer[1], "was dialed to port %d, which no Role on this machine names" % dialed[1] if dialed
+                                                         else "was made to this listener itself and not diverted to it"))
+            s.close()
+            return
+        role = d["role"]
+        try:
+            came_from, q = route(d, dialed, peer)
+            carrier = self.carrier_for_role(role)
+            link = carrier._link_to((q, self.daemon_port))
+        except Exception as e:
+            say("%s: the connection %s:%d made to %s:%d could not be put on the wire (%s: %s): closed" % (role, peer[0], peer[1], dialed[0], dialed[1], type(e).__name__, e))
+            s.close()
+            return
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        cid = os.urandom(8)
+
+        def send(kind, cid_, piece, sent):
+            link.submit(role, _unit(kind, cid_, piece), (lambda _pid: sent()) if sent else None)
+        c = _Conn(cid, role, s, send, "%s to the RAM manager at %s (dialed %s:%d)" % (came_from, q, dialed[0], dialed[1]))
+        _keep(link, c)
+        try:
+            send(OPEN, cid, json.dumps({"port": dialed[1], "from": came_from, "to": dialed[0]}).encode(), None)
+        except ConnectionError as e:
+            c.end("the framed connection to %s ended before it was used (%s)" % (q, e), tell=False)
+            return
+        say("%s: the connection from %s goes through the RAM manager at %s, on the framed connection to that machine" % (role, came_from, q))
+        c.read()
+
+
+if __name__ == "__main__":
+    # the Role's install and the node's firewall script: python3 role_stream.py divert [LAN_IFACE ...]
+    #                                                    python3 role_stream.py define ROLE PORT [TARGET_PORT]
+    if sys.argv[1:2] == ["divert"]:
+        divert(sys.argv[2:])
+    elif sys.argv[1:2] == ["define"] and len(sys.argv) >= 4:
+        print(define(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else None))
+    else:
+        sys.exit("usage: role_stream.py divert [LAN_IFACE ...] | define ROLE PORT [TARGET_PORT]")
