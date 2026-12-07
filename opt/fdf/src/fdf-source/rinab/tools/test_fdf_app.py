@@ -808,6 +808,52 @@ try:
               "a viewer joined the feed's call through them and received %s video frames and %s audio blocks in 6 s (%s)"
               % (cm_rc, h_ram, sysram_at, got.get("frames"), got.get("blocks"), got.get("media") or got))
         for n in "abc": stop(n + "/cm")
+    # [THE_KART_IS_A_ROLE_V1] 26: the kart installed as a Role by the one command on three machines; its memory (the
+    # platform's fdf-ram, port 8799) and the kart service beside it are started by its Role's service on the machine
+    # the election names; a player's script finds the memory from the hosts file; the serving machine stopped, both
+    # are on another machine and the player's script finds them there. It does not share the transport (John, 6 Dec
+    # 2026: "Stays on its own port"): no port of it is defined for the wire.
+    KT = os.path.join(SRC2, "fdf-source", "rinab", "kart")
+    if not os.path.exists(os.path.join(KT, "libkartram.so")):
+        print("NOT RUN  26 the kart as a Role: its memory library is not built here (%s/libkartram.so: kart/build_kartram.sh)" % KT)
+    else:
+        ktj = json.load(open(os.path.join(KT, "role.json"))); ktj.pop("pack"); ktj["home"] = KT
+        os.makedirs(T + "/roles/kart"); json.dump(ktj, open(T + "/roles/kart/role.json", "w"))
+        shutil.copy(os.path.join(KT, "node", "kart-host"), T + "/bin/kart-host")
+        def ktenv(n): return dict(env_of(n), FDF_ROLES=T + "/roles", FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n, FDF_BIN=T + "/bin",
+                                  KART_HOME=KT, KART_VAR=T + "/%s" % n, FROGNET_ROLES_DIR=T + "/%s/roles.d" % n)
+        kt_rc = []
+        for n in "abc":
+            q = subprocess.run([sys.executable, fa, "install", "kart", "--admin", "boss:kt-2026"], env=ktenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            kt_rc.append(q.returncode)
+            if q.returncode: print("   kart install on %s: %s" % (n, " | ".join((q.stdout + q.stderr).strip().splitlines()[-3:])[:600]))
+            members[n + "/kt"] = subprocess.Popen([sys.executable, fa, "serve", "kart"], env=ktenv(n), stdout=open(T + "/%s/kt.log" % n, "a"), stderr=subprocess.STDOUT)
+        def kt_at():
+            h = hosts().get(app_hosts.host_name("kart", "general"), "")
+            if not h: return None
+            try: socket.create_connection((h, 8799), 1).close(); return h
+            except OSError: return None
+        def kt_service(h): return subprocess.run(["pgrep", "-f", "kart_service.py --memory %s:8799" % h], capture_output=True).returncode == 0
+        def kt_play(n):
+            q = subprocess.run(["bash", os.path.join(KT, "node", "kart-play")], env=dict(ktenv(n), KART_PLAY_DRY="1"), capture_output=True, text=True, timeout=30)
+            return (q.stdout + q.stderr).strip().splitlines()[-1:] or [""]
+        wait_for(lambda: len(live(sysr(), "can", "kart.general.")) == 3 or None, 30)
+        k1, _ = wait_for(kt_at, 40); time.sleep(3.0); k1 = kt_at() or k1
+        svc1, _ = wait_for(lambda: k1 and kt_service(k1) or None, 20)
+        play1 = kt_play("a")[0]
+        on = next((n for n in "abc" if k1 == "127.0.%d.1" % IDX[n]), None)
+        if on: stop(on + "/kt")
+        k2, _ = wait_for(lambda: (lambda x: x if x and x != k1 else None)(kt_at()), 60)
+        svc2, _ = wait_for(lambda: k2 and kt_service(k2) or None, 20)
+        play2 = kt_play("a" if on != "a" else "b")[0]
+        on_wire = [f for n in "abc" for f in (os.listdir(T + "/%s/roles.d" % n) if os.path.isdir(T + "/%s/roles.d" % n) else []) if f.startswith("kart-")]
+        tb = [n for n in "abc" if "Traceback" in open(T + "/%s/app-kart-general.log" % n, errors="replace").read()] if all(os.path.exists(T + "/%s/app-kart-general.log" % n) for n in "abc") else []
+        check(kt_rc == [0, 0, 0] and bool(k1) and bool(svc1) and ("%s:8799" % k1) in play1 and bool(on) and bool(k2) and bool(svc2) and ("%s:8799" % k2) in play2 and not on_wire and not tb,
+              "26 the kart, installed as a Role on a, b, c by the one command (%s): the kart memory on %s:8799 with the kart service beside it (%s); a player's script found it (%s); "
+              "%s stopped: both on %s (%s) and the player's script found them there (%s); none of its ports is defined for the wire (%s)"
+              % (kt_rc, k1, bool(svc1), play1[-60:], on, k2, bool(svc2), play2[-60:], on_wire or "none"))
+        for n in "abc":
+            if n != on: stop(n + "/kt")
     # [A_ROLE_TO_COPY_V1] 24: the skeleton Role (opt/frognet_semantic/ribbit/examples/skeleton-role), the one a new Role is
     # copied from, taken through what docs/BUILDING-A-ROLE.md says: installed on three machines by the one command, its
     # handler placed, its RAM served on the machine the election names; two participants each write their own, set

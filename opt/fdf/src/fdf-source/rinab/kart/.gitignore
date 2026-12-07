@@ -1,3 +1,6 @@
 # build outputs of build_kartram.sh; the shipped copies are opt/fdf/kart/libkartram.so and opt/fdf/windows/kartram.dll
 libkartram.so
 kartram.dll
+node/aarch64/
+node/x86_64/
+dist/

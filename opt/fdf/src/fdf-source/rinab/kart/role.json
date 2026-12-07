@@ -1,0 +1,102 @@
+{
+ "role": "kart",
+ "name": "FrogNet Kart",
+ "build": "VERSION",
+ "rams": {
+  "general": {
+   "host": "kart-host"
+  }
+ },
+ "ports": {
+  "general": 8799
+ },
+ "api": [],
+ "handlers": [],
+ "bin": [],
+ "install": "node/install.sh",
+ "configuration": {
+  "partition": "relocate",
+  "login": false
+ },
+ "settings": {
+  "min_players": 2
+ },
+ "questions": [],
+ "pack": {
+  "home": "/opt/fdf/kart",
+  "name": "kart-node",
+  "rev": "a",
+  "files": [
+   [
+    "role.json",
+    "role.json"
+   ],
+   [
+    "VERSION",
+    "VERSION"
+   ],
+   [
+    "kart_service.py",
+    "kart_service.py"
+   ],
+   [
+    "kart_host.py",
+    "kart_host.py"
+   ],
+   [
+    "kartmem.py",
+    "kartmem.py"
+   ],
+   [
+    "ribbit.py",
+    "ribbit.py"
+   ],
+   [
+    "kartdemo.py",
+    "kartdemo.py"
+   ],
+   [
+    "node/{arch}/libkartram.so",
+    "libkartram.so"
+   ],
+   [
+    "node/install.sh",
+    "node/install.sh",
+    "755"
+   ],
+   [
+    "node/NODE.md",
+    "node/NODE.md"
+   ],
+   [
+    "node/kart-play",
+    "kart-play",
+    "755"
+   ]
+  ],
+  "root": [
+   [
+    "node/kart-host",
+    "opt/fdf/bin/kart-host",
+    "755"
+   ]
+  ],
+  "base": [
+   [
+    "fdf/bin/fdf-app",
+    "opt/fdf/bin/fdf-app",
+    "755"
+   ],
+   [
+    "fdf/lib/python/fdf_role.py",
+    "opt/fdf/lib/python/fdf_role.py",
+    "644"
+   ],
+   [
+    "fdf/lib/python/fdf_appram.py",
+    "opt/fdf/lib/python/fdf_appram.py",
+    "644"
+   ]
+  ]
+ }
+}

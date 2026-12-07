@@ -1,0 +1,12 @@
+#!/bin/bash
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
+# kart-play [kartdemo.py's options] -- [THE_KART_IS_A_ROLE_V1] the game, on a machine that has the kart's Role: the kart
+# memory is where this machine's hosts file names it (kartHost.frognet), on the port in the Role's configuration.
+D=$(cd "$(dirname "$0")" && pwd); export FDF_PY=${FDF_PY:-/opt/fdf/lib/python}
+K=$(python3 -c "import sys, os; sys.path.insert(0, os.environ['FDF_PY']); import fdf_appram; print(fdf_appram.where('kart', 'general') or '')")
+[ -n "$K" ] || { echo "kart-play: this machine's hosts file names no kartHost.frognet yet: the kart's Role is not installed or not served anywhere"; exit 1; }
+echo "kart-play: the kart memory is at $K"
+[ -n "${KART_PLAY_DRY:-}" ] && exit 0
+case " $* " in *" --name "*) N="" ;; *) N="--name $(hostname)" ;; esac
+exec python3 "$D/kartdemo.py" --kart "$K" --fdf-ram "${FDF_BIN:-/opt/fdf/bin}/fdf-ram" $N "$@"

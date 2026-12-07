@@ -1,0 +1,22 @@
+#!/bin/bash
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
+# kart-host --listen ADDR:PORT --api API -- [THE_KART_IS_A_ROLE_V1] the kart's RAM host, as the Role's service (fdf-app serve
+# kart) starts it on the machine the election names: the kart memory (the platform's fdf-ram, on the listening socket
+# the service hands it, answering /ram.php as the kart's players and race hosts ask) and the kart service beside it
+# (the lobby: kart_service.py). When either ends, or the service stops this, both end. John Fawcett, 6 Dec 2026, of
+# the kart's memory: "Stays on its own port": it is reached on port 8799 directly, on whatever machine it runs.
+B=$(dirname "$0"); H=${KART_HOME:-/opt/fdf/kart}
+LISTEN=""; prev=""
+for a in "$@"; do [ "$prev" = "--listen" ] && LISTEN=$a; prev=$a; done
+ADDR=${LISTEN%:*}; PORT=${LISTEN##*:}
+[ -n "$ADDR" ] && [ -n "$PORT" ] || { echo "kart-host: no --listen ADDR:PORT"; exit 2; }
+[ -f "$H/kart_service.py" ] || { echo "kart-host: no $H/kart_service.py on this machine: the kart's package was not unpacked here"; exit 2; }
+echo "kart-host 2026-12-07-r1: the kart memory on $ADDR:$PORT and the kart service beside it (players: --kart $ADDR:$PORT)"
+mkdir -p "${KART_VAR:-/opt/fdf/var}"
+env -u RINA_MAP_AREA RINA_REGION_FILE="${KART_VAR:-/opt/fdf/var}/kart.perm" "$B/fdf-ram" --listen "$LISTEN" --api /ram.php & MEM=$!
+python3 "$H/kart_service.py" --memory "$ADDR:$PORT" --min-players "${KART_MIN_PLAYERS:-2}" & SVC=$!
+trap 'kill $MEM $SVC 2>/dev/null' TERM INT HUP
+wait -n $MEM $SVC
+kill -0 $MEM 2>/dev/null && echo "kart-host: the kart service ended: stopping the kart memory too" || echo "kart-host: the kart memory ended: stopping the kart service too"
+kill $MEM $SVC 2>/dev/null; wait
