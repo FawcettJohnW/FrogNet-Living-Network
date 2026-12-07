@@ -589,3 +589,27 @@ Part of item 1 of entry 35. `role_channel.cpp` turned a setting's fields into te
 through a `double`; the Admin's command draws a 62-bit number, which came out as another number, so the check failed
 and every sealed setting would have been ignored. The tests wrote seven-digit numbers. The rule: test with values of
 the size the product makes.
+
+## 38. A Role's secret made from the admin's password (4 to 6 Dec 2026): replaced by the Role's own phrase
+
+**What was built.** On 4 Dec John Fawcett sealed WorldShepherd from its Admin app and the serving machine answered
+"this machine holds no secret for 'worldshepherd'": placing the secret had been left as a step done by hand on every
+node. To remove the step, `fdf-app` made the Role's secret on each machine from the Role's admin key (the admin's
+password through PBKDF2): HMAC-SHA384(admin key, "fdf-channel-secret", role). The Admin apps made the same value on
+the device.
+
+**Why it was wrong.** The admin key's check value, HMAC(admin key, "fdf-admin-check"), is in the Role's configuration
+tuple in the ControlRam, where every machine reads it, so that an Admin app can check a typed password. With the
+Role's secret made from the same key, anyone who could read that tuple could test guesses of the password offline,
+and a right guess gave the secret that seals the Role's traffic. John, 6 Dec 2026, on the first fix proposed (a
+random secret): "The role's secret needs to be something a human can remember"; and on anything computed from it
+kept where every machine reads it: "Why are you putting it in open memory?"
+
+**What replaced it.** The Role's secret is the Role's own phrase (`core/channel_admin.py phrase ROLE`, or asked for
+by `fdf-app install`; `fdf-app install ROLE --secret-phrase PHRASE` unattended). PBKDF2-HMAC-SHA256 over the phrase,
+salted with the Role's name, 600,000 rounds, gives the secret; it is kept only in the node's secrets directory. The
+phrase is not kept, and nothing made from the phrase or the secret is written to any memory, tuple or log: a machine
+knows the phrase was right because the Role opens. It still reaches another machine by FrogNet secret line or QR code
+(`line`, `take`). `fdf-app` and the Admin apps make no secret. A machine that already holds a secret keeps it. The
+rule: nothing that guards a Role is computed from something whose check is public.
+

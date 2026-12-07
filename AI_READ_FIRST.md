@@ -1371,6 +1371,10 @@ the reference of the machine making the requests, not the one running them."
   node's one connection to that machine's daemon under the Role's key), what a participant does when the RAM moves
   (wait for an event with `fdf_appram.wait_served`, then write its own, set its holds, read), and the one command
   that packages a Role and the one that installs it. Proved by `rinab/tools/test_fdf_app.py` check 24.
+  `[A_ROLES_SECRET_IS_A_PHRASE_V1]` a Role's secret is its own phrase (`core/channel_admin.py phrase ROLE`); nothing
+  makes it from the admin's password and nothing computed from it is in any memory, tuple or log (history entry 38).
+  `[FOUR_TABS_V1]` the Admin app: General, Channel and RAM, Metrics, and one named for the Role, drawn from what the
+  Role declares.
 - `[ROLES ON THE WIRE]` `[A_ROLES_PORT_RIDES_THE_WIRE_V1]` (6 Dec 2026). Read
   `opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md` before touching anything about a Role, a RAM
   manager, a RAM session or a socket. In short: (1) "the ram runs where the ram runs and it listens on whatever port

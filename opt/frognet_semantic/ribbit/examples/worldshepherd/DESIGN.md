@@ -208,11 +208,16 @@ address. Why a RAM moved is the platform's to say (fdf-app's log) and is not in 
 
 | tab | panels |
 |---|---|
-| Config | Role, Machines, RAM host (where the memory is served, and Change RAM host) |
-| Tuple Config | Tuple families: each family the Role sets, its policy, and what is in force |
-| Metrics | Nodes (each machine, and whether it is up), Stats (the RAM host's own numbers and their rate), Participants (what each is doing: registering, claiming, gathering, checking, done), Tickets, Export |
+| General | Role (its one configuration), Machines (each machine and its answer) |
+| Channel and RAM | RAM host (where the memory is served, and Change RAM host), Channel (protocol, sealing and cipher, a new key), Tuple families (each family the Role sets, its policy, and what is in force) |
+| Metrics | Nodes (each machine, and whether it is up), Stats (the numbers every RAM host reports, and their rate), Export |
+| WorldShepherd | Settings (the Role's own, when it has any), Numbers (what WorldShepherd's RAM host reports beyond the platform's), Participants (what each is doing: registering, claiming, gathering, checking, done), Tickets |
 
-Everything on Metrics is read from memory. Nothing is asked of a machine or a program. What Brandon Davis asked to see
+The four tabs are the Admin app's for every Role (`role-admin-2026-12-06-r9`, John Fawcett, 6 Dec 2026: "One tab for
+general configuration, one for setting the parameters or forcing the ram, one general metrics, one role specific").
+The fourth carries the Role's name; what is on it is what the Role declares.
+
+Everything on Metrics and on the Role's own tab is read from memory. Nothing is asked of a machine or a program. What Brandon Davis asked to see
 on 1 December 2026, and the counter or panel that shows each, is the table in `ACCEPTANCE.md`, "What is shown".
 
 ## How a program reaches WorldShepherd's RAM manager (0.31, 6 Dec 2026) [A_ROLES_PORT_RIDES_THE_WIRE_V1]

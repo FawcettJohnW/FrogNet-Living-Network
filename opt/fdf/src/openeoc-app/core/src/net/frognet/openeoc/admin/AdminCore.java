@@ -155,7 +155,7 @@ public final class AdminCore {
         // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] this app's own sessions to the app's RAM (who is on now) are under
         // the Role's frame: the Role's secret made from the admin key just made from the password typed, as every machine
         // that was given this admin made it
-        net.frognet.ram.RoleFrame.role(app, net.frognet.ram.RoleFrame.secretFromAdminKey(k, app));
+        // [A_ROLES_SECRET_IS_A_PHRASE_V1] (6 Dec 2026) no secret of the Role is made from the admin key: this app's sessions are plain
         key = k;
         out("ev", "connected", "app", app, "user", user, "door", door, "build", BUILD);
         deliverState(st);

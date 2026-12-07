@@ -56,7 +56,7 @@ import java.util.Map;
  */
 public class RoleAdminCore {
     public interface Ui { void deliver(String json); }
-    public static final String BUILD = "role-admin-2026-12-05-r8";   // [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
+    public static final String BUILD = "role-admin-2026-12-06-r9";   // [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
     /** the RAM hosts' API on a node (fdfram.API) */
     public static final String API = "/FawcettInnovations.RINA.ram_interface.php";
     /** what `fdf-app` ranks by when a Role has no selection (fdf_select.DEFAULT) */
@@ -156,7 +156,7 @@ public class RoleAdminCore {
     private void connect(Map<String, Object> m) throws Exception {
         stopWatch(); stopStats();
         door = Json.str(m.get("door")).trim(); role = Json.str(m.get("role")).trim(); user = Json.str(m.get("user")).trim();
-        key = null; net.frognet.ram.RoleFrame.role(null, null);
+        key = null;
         if (door.isEmpty() || role.isEmpty()) throw new Exception("the node and the Role are needed");
         say("reading " + role + "'s configuration through the node at " + door + " (" + BUILD + ")");
         Map<String, Object> st = read(false);
@@ -168,12 +168,9 @@ public class RoleAdminCore {
         if (!MessageDigest.isEqual(hmac(k, "fdf-admin-check").getBytes(StandardCharsets.UTF_8), Json.str(adm.get("check")).getBytes(StandardCharsets.UTF_8)))
             throw new Exception("that user and password are not " + role + "'s admin");
         key = k;
-        // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (John, 4 Dec 2026: "ALL client-server communications are from a
-        // client to a RAM host of one sort or another. As such, there is a dedicated socket and all the rules apply.")
-        // This app's own sessions to the Role's RAM host are under the Role's frame, sealed. The Role's secret is
-        // made here from the admin key, which was just made from the password typed: what every machine that has the
-        // Role made from the admin key it holds. Every RAM host fdf-app starts for a Role is under the Role's channel.
-        net.frognet.ram.RoleFrame.role(role, net.frognet.ram.RoleFrame.secretFromAdminKey(k, role));
+        // [A_ROLES_SECRET_IS_A_PHRASE_V1] (6 Dec 2026) This app holds no secret of the Role and seals nothing: its sessions
+        // to the Role's RAM are plain sockets, carried by the node it is attached to. (From 4 to 6 Dec it made the
+        // Role's secret from the admin key and sealed its own sockets with it.)
         out("ev", "connected", "role", role, "user", user, "door", door, "build", BUILD);
         deliverState(st);
         startWatch();

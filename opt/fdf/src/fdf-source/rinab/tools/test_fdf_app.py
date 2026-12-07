@@ -510,7 +510,7 @@ try:
         def wenv(n): return dict(env_of(n), FDF_ROLES=wroles, FDF_BIN=wbin, FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n, **wpy)
         outs = []; stepped = 0
         for n in "abc":
-            q = subprocess.run([sys.executable, wfa, "install", "worldshepherd", "--admin", "brandon:ws-2026"], env=wenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            q = subprocess.run([sys.executable, wfa, "install", "worldshepherd", "--admin", "brandon:ws-2026", "--secret-phrase", "four frogs on one lily pad"], env=wenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
             outs.append(q.returncode); stepped += "SARA and the session library load" in q.stdout
             members[n + "/ws"] = subprocess.Popen([sys.executable, wfa, "serve", "worldshepherd"], env=wenv(n), stdout=open(T + "/%s/ws.log" % n, "a"), stderr=subprocess.STDOUT)
         if os.environ.get("WS_AS_UNPACKED"): outs.append("install step run on %d of 3" % stepped)
@@ -618,13 +618,21 @@ try:
         c3, _ = wait_for(lambda: (lambda c: c if (c.get("channel") or {}).get("new_key") else None)(cfg_now()), 15)
         a3, _ = wait_for(lambda: channel_answer(seq_now()), 150)
         answers = json.dumps([a1, a2, a3])
-        # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1] sealing made the Role's secret on the machines, from the
-        # admin key each holds: nobody placed a file. It is what HMAC-SHA384(admin key, "fdf-channel-secret", role) gives.
+        # [A_ROLES_SECRET_IS_A_PHRASE_V1] the Role's secret on the machine is the one made from the phrase given at install
+        # (fdf-app install ... --secret-phrase): nothing made it from the admin key, the phrase is in no file of the
+        # rig and in no tuple, and neither is anything made from it but the secret itself.
         sp = os.path.join(os.environ["FROGNET_CHANNEL_SECRETS"], "worldshepherd")
-        made, _ = wait_for(lambda: os.path.exists(sp), 20)
-        # (the frame stores a secret it has read encoded with the machine's own value, so the file's bytes are not compared)
-        right = bool(made) and (os.stat(sp).st_mode & 0o777) == 0o600
-        check(right, "20c the Role's channel secret is on the machine, mode 600: fdf-app made it from the admin key when the machine was given one; nobody placed a file and nothing was sent")
+        right = os.path.exists(sp) and (os.stat(sp).st_mode & 0o777) == 0o600
+        r_ph = subprocess.run([os.environ["FROGNET_PYTHON"], os.path.join(os.environ["FROGNET_CORE"], "channel_admin.py"), "phrase", "worldshepherd"],
+                              input="four frogs on one lily pad\n", capture_output=True, text=True, timeout=120)
+        r_other = subprocess.run([os.environ["FROGNET_PYTHON"], os.path.join(os.environ["FROGNET_CORE"], "channel_admin.py"), "phrase", "worldshepherd"],
+                                 input="some other phrase\n", capture_output=True, text=True, timeout=120)
+        everything = json.dumps([c for c in live(ctl(), "") + live(sysr(), "")], default=str) + "".join(
+            open(os.path.join(dp, f), errors="replace").read() for dp, _d, fs in os.walk(T) for f in fs if f.endswith((".log", ".json")))
+        check(right and "Nothing was changed" in r_ph.stdout and ("already holds" in r_ph.stdout or "moved forward" in r_ph.stdout) and r_other.returncode == 2
+              and "four frogs" not in everything and "fdf-channel-secret" not in everything,
+              "20c the Role's secret is on the machine, mode 600, made from the phrase given at its install; the same phrase typed again changes nothing (%s), another phrase is refused; "
+              "the phrase is in no log, file or tuple of this rig" % r_ph.stdout.strip().splitlines()[-1][:90])
         # [A_ROLES_PORT_RIDES_THE_WIRE_V1] (6 Dec 2026) The channel the Admin app set is the Role's setting in the Role's own
         # memory, where the wire's ends read it (core/channel_setting.py); the Role's RAM manager is not given it and
         # seals nothing itself: it takes plain connections on its own machine, and another machine reaches it over the
@@ -671,12 +679,16 @@ try:
             pg.fill("[name=password]", "ws-2026"); pg.click("#connect button")
             pg.wait_for_selector("#app:not([hidden])", timeout=15000)
             pg.wait_for_function("document.querySelectorAll('#machines tr').length === 4 && document.querySelector('[data-stat=tickets_issued]')", timeout=20000)
-            # [THREE_TABS_V1] Config is shown first; the others' panels are there, hidden, until their tab is chosen
+            # [FOUR_TABS_V1] General is shown first; the others' panels are there, hidden, until their tab is chosen. The
+            # fourth tab carries the Role's name and holds what the Role declares: its settings, its numbers, its panels.
             tabs = pg.evaluate("[...document.querySelectorAll('#tabs button')].map(b => b.textContent)")
             shown = lambda: pg.evaluate("[...document.querySelectorAll('section:not([hidden]) h2')].map(h => h.textContent)")
-            in_tab = {"Config": shown()}
-            for t_ in ("Tuple Config", "Metrics"):
+            in_tab = {"General": shown()}
+            for t_ in ("Channel and RAM", "Metrics", "Role"):
                 pg.click("#tabs button[data-tab='%s']" % t_); in_tab[t_] = shown()
+            if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-7-the-roles-own-tab.png"), full_page=True)
+            own_shown = pg.evaluate("[...document.querySelectorAll('#own [data-own]')].map(i => i.dataset.own)")
+            platform_on_metrics = pg.evaluate("(() => { const m = [...document.querySelectorAll('section')].find(s => s.querySelector('h2').textContent === 'Stats'); return [...m.querySelectorAll('[data-stat]')].map(e => e.dataset.stat) })()")
             issued = pg.inner_text("[data-stat=tickets_issued]"); heads = pg.evaluate("[...document.querySelectorAll('section h2')].map(h => h.textContent)")
             tickets = pg.inner_text("#tickets")
             # [A_TEST_SAYS_WHAT_IT_IS_DOING_V1] a SARA says what it is doing in its own cell; the Metrics tab shows it, asking nothing
@@ -690,11 +702,12 @@ try:
             ms_.write_landed("worldshepherd", "sara", "tester-0123456789ab", {"doing": "registering: 9 of 10 tickets", "own": 0, "at": time.time()})
             pg.wait_for_function("/registering: 9 of 10 tickets/.test(document.querySelector('#participants').textContent)", timeout=20000)
             dropdown_kept = pg.evaluate("document.querySelector('[id^=host-]').__same === 1")
-            doing_shown = pg.inner_text("#participants"); nodes_shown = pg.evaluate("[...document.querySelectorAll('section')].find(s => s.querySelector('h2').textContent === 'Nodes').innerText")
+            doing_shown = pg.inner_text("#participants"); pg.click("#tabs button[data-tab='Metrics']"); nodes_shown = pg.evaluate("[...document.querySelectorAll('section')].find(s => s.querySelector('h2').textContent === 'Nodes').innerText")
             pg.click("[data-act=export]"); exported = json.loads(pg.input_value("#exported"))
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-6-metrics-tab.png"), full_page=True)
-            pg.click("#tabs button[data-tab='Config']")
+            pg.click("#tabs button[data-tab='General']")
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-2-connected.png"), full_page=True)
+            pg.click("#tabs button[data-tab='Channel and RAM']")
             pg.select_option("#host-general", "guid-b"); pg.click("[data-act=host]")
             pg.wait_for_function("/the admin: node-b/.test(document.querySelector('#ramhost').textContent) && /node-b 127\\.0\\.2\\.1/.test(document.querySelector('#ramhost').textContent)", timeout=25000)
             pg.wait_for_function("document.querySelector('[data-stat=tickets_issued]') && document.querySelector('[data-stat=tickets_issued]').textContent === '0'", timeout=20000)
@@ -704,7 +717,7 @@ try:
             pg.wait_for_function("/the calculation/.test(document.querySelector('#ramhost td:nth-child(3)').textContent) && /node-c/.test(document.querySelector('#ramhost').textContent)", timeout=25000)
             # [WHEN_NO_READER_V1] the Tuple families panel: the family WorldShepherd's definition names, as its RAM host
             # says it was given it; the admin chooses 'Error if none available' and applies it
-            pg.click("#tabs button[data-tab='Tuple Config']")
+            pg.click("#tabs button[data-tab='Channel and RAM']")
             FAM = '[data-family="worldshepherd.unassigned"]'
             in_force = "(() => { const r = [...document.querySelectorAll('#families tr')].find(r => /worldshepherd\\.unassigned/.test(r.textContent)); const e = r && r.querySelector('select'); return e && /%s/.test(r.cells[3].textContent) && !r.cells[3].querySelector('.wait') && { value: e.value, options: [...e.options].map(o => o.textContent), text: r.textContent } })()"
             fam = pg.wait_for_function(in_force % "Hold for first available", timeout=25000).json_value()
@@ -714,13 +727,15 @@ try:
             t_f = time.time(); pg.wait_for_function(in_force % "Error if none available", timeout=25000); fam_ms = int(1000 * (time.time() - t_f))
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-5-family-set-to-error.png"), full_page=True)
             br.close()
-        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Channel", "Tuple families", "Nodes", "Stats", "Export", "Participants", "Tickets"]
-              and tabs == ["Config", "Tuple Config", "Metrics"] and in_tab == {"Config": ["Role", "Machines", "RAM host", "Channel"], "Tuple Config": ["Tuple families"], "Metrics": ["Nodes", "Stats", "Export", "Participants", "Tickets"]}
+        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Channel", "Tuple families", "Nodes", "Stats", "Settings", "Numbers", "Export", "Participants", "Tickets"]
+              and tabs == ["General", "Channel and RAM", "Metrics", "WorldShepherd"] and in_tab["General"] == ["Role", "Machines"] and in_tab["Channel and RAM"] == ["RAM host", "Channel", "Tuple families"]
+              and in_tab["Metrics"] == ["Nodes", "Stats", "Export"] and in_tab["Role"][-3:] == ["Numbers", "Participants", "Tickets"]
+              and set(platform_on_metrics) == {"sessions", "sessions_ever", "operations", "writes", "writes_refused"}
               and "tester" in doing_shown and "node-a" in nodes_shown and dropdown_kept and "tester-0123456789ab" in exported.get("said", {}).get("sara", {})
               and exported.get("role") == "worldshepherd" and exported.get("configuration") and "general" in exported.get("stats", {}) and "password" not in json.dumps(exported).lower()
               and "Authorized (consumed), once each" in tickets and "node-b" in moved_txt,
               "21 the Admin app's page: WorldShepherd's own splash, the window named %s, opened on its Role with no Role asked; a wrong password refused; connected: "
-              "three tabs, each with its panels (%s); a SARA's own cell saying what it is doing is shown as it is written, and the RAM host dropdown is not replaced when it is; the Nodes panel names each machine; "
+              "four tabs, the fourth named for the Role, each with its panels (%s); a SARA's own cell saying what it is doing is shown as it is written, and the RAM host dropdown is not replaced when it is; the Nodes panel names each machine; "
               " the export names the Role, its configuration and the stats and no credential; "
               "the panels %s, tickets issued shown as %s from the held stats; Change RAM host to node-b on the screen, the memory there is a new one (tickets "
               "issued 0), then back to the calculation (node-c)" % (title0, in_tab, heads, issued))

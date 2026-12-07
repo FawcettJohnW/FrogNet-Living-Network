@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- Copyright (C) 2016-2026 Fawcett Innovations LLC. SPDX-License-Identifier: GPL-2.0-only
      ui/index.html -- [ROLE_ADMIN_BASE_V1] the screen of the Admin app of any Role: the Role's own splash, the connect
-     form, and the base's panels in three tabs: Config (Role, Machines, RAM host), Tuple Config (Tuple families), Metrics (Stats, Export). A Role's own panels are added by its layer
-     (role.js, RA.panel). Talks to RoleAdminCore by JSON lines: rtNative.send(line) out, rtDeliver(line) in. -->
+     form, and four tabs: General (Role, Machines), Channel and RAM (RAM host, Channel, Tuple families), Metrics (Nodes, Stats, Export), and one named for the Role
+     (its own settings, its own numbers, and the panels its layer adds: role.js, RA.panel). Talks to RoleAdminCore by JSON lines: rtNative.send(line) out, rtDeliver(line) in. -->
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Admin</title>

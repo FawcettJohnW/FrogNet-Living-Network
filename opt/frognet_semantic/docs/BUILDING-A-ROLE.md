@@ -184,7 +184,8 @@ On every machine that is to be a participant, with the package for its machine t
     /opt/fdf/bin/fdf-app install skeleton --admin USER:PASSWORD
 
 The same command on every machine. The first writes the Role's one configuration, signed, into the ControlRam; each
-other machine adopts it. What the command does, in order: places the Role's handler files and programs, runs the
+other machine adopts it. On a machine that holds no secret for the Role the install then asks for the Role's secret
+phrase (section 11); unattended, `--secret-phrase PHRASE`. What the command does, in order: places the Role's handler files and programs, runs the
 Role's install step, adopts or writes the configuration, enables and starts the Role's service. The service
 announces this machine's capability for the Role, serves the Role's RAM when the hosts file names this machine for
 it, and says what it serves in the SystemRam.
@@ -193,28 +194,44 @@ John Fawcett, 30 Nov 2026: "each Role needs to install as an independent service
 place its override or modules required for the handlers, etc. It can install packages and run pip or other
 configuration stuff if it needs to, but when it gets done the role is ready to be customized."
 
-## 11. Configuring and watching
+## 11. The Role's secret, configuring and watching
 
-The Role Admin app (`opt/fdf/src/role-admin`, Windows and Android) is one app for every Role. Its admin signs in with
-the Role's admin user and password. It shows the Role's participants and where its RAM is, sets the protocol, the
-cipher and a new key, places the RAM on a named participant, sets the Role's own settings, and shows the RAM host's
-numbers. On a node the same channel changes are `core/channel_admin.py set <role> --seal | --unseal | --new-key |
+**The secret.** John Fawcett, 6 Dec 2026: "The role's secret needs to be something a human can remember." A Role's
+secret is a phrase its people choose. Typed on a machine (`fdf-app install` asks; later
+`core/channel_admin.py phrase <role>`), it is stretched into the secret that machine keeps in its secrets directory,
+readable by root. The phrase is not kept, and nothing made from the phrase or the secret is in any memory, tuple or
+log: a machine knows the phrase was right because the Role opens. A machine can also take the secret from another's
+FrogNet secret line or QR code (`channel_admin.py line <role>` there, `take` here). A device on a network whose
+gateway serves the Role needs no secret.
+
+**The Admin app** (`opt/fdf/src/role-admin`, Windows and Android) is one app for every Role. Its admin signs in with
+the Role's admin user and password. It has four tabs:
+
+| Tab | What is on it |
+|---|---|
+| General | The Role's one configuration; every participant and its answer to it. |
+| Channel and RAM | Where the RAM is served and placing it on a named participant; the protocol, sealing and cipher, a new key; the Role's tuple families and what a write does when nobody holds a read. |
+| Metrics | Each machine and whether it is up; the numbers every RAM host reports; an export of the run. |
+| the Role's name | What the Role declares: its own settings (`role.json` "settings"), the numbers its own RAM host reports beyond the platform's, and any panels its own layer adds (`admin/role.js`). A Role with none of these has no fourth tab. |
+
+A Role adds nothing to the app to get its tab. To name its numbers or add a panel it ships `admin/role.js`
+(`RA.statLabel(key, label)`, `RA.panel(title, why, draw)`); WorldShepherd's is the example. On a node the same channel changes are `core/channel_admin.py set <role> --seal | --unseal | --new-key |
 --algorithm NAME | --protocol NAME`.
 
 ## 12. What is not built yet
 
 - The Role's capability tuples are in the SystemRam, where every machine reads them. The design has them per Role.
-- The Role's secret is made from the admin's password, and a value computed from it is in the ControlRam. The design
-  is a phrase of the Role's own, delivered by FrogNet QR code or by hand, with nothing computed from it kept outside
-  the Role.
-- The Admin app's tabs for a Role's own settings and numbers are not yet drawn from `role.json`.
+- The admin's password is still checked on the Admin's device against a value in the Role's configuration tuple
+  (`admin.check`). It no longer has anything to do with the Role's secret.
+- "Shares the transport" is set in `role.json`, not from the Admin app.
+- The OpenEOC apps have not been rebuilt since the Admin app's and the secret's changes of 6 Dec.
 
 ## 13. What proves this document
 
 | Test | What it runs |
 |---|---|
 | `opt/fdf/src/fdf-source/rinab/tools/test_fdf_app.py`, check 24 | The skeleton Role: installed on three machines by the one command, its handler placed, its RAM served where the election names; two participants write, hold, read; the serving machine is stopped, the election names another, and each writes its own again there, holds and reads. |
-| the same, checks 15 to 22 | A Role's install rules, the Admin app against WorldShepherd, placing the RAM, the channel, tuple families. |
+| the same, checks 15 to 22 | A Role's install rules, the Admin app's four tabs against WorldShepherd, placing the RAM, the channel, the Role's secret from its phrase (20c), tuple families. |
 | `simulation/role_port_tier.py` | Between three simulated machines: a Role's port on the wire, the service-host lookup, a held read fired across machines, sealing, a machine outside the Role, a 20,000-ticket WorldShepherd race, a handler that routes and one that refuses, the port 80 channel, a range of ports, the RAM manager killed. |
 | `simulation/two_roles_one_wire_tier.py` | WorldShepherd and the Communicator on one connection, each under its own cipher. |
 

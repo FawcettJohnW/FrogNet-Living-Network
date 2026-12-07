@@ -100,10 +100,6 @@ public final class RoleFrame {
     /** what this process holds for its Role, in words, with no secret, key or number */
     public static synchronized String held() { return role.isEmpty() ? "no Role named: its RAM sessions are plain" : "'" + role + "', sealed with " + protection; }
 
-    /** the Role's secret at step 0, from the admin key: what fdf-app makes on every machine that holds that key */
-    public static byte[] secretFromAdminKey(byte[] adminKey, String roleName) throws IOException {
-        return Arrays.copyOf(hmac384(adminKey, "fdf-channel-secret\n" + roleName.toLowerCase(java.util.Locale.ROOT)), 32);
-    }
 
     static byte[] hmac384(byte[] key, String text) throws IOException {
         try { Mac m = Mac.getInstance("HmacSHA384"); m.init(new SecretKeySpec(key, "HmacSHA384")); return m.doFinal(text.getBytes(StandardCharsets.UTF_8)); }

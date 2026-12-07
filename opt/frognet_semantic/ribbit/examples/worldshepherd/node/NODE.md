@@ -22,6 +22,11 @@ On every node, with the tarball for its machine type in `/tmp`:
     cd / && tar xvzf - < /tmp/worldshepherd-node-<build>-<arch>.tgz
     /opt/fdf/bin/fdf-app install worldshepherd --admin USER:PASSWORD
 
+- **WorldShepherd's secret** is a phrase its people choose. On a node that holds no secret for WorldShepherd the
+  install asks for it at the terminal (Enter: not now); type the same phrase on every node. Later:
+  `/opt/frognet_semantic/venv/bin/python3 /opt/frognet_semantic/core/channel_admin.py phrase worldshepherd`. The phrase
+  is not kept; only the secret made from it is, on that node. A node that already holds a secret for WorldShepherd
+  (made before 6 Dec from the admin's password, or moved forward by key changes) keeps it and is not asked.
 - **The first node of a network** writes WorldShepherd's one configuration. The admin's name and password are all it
   is given; with no `--admin` it asks for them. Its RAM, its RAM host and its port are the Role's own and the base's.
 - **Every other node** adopts that configuration with the same name and password.
@@ -46,10 +51,10 @@ name and password, which are checked on the device. It shows the configuration, 
 the RAM is served, and the RAM host's stats as they change; **Change RAM host** names the machine that serves the
 RAM, or gives it back to the calculation.
 
-Since `role-admin-2026-12-02-r3` it has three tabs.
+Since `role-admin-2026-12-06-r9` it has four tabs.
 
-- **Config**: the configuration, every machine and its answer, where the RAM is served, Change RAM host.
-- **Tuple Config**: the tuple families WorldShepherd sets -- `worldshepherd.unassigned`, a ticket nobody has been assigned -- and
+- **General**: the configuration, and every machine and its answer.
+- **Channel and RAM**: where the RAM is served and Change RAM host; the protocol, sealing, cipher and a new key; and the tuple families WorldShepherd sets -- `worldshepherd.unassigned`, a ticket nobody has been assigned -- and
   for each what a write does when no claimant holds a read on it at that moment: *No action* (a write like any other;
   the default for a family), *Hold for first available* (written and counted as waiting; what tickets are set to),
   *Drop if none available* (not created, and its creator is told so), *Error if none available* (creating it fails).

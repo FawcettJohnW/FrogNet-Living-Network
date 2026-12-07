@@ -39,6 +39,7 @@ is running it. It never sends anything to an end and it never touches a connecti
 A Role is the name before "Host" in its memory's name: unitsHost.exercise is the Role "units".
 """
 import argparse
+import hashlib
 import json
 import os
 import secrets
@@ -47,7 +48,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BUILD = "channel-admin-v13-20261206a"   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] state
+BUILD = "channel-admin-v14-20261206b"   # [A_ROLES_SECRET_IS_A_PHRASE_V1] phrase; [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] state
 PROTOCOLS = ("tcp", "chorus", "openqasm")
 
 
@@ -527,6 +528,65 @@ def cmd_take(a) -> int:
     return 0
 
 
+PHRASE_ROUNDS = 600000
+
+
+def secret_of_phrase(role: str, phrase: str) -> bytes:
+    """[A_ROLES_SECRET_IS_A_PHRASE_V1] the Role's secret, from the phrase its people know: PBKDF2-HMAC-SHA256 over the
+    phrase as typed, salted with the Role's name, 600,000 rounds, 32 bytes. The same phrase typed on another machine
+    gives the same secret; nothing else is needed to make it and nothing made from it is kept anywhere but here."""
+    return hashlib.pbkdf2_hmac("sha256", phrase.encode("utf-8"), b"frognet role secret\n" + role.lower().encode("utf-8"), PHRASE_ROUNDS, 32)
+
+
+def cmd_phrase(a) -> int:
+    """[A_ROLES_SECRET_IS_A_PHRASE_V1] (John Fawcett, 6 Dec 2026: "The role's secret needs to be something a human can
+    remember"; 5 Dec: "there is a secret, and that the secret is deployed by QR code, or entered manually.")
+    This node takes the Role's secret from its phrase, typed at the prompt (not echoed, not an argument: it is in no
+    shell history and no process list) or given as one line on the standard input. Only the secret made from it is
+    kept, in this node's secrets directory, readable by root, encoded with this machine's own value. The phrase is
+    not kept. Nothing made from the phrase or the secret is written into any memory, tuple or log: a machine knows it
+    typed the right phrase because the Role opens. A node that already holds a secret for the Role keeps it unless
+    --replace is given."""
+    import getpass
+    from core import channel_frame as F
+    role = a.role.lower()
+    name = "default" if role in ("default", "semantic", "network", "system") else role
+    if "/" in name or name.startswith("."):
+        print("%r is not a Role's name: nothing was changed" % a.role); return 2
+    what = "the network's secret" if name == "default" else "the secret of the Role %r" % name
+    if sys.stdin.isatty():
+        phrase = getpass.getpass("the phrase of %s: " % what)
+        if phrase != getpass.getpass("the same phrase again: "):
+            print("the two were not the same: nothing was changed"); return 2
+    else:
+        phrase = sys.stdin.readline().rstrip("\r\n")
+    if len(phrase) < 8:
+        print("a phrase is at least 8 characters: nothing was changed"); return 2
+    secret = secret_of_phrase(name, phrase)
+    try:
+        have, at, _own = F.read_secret("" if name == "default" else name)
+    except F.DoesNotOpen:
+        have, at = None, None
+    path = os.path.join(F.SECRETS, name)
+    if have is not None:
+        if at == 0 and have == secret:
+            print("this node already holds %s from that phrase, hash %s. Nothing was changed." % (what, F.secret_fingerprint(secret)))
+            return 0
+        if not a.replace:
+            print("this node holds another secret for it (hash %s%s). Nothing was changed. To put the phrase's in its place: phrase %s --replace"
+                  % (F.secret_fingerprint(have), ", moved forward to step %d by key changes" % at if at else "", a.role))
+            return 2
+        os.remove(path)
+    os.makedirs(F.SECRETS, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(secret)
+    F.read_secret("" if name == "default" else name)              # (its first read stores it encoded with this machine's own value)
+    print("this node now holds %s, made from the phrase, hash %s. Type the same phrase on every other machine that has the Role, "
+          "or give it this node's FrogNet secret line (line %s)." % (what, F.secret_fingerprint(secret), a.role))
+    return 0
+
+
 def cmd_state(a) -> int:
     """[THE_ADMIN_APP_SETS_THE_CHANNEL_V1] one line of JSON: the Role's setting as its own memory holds it now, without its
     number or its check, and whether this node holds a secret for the Role. What fdf-app compares the Admin's
@@ -569,6 +629,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("setting"); p.add_argument("role"); p.set_defaults(fn=cmd_setting)
     p = sub.add_parser("line"); p.add_argument("role"); p.set_defaults(fn=cmd_line)
     p = sub.add_parser("take"); p.set_defaults(fn=cmd_take)
+    p = sub.add_parser("phrase"); p.add_argument("role"); p.add_argument("--replace", action="store_true"); p.set_defaults(fn=cmd_phrase)
     p = sub.add_parser("set"); p.add_argument("role")
     p.add_argument("--protocol", choices=PROTOCOLS)
     p.add_argument("--seal", action="store_true"); p.add_argument("--unseal", action="store_true")

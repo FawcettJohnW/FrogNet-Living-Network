@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-06-r76"   # [A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-06-r77"   # [A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -142,32 +142,31 @@ def names_in_hosts(text):
 CHANNEL_SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 
 
-def channel_secret_here(app, key):
-    """[A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1] (John, 4 Dec 2026: he sealed WorldShepherd from its
-    Admin app and its serving machine answered "this machine holds no secret for 'worldshepherd'". The app had left
-    placing the secret as a step done by hand on every node.)
-    Every machine that has a Role holds the Role's admin key: the admin's password, typed on that machine when the
-    Role was installed there, run through PBKDF2 (admin_key). The Role's channel secret at step 0 is made from it on
-    each machine: the first 32 bytes of HMAC-SHA384(the admin key, "fdf-channel-secret", the Role's name). Nothing is
-    sent: the secrets are the same because the password was typed the same. A machine that already has a secret for
-    the Role keeps it (one placed by hand, or one that has moved forward). Returns what was done, in words, with
-    no byte of the secret."""
+def channel_secret_here(app, key=None):
+    """[A_ROLES_SECRET_IS_A_PHRASE_V1] (John Fawcett, 6 Dec 2026: "The role's secret needs to be something a human can
+    remember"; of anything computed from it kept where every machine reads it: "Why are you putting it in open
+    memory?") Whether this machine holds a secret for the Role, in words, with no byte of it. Nothing is made here.
+    From 4 to 6 Dec the secret was made on each machine from the admin key ([A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_
+    MACHINES_ALREADY_HOLD_V1]): the Role's secret then stood or fell with the admin's password, whose check value is
+    in the ControlRam. It is now the Role's own phrase: typed on the machine (fdf-app install ROLE --secret-phrase,
+    or core/channel_admin.py phrase ROLE) or taken from another machine's FrogNet secret line or QR code
+    (channel_admin.py take). A secret a machine already holds, however it was made, is kept."""
     role = app.lower()
-    path = os.path.join(CHANNEL_SECRETS, role)
-    if os.path.exists(path):
-        return "it holds a secret for %s already" % role
-    if not key:
-        return "it has no admin key for %s, so no secret was made (fdf-app install %s --admin USER:PASSWORD)" % (app, app)
-    secret = hmac.new(key, b"fdf-channel-secret\n" + role.encode(), hashlib.sha384).digest()[:32]
-    os.makedirs(CHANNEL_SECRETS, mode=0o700, exist_ok=True)
+    if os.path.exists(os.path.join(CHANNEL_SECRETS, role)):
+        return "it holds a secret for %s" % role
+    return ("it holds NO secret for %s, so it can carry none of the Role's sealed traffic: on this machine, type the Role's phrase "
+            "(%s phrase %s) or take it from another machine's FrogNet secret line (%s take)" % (role, " ".join(CHANNEL_ADMIN), role, " ".join(CHANNEL_ADMIN)))
+
+
+def take_phrase(app, phrase):
+    """the Role's secret on this machine from its phrase, by the core's own command; (ok, what it said). The phrase goes
+    to the command on its standard input: it is in no argument, no file and no log."""
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        return "it holds a secret for %s already" % role
-    with os.fdopen(fd, "wb") as f:
-        f.write(secret)
-    record("channel-secret-made", app=app, path=path)
-    return "it made %s from the admin key it holds" % path
+        r = subprocess.run(CHANNEL_ADMIN + ["phrase", app.lower()], input=phrase + "\n", capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, "%s could not be run (%s)" % (" ".join(CHANNEL_ADMIN), e)
+    said = [l for l in (r.stdout or "").strip().splitlines() if not l.startswith("[")]
+    return r.returncode == 0, (said or [(r.stderr or "").strip()[-200:]])[-1]
 
 
 def under_channel(prog_path):
@@ -700,7 +699,7 @@ def save_installed(app, cfg):
         try:
             log("%s: its channel's secret on this machine: %s" % (app, channel_secret_here(app, bytes.fromhex(key))))
         except (OSError, ValueError) as e:
-            log("%s: its channel's secret could NOT be made on this machine (%s)" % (app, e))
+            log("%s: whether this machine holds its secret could not be read (%s)" % (app, e))
 
 
 # ---------------------------------------------------------------- the one configuration tuple
@@ -891,11 +890,11 @@ class Server:
                     except fdfram.RamError as e:
                         log("%s: the answer to configuration %d not written in the SystemRam (%s)" % (a, seq, e))
                     if cfg is not None and (cfg.get("channel") or {}).get("sealed"):
-                        # every machine that has the Role, before the Role is sealed: the secret, made here
+                        # every machine that has the Role says whether it holds the Role's secret when the Role is sealed
                         try:
                             log("%s: its Admin sealed its channel in configuration %d: %s" % (a, seq, channel_secret_here(a, bytes.fromhex(((mine.get("admin") or {}).get("key")) or ""))))
                         except (OSError, ValueError) as e:
-                            log("%s: its channel's secret could NOT be made on this machine (%s)" % (a, e))
+                            log("%s: whether this machine holds its secret could not be read (%s)" % (a, e))
                     if cfg is not None and cfg.get("channel") and (a, "general") in self.procs:
                         # the machine serving the Role's memory applies its channel: on a thread, this one goes on
                         threading.Thread(target=self.apply_channel, args=(a, dict(cfg["channel"]), answer), daemon=True).start()
@@ -1144,7 +1143,7 @@ class Server:
                 try:
                     log("%s: its channel's secret on this machine: %s" % (a, channel_secret_here(a, bytes.fromhex(c["admin"]["key"]))))
                 except (OSError, ValueError) as e:
-                    log("%s: its channel's secret could NOT be made on this machine (%s)" % (a, e))
+                    log("%s: whether this machine holds its secret could not be read (%s)" % (a, e))
         self.hold_capability()
         self.roles_ports()
         self.serve(why)
@@ -1565,6 +1564,32 @@ def rename(old, new, given, prog="fdf-app"):
 
 
 def install(argv):
+    """[A_ROLES_SECRET_IS_A_PHRASE_V1] the install, then the Role's secret on this machine when it holds none: from
+    --secret-phrase PHRASE, or asked for at a terminal (Enter: not now). The phrase is not kept and is in no tuple."""
+    argv = list(argv)
+    phrase = None
+    if "--secret-phrase" in argv[3:]:
+        i = argv.index("--secret-phrase")
+        if i + 1 >= len(argv):
+            print("fdf-app: --secret-phrase PHRASE"); return 2
+        phrase = argv[i + 1]; del argv[i:i + 2]
+    rc = _install(argv)
+    app = argv[2]
+    if rc == 0 and not os.path.exists(os.path.join(CHANNEL_SECRETS, app.lower())):
+        if phrase is None and sys.stdin.isatty():
+            import getpass
+            phrase = getpass.getpass("%s's secret phrase, the same on every machine that has it (Enter: not now): " % app) or None
+        if phrase:
+            ok, said = take_phrase(app, phrase)
+            print("fdf-app: %s: %s" % (app, said))
+            if not ok:
+                return 2
+        else:
+            print("fdf-app: %s: %s" % (app, channel_secret_here(app)))
+    return rc
+
+
+def _install(argv):
     app = argv[2]
     if not (app and all(ch.isalnum() or ch in "_-" for ch in app)):
         print("fdf-app: APP: letters, digits, _ and -"); return 2
