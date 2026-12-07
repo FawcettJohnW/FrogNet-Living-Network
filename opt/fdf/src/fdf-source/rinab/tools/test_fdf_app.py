@@ -854,6 +854,61 @@ try:
               % (kt_rc, k1, bool(svc1), play1[-60:], on, k2, bool(svc2), play2[-60:], on_wire or "none"))
         for n in "abc":
             if n != on: stop(n + "/kt")
+    # [MQTT_IS_A_ROLE_V1] 27: MQTT (Mosquitto 2.1.2 over the memory, ribbit/examples/mqtt) installed as a Role by the
+    # one command on three machines. Its Role's service starts the memory (mqtt-ram, port 8802) and the broker beside
+    # it (port 1883) on the machine the election names and on no other (John, 7 Dec 2026, of a broker on every node:
+    # "It shouldn't need that"). Mosquitto's own clients find the broker by the Role's name in the hosts file; a
+    # message and a retained message pass. The serving machine stopped, both are on another machine and messages
+    # pass there. Both ports are defined for the wire (the Role shares the transport).
+    MQ = os.path.normpath(os.path.join(SRC2, "..", "..", "frognet_semantic", "ribbit", "examples", "mqtt"))
+    MQB = os.path.join(MQ, "node", "x86_64")
+    if not os.path.exists(os.path.join(MQB, "mosquitto")):
+        print("NOT RUN  27 MQTT as a Role: its node programs are not built here (%s: tools/build_node.sh x86_64)" % MQB)
+    else:
+        mqj = json.load(open(os.path.join(MQ, "role.json"))); mqj.pop("pack"); mqj["home"] = MQ
+        os.makedirs(T + "/roles/mqtt"); json.dump(mqj, open(T + "/roles/mqtt/role.json", "w"))
+        shutil.copy(os.path.join(MQ, "node", "mqtt-host"), T + "/bin/mqtt-host"); shutil.copy(os.path.join(MQB, "mqtt-ram"), T + "/bin/mqtt-ram")
+        def mqenv(n): return dict(env_of(n), FDF_ROLES=T + "/roles", FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n, FDF_BIN=T + "/bin",
+                                  MQTT_HOME=MQB, MQTT_CONF=T + "/%s/mosquitto.conf" % n, FROGNET_ROLES_DIR=T + "/%s/roles.d" % n)
+        mq_rc = []
+        for n in "abc":
+            q = subprocess.run([sys.executable, fa, "install", "mqtt", "--admin", "boss:mq-2026"], env=mqenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            mq_rc.append(q.returncode)
+            if q.returncode: print("   mqtt install on %s: %s" % (n, " | ".join((q.stdout + q.stderr).strip().splitlines()[-3:])[:600]))
+            c = T + "/%s/mosquitto.conf" % n     # three machines on one box here: each broker listens on its own machine's address
+            if os.path.exists(c):
+                conf = open(c).read().replace("listener 1883", "listener 1883 127.0.%d.1" % IDX[n])
+                open(c, "w").write(conf)
+            members[n + "/mq"] = subprocess.Popen([sys.executable, fa, "serve", "mqtt"], env=mqenv(n), stdout=open(T + "/%s/mq.log" % n, "a"), stderr=subprocess.STDOUT)
+        def mq_at():
+            h = hosts().get(app_hosts.host_name("mqtt", "general"), "")
+            if not h: return None
+            try: socket.create_connection((h, 1883), 1).close(); socket.create_connection((h, 8802), 1).close(); return h
+            except OSError: return None
+        def mq_pass(h, tag):
+            sub = subprocess.Popen([os.path.join(MQB, "mosquitto_sub"), "-h", h, "-p", "1883", "-t", "frognet/#", "-C", "2", "-v", "-W", "15"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            time.sleep(1.5)
+            for a in (["-t", "frognet/now", "-m", "now-" + tag, "-q", "1"], ["-t", "frognet/kept", "-m", "kept-" + tag, "-q", "1", "-r"]):
+                subprocess.run([os.path.join(MQB, "mosquitto_pub"), "-h", h, "-p", "1883"] + a, capture_output=True, timeout=15)
+            try: out = sub.communicate(timeout=20)[0]
+            except subprocess.TimeoutExpired: sub.kill(); out = sub.communicate()[0]
+            late = subprocess.run([os.path.join(MQB, "mosquitto_sub"), "-h", h, "-p", "1883", "-t", "frognet/kept", "-C", "1", "-W", "10"], capture_output=True, text=True, timeout=20).stdout.strip()
+            return ("frognet/now now-" + tag) in out and ("frognet/kept kept-" + tag) in out and late == "kept-" + tag, (out.strip().replace("\n", " | ") + " ; late subscriber: " + late)[:160]
+        wait_for(lambda: len(live(sysr(), "can", "mqtt.general.")) == 3 or None, 30)
+        q1, _ = wait_for(mq_at, 40); time.sleep(3.0); q1 = mq_at() or q1
+        ok1, said1 = mq_pass(q1, "one") if q1 else (False, "no broker")
+        brokers1 = subprocess.run(["pgrep", "-fc", MQB + "/mosquitto -c"], capture_output=True, text=True).stdout.strip()
+        mq_on = next((n for n in "abc" if q1 == "127.0.%d.1" % IDX[n]), None)
+        wire = sorted(set(f for n in "abc" for f in (os.listdir(T + "/%s/roles.d" % n) if os.path.isdir(T + "/%s/roles.d" % n) else []) if f.startswith("mqtt-")))
+        if mq_on: stop(mq_on + "/mq")
+        q2, _ = wait_for(lambda: (lambda x: x if x and x != q1 else None)(mq_at()), 60)
+        ok2, said2 = mq_pass(q2, "two") if q2 else (False, "no broker")
+        check(mq_rc == [0, 0, 0] and bool(q1) and ok1 and brokers1 == "1" and bool(mq_on) and bool(q2) and ok2 and wire == ["mqtt-1883.json", "mqtt-8802.json"],
+              "27 MQTT, installed as a Role on a, b, c by the one command (%s): the memory on %s:8802 and one broker (%s running) beside it on port 1883; Mosquitto's clients found it by the Role's name "
+              "and a message and a retained message passed (%s); %s stopped: both on %s and they passed there (%s); on the wire: %s"
+              % (mq_rc, q1, brokers1, said1, mq_on, q2, said2, wire))
+        for n in "abc":
+            if n != mq_on: stop(n + "/mq")
     # [A_ROLE_TO_COPY_V1] 24: the skeleton Role (opt/frognet_semantic/ribbit/examples/skeleton-role), the one a new Role is
     # copied from, taken through what docs/BUILDING-A-ROLE.md says: installed on three machines by the one command, its
     # handler placed, its RAM served on the machine the election names; two participants each write their own, set

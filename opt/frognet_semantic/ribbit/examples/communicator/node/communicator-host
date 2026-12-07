@@ -7,12 +7,14 @@
 # (comms-media, port 8994, reading that memory). When either ends, or the service stops this, both end: the service
 # starts it again, or the election has named another machine.
 B=$(dirname "$0")
+# Each program is started so that it ends when this launcher ends, however the launcher ends (setpriv --pdeathsig):
+# a launcher that was killed left its second program holding its port, and the next start could not listen there.
 LISTEN=""; prev=""
 for a in "$@"; do [ "$prev" = "--listen" ] && LISTEN=$a; prev=$a; done
 ADDR=${LISTEN%:*}; PORT=${LISTEN##*:}
 [ -n "$ADDR" ] && [ -n "$PORT" ] || { echo "communicator-host: no --listen ADDR:PORT"; exit 2; }
 MEDIA_PORT=${COMMUNICATOR_MEDIA_PORT:-8994}
-echo "communicator-host 2026-12-07-r1: the Communicator's memory on $ADDR:$PORT and its media server on $ADDR:$MEDIA_PORT"
+echo "communicator-host 2026-12-07-r2: the Communicator's memory on $ADDR:$PORT and its media server on $ADDR:$MEDIA_PORT"
 # (the Role service's --api is the platform RAM host's; comms-ram has its own and is given --listen only)
 # The Communicator's own frame (its Role name on a device is mediahost; the apps' Security tab): when this machine holds
 # that secret, its memory and its media server are both under the frame, as its devices are; when it holds none,
@@ -20,12 +22,12 @@ echo "communicator-host 2026-12-07-r1: the Communicator's memory on $ADDR:$PORT 
 SECRETS=${FROGNET_CHANNEL_SECRETS:-/etc/frognet/channel_secrets}
 if [ -e "$SECRETS/mediahost" ]; then
   echo "communicator-host: this machine holds the secret of mediahost: the memory and the media server are under the Communicator's frame"
-  "$B/comms-ram" --listen "$LISTEN" --channel mediahost & R=$!
-  "$B/comms-media" --listen "$ADDR:$MEDIA_PORT" --ram "$ADDR:$PORT" & M=$!
+  setpriv --pdeathsig TERM "$B/comms-ram" --listen "$LISTEN" --channel mediahost & R=$!
+  setpriv --pdeathsig TERM "$B/comms-media" --listen "$ADDR:$MEDIA_PORT" --ram "$ADDR:$PORT" & M=$!
 else
   echo "communicator-host: this machine holds no secret of mediahost: the memory and the media server are not under the Communicator's own frame"
-  "$B/comms-ram" --listen "$LISTEN" & R=$!
-  "$B/comms-media" --listen "$ADDR:$MEDIA_PORT" --ram "$ADDR:$PORT" --channel "" & M=$!
+  setpriv --pdeathsig TERM "$B/comms-ram" --listen "$LISTEN" & R=$!
+  setpriv --pdeathsig TERM "$B/comms-media" --listen "$ADDR:$MEDIA_PORT" --ram "$ADDR:$PORT" --channel "" & M=$!
 fi
 trap 'kill $R $M 2>/dev/null' TERM INT HUP
 while kill -0 $R 2>/dev/null && kill -0 $M 2>/dev/null; do wait -n 2>/dev/null || wait $R; done

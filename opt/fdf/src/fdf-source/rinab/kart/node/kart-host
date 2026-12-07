@@ -7,15 +7,17 @@
 # (the lobby: kart_service.py). When either ends, or the service stops this, both end. John Fawcett, 6 Dec 2026, of
 # the kart's memory: "Stays on its own port": it is reached on port 8799 directly, on whatever machine it runs.
 B=$(dirname "$0"); H=${KART_HOME:-/opt/fdf/kart}
+# Each program is started so that it ends when this launcher ends, however the launcher ends (setpriv --pdeathsig):
+# a launcher that was killed left its second program holding its port, and the next start could not listen there.
 LISTEN=""; prev=""
 for a in "$@"; do [ "$prev" = "--listen" ] && LISTEN=$a; prev=$a; done
 ADDR=${LISTEN%:*}; PORT=${LISTEN##*:}
 [ -n "$ADDR" ] && [ -n "$PORT" ] || { echo "kart-host: no --listen ADDR:PORT"; exit 2; }
 [ -f "$H/kart_service.py" ] || { echo "kart-host: no $H/kart_service.py on this machine: the kart's package was not unpacked here"; exit 2; }
-echo "kart-host 2026-12-07-r1: the kart memory on $ADDR:$PORT and the kart service beside it (players: --kart $ADDR:$PORT)"
+echo "kart-host 2026-12-07-r2: the kart memory on $ADDR:$PORT and the kart service beside it (players: --kart $ADDR:$PORT)"
 mkdir -p "${KART_VAR:-/opt/fdf/var}"
-env -u RINA_MAP_AREA RINA_REGION_FILE="${KART_VAR:-/opt/fdf/var}/kart.perm" "$B/fdf-ram" --listen "$LISTEN" --api /ram.php & MEM=$!
-python3 "$H/kart_service.py" --memory "$ADDR:$PORT" --min-players "${KART_MIN_PLAYERS:-2}" & SVC=$!
+env -u RINA_MAP_AREA RINA_REGION_FILE="${KART_VAR:-/opt/fdf/var}/kart.perm" setpriv --pdeathsig TERM "$B/fdf-ram" --listen "$LISTEN" --api /ram.php & MEM=$!
+setpriv --pdeathsig TERM python3 "$H/kart_service.py" --memory "$ADDR:$PORT" --min-players "${KART_MIN_PLAYERS:-2}" & SVC=$!
 trap 'kill $MEM $SVC 2>/dev/null' TERM INT HUP
 wait -n $MEM $SVC
 kill -0 $MEM 2>/dev/null && echo "kart-host: the kart service ended: stopping the kart memory too" || echo "kart-host: the kart memory ended: stopping the kart service too"

@@ -4,3 +4,7 @@ harness/mqtt-load
 libram/libmosquitto.so
 libram/libmosquitto.so.1
 stock/libcommon/libmosquitto_common.so.1
+build/
+node/aarch64/
+node/x86_64/
+dist/

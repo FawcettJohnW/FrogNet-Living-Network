@@ -1,0 +1,39 @@
+{
+ "role": "mqtt",
+ "name": "MQTT (Mosquitto on FrogNet memory)",
+ "build": "ROLE-VERSION",
+ "rams": {"general": {"host": "mqtt-host"}},
+ "ports": {"general": 8802, "mqtt": 1883},
+ "transport": "shared",
+ "api": [],
+ "handlers": [],
+ "bin": [],
+ "install": "node/install.sh",
+ "configuration": {"partition": "relocate", "login": false},
+ "settings": {},
+ "questions": [],
+ "pack": {
+  "home": "/opt/frognet_semantic/ribbit/examples/mqtt",
+  "name": "mqtt-node",
+  "rev": "a",
+  "files": [
+   ["role.json", "role.json"],
+   ["ROLE-VERSION", "ROLE-VERSION"],
+   ["node/install.sh", "node/install.sh", "755"],
+   ["node/mosquitto.conf", "node/mosquitto.conf"],
+   ["node/NODE.md", "node/NODE.md"]
+  ],
+  "root": [
+   ["node/{arch}/mqtt-ram", "opt/fdf/bin/mqtt-ram", "755"],
+   ["node/{arch}/mosquitto", "opt/fdf/mqtt/mosquitto", "755"],
+   ["node/{arch}/mosquitto_pub", "opt/fdf/mqtt/mosquitto_pub", "755"],
+   ["node/{arch}/mosquitto_sub", "opt/fdf/mqtt/mosquitto_sub", "755"],
+   ["node/mqtt-host", "opt/fdf/bin/mqtt-host", "755"]
+  ],
+  "base": [
+   ["fdf/bin/fdf-app", "opt/fdf/bin/fdf-app", "755"],
+   ["fdf/lib/python/fdf_role.py", "opt/fdf/lib/python/fdf_role.py", "644"],
+   ["fdf/lib/python/fdf_appram.py", "opt/fdf/lib/python/fdf_appram.py", "644"]
+  ]
+ }
+}
