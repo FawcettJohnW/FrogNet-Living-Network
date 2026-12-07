@@ -43,8 +43,8 @@ public:
 };
 
 int main(int argc, char** argv) {
-    std::fprintf(stderr, "[ram] build comms-ram-2026-11-29-r8 (its connections are under the frame when --channel names the Role)\n");   // said first: which server runs
-    comms::say_why_it_ended("[ram] comms-ram-2026-11-29-r8");
+    std::fprintf(stderr, "[ram] build comms-ram-2026-12-07-r9 (its connections are under the frame when --channel names the Role; it takes a listening socket handed to it)\n");   // said first: which server runs
+    comms::say_why_it_ended("[ram] comms-ram-2026-12-07-r9");
     std::vector<char*> rest;
     for (int i = 0; i < argc; ++i) {
         if (std::string(argv[i]) == "--channel" && i + 1 < argc) { g_channel = argv[++i]; continue; }

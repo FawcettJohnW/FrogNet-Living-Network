@@ -1,0 +1,95 @@
+{
+ "role": "communicator",
+ "name": "FrogNet Communicator",
+ "build": "VERSION",
+ "rams": {
+  "general": {
+   "host": "communicator-host"
+  }
+ },
+ "ports": {
+  "general": 8800,
+  "media": 8994
+ },
+ "transport": "shared",
+ "api": [],
+ "handlers": [],
+ "bin": [],
+ "install": "node/install.sh",
+ "configuration": {
+  "partition": "relocate",
+  "login": false,
+  "select": {
+   "*": {
+    "need": [
+     "systemram"
+    ]
+   }
+  }
+ },
+ "settings": {},
+ "questions": [],
+ "pack": {
+  "home": "/opt/frognet_semantic/ribbit/examples/communicator",
+  "name": "communicator-node",
+  "rev": "a",
+  "files": [
+   [
+    "role.json",
+    "role.json"
+   ],
+   [
+    "VERSION",
+    "VERSION"
+   ],
+   [
+    "node/install.sh",
+    "node/install.sh",
+    "755"
+   ],
+   [
+    "node/NODE.md",
+    "node/NODE.md"
+   ]
+  ],
+  "root": [
+   [
+    "node/{arch}/comms-ram",
+    "opt/fdf/bin/comms-ram",
+    "755"
+   ],
+   [
+    "node/{arch}/comms-media",
+    "opt/fdf/bin/comms-media",
+    "755"
+   ],
+   [
+    "node/{arch}/comms-channel",
+    "opt/fdf/bin/comms-channel",
+    "755"
+   ],
+   [
+    "node/communicator-host",
+    "opt/fdf/bin/communicator-host",
+    "755"
+   ]
+  ],
+  "base": [
+   [
+    "fdf/bin/fdf-app",
+    "opt/fdf/bin/fdf-app",
+    "755"
+   ],
+   [
+    "fdf/lib/python/fdf_role.py",
+    "opt/fdf/lib/python/fdf_role.py",
+    "644"
+   ],
+   [
+    "fdf/lib/python/fdf_appram.py",
+    "opt/fdf/lib/python/fdf_appram.py",
+    "644"
+   ]
+  ]
+ }
+}

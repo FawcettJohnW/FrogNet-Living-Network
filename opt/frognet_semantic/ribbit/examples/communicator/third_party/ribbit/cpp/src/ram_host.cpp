@@ -409,10 +409,18 @@ static int ram_server_start(const std::string& listen_on, bool quiet) {
 #else
     signal(SIGPIPE, SIG_IGN);
 #endif
-    int srv = int(::socket(AF_INET, SOCK_STREAM, 0)), one = 1, rcv = 32 * 1024; setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const fr_optval_t*>(&one), sizeof one);
+    // [THE_COMMUNICATOR_IS_A_ROLE_V1] (7 Dec 2026) the listening socket may be handed in already bound and listening, by
+    // the Role's service that starts this host (RIBBIT_LISTEN_FD=N), as the platform's RAM host takes it
+    // (ribbit/cpp/src/ram_host.cpp, [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1]).
+    int srv = -1, one = 1, rcv = 32 * 1024;
+#ifndef _WIN32
+    if (const char* lf = getenv("RIBBIT_LISTEN_FD"); lf && *lf) srv = atoi(lf);
+#endif
+    const bool handed = srv >= 0;
+    if (!handed) { srv = int(::socket(AF_INET, SOCK_STREAM, 0)); setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const fr_optval_t*>(&one), sizeof one); }
     setsockopt(srv, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const fr_optval_t*>(&rcv), sizeof rcv);      // the buffer is the latency; accepted sockets inherit it
     sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(uint16_t(atoi(listen_on.c_str() + c + 1))); inet_pton(AF_INET, listen_on.substr(0, c).c_str(), &a.sin_addr);
-    if (::bind(srv, reinterpret_cast<sockaddr*>(&a), sizeof a) || ::listen(srv, 1024)) { int e = errno; FR_CLOSE(srv); return e ? e : EADDRINUSE; }
+    if (!handed && (::bind(srv, reinterpret_cast<sockaddr*>(&a), sizeof a) || ::listen(srv, 1024))) { int e = errno; FR_CLOSE(srv); return e ? e : EADDRINUSE; }
     logline(HOST->vendor_id() + "-ram " + HOST->vendor_version() + " (" + RIBBIT_PLATFORM_VERSION + "): the memory and the "
             + HOST->vendor_id() + " region, answering " + API_PATH + " on " + listen_on);
     std::thread([srv] { for (;;) { sockaddr_in p{}; socklen_t pl = sizeof p; int fd = ::accept(srv, reinterpret_cast<sockaddr*>(&p), &pl); if (fd < 0) continue;

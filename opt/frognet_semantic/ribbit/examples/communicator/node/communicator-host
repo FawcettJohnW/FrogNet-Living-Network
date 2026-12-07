@@ -1,0 +1,33 @@
+#!/bin/bash
+# Copyright (C) 2016-2026 Fawcett Innovations LLC
+# SPDX-License-Identifier: GPL-2.0-only
+# communicator-host --listen ADDR:PORT --api API -- [THE_COMMUNICATOR_IS_A_ROLE_V1] the Communicator's RAM host, as the
+# Role's service (fdf-app serve communicator) starts it on the machine the election names: the Communicator's memory
+# (comms-ram, on the listening socket the service hands it) and, beside it on the same machine, its media server
+# (comms-media, port 8994, reading that memory). When either ends, or the service stops this, both end: the service
+# starts it again, or the election has named another machine.
+B=$(dirname "$0")
+LISTEN=""; prev=""
+for a in "$@"; do [ "$prev" = "--listen" ] && LISTEN=$a; prev=$a; done
+ADDR=${LISTEN%:*}; PORT=${LISTEN##*:}
+[ -n "$ADDR" ] && [ -n "$PORT" ] || { echo "communicator-host: no --listen ADDR:PORT"; exit 2; }
+MEDIA_PORT=${COMMUNICATOR_MEDIA_PORT:-8994}
+echo "communicator-host 2026-12-07-r1: the Communicator's memory on $ADDR:$PORT and its media server on $ADDR:$MEDIA_PORT"
+# (the Role service's --api is the platform RAM host's; comms-ram has its own and is given --listen only)
+# The Communicator's own frame (its Role name on a device is mediahost; the apps' Security tab): when this machine holds
+# that secret, its memory and its media server are both under the frame, as its devices are; when it holds none,
+# neither is, and what crosses between nodes is sealed by the node's connection under this Role's own key.
+SECRETS=${FROGNET_CHANNEL_SECRETS:-/etc/frognet/channel_secrets}
+if [ -e "$SECRETS/mediahost" ]; then
+  echo "communicator-host: this machine holds the secret of mediahost: the memory and the media server are under the Communicator's frame"
+  "$B/comms-ram" --listen "$LISTEN" --channel mediahost & R=$!
+  "$B/comms-media" --listen "$ADDR:$MEDIA_PORT" --ram "$ADDR:$PORT" & M=$!
+else
+  echo "communicator-host: this machine holds no secret of mediahost: the memory and the media server are not under the Communicator's own frame"
+  "$B/comms-ram" --listen "$LISTEN" & R=$!
+  "$B/comms-media" --listen "$ADDR:$MEDIA_PORT" --ram "$ADDR:$PORT" --channel "" & M=$!
+fi
+trap 'kill $R $M 2>/dev/null' TERM INT HUP
+while kill -0 $R 2>/dev/null && kill -0 $M 2>/dev/null; do wait -n 2>/dev/null || wait $R; done
+kill $R $M 2>/dev/null; wait
+echo "communicator-host: ended (the memory or the media server ended, or the service stopped it)"

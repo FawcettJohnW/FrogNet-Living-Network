@@ -30,6 +30,9 @@ it there). Everything fdf-app is told about the Role is in it, so the Role's aut
                 derived from core.unrest_handler.UnRESTHandler (ribbit/examples/skeleton-role/skeleton_handler.py is one to copy). The
                 node's proxy and daemon call it for every connection to one of the Role's ports: where it goes, and
                 what is called on the far machine. Absent: the base class handles the Role.
+    ports       {NAME: PORT}: ports the Role's programs are found on. NAME a RAM: that RAM's port (absent: one is picked
+                at the first install). Any other NAME: another program of the Role's, run beside its first RAM on that
+                RAM's machine (the Communicator's media server); it shares the transport when the Role does.
     transport   "shared": the Role's RAMs share the node's one connection to their service host with the node's other
                 traffic: a program's socket to one of the Role's ports is taken by the node, the Role's handler looks
                 up the RAM's service host (<role>Host.frognet) and it crosses under the Role's key. Absent: the Role's

@@ -758,6 +758,56 @@ try:
               "chosen and applied: in force at the RAM host %d ms after, the Role's other settings kept (%s); with no read on the tickets a ticket is not created (%s); "
               "with a standing read it is, and the read is given it (%s); with that read suspended it is not (%s)"
               % (fam0, fam_options, fam_ms, cfg_f.get("role"), none_reads[-90:], given, suspended[-40:]))
+    # [THE_COMMUNICATOR_IS_A_ROLE_V1] 25: the Communicator installed as a Role by the one command on three machines; its
+    # memory and media server are started by its Role's service on the machine that is the SystemRam's (John, 27 Nov
+    # 2026: "The communicator RAM host should be set to the same machine that the databasehost is"), on the ports its
+    # apps use; a feed publishes a call there and a viewer joins it and receives picture and sound.
+    CM = os.path.normpath(os.path.join(SRC2, "..", "..", "frognet_semantic", "ribbit", "examples", "communicator"))
+    if not all(os.path.exists(os.path.join(CM, "build", x)) for x in ("comms-ram", "comms-media", "comms-feed", "libcomms_tuples.so")):
+        print("NOT RUN  25 the Communicator as a Role: its programs are not built here (%s/build)" % CM)
+    else:
+        cmj = json.load(open(os.path.join(CM, "role.json"))); cmj.pop("pack"); cmj["home"] = CM
+        os.makedirs(T + "/roles/communicator"); json.dump(cmj, open(T + "/roles/communicator/role.json", "w"))
+        for x in ("comms-ram", "comms-media"): shutil.copy(os.path.join(CM, "build", x), T + "/bin/" + x)
+        shutil.copy(os.path.join(CM, "node", "communicator-host"), T + "/bin/communicator-host")
+        sys_here = "127.0.%d.1" % IDX["b"]        # this rig's SystemRam is on an address of its own: b stands for its machine
+        def cmenv(n): return dict(env_of(n), FDF_ROLES=T + "/roles", FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n, FDF_BIN=T + "/bin", FDF_SYSTEMRAM_ADDR=sys_here)
+        cm_rc = []
+        for n in "abc":
+            q = subprocess.run([sys.executable, fa, "install", "communicator", "--admin", "boss:cm-2026"], env=cmenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            cm_rc.append(q.returncode)
+            if q.returncode: print("   communicator install on %s: %s" % (n, " | ".join((q.stdout + q.stderr).strip().splitlines()[-4:])[:900]))
+            members[n + "/cm"] = subprocess.Popen([sys.executable, fa, "serve", "communicator"], env=cmenv(n), stdout=open(T + "/%s/cm.log" % n, "a"), stderr=subprocess.STDOUT)
+        sysram_at = sys_here
+        def up(port):
+            h = hosts().get(app_hosts.host_name("communicator", "general"), "")
+            if not h: return None
+            try: socket.create_connection((h, port), 1).close(); return h
+            except OSError: return None
+        h_ram, _ = wait_for(lambda: up(8800), 40); h_media, _ = wait_for(lambda: up(8994), 20)
+        cm_cfg = [json.loads(c["bag"]["config"]) for c in live(ctl(), "config") if c["instance"] == "communicator"]
+        got = {}
+        if h_ram and h_media:
+            feed = subprocess.Popen([os.path.join(CM, "build", "comms-feed"), "--ram", "%s:8800" % h_ram, "--media", "%s:8994" % h_media, "--name", "Chapel camera",
+                                     "--synthetic", "320x180", "--tone", "440", "--channel", ""], stdout=open(T + "/cm-feed.log", "w"), stderr=subprocess.STDOUT)
+            procs.append(feed)
+            code = ("import sys, os, time, json\nsys.path.insert(0, %r)\nos.environ['FROGCOMMS_LIB'] = %r\n"
+                    "from frogcomms.room import Room\nfrom frogcomms.call import Call\n"
+                    "r = Room(%r, 8800, 'Donna'); o = None; end = time.time() + 25\n"
+                    "while o is None and time.time() < end:\n    offs = r.offers(); o = offs[0] if offs else None; time.sleep(0.25)\n"
+                    "out = {'offer': bool(o)}\n"
+                    "if o:\n    c = Call(o.media_host, o.media_port, 'Donna', o.session); c.start(); time.sleep(6)\n"
+                    "    out.update(media='%%s:%%d' %% (o.media_host, o.media_port), frames=c.stats.v_recv, blocks=c.stats.a_recv, decode_errors=c.stats.decode_errors)\n"
+                    "print('@@' + json.dumps(out), flush=True); os._exit(0)" % (os.path.join(CM, "python"), os.path.join(CM, "build"), h_ram))
+            q = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=90, env=dict(os.environ))
+            got = next((json.loads(l[2:]) for l in q.stdout.splitlines() if l.startswith("@@")), {"error": (q.stdout + q.stderr)[-300:]})
+            feed.terminate()
+        check(cm_rc == [0, 0, 0] and bool(h_ram) and h_ram == h_media == sysram_at and cm_cfg and cm_cfg[0].get("ports", {}).get("general") == 8800
+              and got.get("frames", 0) > 20 and got.get("blocks", 0) > 50 and got.get("decode_errors") == 0,
+              "25 the Communicator, installed as a Role on a, b, c by the one command (%s): its memory (port 8800) and media server (port 8994) are served on %s, the SystemRam's machine (%s); "
+              "a viewer joined the feed's call through them and received %s video frames and %s audio blocks in 6 s (%s)"
+              % (cm_rc, h_ram, sysram_at, got.get("frames"), got.get("blocks"), got.get("media") or got))
+        for n in "abc": stop(n + "/cm")
     # [A_ROLE_TO_COPY_V1] 24: the skeleton Role (opt/frognet_semantic/ribbit/examples/skeleton-role), the one a new Role is
     # copied from, taken through what docs/BUILDING-A-ROLE.md says: installed on three machines by the one command, its
     # handler placed, its RAM served on the machine the election names; two participants each write their own, set

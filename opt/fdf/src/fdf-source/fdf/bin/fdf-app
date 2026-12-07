@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-06-r77"   # [A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-07-r78"   # [A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -749,8 +749,10 @@ def checked(app, bag, mine):
         ports = n.get("ports") or {}
         for r in rams:
             p = ports.get(r)
-            if not isinstance(p, int) or not PORT_LO <= p <= PORT_HI:
-                raise ValueError("RAM %s has no port (%s..%s) in the configuration" % (r, PORT_LO, PORT_HI))
+            # [A_ROLE_NAMES_ITS_PORTS_V1] a picked port is PORT_LO..PORT_HI; a port a Role names itself (the Communicator's
+            # 8800) may be any port a program that is not root's can listen on
+            if not isinstance(p, int) or not 1024 <= p <= PORT_HI:
+                raise ValueError("RAM %s has no port (1024..%s) in the configuration" % (r, PORT_HI))
         if len({ports[r] for r in rams}) != len(rams):
             raise ValueError("two RAMs have one port")
         roles, cats = categorize(n.get("roles"), n.get("categories"))
@@ -973,6 +975,16 @@ class Server:
         if not rm:
             return
         cap = {k: v for k, v in (self.f.get("capability") or {}).items() if isinstance(v, (int, float, str, bool))}
+        # [A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1] (John, 27 Nov 2026: "The communicator RAM host should be set to the same
+        # machine that the databasehost is. It is not first-come first-served.") A machine says in its own capability
+        # tuple that it is the SystemRam's (its hosts file names its own address as databasehost.frognet), so a Role's
+        # selection can need it ("select": {"*": {"need": ["systemram"]}}): the Role's RAM is then where the SystemRam
+        # is, and moves with it.
+        # (FDF_SYSTEMRAM_ADDR: a test rig whose SystemRam is on an address that is none of its machines' names one of them)
+        if (os.environ.get("FDF_SYSTEMRAM_ADDR") or host_of("databasehost.frognet")) == self.addr:
+            cap["systemram"] = 1
+        else:
+            cap.pop("systemram", None)
         want = {}
         for a, c in served().items():
             for r in c.get("rams") or []:
@@ -1169,6 +1181,11 @@ class Server:
             # [THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1] the Role's handler looks that name up in this machine's hosts file.
             shared = bool(role) and role.d.get("transport") == "shared"
             ports = sorted("%d=%s" % (int(p), host_name(a, r)) for r, p in (c.get("ports") or {}).items() if p) if shared else []
+            # [A_ROLE_NAMES_ITS_PORTS_V1] a port the Role's description names that is no RAM's ("ports": {"media": 8994}) is
+            # another program of the Role's, run beside its first RAM on that RAM's machine: it shares the transport too
+            if shared:
+                rams = list(c.get("rams") or [])
+                ports += sorted("%d=%s" % (int(p), host_name(a, rams[0])) for n, p in (role.d.get("ports") or {}).items() if n not in rams and p and rams)
             if self.ports_said.get(a) == (ports, handler):
                 continue
             try:
@@ -1502,8 +1519,15 @@ def first_install(app, c, rm, old=None):
     one configuration tuple signed and written into databasehost-control, this machine's copy saved"""
     used = used_ports(rm) - {int(p) for p in ((old or {}).get("ports") or {}).values()}
     ports = {}
+    # [A_ROLE_NAMES_ITS_PORTS_V1] a Role whose programs are found on ports people already use says them in its
+    # description ("ports": {RAM: PORT}); any other RAM's port is picked
+    try:
+        said = fdf_role.Role.found(app)               # None: an app that says nothing of itself
+        named = (said.d.get("ports") or {}) if said else {}
+    except (fdf_role.RoleError, OSError, ValueError):
+        named = {}
     for r in c["rams"]:
-        p = ((old or {}).get("ports") or {}).get(r)
+        p = ((old or {}).get("ports") or {}).get(r) or named.get(r)
         ports[r] = int(p) if p else pick_port(used)
     c = dict(c, ports=ports)
     seq = int(time.time() * 1000)
