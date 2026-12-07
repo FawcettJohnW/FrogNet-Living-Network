@@ -1,0 +1,222 @@
+# Building a Role
+
+6 Dec 2026. This is the one document to read to build, package, install and run a Role, and to know what a Role does
+when its RAM moves. It is written for a reader, a person or an AI, who has seen none of the conversations behind it.
+Everything it says is in the code named beside it and is run by the tests named at the end.
+
+The example throughout is the skeleton Role, `opt/frognet_semantic/ribbit/examples/skeleton-role`. It is complete
+and does nothing useful. Copy it. A full Role built the same way is WorldShepherd,
+`opt/frognet_semantic/ribbit/examples/worldshepherd`.
+
+## 1. What a Role is
+
+John Fawcett, 29 Nov 2026: "In CroakOS, a role is a service. The role has memory, scheduling, and participants. You
+must be a participant in a role to use it. A role only has one active RAM at any given time, but any participant can
+be the RAM host. The RAM host is calculated deterministically."
+
+- **A service.** Each Role installed on a machine is its own systemd service there (`fdf-app@<role>.service`).
+- **Participants.** Installing the Role on a machine makes the machine a participant. "For a given role, only
+  machines in that role know anything about it."
+- **Memory.** The Role's RAM: a tuple space served by one RAM manager, on the participant the election names. "The
+  ram runs where the ram runs and it listens on whatever port it listens on." Each machine's hosts file names that
+  participant as `<role>Host.frognet`.
+- **Scheduling.** Held reads. A participant holds a read on a family of tuples and is fired when one is written.
+  Nothing polls and nothing runs on a timer.
+- **Its own protocol, cipher and key.** The Role's setting is in the Role's own memory and its Admin changes it.
+
+## 2. How a participant reaches the RAM
+
+The flow John Fawcett confirmed on 6 Dec 2026:
+
+1. A program opens a socket to the Role's port with the RAM library. It knows nothing else about the network.
+2. If the RAM is on the program's own machine, that socket is the RAM manager.
+3. If it is on another machine and the Role's description says `"transport": "shared"`, the node takes the socket.
+   The Role's handler looks up `<role>Host.frognet` in the machine's hosts file, whatever address the program dialed.
+   The bytes cross on the node's one permanent connection to that machine's daemon, marked with the Role and sealed
+   under the Role's key. The daemon there calls the Role's handler, which hands them to the RAM manager.
+4. A Role that does not say `"transport": "shared"` is reached on its own port directly, as before. A RAM on a
+   machine with no daemon (a region's droplet) is reached this way.
+5. Answers and held-read fires come back on the connection they arrived on. A RAM host never dials toward a node.
+
+Code: `core/role_stream.py` (the node's two ends), `core/unrest_handler.py` (the base handler: `route()`,
+`far_target()`), `fdf/bin/fdf-app` `roles_ports()` (writes each port's definition under `/etc/frognet/roles.d` and
+the firewall rule), `etc/setup_iptables`.
+
+## 3. The files of a Role
+
+| File | Required | What it is |
+|---|---|---|
+| `role.json` | yes | What the Role says of itself. Section 4. |
+| `VERSION` | yes | First line: the Role's build. The Role's programs print it when they start. |
+| a participant program | yes | What uses the RAM. `skeleton_client.py`. Section 6. |
+| a handler | no | `skeleton_handler.py`. Only when the Role decides where its connections go or what is called on the far machine. Section 7. |
+| a RAM manager | no | Only when the Role enforces its own rules on writes. Without one the platform's `fdf-ram` serves the RAM. Section 8. |
+| an install step | no | `node/install.sh`. Packages, pip, checks. Run once on each machine for each build. |
+
+## 4. role.json
+
+The skeleton's, whole:
+
+    {
+     "role": "skeleton",                      its name in every tuple, service and host name: letters, digits, _ and -
+     "name": "Skeleton Role",                 its name as people read it
+     "build": "VERSION",
+     "rams": {"general": {}},                 its memories. {} is the platform's RAM manager; {"host": "PROGRAM"} is its own
+     "transport": "shared",                   its ports ride the node's connection to its service host (section 2)
+     "handlers": ["skeleton_handler.py"],     files placed in /opt/frognet_semantic/core/handlers on every participant
+     "handler": "skeleton_handler",           which of them is the Role's handler. Absent: the base class
+     "install": "node/install.sh",
+     "configuration": {"partition": "relocate", "login": false},
+     "settings": {"greeting": "hello"},       the Role's own settings and their defaults; its Admin changes them
+     "tests": {"client": ["skeleton_client.py", "--once"]},
+     "pack": { ... }                          how its node package is made (section 9)
+    }
+
+`partition`: `relocate` means that when the machine serving the RAM is gone the election names another participant;
+`fail` means the Role stops until that machine is back. Every field is described at the top of
+`fdf/lib/python/fdf_role.py`, which is the code that reads this file.
+
+## 5. Where the RAM is, and when it changes
+
+**How it is placed.** Each participant's service writes its capability tuple for the Role. The election
+(`core/app_hosts.py`, selection `fdf/lib/python/fdf_select.py`) is deterministic: every machine computes the same
+host from the same tuples and writes `<role>Host.frognet` into its own hosts file. The Role's Admin can place the RAM
+on a named participant from the Admin app ("change RAM host"); that is the `placed` field of the Role's one
+configuration.
+
+**What changes it.** The serving machine leaving (a network event), a better participant arriving, or the Admin.
+
+**What a participant sees.** A closed socket, and nothing else. "The only way the RAM goes down is a closed socket,
+as in a socket error. Just being slow is not an error." There are no time limits on a RAM connection.
+
+**What a participant does.** The new RAM is a new, empty memory. John Fawcett: "Keep track of your own memory outside
+the RAM. On failover, reassert your memory, then look for the others." And: "Write, then set holds, then read."
+
+1. Wait for an event, not a clock: `fdf_appram.wait_served(role, ram, seen)`. It returns when `fdf-app` says in the
+   SystemRam that the Role's RAM is being served somewhere (a held read on `(fdf-app, serving, <role>.<ram>.*)`), or
+   when this machine's hosts file is written.
+2. Find the RAM: `fdf_appram.where(role, ram)` gives `host:port` from the hosts file and the Role's configuration.
+3. **Write its own.** Only what it owns, from its copy outside the RAM. Reassertion is selective: "If something is
+   gone and not needed anymore, or if it cannot be reproduced, then maybe you reassert it, but it is not a blanket
+   thing."
+4. **Set its holds.**
+5. **Read** what the others wrote.
+
+Writing first means the others' holds fire on it. Holding from the point the read reached means a write between the
+two is not missed.
+
+## 6. The participant program
+
+`skeleton_client.py`, the part that matters:
+
+    seen, tried = None, None
+    while True:
+        seen = fdf_appram.wait_served(ROLE, "general", seen)   # at once the first time; then at the next event
+        at = fdf_appram.where(ROLE, "general")
+        if (at, seen) == tried:
+            continue                                           # nothing changed: nothing is tried again
+        tried = (at, seen)
+        if not at:
+            continue
+        ram = fdfram.Ram(at)
+        try:
+            ram.write(ROLE, "member", name, mine)              # write its own
+            first = ram.read(ROLE, "member")                   # read every member's cell
+            seen_id = max([c["id"] for c in first] + [0])
+            while True:                                        # the hold, from the point the read reached
+                cells = ram.read(ROLE, "member", after=seen_id, wait_s=fdfram.HOLD_S)
+                ...
+        except fdfram.RamError:
+            pass                                               # a closed socket: back to wait_served
+
+A tuple is `(service, variable, instance)` with a bag of values. Choose the three so that each question the Role
+asks is one read of a family and each event it waits for is one hold. `(skeleton, member, <name>)`: one cell for each
+member, written only by that member; the family `(skeleton, member)` is all of them.
+
+Rules a participant keeps:
+
+- It writes only its own cells, once. No acknowledgement, no retry, no waiting for a reader.
+- It never asks another machine for anything. It reads what the others wrote.
+- It prints its build when it starts and says each thing it does, so a log needs no command to explain it.
+
+The C++ and Java clients (`ribbit/cpp`, `opt/fdf/src/frognet-ram-java`) follow the same order.
+
+## 7. The handler
+
+Most Roles write none. Write one when the Role decides something itself. It is a class derived from
+`core.unrest_handler.UnRESTHandler`, in a file that ends `HANDLER = <YourClass>()`, named in `role.json`.
+
+| Method | Runs in | What it answers |
+|---|---|---|
+| `role_on_the_wire(definition)` | proxy and daemon | The Role whose key the connection crosses under. `""` is the system's own channel, port 80's: a Role whose definition says `"channel": "system"` has no key of its own and is mixed into that traffic. |
+| `route(dialed, peer, definition)` | the proxy | `(Z, Q)`: who it came from and the machine it goes to. The base looks up the Role's service host in the hosts file. |
+| `far_target(ask, definition)` | the daemon | `(address, port)` to call there, or `None`: it is not handed on and the program's socket is closed. The base: the RAM manager's port on that machine. |
+| `score(cand)` | the election | How good a host one machine is, from the Role's own capability tuple. |
+
+The handler never sees a key and never seals anything. A handler that raises closes that one connection, with the
+reason in the log of the proxy or daemon it ran in.
+
+## 8. The Role's own RAM manager
+
+`"rams": {"general": {"host": "worldshepherd-ram"}}` names a program in place of the platform's `fdf-ram`. John
+Fawcett, 25 Nov 2026: who may write a cell "is an app problem and the ram host for the app should enforce it";
+"every ram server is derived from the system, but they are not bound by it." WorldShepherd's
+(`worldshepherd_ram.cpp`) is the platform's host with WorldShepherd's rules for a ticket. A machine elected to serve
+the RAM that does not have the program serves nothing and says so.
+
+## 9. Packaging
+
+One command for each machine type, aarch64 first:
+
+    python3 opt/fdf/src/fdf-source/fdf/bin/fdf-app pack opt/frognet_semantic/ribbit/examples/skeleton-role aarch64
+    python3 opt/fdf/src/fdf-source/fdf/bin/fdf-app pack opt/frognet_semantic/ribbit/examples/skeleton-role x86_64
+
+It writes `dist/<pack.name>-<the Role's build>-<fdf-app's build><pack.rev>-<arch>.tgz`: a new name for every build.
+The `pack` section of `role.json` lists what goes in: `files` (under the Role's home on a node), `root` (programs for
+`/opt/fdf/bin`, `{arch}` in a path is the machine type), and `base` (the platform files the Role needs at this
+build). The Role's `role.json` is placed at `/opt/fdf/roles/<role>/role.json`.
+
+## 10. Installing
+
+On every machine that is to be a participant, with the package for its machine type in `/tmp`:
+
+    cd / && tar xvzf - < /tmp/skeleton-role-node-<build>-<arch>.tgz
+    /opt/fdf/bin/fdf-app install skeleton --admin USER:PASSWORD
+
+The same command on every machine. The first writes the Role's one configuration, signed, into the ControlRam; each
+other machine adopts it. What the command does, in order: places the Role's handler files and programs, runs the
+Role's install step, adopts or writes the configuration, enables and starts the Role's service. The service
+announces this machine's capability for the Role, serves the Role's RAM when the hosts file names this machine for
+it, and says what it serves in the SystemRam.
+
+John Fawcett, 30 Nov 2026: "each Role needs to install as an independent service, put its API into /var/www/html,
+place its override or modules required for the handlers, etc. It can install packages and run pip or other
+configuration stuff if it needs to, but when it gets done the role is ready to be customized."
+
+## 11. Configuring and watching
+
+The Role Admin app (`opt/fdf/src/role-admin`, Windows and Android) is one app for every Role. Its admin signs in with
+the Role's admin user and password. It shows the Role's participants and where its RAM is, sets the protocol, the
+cipher and a new key, places the RAM on a named participant, sets the Role's own settings, and shows the RAM host's
+numbers. On a node the same channel changes are `core/channel_admin.py set <role> --seal | --unseal | --new-key |
+--algorithm NAME | --protocol NAME`.
+
+## 12. What is not built yet
+
+- The Role's capability tuples are in the SystemRam, where every machine reads them. The design has them per Role.
+- The Role's secret is made from the admin's password, and a value computed from it is in the ControlRam. The design
+  is a phrase of the Role's own, delivered by FrogNet QR code or by hand, with nothing computed from it kept outside
+  the Role.
+- The Admin app's tabs for a Role's own settings and numbers are not yet drawn from `role.json`.
+
+## 13. What proves this document
+
+| Test | What it runs |
+|---|---|
+| `opt/fdf/src/fdf-source/rinab/tools/test_fdf_app.py`, check 24 | The skeleton Role: installed on three machines by the one command, its handler placed, its RAM served where the election names; two participants write, hold, read; the serving machine is stopped, the election names another, and each writes its own again there, holds and reads. |
+| the same, checks 15 to 22 | A Role's install rules, the Admin app against WorldShepherd, placing the RAM, the channel, tuple families. |
+| `simulation/role_port_tier.py` | Between three simulated machines: a Role's port on the wire, the service-host lookup, a held read fired across machines, sealing, a machine outside the Role, a 20,000-ticket WorldShepherd race, a handler that routes and one that refuses, the port 80 channel, a range of ports, the RAM manager killed. |
+| `simulation/two_roles_one_wire_tier.py` | WorldShepherd and the Communicator on one connection, each under its own cipher. |
+
+The design and the rulings behind it: `ROLES-ON-THE-WIRE-DESIGN-20261206.md` (its last section governs). What was
+tried and removed: `ribbit/examples/worldshepherd/ARCHITECTURAL-HISTORY.md`.

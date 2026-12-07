@@ -1364,14 +1364,22 @@ the reference of the machine making the requests, not the one running them."
   (fdf-app's `channel_made_so`, also `fdf-app apply-channel ROLE JSON LAST_KEY`), one change at a time, and says in
   its own `applied` answer, under `channel`, whether it did. A protocol and an encryption are never one write. The
   Role's secret is never sent and is not placed by hand (next entry). Do not add a second path from a UI to a setting.
+- `[BUILDING A ROLE]` `[A_ROLE_TO_COPY_V1]` (6 Dec 2026). To build, package, install or change a Role, read
+  `opt/frognet_semantic/docs/BUILDING-A-ROLE.md` first and copy `opt/frognet_semantic/ribbit/examples/skeleton-role`.
+  It states what a Role is, how a participant reaches the Role's RAM (a raw socket; taken by the node only when the
+  Role's `role.json` says `"transport": "shared"`; the Role's handler looks up `<role>Host.frognet`; it crosses on the
+  node's one connection to that machine's daemon under the Role's key), what a participant does when the RAM moves
+  (wait for an event with `fdf_appram.wait_served`, then write its own, set its holds, read), and the one command
+  that packages a Role and the one that installs it. Proved by `rinab/tools/test_fdf_app.py` check 24.
 - `[ROLES ON THE WIRE]` `[A_ROLES_PORT_RIDES_THE_WIRE_V1]` (6 Dec 2026). Read
   `opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md` before touching anything about a Role, a RAM
-  manager, a RAM session or a socket. In short: (1) between machines there is one permanent connection, proxy to
-  daemon, and everything rides it; a program NEVER opens a socket to another machine. (2) A Role's own RAM manager
-  listens on a port on its machine and takes plain connections; a program dials that address and port; on another
-  machine the node diverts the connection to its proxy and it crosses as that Role's own sequence on the framed
-  connection, under the Role's protocol, cipher and key (`core/role_stream.py`, `core/channel_carrier.py`); the daemon
-  there hands it to the manager. (3) Nothing seals a RAM socket itself, nothing gives a RAM manager the Role's setting,
+  manager, a RAM session or a socket. In short: (1) "the ram runs where the ram runs and it listens on whatever port
+  it listens on"; a program opens a raw socket to it. (2) A Role whose `role.json` says `"transport": "shared"` shares
+  the node's one permanent connection (proxy to daemon) to its service host: the node takes the program's socket, the
+  Role's handler looks up `<role>Host.frognet` in the hosts file whatever address was dialed, and the bytes cross as
+  that Role's own sequence under the Role's protocol, cipher and key (`core/role_stream.py`,
+  `core/channel_carrier.py`); the daemon there hands them to the manager. A Role that does not say so is reached on
+  its own port, as always (a RAM on a droplet, which has no daemon, is reached that way). (3) Nothing seals a RAM socket itself, nothing gives a RAM manager the Role's setting,
   and there is no time limit or list of machines to end a RAM session: when the framed connection ends, the program's
   socket is closed. (4) The Role's setting (protocol, cipher, key) is in the Role's own memory and the wire's ends run
   it (`core/channel_setting.py`). (5) A device on a network whose gateway serves the Role needs no credential. From 4

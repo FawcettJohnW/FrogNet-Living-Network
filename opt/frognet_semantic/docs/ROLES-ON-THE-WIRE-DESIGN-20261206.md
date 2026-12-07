@@ -1,5 +1,9 @@
 # Roles on the wire: the design (6 Dec 2026)
 
+> **Read first.** The last section of this document, "The flow as John Fawcett confirmed it", governs: where an
+> earlier section says a connection goes to the address the program dialed, or that every Role's port is diverted,
+> it describes the first build of 6 Dec, which was changed the same day. To build a Role, read `BUILDING-A-ROLE.md`.
+
 John W. Fawcett's design, as he stated and corrected it on 6 December 2026, with what is in the code and the order
 it is being built in. Written for a reader with no knowledge of the conversation it came from. His words are in
 quotation marks.

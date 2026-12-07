@@ -1,5 +1,10 @@
 # A Role, installed, configured and controlled: the base, worked out from WorldShepherd
 
+> 6 Dec 2026: how a Role is built, packaged, installed and what it does when its RAM moves is now in one place,
+> `opt/frognet_semantic/docs/BUILDING-A-ROLE.md`, with a complete Role to copy
+> (`opt/frognet_semantic/ribbit/examples/skeleton-role`). This document is the design of 30 Nov and its rulings; it
+> does not have the handler, the shared transport or the service-host lookup.
+
 John W. Fawcett · 30 November 2026 · design, revision i; the first part is built
 
 John, 30 November 2026: "We need to treat this as an opportunity to work out [what] the generic, base class, role

@@ -57,3 +57,52 @@ def where(app, ram):
     """host:port of APP's AppRam RAM now, or "" """
     h, p = host_of(host_name(app, ram)), port_of(app, ram)
     return "%s:%d" % (h, p) if h and p else ""
+
+
+NOT_HELD = "not held"                               # wait_served's answer when the SystemRam did not take the read
+
+
+def wait_served(app, ram, seen=None):
+    """[A_PROGRAM_WAITS_FOR_ITS_RAM_BY_EVENTS_V1] Block until where APP's RAM is served may have changed, and return what
+    fdf-app says is served now (pass it back as `seen` the next time). Two events end the wait, whichever comes first:
+    the family (fdf-app, serving, <app>.<ram>.*) in the SystemRam changes -- a held read; fdf-app writes its own cell
+    there when its RAM manager is listening and removes it when it serves the RAM no longer -- or this machine's hosts
+    file is written (the election naming the RAM's host). With seen=None it returns at once with what is so now.
+    A Role's program calls this, then where(app, ram), then opens its RAM; when a call on the RAM fails it comes back
+    here. Nothing is tried on a clock. (John Fawcett: held reads, events, never a polling loop.)"""
+    import select
+    import threading
+    import frognet_held
+    import fdf_watch
+    like = "serving.%s.%s.%%" % (app, ram)
+    if seen is None:
+        try:
+            return frognet_held.signature(frognet_held.wait_change("fdf-app", fdfram.system_ram().host, None, name_like=like, wait_s=0))
+        except (frognet_held.HoldError, fdfram.RamError, OSError):
+            return NOT_HELD                           # the SystemRam did not answer: the hosts file alone says where
+    since = __import__("time").time()
+    r, w = os.pipe()
+    out = {}
+
+    def hold():
+        try:
+            out["seen"] = frognet_held.signature(frognet_held.wait_change("fdf-app", fdfram.system_ram().host, seen, name_like=like, wait_s=fdfram.HOLD_S))
+        except (frognet_held.HoldError, fdfram.RamError, OSError):
+            return                                    # not taken: the hosts file being written is the event then
+        try:
+            os.write(w, b"x")
+        except OSError:
+            pass
+    if seen != NOT_HELD:
+        threading.Thread(target=hold, daemon=True, name="wait-served").start()
+    ino = fdf_watch.Inotify(os.path.dirname(HOSTS) or ".")
+    try:
+        while True:
+            ready, _, _ = select.select([r, ino.fd], [], [])
+            if r in ready:
+                return out.get("seen", seen)
+            if os.path.basename(HOSTS) in ino.read() and fdf_watch._newer(HOSTS, since):
+                return wait_served(app, ram) if seen == NOT_HELD else seen       # the SystemRam is asked again at this event
+    finally:
+        ino.close(); os.close(r); os.close(w)
+

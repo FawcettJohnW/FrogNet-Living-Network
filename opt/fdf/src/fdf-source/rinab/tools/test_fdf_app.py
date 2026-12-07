@@ -743,6 +743,65 @@ try:
               "chosen and applied: in force at the RAM host %d ms after, the Role's other settings kept (%s); with no read on the tickets a ticket is not created (%s); "
               "with a standing read it is, and the read is given it (%s); with that read suspended it is not (%s)"
               % (fam0, fam_options, fam_ms, cfg_f.get("role"), none_reads[-90:], given, suspended[-40:]))
+    # [A_ROLE_TO_COPY_V1] 24: the skeleton Role (opt/frognet_semantic/ribbit/examples/skeleton-role), the one a new Role is
+    # copied from, taken through what docs/BUILDING-A-ROLE.md says: installed on three machines by the one command, its
+    # handler placed, its RAM served on the machine the election names; two participants each write their own, set
+    # their hold and read; the machine serving the RAM is stopped, the election names another, and each participant
+    # writes its own again there, holds and reads (John, 6 Dec 2026: "Write, then set holds, then read").
+    SK = os.path.normpath(os.path.join(SRC2, "..", "..", "frognet_semantic", "ribbit", "examples", "skeleton-role"))
+    skj = json.load(open(os.path.join(SK, "role.json"))); skj.pop("pack"); skj["home"] = SK
+    os.makedirs(T + "/roles/skeleton"); json.dump(skj, open(T + "/roles/skeleton/role.json", "w"))
+    def skenv(n): return dict(env_of(n), FDF_ROLES=T + "/roles", FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n)
+    sk_rc = []
+    for n in "abc":
+        q = subprocess.run([sys.executable, fa, "install", "skeleton", "--admin", "boss:sk-2026"], env=skenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+        sk_rc.append(q.returncode)
+        members[n + "/sk"] = subprocess.Popen([sys.executable, fa, "serve", "skeleton"], env=skenv(n), stdout=open(T + "/%s/sk.log" % n, "a"), stderr=subprocess.STDOUT)
+    def sk_at():
+        b = [c["bag"] for c in live(ctl(), "config") if c["instance"] == "skeleton"]
+        h = hosts().get(app_hosts.host_name("skeleton", "general"), "")
+        if not b or not h: return None
+        at = "%s:%s" % (h, json.loads(b[0]["config"])["ports"]["general"])
+        try: socket.create_connection((at.split(":")[0], int(at.split(":")[1])), 1).close(); return at
+        except OSError: return None
+    # (every machine has adopted the configuration and offered itself before the RAM's place is taken as settled: the
+    # election names the best of the machines that have offered so far, so it can move while they are still starting)
+    wait_for(lambda: len([x for x in live(sysr(), "applied", "skeleton.") if x["bag"].get("ok")]) == 3 or None, 30)
+    wait_for(lambda: len(live(sysr(), "can", "skeleton.general.")) == 3 or None, 30)
+    at1, _ = wait_for(sk_at, 30)
+    time.sleep(3.0); at1 = sk_at() or at1
+    sk_evs = {"alpha": [], "bravo": []}
+    def sk_client(name, n):
+        p = subprocess.Popen([sys.executable, os.path.join(SK, "skeleton_client.py"), "--name", name], env=skenv(n), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        procs.append(p)
+        def pump():
+            for l in p.stdout:
+                try: sk_evs[name].append(json.loads(l))
+                except ValueError: sk_evs[name].append({"ev": "said", "text": l.strip()[:200]})
+        threading.Thread(target=pump, daemon=True).start()
+    def sk_ev(name, kind, pred=lambda e: True, since=0): return next((e for e in sk_evs[name][since:] if e.get("ev") == kind and pred(e)), None)
+    sk_client("alpha", "a")
+    r1, _ = wait_for(lambda: sk_ev("alpha", "read"), 20)
+    sk_client("bravo", "b")
+    f1, _ = wait_for(lambda: sk_ev("alpha", "fired", lambda e: "bravo" in e["members"]), 20)
+    order1 = [e["ev"] for e in sk_evs["alpha"] if e["ev"] in ("at", "wrote", "read")][:3]
+    marks = {k: len(v) for k, v in sk_evs.items()}
+    served_by = next((n for n in "abc" if at1 and at1.startswith("127.0.%d.1:" % IDX[n])), None)
+    if served_by: stop(served_by + "/sk")
+    at2, _ = wait_for(lambda: (lambda x: x if x and x != at1 else None)(sk_at()), 60)
+    again = {}
+    for name in ("alpha", "bravo"):
+        again[name], _ = wait_for(lambda name=name: sk_ev(name, "wrote", lambda e: e["own"]["said"] >= 2, marks[name]), 30)
+    both, _ = wait_for(lambda: next((e for e in sk_evs["alpha"][marks["alpha"]:] if e.get("ev") in ("read", "fired") and {"alpha", "bravo"} <= set(e.get("members", []))), None)
+                       or next((e for e in sk_evs["bravo"][marks["bravo"]:] if e.get("ev") in ("read", "fired") and {"alpha", "bravo"} <= set(e.get("members", []))), None), 30)
+    order2 = [e["ev"] for e in sk_evs["alpha"][marks["alpha"]:] if e["ev"] in ("at", "wrote", "read")][-3:]
+    check(sk_rc == [0, 0, 0] and all(os.path.isfile(T + "/%s/handlers/skeleton_handler.py" % n) for n in "abc") and bool(at1) and bool(r1) and bool(f1) and order1 == ["at", "wrote", "read"]
+          and bool(served_by) and bool(at2) and all(again.values()) and bool(both) and order2 == ["at", "wrote", "read"],
+          "24 the skeleton Role, installed on a, b, c by the one command (%s) with its handler placed; its RAM served at %s; alpha wrote its own, read, and its hold was fired by bravo's "
+          "write (%s then fired: %s); %s, which served the RAM, was stopped and the election named %s; each wrote its own again there (%s) in the order %s, and one read both members (%s)"
+          % (sk_rc, at1, order1, bool(f1), served_by, at2, {k: bool(v) for k, v in again.items()}, order2, (both or {}).get("members")))
+    if FAILS and FAILS[-1].startswith("24 "):
+        for k, v in sk_evs.items(): print("   skeleton client %s said: %s" % (k, json.dumps(v)[-1500:]))
     # (check 23, 5 Dec 2026, is gone with what it tested: the file of machines that are up, by which a RAM host ended the
     # sessions of a machine that left. A program's connection to a RAM manager on another machine is on the wire now
     # and ends when the wire's connection does: simulation/role_port_tier.py, check 5.)

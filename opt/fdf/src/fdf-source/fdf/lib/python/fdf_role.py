@@ -27,7 +27,7 @@ it there). Everything fdf-app is told about the Role is in it, so the Role's aut
     api         [file]: placed in FDF_WWW (/var/www/html), beside api.php
     handlers    [file]: placed in FDF_HANDLERS (/opt/frognet_semantic/core/handlers): the modules its handler needs
     handler     the name of the Role's handler: one of "handlers", without .py, whose HANDLER is an object of a class
-                derived from core.unrest_handler.UnRESTHandler (core/handlers/skeleton_role.py is one to copy). The
+                derived from core.unrest_handler.UnRESTHandler (ribbit/examples/skeleton-role/skeleton_handler.py is one to copy). The
                 node's proxy and daemon call it for every connection to one of the Role's ports: where it goes, and
                 what is called on the far machine. Absent: the base class handles the Role.
     transport   "shared": the Role's RAMs share the node's one connection to their service host with the node's other
