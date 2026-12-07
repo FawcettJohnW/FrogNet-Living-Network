@@ -214,6 +214,7 @@ FROGNET_THIRD_PARTY=(
     # LICENSE.txt and NOTICE.md; the GPL notice is never stamped on them.
     opt/frognet_semantic/ribbit/examples/mqtt/stock
     opt/frognet_semantic/ribbit/examples/mqtt/front
+    opt/frognet_semantic/ribbit/examples/mqtt/tools/deps/cjson
     # Meshtastic firmware (Meshtastic LLC et al.), GPL-3.0, vendored for the FrogTastic-RAM example: front/ the firmware the
     # example builds on the RAM. It carries its own LICENSE; the GPL-2.0-only notice is never stamped on it.
     opt/frognet_semantic/ribbit/examples/frogtastic-ram/front

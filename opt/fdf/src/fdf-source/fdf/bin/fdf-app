@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-07-r78"   # [A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-07-r79"   # [A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -1691,6 +1691,41 @@ def _install(argv):
     cfg0 = parse_text(bag.get("config")) or {}
     print("fdf-app: %s is set up on this network (its configuration, seq %s, in databasehost-control %s):" % (app, bag.get("seq"), rm.hostport))
     _show(app, dict(cfg0, admin=bag.get("admin") or {}))    # the admin is the tuple's (its salt and check value), not the text's
+    # [A_NAME_ALREADY_ON_THE_NETWORK_V1] (John's nodes, 7 Dec 2026: the network already had a configuration named
+    # communicator, made on 8 Nov with eight RAMs and none of the Role's programs; the Communicator Role's install
+    # showed it, refused the admin name given and installed nothing, with no word on why or what to do.) A Role that
+    # names its RAM hosts, on a network whose configuration of that name runs none of them: that configuration is not
+    # this Role's. It is said so, and replaced only when asked (--replace) by the admin that configuration names.
+    if role is not None and role.hosts and not any((cfg0.get("hosts") or {}).get(r) == h for r, h in role.hosts.items()):
+        pub = bag.get("admin") or {}
+        made = time.strftime("%d %b %Y", time.localtime(int(bag.get("seq") or 0) / 1000.0))
+        if "--replace" not in rest:
+            print("fdf-app: the configuration above, made %s, is not %s's: it runs none of this Role's programs (%s)."
+                  % (made, role.name, ", ".join(sorted(set(role.hosts.values())))))
+            print("fdf-app: nothing installed. To replace it on this network with %s's:  fdf-app install %s --replace"
+                  % (role.name, app))
+            if pub.get("user"):
+                print("fdf-app: that asks for the password of its admin (%s); every machine that has %s adopts the new configuration." % (pub["user"], app))
+            return 2
+        admin_given = given_admin
+        if pub.get("user"):
+            if not admin_given and not tty:
+                print("fdf-app: %s has an admin (%s) and there is no terminal to ask in: nothing replaced" % (app, pub["user"])); return 2
+            a = _admin_for(app, pub, admin_given)
+            if a is None:
+                print("fdf-app: nothing replaced"); return 2
+            c = role.first_configuration({q["key"]: q["default"] for q in role.questions if "default" in q})
+            c["admin"] = a
+            try:
+                c["roles"], c["categories"] = categorize(c.get("roles") or {}, c.get("categories") or [])
+                c["select"] = fdf_select.check(c.get("select") or {})
+                c["hosts"] = hosts_ok(c.get("hosts") or {}, c["rams"])
+            except ValueError as e:
+                print("fdf-app: %s: %s: nothing replaced" % (role.path, e)); return 2
+            print("fdf-app: replacing the configuration made %s with %s's; its admin stays %s" % (made, role.name, a["user"]))
+            rc = first_install(app, c, rm)
+            return rc or restart_service(app)
+        print("fdf-app: that configuration has no admin, so nothing can sign its replacement: nothing replaced"); return 2
     # [ADMIN_REKEY_V1] installed already and run again with --admin: the key is replaced, what this machine serves and its
     # Teams' places are kept
     mine = {k: mine0[k] for k in ("serve", "places", "places_signed") if k in (mine0 or {})}

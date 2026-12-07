@@ -923,9 +923,21 @@ try:
     ft_sys = "127.0.%d.1" % IDX["b"]
     def ftenv(n): return dict(env_of(n), FDF_ROLES=T + "/roles", FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n, FDF_BIN=T + "/bin", FDF_SYSTEMRAM_ADDR=ft_sys,
                               FROGNET_SEMANTIC=SEM, FROGTORCH_PYTHON=sys.executable, FROGTORCH_RAM_ARGS="--no-announce", FROGNET_ROLES_DIR=T + "/%s/roles.d" % n)
+    # [A_NAME_ALREADY_ON_THE_NETWORK_V1] the network already has a configuration named frogtorch that is not the
+    # Role's (two RAMs, none of the Role's programs, another admin): the Role's install says so and installs nothing;
+    # --replace with a wrong password replaces nothing; --replace with that configuration's admin replaces it.
+    old_rc, old_out = run("a", "config", "frogtorch", "general,alpha", "--admin", "old:old-2026")
+    def ft_try(*a):
+        q = subprocess.run([sys.executable, fa, "install", "frogtorch"] + list(a), env=ftenv("a"), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+        return q.returncode, q.stdout + q.stderr
+    r1 = ft_try("--admin", "boss:ft-2026"); r2 = ft_try("--replace", "--admin", "old:wrong")
+    still = [json.loads(c["bag"]["config"]).get("rams") for c in live(ctl(), "config") if c["instance"] == "frogtorch"]
+    name_ok = (old_rc == 0 and r1[0] == 2 and "is not FrogTorch" in r1[1] and "--replace" in r1[1] and r2[0] == 2 and "nothing replaced" in r2[1]
+               and still and all(set(x) == {"general", "alpha"} for x in still))
+    if not name_ok: print("   28 a name already on the network: config %s; plain install %s %s; wrong password %s %s; still %s" % (old_rc, r1[0], r1[1][-300:], r2[0], r2[1][-200:], still))
     ft_rc = []
     for n in "abc":
-        q = subprocess.run([sys.executable, fa, "install", "frogtorch", "--admin", "boss:ft-2026"], env=ftenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+        q = subprocess.run([sys.executable, fa, "install", "frogtorch", "--admin", "old:old-2026"] + (["--replace"] if n == "a" else []), env=ftenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
         ft_rc.append(q.returncode)
         if q.returncode: print("   frogtorch install on %s: %s" % (n, " | ".join((q.stdout + q.stderr).strip().splitlines()[-3:])[:600]))
         members[n + "/ft"] = subprocess.Popen([sys.executable, fa, "serve", "frogtorch"], env=ftenv(n), stdout=open(T + "/%s/ft.log" % n, "a"), stderr=subprocess.STDOUT)
@@ -949,8 +961,9 @@ try:
         except subprocess.TimeoutExpired: reader.kill(); out = reader.communicate()[0]
         ft_got = next((json.loads(l[2:]) for l in out.splitlines() if l.startswith("@@")), {"error": out[-300:]})
     ft_wire = [f for n in "abc" for f in (os.listdir(T + "/%s/roles.d" % n) if os.path.isdir(T + "/%s/roles.d" % n) else []) if f.startswith("frogtorch-")]
-    check(ft_rc == [0, 0, 0] and f1 == ft_sys and ft_rams == "1" and ft_got.get("rows") == [["r1", {"step": 7}]] and ft_got.get("held_s", 0) >= 3.0 and not ft_wire,
-          "28 FrogTorch, installed as a Role on a, b, c by the one command (%s): its RAM (port 8804) is served on %s, the SystemRam's machine (%s), and on no other (%s running); "
+    check(name_ok and ft_rc == [0, 0, 0] and f1 == ft_sys and ft_rams == "1" and ft_got.get("rows") == [["r1", {"step": 7}]] and ft_got.get("held_s", 0) >= 3.0 and not ft_wire,
+          "28 a configuration named frogtorch that was not the Role's was already on the network: the install said so and installed nothing, a wrong password replaced nothing, --replace with its admin replaced it; "
+          "FrogTorch, installed as a Role on a, b, c by the one command (%s): its RAM (port 8804) is served on %s, the SystemRam's machine (%s), and on no other (%s running); "
           "one rank's read was held %s s and answered by another rank's write (%s); none of its ports is defined for the wire (%s)"
           % (ft_rc, f1, ft_sys, ft_rams, ft_got.get("held_s"), ft_got.get("rows") or ft_got, ft_wire or "none"))
     for n in "abc": stop(n + "/ft")
