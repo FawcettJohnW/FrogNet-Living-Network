@@ -1375,6 +1375,10 @@ the reference of the machine making the requests, not the one running them."
   makes it from the admin's password and nothing computed from it is in any memory, tuple or log (history entry 38).
   `[FOUR_TABS_V1]` the Admin app: General, Channel and RAM, Metrics, and one named for the Role, drawn from what the
   Role declares.
+  `[THE_COMMUNICATOR_IS_A_ROLE_V1]` `[THE_KART_IS_A_ROLE_V1]` (7 Dec 2026) the Communicator and the kart install as Roles
+  (`role.json` in each; the Communicator's memory and media server are on the SystemRam's machine and share the
+  transport; the kart stays on its own port). `fdf-comms.service` and `fdf-kart-ram.service` are what ran them before
+  and are stopped by each Role's install; a region's droplet still uses them.
 - `[ROLES ON THE WIRE]` `[A_ROLES_PORT_RIDES_THE_WIRE_V1]` (6 Dec 2026). Read
   `opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md` before touching anything about a Role, a RAM
   manager, a RAM session or a socket. In short: (1) "the ram runs where the ram runs and it listens on whatever port

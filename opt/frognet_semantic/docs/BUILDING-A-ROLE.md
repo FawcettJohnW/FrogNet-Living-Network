@@ -5,8 +5,14 @@ when its RAM moves. It is written for a reader, a person or an AI, who has seen 
 Everything it says is in the code named beside it and is run by the tests named at the end.
 
 The example throughout is the skeleton Role, `opt/frognet_semantic/ribbit/examples/skeleton-role`. It is complete
-and does nothing useful. Copy it. A full Role built the same way is WorldShepherd,
-`opt/frognet_semantic/ribbit/examples/worldshepherd`.
+and does nothing useful. Copy it. Four real systems are packaged the same way and are the examples to read next:
+
+| Role | Where | What it shows |
+|---|---|---|
+| WorldShepherd | `opt/frognet_semantic/ribbit/examples/worldshepherd` | A RAM manager of its own with its own rules; shares the transport; its own Admin layer. |
+| The Communicator | `opt/frognet_semantic/ribbit/examples/communicator` | An existing product made a Role without changing its apps: named ports, a second program beside its RAM, its RAM where the SystemRam is. |
+| FrogNet Kart | `opt/fdf/src/fdf-source/rinab/kart` | The platform's RAM manager with a service beside it; stays on its own port. |
+| The skeleton | `opt/frognet_semantic/ribbit/examples/skeleton-role` | The least a Role is. |
 
 ## 1. What a Role is
 
@@ -71,6 +77,19 @@ The skeleton's, whole:
      "tests": {"client": ["skeleton_client.py", "--once"]},
      "pack": { ... }                          how its node package is made (section 9)
     }
+
+Three more things a description can say, which the Communicator's and the kart's do:
+
+- `"ports": {"general": 8800, "media": 8994}`: the ports the Role's programs are found on. A name that is a RAM is
+  that RAM's port (otherwise one is picked at the first install). Any other name is another program of the Role's,
+  run beside its first RAM; it shares the transport when the Role does.
+- `"configuration": {"select": {"*": {"need": ["systemram"]}}}`: the Role's RAM is on the machine that is the
+  SystemRam's, and moves with it. `need` and `rank` name keys of a machine's capability tuple
+  (`fdf/lib/python/fdf_select.py`).
+- A RAM host that is more than one program is a launcher: `"rams": {"general": {"host": "communicator-host"}}`. The
+  Role's service hands it the listening socket and `--listen ADDR:PORT`; it starts the memory on that socket and the
+  other program beside it, and ends both when either ends (`communicator/node/communicator-host`,
+  `kart/node/kart-host`).
 
 `partition`: `relocate` means that when the machine serving the RAM is gone the election names another participant;
 `fail` means the Role stops until that machine is back. Every field is described at the top of
@@ -234,6 +253,8 @@ A Role adds nothing to the app to get its tab. To name its numbers or add a pane
 | the same, checks 15 to 22 | A Role's install rules, the Admin app's four tabs against WorldShepherd, placing the RAM, the channel, the Role's secret from its phrase (20c), tuple families. |
 | `simulation/role_port_tier.py` | Between three simulated machines: a Role's port on the wire, the service-host lookup, a held read fired across machines, sealing, a machine outside the Role, a 20,000-ticket WorldShepherd race, a handler that routes and one that refuses, the port 80 channel, a range of ports, the RAM manager killed. |
 | `simulation/two_roles_one_wire_tier.py` | WorldShepherd and the Communicator on one connection, each under its own cipher. |
+| `test_fdf_app.py`, check 25 | The Communicator as a Role: installed on three machines, served on the SystemRam's, a call through it. |
+| `test_fdf_app.py`, check 26 | The kart as a Role: installed, its memory and service on the elected machine, found by a player's script, moved. |
 
 The design and the rulings behind it: `ROLES-ON-THE-WIRE-DESIGN-20261206.md` (its last section governs). What was
 tried and removed: `ribbit/examples/worldshepherd/ARCHITECTURAL-HISTORY.md`.
