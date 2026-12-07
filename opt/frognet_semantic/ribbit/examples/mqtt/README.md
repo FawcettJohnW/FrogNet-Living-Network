@@ -74,3 +74,9 @@ host's run times per front, each front's answer/apply times, round trips and per
 
 `front/` is Eclipse Mosquitto 2.1.2 (EPL-2.0 OR BSD-3-Clause), modified; used here under BSD-3-Clause. Everything
 else: GPL-2.0-only, Copyright (C) 2016-2026 Fawcett Innovations LLC.
+
+## As a Role on a FrogNet network
+
+From 7 Dec 2026 this installs on nodes as a Role (`role.json`, `node/NODE.md`): one broker beside its memory on the
+elected machine, reached from any node at `mqttHost.frognet:1883`. `tools/build_node.sh aarch64` (then `x86_64`)
+builds the static node programs; `fdf-app pack` makes the package.

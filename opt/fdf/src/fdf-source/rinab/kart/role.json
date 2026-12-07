@@ -25,7 +25,7 @@
  "pack": {
   "home": "/opt/fdf/kart",
   "name": "kart-node",
-  "rev": "a",
+  "rev": "b",
   "files": [
    [
     "role.json",

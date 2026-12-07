@@ -29,6 +29,7 @@ driver that cannot open its connection raises, and nothing is used in its place.
 """
 from __future__ import annotations
 
+import os
 import socket
 import struct
 from typing import Dict, List, Optional, Tuple
@@ -141,6 +142,18 @@ class _Listener(TransportListener):
     end = None                                 # the driver class of an arrived connection
 
     def __init__(self, bind: str, port: int):
+        # [FROGTORCH_IS_A_ROLE_V1] 2026-12-07: started by its Role's service (fdf-app serve frogtorch), the RAM is
+        # handed the listening socket the service already holds on this port (RIBBIT_LISTEN_FD), as every Role's RAM
+        # host is; binding the port a second time would be refused. A socket on any other port is not this RAM's.
+        fd = os.environ.get("RIBBIT_LISTEN_FD", "")
+        if fd:
+            s = socket.socket(fileno=os.dup(int(fd)))
+            if s.getsockname()[1] != port:
+                at = s.getsockname(); s.close()
+                raise OSError("frogtorch: the listening socket handed to this RAM (RIBBIT_LISTEN_FD=%s) is on %s:%d, "
+                              "not on port %d" % (fd, at[0], at[1], port))
+            self._ls, self.port = s, port
+            return
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:

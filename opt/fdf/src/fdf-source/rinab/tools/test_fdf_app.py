@@ -909,6 +909,51 @@ try:
               % (mq_rc, q1, brokers1, said1, mq_on, q2, said2, wire))
         for n in "abc":
             if n != mq_on: stop(n + "/mq")
+    # [FROGTORCH_IS_A_ROLE_V1] 28: FrogTorch (PyTorch on FrogNet memory) installed as a Role by the one command on three
+    # machines. Its Role's service runs FrogTorch's RAM (agent_workload/tuplespace/frogtorch_ram.py, port 8804) on the
+    # SystemRam's machine and on no other; the RAM takes the listening socket the service hands it. One rank's
+    # process holds a read there and another's write answers it. It keeps its own port and transport drivers: no
+    # port of it is defined for the wire. (The RAM's own announcement in the SystemRam is not made in this rig,
+    # whose SystemRam is not at databasehost.frognet; the ranks are given the RAM's place.)
+    SEM = os.path.normpath(os.path.join(SRC2, "..", "..", "frognet_semantic"))
+    FT = os.path.join(SEM, "ribbit", "examples", "pytorch")
+    ftj = json.load(open(os.path.join(FT, "role.json"))); ftj.pop("pack"); ftj["home"] = FT
+    os.makedirs(T + "/roles/frogtorch"); json.dump(ftj, open(T + "/roles/frogtorch/role.json", "w"))
+    shutil.copy(os.path.join(FT, "node", "frogtorch-host"), T + "/bin/frogtorch-host")
+    ft_sys = "127.0.%d.1" % IDX["b"]
+    def ftenv(n): return dict(env_of(n), FDF_ROLES=T + "/roles", FDF_WWW=T + "/%s/www" % n, FDF_HANDLERS=T + "/%s/handlers" % n, FDF_BIN=T + "/bin", FDF_SYSTEMRAM_ADDR=ft_sys,
+                              FROGNET_SEMANTIC=SEM, FROGTORCH_PYTHON=sys.executable, FROGTORCH_RAM_ARGS="--no-announce", FROGNET_ROLES_DIR=T + "/%s/roles.d" % n)
+    ft_rc = []
+    for n in "abc":
+        q = subprocess.run([sys.executable, fa, "install", "frogtorch", "--admin", "boss:ft-2026"], env=ftenv(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+        ft_rc.append(q.returncode)
+        if q.returncode: print("   frogtorch install on %s: %s" % (n, " | ".join((q.stdout + q.stderr).strip().splitlines()[-3:])[:600]))
+        members[n + "/ft"] = subprocess.Popen([sys.executable, fa, "serve", "frogtorch"], env=ftenv(n), stdout=open(T + "/%s/ft.log" % n, "a"), stderr=subprocess.STDOUT)
+    def ft_at():
+        h = hosts().get(app_hosts.host_name("frogtorch", "general"), "")
+        if not h: return None
+        try: socket.create_connection((h, 8804), 1).close(); return h
+        except OSError: return None
+    f1, _ = wait_for(ft_at, 40); time.sleep(2.0); f1 = ft_at() or f1
+    ft_rams = subprocess.run(["pgrep", "-fc", "agent_workload.tuplespace.frogtorch_ram --port 8804"], capture_output=True, text=True).stdout.strip()
+    ft_got = {}
+    if f1:
+        rank = ("import sys, os, json, time\nsys.path.insert(0, %r)\nos.environ['FROGTORCH_RAMS'] = %r\n"
+                "from agent_workload.tuplespace import frogtorch_ram_client as C\n" % (SEM, "%s:8804" % f1))
+        reader = subprocess.Popen([sys.executable, "-c", rank + "t = time.time(); rows = C.get_all('check28.cells', wait_s=30, min_rows=1)\n"
+                                   "print('@@' + json.dumps({'rows': [[r['var'], r['value']] for r in rows], 'held_s': round(time.time() - t, 1)}), flush=True); os._exit(0)"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        time.sleep(4.0)
+        subprocess.run([sys.executable, "-c", rank + "C.put('check28.cells', 'r1', 'r1', {'step': 7}); time.sleep(1.0); os._exit(0)"], capture_output=True, text=True, timeout=60)
+        try: out = reader.communicate(timeout=45)[0]
+        except subprocess.TimeoutExpired: reader.kill(); out = reader.communicate()[0]
+        ft_got = next((json.loads(l[2:]) for l in out.splitlines() if l.startswith("@@")), {"error": out[-300:]})
+    ft_wire = [f for n in "abc" for f in (os.listdir(T + "/%s/roles.d" % n) if os.path.isdir(T + "/%s/roles.d" % n) else []) if f.startswith("frogtorch-")]
+    check(ft_rc == [0, 0, 0] and f1 == ft_sys and ft_rams == "1" and ft_got.get("rows") == [["r1", {"step": 7}]] and ft_got.get("held_s", 0) >= 3.0 and not ft_wire,
+          "28 FrogTorch, installed as a Role on a, b, c by the one command (%s): its RAM (port 8804) is served on %s, the SystemRam's machine (%s), and on no other (%s running); "
+          "one rank's read was held %s s and answered by another rank's write (%s); none of its ports is defined for the wire (%s)"
+          % (ft_rc, f1, ft_sys, ft_rams, ft_got.get("held_s"), ft_got.get("rows") or ft_got, ft_wire or "none"))
+    for n in "abc": stop(n + "/ft")
     # [A_ROLE_TO_COPY_V1] 24: the skeleton Role (opt/frognet_semantic/ribbit/examples/skeleton-role), the one a new Role is
     # copied from, taken through what docs/BUILDING-A-ROLE.md says: installed on three machines by the one command, its
     # handler placed, its RAM served on the machine the election names; two participants each write their own, set

@@ -5,13 +5,15 @@ when its RAM moves. It is written for a reader, a person or an AI, who has seen 
 Everything it says is in the code named beside it and is run by the tests named at the end.
 
 The example throughout is the skeleton Role, `opt/frognet_semantic/ribbit/examples/skeleton-role`. It is complete
-and does nothing useful. Copy it. Four real systems are packaged the same way and are the examples to read next:
+and does nothing useful. Copy it. Six real systems are packaged the same way and are the examples to read next:
 
 | Role | Where | What it shows |
 |---|---|---|
 | WorldShepherd | `opt/frognet_semantic/ribbit/examples/worldshepherd` | A RAM manager of its own with its own rules; shares the transport; its own Admin layer. |
 | The Communicator | `opt/frognet_semantic/ribbit/examples/communicator` | An existing product made a Role without changing its apps: named ports, a second program beside its RAM, its RAM where the SystemRam is. |
 | FrogNet Kart | `opt/fdf/src/fdf-source/rinab/kart` | The platform's RAM manager with a service beside it; stays on its own port. |
+| MQTT | `opt/frognet_semantic/ribbit/examples/mqtt` | A stock server made a Role: Mosquitto beside its memory on the elected machine, static node programs, stock clients on any node dial `mqttHost.frognet:1883`. |
+| FrogTorch | `opt/frognet_semantic/ribbit/examples/pytorch` | A RAM written in Python with its own transport drivers; the participants (PyTorch's ranks) are the user's programs and nothing is started for them. |
 | The skeleton | `opt/frognet_semantic/ribbit/examples/skeleton-role` | The least a Role is. |
 
 ## 1. What a Role is
@@ -89,7 +91,13 @@ Three more things a description can say, which the Communicator's and the kart's
 - A RAM host that is more than one program is a launcher: `"rams": {"general": {"host": "communicator-host"}}`. The
   Role's service hands it the listening socket and `--listen ADDR:PORT`; it starts the memory on that socket and the
   other program beside it, and ends both when either ends (`communicator/node/communicator-host`,
-  `kart/node/kart-host`).
+  `kart/node/kart-host`, `mqtt/node/mqtt-host`). It starts each with `setpriv --pdeathsig TERM`, so they end when
+  the launcher ends however it ends: a launcher that was killed had left its second program holding its port.
+
+A Role runs nothing on the machines that are not serving its RAM. A program on any participant reaches the Role's
+programs by the Role's name (`<role>Host.frognet`), on the node's connection when the Role shares the transport. A
+server that used to run on every machine (a broker, a RAM) runs once, beside the Role's RAM (John Fawcett, 7 Dec
+2026, of a broker on every node: "It shouldn't need that").
 
 `partition`: `relocate` means that when the machine serving the RAM is gone the election names another participant;
 `fail` means the Role stops until that machine is back. Every field is described at the top of
@@ -255,6 +263,8 @@ A Role adds nothing to the app to get its tab. To name its numbers or add a pane
 | `simulation/two_roles_one_wire_tier.py` | WorldShepherd and the Communicator on one connection, each under its own cipher. |
 | `test_fdf_app.py`, check 25 | The Communicator as a Role: installed on three machines, served on the SystemRam's, a call through it. |
 | `test_fdf_app.py`, check 26 | The kart as a Role: installed, its memory and service on the elected machine, found by a player's script, moved. |
+| `test_fdf_app.py`, check 27 | MQTT as a Role: installed, one broker beside the memory on the elected machine, a message and a retained message with Mosquitto's own clients, moved. |
+| `test_fdf_app.py`, check 28 | FrogTorch as a Role: installed, one RAM on the SystemRam's machine on the handed socket, one rank's held read answered by another's write. |
 
 The design and the rulings behind it: `ROLES-ON-THE-WIRE-DESIGN-20261206.md` (its last section governs). What was
 tried and removed: `ribbit/examples/worldshepherd/ARCHITECTURAL-HISTORY.md`.

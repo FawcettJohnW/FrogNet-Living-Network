@@ -1,0 +1,193 @@
+{
+ "role": "frogtorch",
+ "name": "FrogTorch (PyTorch on FrogNet memory)",
+ "build": "VERSION",
+ "rams": {
+  "general": {
+   "host": "frogtorch-host"
+  }
+ },
+ "ports": {
+  "general": 8804
+ },
+ "api": [],
+ "handlers": [],
+ "bin": [],
+ "install": "node/install.sh",
+ "configuration": {
+  "partition": "relocate",
+  "login": false,
+  "select": {
+   "*": {
+    "need": [
+     "systemram"
+    ]
+   }
+  }
+ },
+ "settings": {},
+ "questions": [],
+ "pack": {
+  "home": "/opt/frognet_semantic/ribbit/examples/pytorch",
+  "name": "frogtorch-node",
+  "rev": "a",
+  "files": [
+   [
+    "role.json",
+    "role.json"
+   ],
+   [
+    "VERSION",
+    "VERSION"
+   ],
+   [
+    "node/install.sh",
+    "node/install.sh",
+    "755"
+   ],
+   [
+    "node/NODE.md",
+    "node/NODE.md"
+   ]
+  ],
+  "root": [
+   [
+    "../../../agent_workload/aiconnect/__init__.py",
+    "opt/frognet_semantic/agent_workload/aiconnect/__init__.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/aiconnect/producer.py",
+    "opt/frognet_semantic/agent_workload/aiconnect/producer.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/aiconnect/resources.py",
+    "opt/frognet_semantic/agent_workload/aiconnect/resources.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/aiconnect/service.py",
+    "opt/frognet_semantic/agent_workload/aiconnect/service.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/__init__.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/__init__.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/ddp_hook.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/finite.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/finite.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/frognet_link.cpp",
+    "opt/frognet_semantic/agent_workload/tuplespace/frognet_link.cpp",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/frognet_work.cpp",
+    "opt/frognet_semantic/agent_workload/tuplespace/frognet_work.cpp",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/frogtorch.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/frogtorch.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/frogtorch_ram.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/frogtorch_ram_client.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram_client.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/frogtorch_ram_drivers.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram_drivers.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/frogtrain.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/frogtrain.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/list_store.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/list_store.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/policy.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/policy.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/psychedelic_backend.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/ram_plane.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/ram_plane.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/reduce_by_read.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/store_server.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/store_server.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/tensor_plane.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/torch_backend.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py",
+    "644"
+   ],
+   [
+    "../../../agent_workload/tuplespace/torch_store.py",
+    "opt/frognet_semantic/agent_workload/tuplespace/torch_store.py",
+    "644"
+   ],
+   [
+    "node/frogtorch-host",
+    "opt/fdf/bin/frogtorch-host",
+    "755"
+   ]
+  ],
+  "base": [
+   [
+    "fdf/bin/fdf-app",
+    "opt/fdf/bin/fdf-app",
+    "755"
+   ],
+   [
+    "fdf/lib/python/fdf_role.py",
+    "opt/fdf/lib/python/fdf_role.py",
+    "644"
+   ],
+   [
+    "fdf/lib/python/fdf_appram.py",
+    "opt/fdf/lib/python/fdf_appram.py",
+    "644"
+   ]
+  ]
+ }
+}

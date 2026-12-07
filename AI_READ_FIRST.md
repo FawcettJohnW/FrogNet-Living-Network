@@ -1379,6 +1379,13 @@ the reference of the machine making the requests, not the one running them."
   (`role.json` in each; the Communicator's memory and media server are on the SystemRam's machine and share the
   transport; the kart stays on its own port). `fdf-comms.service` and `fdf-kart-ram.service` are what ran them before
   and are stopped by each Role's install; a region's droplet still uses them.
+  `[MQTT_IS_A_ROLE_V1]` `[FROGTORCH_IS_A_ROLE_V1]` (7 Dec 2026) MQTT (`ribbit/examples/mqtt`: `mqtt-host` runs `mqtt-ram`
+  on port 8802 and ONE broker on port 1883 beside it on the elected machine; shares the transport; static node
+  programs from `tools/build_node.sh`) and FrogTorch (`ribbit/examples/pytorch`: `frogtorch-host` runs
+  `frogtorch_ram.py` on port 8804 on the SystemRam's machine; keeps its own port and drivers; replaces
+  `frogtorch-ram.service`, which ran a RAM on every machine) install as Roles. A Role runs nothing on machines that
+  are not serving its RAM: John, 7 Dec 2026, of a broker on every node: "It shouldn't need that". Do not add a
+  per-node program to the Role service. A launcher starts its programs with `setpriv --pdeathsig TERM`.
 - `[ROLES ON THE WIRE]` `[A_ROLES_PORT_RIDES_THE_WIRE_V1]` (6 Dec 2026). Read
   `opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md` before touching anything about a Role, a RAM
   manager, a RAM session or a socket. In short: (1) "the ram runs where the ram runs and it listens on whatever port
