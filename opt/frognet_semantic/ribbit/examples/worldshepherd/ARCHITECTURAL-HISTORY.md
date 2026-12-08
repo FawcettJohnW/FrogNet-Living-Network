@@ -477,6 +477,34 @@ DESIGN.md, "Every session to the RAM is under the Role's channel", has the table
 secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the secret into the real
 `/etc/frognet/channel_secrets` of the machine the test runs on.
 
+## 33. Recovering a value produced outside the memory (7 to 8 December 2026)
+
+- **Situation.** Brandon proposed a next feature: recovering a hybrid quantum job. A worker submits a circuit to an
+  outside provider and may be lost before it learns the submission was accepted. Another worker must recover the job
+  and read its result without spending shots on a second run, and if it cannot tell whether the provider accepted, it
+  must not resubmit. His proposal was written as a message exchange: submit, wait for an acknowledgement, record a
+  submission state, and let another worker read that state to decide whether to resubmit.
+- **What was done.** First the message exchange was carried into the memory almost unchanged — a job that kept a
+  submission record and an "uncertain" state, a guard against a second submission, and a rule about what the
+  provider's acknowledgement proved. Then it was taken out.
+- **Verdict.** The message version was wrong. Every one of those parts — the record, the state, the guard, the
+  acknowledgement — exists only because a fire-and-forget exchange has to remember what it is waiting on. It is a
+  protocol wearing object syntax, the same mistake as entries 2 and 6.
+- **Rule now.** The job is a value named by its own identity, and the only thing it does not assert about itself is
+  who holds it and where it lives. Ask the job for its value: if it is there you get it, and if it is not, producing
+  it — running the circuit at the provider, addressed by the job's own identity — is the job's own behaviour.
+  Producing it again is the same production, because there is one object per identity, so safety against a second run
+  comes from the identity, not from a record the job keeps. There is no acknowledgement. The handle the provider
+  would return is derived from the identity before anything runs, and "the provider has it" is a change the provider's
+  adapter writes and the job reads through a held read, not a message that comes back. Recovery is another holder
+  asking the same job the same question. An empty read is "not observed", never "no job", so the job never acts on an
+  absence; where the outside provider will not key on the identity itself, the job produces only after the adapter has
+  positively established that no run exists. This is rules 1, 2 and 6 applied to a value whose production happens
+  outside the memory.
+- **Recognise it.** If the object is keeping track of what it did — a submitted flag, an uncertain state, a thing it
+  is waiting for — you are back in the message model. A value does not remember. It is either there to be read or it
+  is produced, and its identity is what makes producing it safe to repeat.
+
 ## Not determined
 
 - Why Seattle7's session to the RAM host ended three times about 5 seconds apart at 07:55 on 3 December 2026.
