@@ -131,7 +131,10 @@ public class RoleAdminCore {
         try { o = Json.obj(Json.parse(r)); }
         catch (IllegalArgumentException e) {
             if (r.contains("404")) throw new Exception("the node at " + door + " has no door (/dc/ram.php)");
-            throw new Exception("the node at " + door + " did not answer as a door");
+            // (John, 9 Dec 2026: both apps said only "did not answer as a door"; what the node had answered was thrown away.)
+            String got = r.trim().replaceAll("\\s+", " ");
+            throw new Exception("the node at " + door + " did not answer as a door: HTTP " + lastStatus.get() + ", "
+                    + (got.isEmpty() ? "an empty answer" : "it said: " + (got.length() > 300 ? got.substring(0, 300) + "…" : got)));
         }
         if (!Json.bool(o.get("ok"))) {
             String why = Json.str(o.get("why")); if (why.isEmpty()) why = Json.str(o.get("error"));
