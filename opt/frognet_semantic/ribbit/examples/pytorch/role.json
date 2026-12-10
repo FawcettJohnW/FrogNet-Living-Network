@@ -1,6 +1,6 @@
 {
  "role": "frogtorch",
- "name": "FrogTorch (PyTorch on FrogNet memory)",
+ "name": "FrogTorch",
  "build": "VERSION",
  "rams": {
   "general": {

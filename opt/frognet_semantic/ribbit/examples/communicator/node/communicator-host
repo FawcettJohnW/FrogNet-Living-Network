@@ -14,7 +14,7 @@ for a in "$@"; do [ "$prev" = "--listen" ] && LISTEN=$a; prev=$a; done
 ADDR=${LISTEN%:*}; PORT=${LISTEN##*:}
 [ -n "$ADDR" ] && [ -n "$PORT" ] || { echo "communicator-host: no --listen ADDR:PORT"; exit 2; }
 MEDIA_PORT=${COMMUNICATOR_MEDIA_PORT:-8994}
-echo "communicator-host 2026-12-07-r2: the Communicator's memory on $ADDR:$PORT and its media server on $ADDR:$MEDIA_PORT"
+echo "communicator-host 2026-12-09-r3: the Communicator's memory on $ADDR:$PORT and its media server on $ADDR:$MEDIA_PORT"
 # (the Role service's --api is the platform RAM host's; comms-ram has its own and is given --listen only)
 # The Communicator's own frame (its Role name on a device is mediahost; the apps' Security tab): when this machine holds
 # that secret, its memory and its media server are both under the frame, as its devices are; when it holds none,
@@ -29,7 +29,22 @@ else
   setpriv --pdeathsig TERM "$B/comms-ram" --listen "$LISTEN" & R=$!
   setpriv --pdeathsig TERM "$B/comms-media" --listen "$ADDR:$MEDIA_PORT" --ram "$ADDR:$PORT" --channel "" & M=$!
 fi
-trap 'kill $R $M 2>/dev/null' TERM INT HUP
-while kill -0 $R 2>/dev/null && kill -0 $M 2>/dev/null; do wait -n 2>/dev/null || wait $R; done
-kill $R $M 2>/dev/null; wait
+# [THE_PHONE_FINDS_THE_COMMUNICATOR_V1] (9 Dec 2026) The phone's Communicator and every member of the pond find the
+# Communicator by one cell in the pond's memory: (pond, where, w:<guid>/comms) {ram, media, at=systemram}, and the
+# phone uses only that cell. fdf-comms.sh wrote it (fdf-where --hold) and this launcher, which took that service's
+# place on 7 Dec, did not: with the Role installed nothing said where the Communicator was. It is written here the
+# same way, held on its own session while the servers run, gone when they stop or the node goes.
+W=
+[ -f /opt/fdf/var/join.env ] && . /opt/fdf/var/join.env
+if [ -n "${RINA_RAM:-}" ] && [ -x "$B/fdf-where" ]; then
+  export RINA_RAM FDF_FACTS="${FDF_FACTS:-/opt/fdf/var/facts.json}"
+  for i in $(seq 100); do (exec 3<>"/dev/tcp/$ADDR/$MEDIA_PORT") 2>/dev/null && break; sleep 0.05; done
+  FDF_ADDIN=comms setpriv --pdeathsig TERM "$B/fdf-where" --hold comms "ram=self:$PORT" "media=self:$MEDIA_PORT" at=systemram & W=$!
+  echo "communicator-host: said in the pond at $RINA_RAM: the Communicator is here, $PORT / $MEDIA_PORT (held by pid $W)"
+else
+  echo "communicator-host: this machine is in no pond (no RINA_RAM in /opt/fdf/var/join.env) or has no $B/fdf-where: nothing says in a pond where the Communicator is, and a phone's Communicator will not find it"
+fi
+trap 'kill $R $M $W 2>/dev/null' TERM INT HUP
+while kill -0 $R 2>/dev/null && kill -0 $M 2>/dev/null; do wait -n $R $M 2>/dev/null || wait $R; done
+kill $R $M $W 2>/dev/null; wait
 echo "communicator-host: ended (the memory or the media server ended, or the service stopped it)"

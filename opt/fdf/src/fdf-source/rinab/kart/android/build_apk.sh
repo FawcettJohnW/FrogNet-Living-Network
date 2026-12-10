@@ -21,7 +21,7 @@ COMMS_SRC=$FN/app/src/main/java/net/frognet/communicator; MK=$FN/member/src/main
 [ -f "$AK/MemberService.kt" ] && [ -d "$MK" ] || { echo "build_apk: no FrogNet member source at $FN (FN=<frognet-android>)" >&2; exit 1; }
 for abi in arm64-v8a armeabi-v7a x86_64; do [ -s "$FN/app/src/main/jniLibs/$abi/libfdftun.so" ] || { echo "build_apk: no $abi libfdftun.so in $FN/app/src/main/jniLibs" >&2; exit 1; }; done
 OUT=${1:-$HERE/build/FrogNetKart.apk}; T=${TOOLS:-$HERE/.tools}; M=https://repo1.maven.org/maven2
-VERSION_CODE=10; VERSION_NAME=$(sed -n 's/.*BUILD = "kart-android-\([^"]*\)".*/\1/p' src/net/frognet/kart/core/Game.java)
+VERSION_CODE=11; VERSION_NAME=$(sed -n 's/.*BUILD = "kart-android-\([^"]*\)".*/\1/p' src/net/frognet/kart/core/Game.java)
 [ -n "$VERSION_NAME" ] || { echo "build_apk: no BUILD in Game.java" >&2; exit 1; }
 mkdir -p "$T" build
 get() { [ -s "$T/$2" ] || curl -sSf --retry 5 --retry-delay 3 -o "$T/$2" "$M/$1"; }
@@ -37,6 +37,7 @@ get $K/kotlin-reflect/1.6.10/kotlin-reflect-1.6.10.jar kotlin-reflect.jar
 get org/jetbrains/intellij/deps/trove4j/1.0.20200330/trove4j-1.0.20200330.jar trove4j.jar
 get org/jetbrains/annotations/13.0/annotations-13.0.jar annotations.jar
 get org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.6.4/kotlinx-coroutines-core-jvm-1.6.4.jar coroutines.jar
+get com/google/zxing/core/3.5.3/core-3.5.3.jar zxing-core-3.5.3.jar   # the Communicator reads a secret's QR code (frognet-android app/build.gradle.kts)
 AA=$T/android-all-34.jar
 rm -rf build/classes build/kclasses build/wg build/wg-all build/apk build/sign && mkdir -p build/classes build/kclasses build/wg build/apk build/sign
 echo "== the WireGuard crypto (the member's key pair): wireguard-android 1.0.20250531's own source, for Java 8 (dx)"
@@ -51,12 +52,12 @@ echo "== kotlinc: the FrogNet member (frognet-android, as it is there)"
 java -cp "$T/kotlinc.jar:$T/kotlin-stdlib.jar:$T/kotlin-script-runtime.jar:$T/kotlin-daemon.jar:$T/kotlin-reflect.jar:$T/trove4j.jar:$T/annotations.jar:$T/coroutines.jar" \
     org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 1.8 -Xlambdas=class -Xsam-conversions=class -nowarn \
     -classpath "$AA:$T/kotlin-stdlib.jar:build/wg" -d build/kclasses \
-    $(find "$MK" -name '*.kt') "$AK/AppLog.kt" "$AK/Identity.kt" "$AK/MemberService.kt" "$AK/BridgeVpn.kt" "$AK/AndroidTuner.kt" "$AK/Telemetry.kt"
+    $(find "$MK" -name '*.kt') "$AK/AppLog.kt" "$AK/Identity.kt" "$AK/MemberService.kt" "$AK/BridgeVpn.kt" "$AK/AndroidTuner.kt" "$AK/Telemetry.kt" "$AK/BaseState.kt"
 echo "== javac (Java 8 API, against the API 34 framework)"
-javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -classpath "$AA:build/kclasses:$T/kotlin-stdlib.jar" -d build/classes $(find src -name '*.java') \
+javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -classpath "$AA:build/kclasses:$T/kotlin-stdlib.jar:$T/zxing-core-3.5.3.jar" -d build/classes $(find src -name '*.java') \
     $(find "$COMMS_SRC" -name '*.java' ! -name CommunicatorActivity.java)
 echo "== dx (the game, the Communicator, the member, its crypto, the Kotlin library)"
-rm -rf build/kstd && mkdir -p build/kstd && ( cd build/kstd && unzip -q "$T/kotlin-stdlib.jar" 'kotlin/*' )
+rm -rf build/kstd && mkdir -p build/kstd && ( cd build/kstd && unzip -q "$T/kotlin-stdlib.jar" 'kotlin/*' && unzip -q "$T/zxing-core-3.5.3.jar" 'com/*' )
 java -Xmx2g -cp "$T/dalvik-dx-16.0.1.jar" com.android.dx.command.Main --dex --min-sdk-version=26 --output=build/apk/classes.dex \
     build/classes build/kclasses build/wg build/kstd
 echo "== manifest ($VERSION_NAME)"

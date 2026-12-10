@@ -32,7 +32,7 @@
  "pack": {
   "home": "/opt/frognet_semantic/ribbit/examples/communicator",
   "name": "communicator-node",
-  "rev": "b",
+  "rev": "c",
   "files": [
    [
     "role.json",

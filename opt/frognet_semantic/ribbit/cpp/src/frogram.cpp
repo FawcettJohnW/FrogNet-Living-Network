@@ -153,11 +153,12 @@ std::string recv_frame(int fd) { return recv_n(fd, rd32(recv_n(fd, 4), 0)); }
 std::string hello(const std::string& t) { return std::string(MAGIC, 4) + char(OP_HELLO) + char(t.size()) + t; }
 // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] A socket this client dialled for an API path whose Role the
 // program named: under the frame from its first byte, and greeted, so both directions are keyed before the HELLO.
-void under_the_frame(int fd, const std::string& api, const std::string& far) {
+// (the name is far_end: "far" is a macro in the Windows headers, and the Windows build of this file stopped compiling on it)
+void under_the_frame(int fd, const std::string& api, const std::string& far_end) {
     auto& h = socket_under::hooks();
     if (!h.dialled) return;
-    const std::string why = h.dialled(fd, api, far);
-    if (!why.empty()) throw frogram::Refused("the memory at " + far + " did not take this connection under the frame: " + why);
+    const std::string why = h.dialled(fd, api, far_end);
+    if (!why.empty()) throw frogram::Refused("the memory at " + far_end + " did not take this connection under the frame: " + why);
 }
 
 std::string urlenc(const std::string& s) {

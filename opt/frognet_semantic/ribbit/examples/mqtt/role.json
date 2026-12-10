@@ -1,6 +1,6 @@
 {
  "role": "mqtt",
- "name": "MQTT (Mosquitto on FrogNet memory)",
+ "name": "MQTT",
  "build": "ROLE-VERSION",
  "rams": {"general": {"host": "mqtt-host"}},
  "ports": {"general": 8802, "mqtt": 1883},
