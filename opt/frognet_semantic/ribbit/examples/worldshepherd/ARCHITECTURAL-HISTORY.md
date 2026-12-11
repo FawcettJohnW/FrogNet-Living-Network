@@ -504,6 +504,8 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
 - **Recognise it.** If the object is keeping track of what it did — a submitted flag, an uncertain state, a thing it
   is waiting for — you are back in the message model. A value does not remember. It is either there to be read or it
   is produced, and its identity is what makes producing it safe to repeat.
+- **Built.** 0.32, 11 December 2026, `[A_JOB_IS_ITS_VALUE_V1]`: the job in `worldshepherd_ram.cpp`, `ribbit_job.py`, and
+  the contract in `JOB-INTERFACE.md`.
 
 ## Not determined
 

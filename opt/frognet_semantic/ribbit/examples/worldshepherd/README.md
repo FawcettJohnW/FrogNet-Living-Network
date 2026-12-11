@@ -9,6 +9,10 @@ A ticket is an object in that memory. From its creation until it is assigned it 
 unassigned tickets. A machine that wants work asks for the next available ticket and is given one or told there is
 none. Nobody asks for a ticket that is taken. Each machine sets how fast it sends from how long its own calls take.
 
+Build 0.32 (11 December 2026) adds the Role's second object, the job: a value produced outside the memory, at a
+provider. A worker asks the job for its value. A provider's adapter writes what it has seen at the provider, and the
+job takes its value from that. `JOB-INTERFACE.md` is the contract.
+
 Build 0.28 (4 December 2026): every session to the RAM is sealed, under WorldShepherd's own cipher and key (DESIGN.md,
 "Every session to the RAM is under the Role's channel"). The largest run, on 0.27: 2,000,000 tickets, seven claimant
 machines in Seattle and New York, each won exactly once (`RESULTS.md`).
@@ -19,6 +23,7 @@ machines in Seattle and New York, each won exactly once (`RESULTS.md`).
 | `ARCHITECTURAL-HISTORY.md` | why it is built this way: each thing that was done, right or wrong, and the rule that came of it. Written for a reader with no prior knowledge |
 | `WHAT-CHANGED-FROM-SARA.md` | each difference from SARA's own stores, and why |
 | `RESULTS.md` | what was measured, on real machines and in the simulator |
+| `JOB-INTERFACE.md` | the job: its identity, id and tag, its tuples, its one operation, what a held read of it returns, what a provider's adapter does. Stands alone |
 | `ACCEPTANCE.md` | the acceptance study: what was injected, what was measured, what is open |
 | `node/NODE.md` | installing and running it on FrogNet nodes |
 | `AUDIT-NO-HIDDEN-MESSAGING.md` | the review of this code for messaging, locks and copies hidden under the memory |
@@ -28,6 +33,7 @@ machines in Seattle and New York, each won exactly once (`RESULTS.md`).
 | `role.json` | the Role's definition: its RAM, its RAM host, the tuple families it sets and their default policy, its installer |
 | `worldshepherd_ram.cpp` | `worldshepherd-ram`, the Role's RAM host: the tickets, each an object; the operations `issue`, `next`, `claim`, `again`, `status` |
 | `ribbit_claim_store.py` | `RibbitClaimStore`, a `SharedClaimStore`: what a creator and a claimant use. One session, many calls in flight, its own pacing, and what it does when the memory moves |
+| `ribbit_job.py` | the job, for a holder (`Jobs`) and for a provider's adapter (`Adapter`); `job_id` and `job_tag` |
 | `ticket_sql.py` | Brandon's `PostgresClaimStore`, unmodified, with no PostgreSQL: its four SQL calls done on the same tickets |
 | `sara_ui.py` | SARA's browser page `/ui` for the memory: the tickets as they stand, as a held read |
 | `admin/role.js` | WorldShepherd's panels in the Admin app (Participants, Tickets); the app itself is `opt/fdf/src/role-admin` |
@@ -37,6 +43,7 @@ machines in Seattle and New York, each won exactly once (`RESULTS.md`).
 | `harness/scenario_from_logs.py`, `harness/replay_scenario.py` | the `[WS-RECORD]` lines of every machine's log into what happened, in order, and into a scenario; the scenario run again on one machine |
 | `harness/test_the_ram_moves_during_a_run.py` | held tickets said again a lot at a time through a memory that answers late; a claimant the go does not name sits out |
 | `harness/test_copies_kept_by_two_threads.py` | four threads keeping and letting go of ticket copies past their expiry |
+| `harness/test_a_job_is_its_value.py` | the job: 11 checks on one RAM host, and two more with Brandon's offline provider workbench (`--workbench DIR`) |
 | `harness/test_*.py` | one rule each: a session ended, a candidate is a machine that is up, many threads on one session, and others |
 | `harness/acceptance_sara.py`, `../../../simulation/worldshepherd_acceptance.py` | the acceptance study |
 | `../../../simulation/worldshepherd_slow_tier.py` | the simulator tier: the race with every SARA on its own shaped link, against the Postgres store |
@@ -112,6 +119,15 @@ Every SARA is a process on its own shaped link (LAN 0.5 ms; WAN 50 ms each way).
 `PostgresClaimStore` on the memory. With `WS_PG_DSN="host=... dbname=... user=... password=..."` in the environment
 it also runs his store on that PostgreSQL as the control (`pip install psycopg2-binary`). `--ramp` raises the number
 of claims in flight until a store breaks or the limit is reached.
+
+## Test 5: the job (no node needed, about 15 s)
+
+    python3 harness/test_a_job_is_its_value.py [--workbench DIR] [--say]
+
+It starts its own `worldshepherd-ram` and prints one line a check and `ALL PASS`. `DIR` is Brandon's offline provider
+workbench, unpacked and unmodified; with it, checks 12 and 13 run his mock provider behind an adapter and give the
+provider's ledger to his checker. `--say` prints one job's identity, id and tag and the held read of it before and
+after its value is there.
 
 ## The browser page
 

@@ -54,8 +54,8 @@ RAM, or gives it back to the calculation.
 Since `role-admin-2026-12-06-r9` it has four tabs.
 
 - **General**: the configuration, and every machine and its answer.
-- **Channel and RAM**: where the RAM is served and Change RAM host; the protocol, sealing, cipher and a new key; and the tuple families WorldShepherd sets -- `worldshepherd.unassigned`, a ticket nobody has been assigned -- and
-  for each what a write does when no claimant holds a read on it at that moment: *No action* (a write like any other;
+- **Channel and RAM**: where the RAM is served and Change RAM host; the protocol, sealing, cipher and a new key; and the tuple families WorldShepherd sets -- `worldshepherd.unassigned`, a ticket nobody has been assigned, and `worldshepherd.job`, a job asked for whose value is not there -- and
+  for each what a write does when nobody holds a read on it at that moment: *No action* (a write like any other;
   the default for a family), *Hold for first available* (written and counted as waiting; what tickets are set to),
   *Drop if none available* (not created, and its creator is told so), *Error if none available* (creating it fails).
   Apply sends the choice to every machine; "In force at the RAM host" shows when the RAM host has it. The memory is kept.
