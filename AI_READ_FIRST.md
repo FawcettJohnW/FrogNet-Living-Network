@@ -1452,9 +1452,11 @@ the RAM manager, the next item or null).
 outside provider, anything a program must go and get -- is an object named by its own identity, and a holder asks it
 for its value. WorldShepherd's job is the worked example (`ribbit/examples/worldshepherd/DESIGN.md`, "A job";
 `JOB-INTERFACE.md` is its contract; `ARCHITECTURAL-HISTORY.md` entry 33 is the rule and the message-shaped build that
-was taken out). The handle the outside party uses is derived from the identity before anything runs. The object's own
-tuple says it is to be produced (a named family, like `unassigned`); the outside party's adapter writes what it saw
-in its own tuple; the object takes its value from that and writes it once. An empty read is "not observed", never
+was taken out). The handle the outside party uses is derived from the identity before anything runs. Its identity is its own
+data, the JSON its tuple points to; the Role names no field of it. The object's own tuple says it is to be produced
+(a named family, like `unassigned`); the outside party's adapter writes what it saw in its own tuple, in a family
+that is about that one object; the object holds its own read on that family, takes its value from it and writes it
+once. Do not call the object from the write path. An empty read is "not observed", never
 "no such thing". Do not give the object a submitted flag, an uncertain state, an acknowledgement or a retry rule:
 recovery is another holder asking the same object the same question.
 

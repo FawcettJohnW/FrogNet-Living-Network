@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.33, 11 December 2026)
+# WorldShepherd SARA on the memory: the design (0.34, 11 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -242,7 +242,7 @@ Measured between three simulated machines (`simulation/role_port_tier.py`, check
 controller and two claimants on Seattle5 over the wire and sealed, one claimant on New-York-1; 20,000 tickets, each
 won once, registered 3,293 a second and claimed 12,018 a second.
 
-## A job: a value produced outside the memory (0.33, 11 Dec 2026) [A_JOB_IS_ITS_VALUE_V1]
+## A job: a value produced outside the memory (0.34, 11 Dec 2026) [A_JOB_IS_ITS_VALUE_V1]
 
 The Role's second object. A job is one run of one circuit at an outside provider (Brandon Davis's hybrid quantum
 jobs). The rule it is built to is `ARCHITECTURAL-HISTORY.md` entry 33. `JOB-INTERFACE.md` is the contract, written to
@@ -250,9 +250,9 @@ stand alone for whoever builds a provider's adapter.
 
 ```mermaid
 flowchart LR
-  H[a holder: ribbit_job.Jobs] -- "op=job (asks the job for its value)" --> J[the job, an object in worldshepherd-ram]
+  H[a holder: ribbit_job.Job] -- "op=job (asks the job for its value)" --> J[the job, an object in worldshepherd-ram]
   J -- "(worldshepherd, job, id): to be produced" --> A[the provider's adapter: ribbit_job.Adapter]
-  A -- "(worldshepherd, provider.adapter, tag): what it saw at the provider" --> J
+  A -- "(provider, tag, adapter): what it saw at the provider; the job holds its own read on (provider, tag)" --> J
   J -- "(jobmanager, id, value)" --> H
   A <--> P[(the provider)]
 ```
@@ -261,7 +261,7 @@ flowchart LR
 |---|---|---|---|
 | the job: its identity and its value | the job | one record in `worldshepherd-ram`, found by its tag; its identity and its value are each set once by one compare-and-swap | `op=job` |
 | a job to be produced | the job | `(worldshepherd, job, <id>)`, whose value is the identity and nothing else, from when it is asked for and has no value until it has one | a provider's adapter, by a read held on the family |
-| what the provider shows under a tag | the adapter | `(worldshepherd, provider.<adapter>, <tag>)` `{"provider_id"[,"result","result_sha256"]}` | the job; anyone who wants to know whether the provider has the run |
+| what the provider shows under a tag | the adapter | `(provider, <tag>, <adapter>)` `{"provider_id"[,"result","result_sha256"]}` | the job, by a read it holds itself on `(provider, <its tag>)`; anyone who wants to know whether the provider has the run |
 | the job's value | the job | `(jobmanager, <id>, value)` `{"job","tag","identity","provider_id","result","result_sha256","by"}`, written once | a holder, by a read held on `(jobmanager, <id>)` |
 
 - **Identity** (`[A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1]`, John, 11 Dec 2026: "The identity of the job is the JSON data
@@ -276,19 +276,25 @@ flowchart LR
   same question of the same object.
 - **Not observed.** A read held on `(jobmanager, <id>)` that returns nothing says the value has not been observed. It
   never says the provider has no run.
-- **The value.** The job takes the first complete run an adapter writes under its tag. A complete
-  run written before the job was asked for in this memory is kept for it. The job keeps nothing else: no submission,
-  no state, no acknowledgement.
+- **The job's own read** (`[A_JOB_HOLDS_ITS_OWN_READ_V1]`). From when it is first asked and has no value, the job holds a
+  read on `(provider, <its tag>)`, on its own thread, asleep on that family's word: the memory's blocking read, the one
+  a session's held read uses. It reads the family from its start. It ends when the job has its value. A job that is
+  waiting is one thread asleep: 2,000 jobs waiting at once were 2,000 threads, all valued 1.65 s after their runs were
+  said complete, on a two-core machine.
+- **The value.** The job takes the first complete run it reads there. A complete
+  run written before the job was asked for in this memory is read like any other, because the read starts at the
+  start of the family. The job object keeps its identity and its value and nothing else: no submission, no state, no
+  acknowledgement, no list of what was said, no note that it wrote its tuple. Whether it is listed to be produced is
+  read from the memory.
 - **Submitting** is the adapter's, never the job's: it submits where the provider keys on the tag, or where it has
   established that no run exists.
-- **Another complete run under the tag**, with another provider id, changes nothing in the job. The RAM host counts
-  it (`other_complete_runs_under_a_tag`) and says both provider ids in its log. How many runs a provider accepted is
-  read from the provider's own ledger.
+- **Another complete run under the tag** changes nothing in the job. Every adapter's tuple stays in
+  `(provider, <tag>)` for anyone to read. How many runs a provider accepted is read from the provider's own ledger.
 - **When the memory moves.** A holder's held read ends and it asks the same job again where the memory is now. The
   adapter writes its own tuples again. Nothing else is brought forward.
 - **Who writes what** (`[THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]`). Only the job writes its two tuples. An adapter's
   tuple is written only by the session that owns the adapter's name, and a result whose digest is not its own is
-  refused.
+  refused. The write rule only says yes or no; it does not call the job.
 - **Tuple family.** `worldshepherd.job` is the Role's second named family (`role.json`), set to hold: a job asked for
   while no adapter is reading is kept for the first adapter back.
 

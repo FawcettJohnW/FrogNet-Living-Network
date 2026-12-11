@@ -512,6 +512,17 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
   (`[A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1]`) the job tuple's value is the identity, whatever JSON its asker gives; the
   id is derived from that JSON; and the Role reads no field of it. **Rule now:** an object's identity is its own data,
   as its owner wrote it. A Role that names the fields has put its own schema where the identity should be.
+- **What 0.32 and 0.33 also got wrong.** The rule above says the job reads what the adapter writes through a held read.
+  They did not hold one. The RAM host's write rule (`refuse_cell`) called the job when an adapter's tuple arrived,
+  before that write had landed; the job kept a list of what adapters had said before it was asked for; and it kept a
+  flag that it had written its own tuple. The first is a call dressed as a read, and the other two are the object
+  keeping track of what happened, which the rule forbids. In 0.34 (`[A_JOB_HOLDS_ITS_OWN_READ_V1]`) the adapter's tuple
+  is `(provider, <tag>, <adapter>)`, so one family is everything said about one job; the job holds its own read on
+  that family from its start, on its own thread; the list and the flag are gone, and whether the job's tuple is there
+  is read from the memory. On the Python side `Jobs(where).ask(identity)` became `Job(ram, identity)`, an object with
+  its id, tag and value. **Rule now:** if an object must learn of a change, give the change a family that is about
+  that object and let the object hold its read there. Do not call the object from the write path, and do not copy
+  into the object what the memory already holds.
 
 ## Not determined
 

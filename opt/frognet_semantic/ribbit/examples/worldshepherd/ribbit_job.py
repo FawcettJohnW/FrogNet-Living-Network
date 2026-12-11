@@ -20,20 +20,23 @@
 # The tuples, each written only by its owner:
 #     (worldshepherd, job, <id>)                    the identity, as it is
 #         the job's: a job asked for whose value is not there. A provider's adapter holds a read on this family.
-#     (worldshepherd, provider.<adapter>, <tag>)    {"provider_id"[,"result","result_sha256"]}
+#     (provider, <tag>, <adapter>)                  {"provider_id"[,"result","result_sha256"]}
 #         the adapter's: what it has seen at the provider under that tag. No result: the provider has the run.
-#         A result (text, with the SHA-256 of its bytes): the run is complete.
+#         A result (text, with the SHA-256 of its bytes): the run is complete. The job holds its own read on the
+#         family (provider, <its tag>).
 #     (jobmanager, <id>, value)                     {"job","tag","identity","provider_id","result","result_sha256","by"}
 #         the job's value, written once by the job.
 #
-# A holder:    Jobs(where).value(identity)                 the value; asked, and when it is not there, read held until it is
-#              Jobs(where).ask(identity)                   asked once: {"job","tag","value": the value or None}
-#              Jobs(where).held(job, wait_s)               one read held on (jobmanager, <job>): [] is "not observed"
+# A holder:    ram = Ram(where)                            one session to WorldShepherd's RAM
+#              job = Job(ram, identity)                    the job of that identity: job.id, job.tag, job.identity
+#              job.value()                                 its value; asked, and when it is not there, read held until it is
+#              job.ask()                                   asked once: its value or None
+#              job.held(wait_s)                            one read held on (jobmanager, <id>): [] is "not observed"
 # An adapter:  Adapter(where, name).to_be_produced()       each job to be produced, as it is asked for (a standing read)
 #              Adapter(where, name).says(tag, provider_id[, result])     its own tuple
 #
-# Jobs() and Adapter(name=...) are programs on a node: WorldShepherd's RAM is found where the network serves it now
-# (fdf_appram), and when it moves the holder asks the same job the same question where it is now. Jobs("HOST:PORT")
+# Ram() and Adapter(name=...) are programs on a node: WorldShepherd's RAM is found where the network serves it now
+# (fdf_appram), and when it moves the holder asks the same job the same question where it is now. Ram("HOST:PORT")
 # names one RAM host directly, for the simulator and the tests. A failure raises (ribbit.RibbitError names the RAM
 # manager, the call and the cause). There is no second way.
 import hashlib
@@ -45,11 +48,12 @@ import time
 
 import ribbit
 
-BUILD = "worldshepherd-job 0.33 2026-12-11b [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1]"
+BUILD = "worldshepherd-job 0.34 2026-12-11c [A_JOB_HOLDS_ITS_OWN_READ_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1]"
 APP, RAM = "worldshepherd", "general"
 API = "/FawcettInnovations.RINA.ram_interface.php"      # fdfram.API: the endpoint every app's RAM answers
 SERVICE = "worldshepherd"
 JOBS = "jobmanager"                                     # (jobmanager, <job id>, value): written by the job when its value is there
+PROVIDER = "provider"                                   # (provider, <tag>, <adapter>): what an adapter has seen at the provider under a tag
 
 
 def _whole_numbers(j):
@@ -86,7 +90,7 @@ def said(line):
     print("[WS-JOB] %s %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), line), file=sys.stderr, flush=True)
 
 
-class _OnTheMemory:
+class Ram:
     """One session to WorldShepherd's RAM, opened where the RAM is now."""
 
     def __init__(self, where=None):
@@ -112,55 +116,63 @@ class _OnTheMemory:
             said("%s: on WorldShepherd's RAM at %s" % (BUILD, where))
         return self.memory
 
-    def gone(self, why):
-        """the session ended under a call: the memory moved, or its RAM host ended. The next call opens where it is now."""
+    def gone(self, why, session=None):
+        """the session ended under a call: the memory moved, or its RAM host ended. The next call opens where it is now.
+        session: the one the call was made on (another thread may already have opened the next)."""
         said("the session to WorldShepherd's RAM ended (%s)" % why)
-        if self.memory is not None:
-            self.memory.close(); self.memory = None
+        m = self.memory
+        if m is not None and (session is None or session is m):
+            self.memory = None; m.close()
 
     def close(self):
         if self.memory is not None:
             self.memory.close(); self.memory = None
 
 
-class Jobs(_OnTheMemory):
-    """What a holder uses. A holder is whoever wants the job's value: the worker that first asked, or any other."""
+class Job:
+    """A job, for a holder. A holder is whoever wants the job's value: the worker that first asked, or any other.
+    The job is its identity: two Job objects of the same identity, in one program or two, are the same job."""
 
-    def ask(self, identity):
-        """The job of that identity is asked for its value, once: {"job": its id, "tag": its tag, "value": its value, or None}.
-        None: it is not there, and the job's tuple in (worldshepherd, job) says it is to be produced."""
-        m = self.session()
-        r = m.call("POST", m.api + "?op=job", canonical(identity))
-        if not r.get("ok"):
-            raise ribbit.RibbitError("%s op=job refused: %s" % (m.where, r))
-        return {"job": r["job"], "tag": r["tag"], "value": r["value"]}
+    def __init__(self, ram, identity):
+        self.ram, self.identity = ram, json.loads(canonical(identity))
+        self.id = job_id(self.identity)
+        self.tag = job_tag(self.id)
 
-    def held(self, job, wait_s=ribbit.HOLD_S):
-        """One read held on (jobmanager, <job>) until something is written there, at most wait_s: the job's value
+    def ask(self):
+        """The job is asked for its value, once: its value, or None -- it is not there, the job's tuple in
+        (worldshepherd, job) says it is to be produced, and the job holds its read on what adapters say of it."""
+        m = self.ram.session()
+        r = m.call("POST", m.api + "?op=job", canonical(self.identity))
+        if not r.get("ok") or r.get("job") != self.id or r.get("tag") != self.tag:
+            raise ribbit.RibbitError("%s op=job for job %s (tag %s) answered %s" % (m.where, self.id, self.tag, r))
+        return r["value"]
+
+    def held(self, wait_s=ribbit.HOLD_S):
+        """One read held on (jobmanager, <id>) until something is written there, at most wait_s: the job's value
         tuple in a list, or [] -- not observed. [] says nothing about whether the provider has a run."""
-        return self.session().read(JOBS, job, "", after=0, wait_s=wait_s)
+        return self.ram.session().read(JOBS, self.id, "", after=0, wait_s=wait_s)
 
-    def value(self, identity):
+    def value(self):
         """The job's value. Asked; when it is not there, a read is held on it until it is. When the memory moves
         under the read, the same job is asked the same question where the memory is now: that is all recovery is."""
         while True:
+            m = None
             try:
-                asked = self.ask(identity)
-                if asked["value"] is not None:
-                    return asked["value"]
-                while True:
-                    cells = self.held(asked["job"])
-                    if cells:
-                        return cells[-1]["bag"]
+                m = self.ram.session()
+                v = self.ask()
+                while v is None:
+                    cells = self.held()
+                    if cells: v = cells[-1]["bag"]
+                return v
             except ribbit.RibbitError as e:
-                if self.memory is None:                  # it could not be opened where it is said to be: that is the failure
+                if m is None:                            # it could not be opened where it is said to be: that is the failure
                     raise
-                self.gone(str(e))
+                self.ram.gone(str(e), m)
 
 
-class Adapter(_OnTheMemory):
+class Adapter(Ram):
     """What a provider's adapter uses. <who> is its name and a random token made when it opens; only its session
-    writes (worldshepherd, provider.<who>)."""
+    writes (provider, <tag>, <who>)."""
 
     def __init__(self, where=None, name="adapter"):
         super().__init__(where)
@@ -183,8 +195,8 @@ class Adapter(_OnTheMemory):
         if result is not None:
             bag["result"] = result
             bag["result_sha256"] = hashlib.sha256(result.encode("utf-8")).hexdigest()
-        return self.session().write_landed(SERVICE, "provider." + self.who, tag, bag)
+        return self.session().write_landed(PROVIDER, tag, self.who, bag)
 
-    def gone(self, why):
+    def gone(self, why, session=None):
         self.standing = None
-        super().gone(why)
+        super().gone(why, session)

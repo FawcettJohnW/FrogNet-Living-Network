@@ -9,7 +9,7 @@ A ticket is an object in that memory. From its creation until it is assigned it 
 unassigned tickets. A machine that wants work asks for the next available ticket and is given one or told there is
 none. Nobody asks for a ticket that is taken. Each machine sets how fast it sends from how long its own calls take.
 
-Builds 0.32 and 0.33 (11 December 2026) add the Role's second object, the job: a value produced outside the memory, at a
+Builds 0.32 to 0.34 (11 December 2026) add the Role's second object, the job: a value produced outside the memory, at a
 provider. Its identity is the JSON data its job tuple points to. A worker asks the job for its value. A provider's adapter writes what it has seen at the provider, and the
 job takes its value from that. `JOB-INTERFACE.md` is the contract.
 
@@ -33,7 +33,7 @@ machines in Seattle and New York, each won exactly once (`RESULTS.md`).
 | `role.json` | the Role's definition: its RAM, its RAM host, the tuple families it sets and their default policy, its installer |
 | `worldshepherd_ram.cpp` | `worldshepherd-ram`, the Role's RAM host: the tickets, each an object; the operations `issue`, `next`, `claim`, `again`, `status` |
 | `ribbit_claim_store.py` | `RibbitClaimStore`, a `SharedClaimStore`: what a creator and a claimant use. One session, many calls in flight, its own pacing, and what it does when the memory moves |
-| `ribbit_job.py` | the job, for a holder (`Jobs`) and for a provider's adapter (`Adapter`); `job_id` and `job_tag` |
+| `ribbit_job.py` | the job, for a holder (`Job`, on a `Ram`) and for a provider's adapter (`Adapter`); `canonical`, `job_id` and `job_tag` |
 | `ticket_sql.py` | Brandon's `PostgresClaimStore`, unmodified, with no PostgreSQL: its four SQL calls done on the same tickets |
 | `sara_ui.py` | SARA's browser page `/ui` for the memory: the tickets as they stand, as a held read |
 | `admin/role.js` | WorldShepherd's panels in the Admin app (Participants, Tickets); the app itself is `opt/fdf/src/role-admin` |

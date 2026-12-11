@@ -1,4 +1,4 @@
-# WorldShepherd on FrogNet: the job interface (0.33, 11 December 2026)
+# WorldShepherd on FrogNet: the job interface (0.34, 11 December 2026)
 
 This page is the whole contract between a job in FrogNet's shared memory and a provider adapter outside it. It is
 written for Brandon Ray Davis's offline provider workbench (v2), and it stands on its own. The code is
@@ -23,7 +23,8 @@ written for Brandon Ray Davis's offline provider workbench (v2), and it stands o
 
 A job is a value named by its own identity. A holder asks the job for its value: the value is there, or it is not.
 When it is not there, the job's own tuple says it is to be produced, and the adapter reads that. The adapter writes
-what it has seen at the provider in its own tuple, and the job takes its value from that. The job keeps no
+what it has seen at the provider in its own tuple. The job holds its own read on those tuples and takes its value
+from the first complete run it reads. The job keeps no
 submission record, no state and no acknowledgement, so there is nothing for a replacement worker to interpret:
 it asks the same job the same question.
 
@@ -81,11 +82,13 @@ Its canonical text, on one line:
 | tuple | owner | value | there |
 |---|---|---|---|
 | `(worldshepherd, job, <job ID>)` | the job | the identity, and nothing else | from when the job is asked for its value and the value is not there, until the value is there |
-| `(worldshepherd, provider.<adapter>, <tag>)` | the adapter | `{"provider_id"}`, and for a complete run also `"result"` and `"result_sha256"` | when the adapter writes it |
+| `(provider, <tag>, <adapter>)` | the adapter | `{"provider_id"}`, and for a complete run also `"result"` and `"result_sha256"` | when the adapter writes it |
 | `(jobmanager, <job ID>, value)` | the job | `{"job","tag","identity","provider_id","result","result_sha256","by"}` | once the job has its value; written once |
 
-- `<adapter>` is the adapter's name in the memory. It belongs to the adapter's session, and a write to
-  `provider.<adapter>` from any other session is refused.
+- `<adapter>` is the adapter's name in the memory. It belongs to the adapter's session, and a write under that name
+  from any other session is refused.
+- The family `(provider, <tag>)` is everything every adapter has said about one job. The job holds its read on that
+  family from when it is first asked for until it has its value. Anyone else may read it too.
 - `result` is text. `result_sha256` is the SHA-256 of its UTF-8 bytes. A tuple whose `result_sha256` is not the
   digest of its `result` is refused.
 - `by` is the adapter whose tuple the job took its value from.
@@ -100,7 +103,7 @@ One call on the caller's session. The caller needs no name and owns nothing.
 The body of the call is the identity itself.
 
 `value` is the object in the job's value tuple, or `null` when the value is not there. The first ask that finds no
-value writes the job's tuple in `(worldshepherd, job)`. Asking again, by the same holder or another, is the same
+value writes the job's tuple in `(worldshepherd, job)` and starts the job's own read on `(provider, <tag>)`. Asking again, by the same holder or another, is the same
 question of the same object and writes nothing more.
 
 ## The held read
@@ -133,7 +136,7 @@ strength of it.
        "provider_id": "provider-run-1",
        "result": "fixture-shot-counts:00=32;11=32",
        "result_sha256": "552182dab9aef59e2d1423b84b9ebcc585c6671d5859b230bb24a9a6902f149b",
-       "by": "fixture-f6e6daae"
+       "by": "fixture-1c0c5e0d"
       }
      }
     ]
@@ -153,10 +156,10 @@ value. `by` ends in a random token made when the adapter opened, so it differs f
    where it has established that no run exists (the fenced-absence mode). It never submits because a lookup was empty
    (the weak-lookup mode holds).
 
-The job takes as its value the first complete run written under its tag. The tag is derived from the whole
-identity, so a run under the tag is a run of that job. A later complete run under the same tag with another provider ID changes
-nothing in the job; the manager counts it (`other_complete_runs_under_a_tag` in its statistics) and names both
-provider IDs in its log. The job's value says which run the job has. It does not say how many runs the provider
+The job takes as its value the first complete run it reads in `(provider, <tag>)`. The tag is derived from the whole
+identity, so a run under the tag is a run of that job. A later complete run under the same tag changes nothing in
+the job. Every adapter's tuple stays in `(provider, <tag>)`, so anyone can read all of them. The job's value says
+which run the job has. It does not say how many runs the provider
 accepted. That count comes from the provider's own ledger, which is what the workbench's checker reads.
 
 ## When the memory is replaced
@@ -164,8 +167,9 @@ accepted. That count comes from the provider's own ledger, which is what the wor
 The memory can move to another machine, and the new memory starts empty. Each participant then says its own again:
 
 - A holder's held read ends. It asks the same job again in the new memory, which writes the job's tuple there.
-- The adapter writes its own tuples again, or looks the tag up at the provider again. Either order works: a complete
-  run written before anybody asks is kept, and the job has its value when it is first asked.
+- The adapter writes its own tuples again, or looks the tag up at the provider again. Either order works: the job's
+  read starts at the beginning of its family, so a complete run written before anybody asks is read when the job is
+  first asked.
 
 Nothing else is restored, and no worker needs to know what another worker did.
 
@@ -189,15 +193,16 @@ From Python, with `worldshepherd-ram --listen 127.0.0.1:PORT --api /FawcettInnov
 running and `PYTHONPATH` naming this directory and its `lib`:
 
     import ribbit_job as J
-    holder  = J.Jobs("127.0.0.1:PORT")
+    ram     = J.Ram("127.0.0.1:PORT")
+    job     = J.Job(ram, identity)                   # job.id, job.tag
     adapter = J.Adapter("127.0.0.1:PORT", "fixture")
 
-    asked = holder.ask(identity)                     # {"job", "tag", "value": None}
-    holder.held(asked["job"], wait_s=1)              # []  -- not observed
+    job.ask()                                        # None: its value is not there
+    job.held(wait_s=1)                               # []  -- not observed
     adapter.to_be_produced(wait_s=5)                 # [{"job", "tag", "identity"}]
-    adapter.says(asked["tag"], provider_id)          # the provider has the run
-    adapter.says(asked["tag"], provider_id, result)  # the run is complete
-    holder.value(identity)                           # the value; held until it is there
+    adapter.says(job.tag, provider_id)               # the provider has the run
+    adapter.says(job.tag, provider_id, result)       # the run is complete
+    job.value()                                      # the value; held until it is there
 
 The binding from the workbench's `Observation` to the adapter's tuple is the function `observe` in the test: a
 `queued` or `running` observation is written with its provider ID, a `done` observation with its result, and
