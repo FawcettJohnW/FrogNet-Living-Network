@@ -1448,6 +1448,16 @@ over each item (0.20 did: the far machines made 400,000 refused claims). The wor
 trigger that something is there, and it asks the manager for the next one (`op=next`: one first-in-first-out list in
 the RAM manager, the next item or null).
 
+`[A_JOB_IS_ITS_VALUE_V1]` (11 Dec 2026, WorldShepherd 0.32). A value that is produced outside the memory -- a run at an
+outside provider, anything a program must go and get -- is an object named by its own identity, and a holder asks it
+for its value. WorldShepherd's job is the worked example (`ribbit/examples/worldshepherd/DESIGN.md`, "A job";
+`JOB-INTERFACE.md` is its contract; `ARCHITECTURAL-HISTORY.md` entry 33 is the rule and the message-shaped build that
+was taken out). The handle the outside party uses is derived from the identity before anything runs. The object's own
+tuple says it is to be produced (a named family, like `unassigned`); the outside party's adapter writes what it saw
+in its own tuple; the object takes its value from that and writes it once. An empty read is "not observed", never
+"no such thing". Do not give the object a submitted flag, an uncertain state, an acknowledgement or a retry rule:
+recovery is another holder asking the same object the same question.
+
 The Admin app of any Role (`opt/fdf/src/role-admin`, 2 Dec 2026) has three tabs: Config, Tuple Config, Metrics. A
 Role's layer shows a family of its own service by `RA.follow(variable)`: the core holds a read on it as it does on the
 stats. A program that wants its state seen writes it in its own cell and the page reads it there; nothing asks the
