@@ -77,10 +77,15 @@
 //       session arrives from: on a FrogNet network that is the node's own address, which the network admitted by key.
 //       The only cell a SARA writes itself is (worldshepherd, sara, <who>): it is here; it goes with its session.
 //
+// [A_JOB_IS_ITS_VALUE_V1] (11 Dec 2026; the rule is ARCHITECTURAL-HISTORY.md entry 33.) The second object of this Role: a
+// job whose value is produced outside the memory, at a provider (Brandon Davis's hybrid quantum jobs). It is below,
+// after the ticket: its identity, its id and its tag, its three tuples and its one operation, op=job.
+//
 //     worldshepherd-ram [--listen HOST:PORT] [--api PATH]      PATH: the endpoint fdf-app's clients use (fdfram.API)
 #include "ram_host.hpp"
 #include "ram_memory.hpp"
 #include "frogram.hpp"
+#include <openssl/sha.h>
 #include <sys/resource.h>
 #include <unistd.h>
 #include <atomic>
@@ -91,7 +96,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.31 2026-12-06c [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.32 2026-12-11a [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -432,6 +437,139 @@ void Ticket::count_authorized() { g_authorized.fetch_add(1, std::memory_order_re
 static long rss_mb() { long pages = 0, res = 0; if (FILE* f = fopen("/proc/self/statm", "r")) { if (fscanf(f, "%ld %ld", &pages, &res) != 2) res = 0; fclose(f); } return res * sysconf(_SC_PAGESIZE) / (1024 * 1024); }
 static long cpu_s() { struct rusage u; if (getrusage(RUSAGE_SELF, &u) != 0) return 0; return long(u.ru_utime.tv_sec + u.ru_stime.tv_sec); }
 
+// ---- the job: [A_JOB_IS_ITS_VALUE_V1] -------------------------------------------------------------------------------
+// (ARCHITECTURAL-HISTORY.md entry 33, 7 to 8 Dec 2026: "The job is a value named by its own identity." "Ask the job for
+// its value: if it is there you get it, and if it is not, producing it -- running the circuit at the provider,
+// addressed by the job's own identity -- is the job's own behaviour." "There is no acknowledgement. The handle the
+// provider would return is derived from the identity before anything runs, and 'the provider has it' is a change the
+// provider's adapter writes and the job reads through a held read." "An empty read is 'not observed', never 'no job'."
+// "If the object is keeping track of what it did -- a submitted flag, an uncertain state, a thing it is waiting for --
+// you are back in the message model.")
+//
+// A job is an object in this memory, as a ticket is. Its identity is what it is, and nothing else:
+//     scope     where it runs at the provider (the provider's project and backend, as the provider's adapter names them)
+//     circuit   the SHA-256 of the circuit, 64 lowercase hex digits
+//     run       its asker's name for this run of that circuit there (the same circuit run again on purpose is another run)
+// From the identity, by anyone, before anything runs (lines joined by one "\n", UTF-8, digests in lowercase hex):
+//     its id    SHA-256 of  "worldshepherd.job.v1" \n scope \n circuit \n run
+//     its tag   SHA-256 of  "worldshepherd.tag.v1" \n id        what the provider's adapter labels the run with at the provider
+// There is one job object for an identity, found by its tag. It keeps two words, each set once by one compare-and-swap:
+// its identity, and its value. It keeps nothing about what was done: no submission, no state, no acknowledgement.
+//
+// Its tuples, each in its owner's own space:
+//     (worldshepherd, job, <id>)               {"job","tag","scope","circuit","run"}
+//         the job's: there from when it is asked for its value and the value is not there, until the value is there.
+//         A provider's adapter holds a read on this family: a tuple here is a job to be produced.
+//     (worldshepherd, provider.<adapter>, <tag>)   {"provider_id","circuit"[,"result","result_sha256"]}
+//         the adapter's own (only the session that owns <adapter> writes it): what it has seen at the provider under
+//         that tag. With no result: the provider has the run. With a result: the run is complete. "result" is text;
+//         "result_sha256" is the SHA-256 of its bytes, and a tuple whose digest is not its result's is refused.
+//     (jobmanager, <id>, value)                {"job","tag","scope","circuit","run","provider_id","result","result_sha256","by"}
+//         the job's value, written once by the job: the first complete run of its circuit said under its tag.
+//         A read held on (jobmanager, <id>) is how a holder reads it: no tuple there is "not observed".
+//
+// The one operation, a call on the caller's session. The caller is nothing: not an owner, not a holder of record.
+//     op=job {"scope","circuit","run"} -> {"job","tag","value": the value tuple's bag, or null}
+// Asking again is the same question of the same object, from the same holder or another one, in this memory or in one
+// that replaced it. What the adapter does about a job to be produced (look the tag up at the provider; submit only
+// where the provider keys on the tag or the adapter has established that no run exists) is the adapter's, not the job's.
+static const std::string JOBS = "jobmanager";             // (jobmanager, <job id>, value): written by the job when its value is there
+static std::atomic<uint64_t> g_job_calls{0}, g_jobs{0}, g_job_values{0}, g_other_runs{0}, g_jobs_dropped{0};
+static std::string sha256_hex(const std::string& text) {
+    unsigned char d[SHA256_DIGEST_LENGTH]; SHA256(reinterpret_cast<const unsigned char*>(text.data()), text.size(), d);
+    static const char* const H = "0123456789abcdef"; std::string out(2 * SHA256_DIGEST_LENGTH, '0');
+    for (int k = 0; k < SHA256_DIGEST_LENGTH; ++k) { out[2 * k] = H[d[k] >> 4]; out[2 * k + 1] = H[d[k] & 15]; }
+    return out;
+}
+static bool is_digest(const Json& j) {
+    if (j.type != Json::Str || j.s.size() != 64) return false;
+    for (char c : j.s) if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    return true;
+}
+static bool is_a_line(const Json& j) { return j.type == Json::Str && !j.s.empty() && j.s.find('\n') == std::string::npos; }
+
+struct Identity { const std::string job, scope, circuit, run; };
+// a complete run an adapter said under a tag: the adapter, the provider's id for the run, its circuit, its result
+struct Run { const std::string by, provider_id, circuit, result, result_sha256; Run* next = nullptr; };
+
+class Job {
+public:
+    const std::string id; Job* next = nullptr;                    // id: its tag, what it is found by here and at the provider
+    explicit Job(const std::string& tag) : id(tag) {}
+    static std::string id_of(const std::string& scope, const std::string& circuit, const std::string& run) { return sha256_hex("worldshepherd.job.v1\n" + scope + "\n" + circuit + "\n" + run); }
+    static std::string tag_of(const std::string& job) { return sha256_hex("worldshepherd.tag.v1\n" + job); }
+    static Job& named(const std::string& tag);                    // the job of that tag, made if it was not there
+
+    // Asked for its value. `mine`: its identity as this call says it. `is`: its identity as it stands. The value, or
+    // nullptr: it is not there, and the job's tuple says it is to be produced.
+    const Run* asked(const Identity* mine, const Identity*& is) {
+        const Identity* was = nullptr;
+        if (is_.compare_exchange_strong(was, mine, std::memory_order_acq_rel)) { was = mine; g_jobs.fetch_add(1, std::memory_order_relaxed); said("job " + mine->job + " (tag " + id + ") is in this memory: scope " + mine->scope + ", circuit " + mine->circuit + ", run " + mine->run); }
+        else delete mine;
+        is = was;
+        if (!value_.load(std::memory_order_acquire)) {            // said before its identity was here: the first made (the last on the list)
+            const Run* first = nullptr;
+            for (const Run* r = said_.load(std::memory_order_acquire); r; r = r->next) if (r->circuit == is->circuit) first = r;
+            if (first) is_now(*is, first);
+        }
+        if (!value_.load(std::memory_order_acquire)) to_be_produced(*is);
+        return value_.load(std::memory_order_acquire);
+    }
+    // An adapter said a complete run under this job's tag. The job's from then on.
+    void a_run_is_complete(Run* r) {
+        Run* head = said_.load(std::memory_order_acquire);
+        do { r->next = head; } while (!said_.compare_exchange_weak(head, r, std::memory_order_acq_rel));
+        const Identity* is = is_.load(std::memory_order_acquire); // made since: that call may not have seen this run
+        if (!is) { said("a complete run under tag " + id + " (provider id " + r->provider_id + ", said by " + r->by + "): its job has not been asked for in this memory; kept for it"); return; }
+        if (r->circuit != is->circuit) { said("a complete run under tag " + id + " (provider id " + r->provider_id + ", said by " + r->by + ") is of circuit " + r->circuit + "; job " + is->job + " is circuit " + is->circuit + ": not its value"); return; }
+        is_now(*is, r);
+    }
+    static std::string bag(const Identity& is, const std::string& tag, const Run& v) {
+        return "{\"job\":" + Json::quote(is.job) + ",\"tag\":" + Json::quote(tag) + ",\"scope\":" + Json::quote(is.scope) + ",\"circuit\":" + Json::quote(is.circuit) + ",\"run\":" + Json::quote(is.run)
+             + ",\"provider_id\":" + Json::quote(v.provider_id) + ",\"result\":" + Json::quote(v.result) + ",\"result_sha256\":" + Json::quote(v.result_sha256) + ",\"by\":" + Json::quote(v.by) + "}";
+    }
+private:
+    std::atomic<const Identity*> is_{nullptr};
+    std::atomic<const Run*> value_{nullptr};
+    std::atomic<Run*> said_{nullptr};
+    std::atomic<bool> listed_{false};
+    std::atomic<uint64_t> cell_{0};                               // its tuple in (worldshepherd, job), while it is there
+    // Its value is this run, if it had none. Written in its own space once, by the call that made it so.
+    void is_now(const Identity& is, const Run* v) {
+        const Run* had = nullptr;
+        if (!value_.compare_exchange_strong(had, v, std::memory_order_acq_rel)) {
+            if (had->provider_id != v->provider_id) {             // counted and said, and nothing else: the job has its value
+                g_other_runs.fetch_add(1, std::memory_order_relaxed);
+                said("job " + is.job + " (tag " + id + ") has its value from provider id " + had->provider_id + " (said by " + had->by + "); " + v->by + " says another complete run under the same tag, provider id " + v->provider_id);
+            }
+            return;
+        }
+        g_job_values.fetch_add(1, std::memory_order_relaxed);
+        not_to_be_produced();
+        ramm::WritingFor mine(0, ramm::LINGER_STAYS); ramm::WrittenAsItWas whoever_reads;
+        MEM().write(JOBS, is.job, "value", bag(is, id, *v), now_s());
+        said("job " + is.job + " (tag " + id + ") has its value: provider id " + v->provider_id + ", result " + v->result_sha256 + ", said by " + v->by);
+    }
+    // [WHEN_NO_READER_V1] (worldshepherd, job) is a family the Role names: with no adapter holding a read on it, the
+    // tuple is held for the first adapter back (the default), or not written (drop: the next ask writes it).
+    void to_be_produced(const Identity& is) {
+        if (listed_.exchange(true, std::memory_order_acq_rel)) return;
+        uint64_t at;
+        {   ramm::WritingFor mine(0, ramm::LINGER_STAYS);
+            at = MEM().write(SVC, "job", is.job, "{\"job\":" + Json::quote(is.job) + ",\"tag\":" + Json::quote(id) + ",\"scope\":" + Json::quote(is.scope) + ",\"circuit\":" + Json::quote(is.circuit)
+                             + ",\"run\":" + Json::quote(is.run) + "}", now_s()); }
+        if (!at) { g_jobs_dropped.fetch_add(1, std::memory_order_relaxed); listed_.store(false, std::memory_order_release); return; }
+        cell_.store(at, std::memory_order_release);
+        if (value_.load(std::memory_order_acquire)) not_to_be_produced();   // its value arrived while its tuple was being written
+    }
+    void not_to_be_produced() {
+        const uint64_t was = cell_.exchange(0, std::memory_order_acq_rel);
+        if (was) MEM().remove(SVC, "job", was, true);
+    }
+};
+static Table<std::string, Job> g_jobs_by_tag;
+Job& Job::named(const std::string& tag) { return *g_jobs_by_tag.find_or_add(tag, [&] { return new Job(tag); }); }
+
 class WorldShepherdRam : public ribbit::RamHost {
 public:
     std::string vendor_id() const override { return "worldshepherd"; }
@@ -450,6 +588,8 @@ public:
              + ",\"claims_refused_other_digest\":" + std::to_string(g_said_digest.load()) + ",\"claims_refused_not_registered\":" + std::to_string(g_said_absent.load())
              + ",\"next_calls\":" + std::to_string(g_next_calls.load()) + ",\"next_answered_none\":" + std::to_string(g_next_none.load()) + ",\"next_made_again_given_the_same\":" + std::to_string(g_next_again.load())
              + ",\"tickets_unassigned\":" + std::to_string(g_issued.load() - g_again.load() - g_authorized.load() > 0 ? g_issued.load() - g_again.load() - g_authorized.load() : 0)
+             + ",\"job_calls\":" + std::to_string(g_job_calls.load()) + ",\"jobs\":" + std::to_string(g_jobs.load()) + ",\"jobs_with_their_value\":" + std::to_string(g_job_values.load())
+             + ",\"jobs_not_listed_no_adapter\":" + std::to_string(g_jobs_dropped.load()) + ",\"other_complete_runs_under_a_tag\":" + std::to_string(g_other_runs.load())
              + ",\"rss_mb\":" + std::to_string(rss_mb()) + ",\"cpu_s\":" + std::to_string(cpu_s());
     }
     void listening(const std::string& bound) override { said(std::string(WORLDSHEPHERD_RAM_BUILD) + " listening at " + bound + ", answering " + API); }
@@ -463,7 +603,7 @@ public:
     // replaced went from 0.9's 0.7 s to 10-33 s on a 100 ms link.) op=again is every issue and every won claim of one
     // SARA in one call: a line {"who"}, then a line {"ticket","sha","exp","n"} for each issue and a line
     // {"ticket","sha","at","n"} for each won claim. Its claims are held claims.
-    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "saw" || op == "status" || op == "next"; }
+    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "saw" || op == "status" || op == "next" || op == "job"; }
     bool coalesces(const std::string& op) const override { (void)op; return false; }
     bool inline_operation(const std::string& op) const override { return handles(op); }
     static bool says(const Json& b, bool issuing) {
@@ -494,6 +634,20 @@ public:
             if (b.type != Json::Obj || b["ticket"].s.empty()) return ribbit::error_reply(400, "status says \"ticket\"");
             Ticket* st = Ticket::find(b["ticket"].s); const Issue* si = st ? st->issue() : nullptr;
             return ribbit::Reply{200, std::string("{\"ok\":true,\"state\":") + (si ? st->state(*si) : std::string("null")) + "}"};
+        }
+        if (op == "job") {
+            // [A_JOB_IS_ITS_VALUE_V1] op=job {"scope","circuit","run"} -> {"job","tag","value": its value, or null}. The
+            // job is asked for its value. null: it is not there, and its tuple in (worldshepherd, job) says it is to
+            // be produced; the caller's held read on (jobmanager, <job>) says when it is there.
+            if (b.type != Json::Obj || !is_a_line(b["scope"]) || !is_digest(b["circuit"]) || !is_a_line(b["run"]))
+                return ribbit::error_reply(400, "job says \"scope\" and \"run\" (each text on one line) and \"circuit\" (the SHA-256 of the circuit, 64 lowercase hex digits)");
+            g_job_calls.fetch_add(1, std::memory_order_relaxed);
+            const std::string job = Job::id_of(b["scope"].s, b["circuit"].s, b["run"].s), tag = Job::tag_of(job);
+            if (MEM().no_reader_says(SVC, "job", false) == ramm::NO_READER_ERROR)
+                return ribbit::error_reply(409, "ENOREADER: no provider's adapter holds a read on the jobs; jobs are set to 'Error if none available', so " + job + " was not asked");
+            const Identity* is = nullptr;
+            const Run* v = Job::named(tag).asked(new Identity{job, b["scope"].s, b["circuit"].s, b["run"].s}, is);
+            return ribbit::Reply{200, "{\"ok\":true,\"job\":" + Json::quote(job) + ",\"tag\":" + Json::quote(tag) + ",\"value\":" + (v ? Job::bag(*is, tag, *v) : std::string("null")) + "}"};
         }
         if (op == "next") {
             // [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] op=next {"who","n"} -> {"ticket": the caller's granted tuple, or null}.
@@ -606,7 +760,23 @@ public:
     std::string refuse_cell(uint64_t session, const std::string& s, const std::string& v, const std::string& i, const std::string& bag_text) const override {
         (void)bag_text;
         if (s == GRANTED) return "(ticketmanager, " + v + ", " + i + ") is written by the ticket when it is won; nobody else writes there";
+        if (s == JOBS) return "(jobmanager, " + v + ", " + i + ") is written by the job when its value is there; nobody else writes there";
         if (s != SVC) return "";
+        if (v.rfind("provider.", 0) == 0) {                       // [A_JOB_IS_ITS_VALUE_V1] an adapter's own tuple: what it has seen at the provider under a tag
+            const std::string adapter = v.substr(9);
+            std::string no = owns(session, adapter);
+            if (no.empty()) {
+                Json b; try { b = Json::parse(bag_text); } catch (const std::exception&) { }
+                const bool complete = b.type == Json::Obj && (b["result"].type != Json::Null || b["result_sha256"].type != Json::Null);
+                if (i.size() != 64 || b.type != Json::Obj || b["provider_id"].type != Json::Str || b["provider_id"].s.empty() || !is_digest(b["circuit"]))
+                    no = "(worldshepherd, " + v + ", <tag>) is what an adapter has seen at the provider under a job's tag: \"provider_id\" and \"circuit\", and for a complete run \"result\" (text) and \"result_sha256\"";
+                else if (complete && (b["result"].type != Json::Str || !is_digest(b["result_sha256"]) || sha256_hex(b["result"].s) != b["result_sha256"].s))
+                    no = "(worldshepherd, " + v + ", " + i + "): \"result_sha256\" is not the SHA-256 of \"result\"";
+                else if (complete) Job::named(i).a_run_is_complete(new Run{adapter, b["provider_id"].s, b["circuit"].s, b["result"].s, b["result_sha256"].s});
+            }
+            if (!no.empty()) said("refused (" + v + ", " + i + ") from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no);
+            return no;
+        }
         if (v.rfind("created.", 0) == 0) {                        // [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] a creator's own tuple
             std::string no = owns(session, v.substr(8));
             if (no.empty()) {
@@ -619,7 +789,7 @@ public:
             return no;
         }
         const std::string no = v == "sara" ? owns(session, i)
-                             : "(worldshepherd, " + v + ") is written by the ticket; a SARA writes (worldshepherd, sara, <who>) and (worldshepherd, created.<who>) and calls issue and claim";
+                             : "(worldshepherd, " + v + ") is written by the ticket or the job; a SARA writes (worldshepherd, sara, <who>) and (worldshepherd, created.<who>) and calls issue and claim; a provider's adapter writes (worldshepherd, provider.<who>)";
         if (!no.empty()) said("refused (" + v + ", " + i + ") from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no);
         return no;
     }
