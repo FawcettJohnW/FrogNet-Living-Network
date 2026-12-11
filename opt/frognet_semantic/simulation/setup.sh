@@ -58,6 +58,8 @@ TODO=""
 [ -x $VENV/bin/python3 ] || TODO="$TODO\n  the simulator's Python: $VENV ($SIM_MODS)"
 [ -s $FROGSIM_HOME/DB_CONFIG.json ] || TODO="$TODO\n  MariaDB: user FrogUser, databases FrogNet and FrogNet7; its credential in $FROGSIM_HOME/DB_CONFIG.json"
 [ -x $RINAB/build/static/fdf-ram ] || TODO="$TODO\n  build the CroakOS binaries (a few minutes)"
+FRAME=$FS/ribbit/cpp/bin/libchannel_frame.so
+[ -s $FRAME ] || TODO="$TODO\n  build the protocol layer's frame library (libchannel_frame.so, which the proxy and daemon load)"
 if [ $LISP = 1 ]; then
   [ -x $LISPV/bin/python ] || TODO="$TODO\n  lispers.net's Python 3.12: $LISPV ($LISP_MODS)"
   [ -x $LISP_PKG/ribbit_cpp/lisper-ram ] || TODO="$TODO\n  build the Ribbit-LISP package (make front ram, about two minutes)"
@@ -113,6 +115,15 @@ fi
 if [ ! -x $RINAB/build/static/fdf-ram ]; then
   say "building the CroakOS binaries"
   (cd $RINAB && bash tools/build.sh && bash tools/build_static_host.sh && bash tools/build_static_clients.sh)
+fi
+# [THE_DAEMON_CALLS_THE_FRAME_LIBRARY_V1] the proxy and daemon load the frame library from ribbit/cpp/bin (channel_codec.py).
+# Found 11 Dec 2026 on a machine made ready by this script alone: the gate's homa and wire-between-machines tiers ended
+# with "libchannel_frame not found", because nothing here built it.
+if [ ! -s $FRAME ]; then
+  A=$(uname -m); [ "$A" = aarch64 ] && A=arm64
+  say "building the frame library ($A)"
+  bash $RINAB/tools/build_frame_lib.sh $A
+  mkdir -p $(dirname $FRAME); cp $RINAB/build/frame-$A/libchannel_frame.so $FRAME
 fi
 
 # ---- the Ribbit-LISP tier
