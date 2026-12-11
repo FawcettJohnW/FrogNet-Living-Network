@@ -191,6 +191,29 @@ Fawcett, 25 Nov 2026: who may write a cell "is an app problem and the ram host f
 (`worldshepherd_ram.cpp`) is the platform's host with WorldShepherd's rules for a ticket. A machine elected to serve
 the RAM that does not have the program serves nothing and says so.
 
+### An object in the RAM manager that holds a read
+
+An object that lives in a Role's RAM manager (a ticket, a job) learns of a change through a held read, as a
+participant does. In the RAM manager a held read is an object too: `ramm::HeldRead` in
+`ribbit/cpp/include/ram_memory.hpp` (`[A_HELD_READ_IS_AN_OBJECT_V1]`, 11 Dec 2026). A class derives from it, hooks one
+object of it to a family with a cursor (`Memory::hold`), and reads what was written since in `fired()`
+(`Memory::read` on the cursor). A waiting read is a hook and nothing else. It is not a thread.
+
+- **Hold one read on the generic family.** John Fawcett, 11 Dec 2026: "You can hold a read on a generic family. You
+  do not need to hold a specific instance. When something in the family fires, it carries the instance that caused
+  the trigger with it, so you don't have to look shit up." Each cell the read is given carries its variable, its
+  instance and its value. Put the object's key in the instance and find the object by it. Do not give each object
+  its own family, hook or thread.
+- **The writer is released.** 22 Nov 2026: "The held read should fire ON A THREAD and immediately release." A write
+  calls `fire()`, which hands `fired()` to a thread of the process's pool and returns. However many writes land
+  before `fired()` runs, it runs once for them, and it never runs twice at once for one object.
+- **A Role may bring its own kind.** Asked whether this belongs to the platform or to a Role, 11 Dec 2026: "both of
+  these things must be supported." A Role that also writes `fire()` decides what a write does to its reads: its own
+  threads, its own order, or `fired()` run where the write is. The memory calls `fire()` and nothing else.
+
+WorldShepherd's jobs are the worked example: `JobsRead` in `worldshepherd_ram.cpp` is one read on `(provider)` for
+every job. `ribbit/cpp/tests/test_held_read_object.cpp` is the oracle for both kinds (9 checks, in `qualify.sh`).
+
 ## 9. Packaging
 
 One command for each machine type, aarch64 first:

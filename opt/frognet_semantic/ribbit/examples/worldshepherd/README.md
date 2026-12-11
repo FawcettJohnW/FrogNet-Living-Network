@@ -9,7 +9,7 @@ A ticket is an object in that memory. From its creation until it is assigned it 
 unassigned tickets. A machine that wants work asks for the next available ticket and is given one or told there is
 none. Nobody asks for a ticket that is taken. Each machine sets how fast it sends from how long its own calls take.
 
-Builds 0.32 to 0.34 (11 December 2026) add the Role's second object, the job: a value produced outside the memory, at a
+Builds 0.32 to 0.36 (11 December 2026) add the Role's second object, the job: a value produced outside the memory, at a
 provider. Its identity is the JSON data its job tuple points to. A worker asks the job for its value. A provider's adapter writes what it has seen at the provider, and the
 job takes its value from that. `JOB-INTERFACE.md` is the contract.
 

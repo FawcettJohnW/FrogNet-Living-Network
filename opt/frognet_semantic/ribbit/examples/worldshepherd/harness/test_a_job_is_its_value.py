@@ -9,7 +9,7 @@ worldshepherd-ram this test starts. The rule is ARCHITECTURAL-HISTORY.md entry 3
   1  a job's identity is the JSON its job tuple points to; its id and tag are derived from that, the same by the RAM
      host and by anyone, whatever order its keys are written in and whatever fields it has
   2  a job nobody has produced: its value is null, a read held on it is empty, its tuple says it is to be produced,
-     and the job holds its own read on (provider, <its tag>)
+     and the jobs hold one read on the generic family (provider)
   3  the adapter says the provider has the run: the job's value is still not there, and the held read is still empty
   4  another holder asks the same job the same question: the same job, the same tag, the same answer
   5  the adapter says the run is complete: every holder has the value; the held read gives the value tuple
@@ -19,8 +19,8 @@ worldshepherd-ram this test starts. The rule is ARCHITECTURAL-HISTORY.md entry 3
   8  a job of another identity is another job: a run complete under one's tag is not the other's value
   9  a second complete run under the tag, with another provider id, changes nothing in the job; both are in the memory
  10  the memory is replaced under a holder's held read: the holder asks again where the memory is now and has the value
- 11  in a memory where the adapter said the run before anybody asked, the job's read takes it from the start of its
-     family when the job is first asked
+ 11  in a memory where the adapter said the run before anybody asked, it was said to nobody; the job is asked, its
+     tuple says it is to be produced, the adapter says what the provider shows, and the job has its value
 
 --workbench DIR is Brandon Davis's offline provider workbench (provider.py, check_receipts.py), unmodified. With it:
 
@@ -103,16 +103,16 @@ try:
     wanted = adapter.to_be_produced(wait_s=5)
     if len(wanted) < 2: wanted += adapter.to_be_produced(wait_s=5)     # the two were written by two calls: one read or two
     check(first is None and unknown == [] and sorted(wanted, key=lambda w: w["job"]) == sorted([{"job": job, "tag": tag, "identity": IS}, {"job": odd.id, "tag": odd.tag, "identity": odd.identity}], key=lambda w: w["job"])
-          and host_said("job %s (tag %s) holds its read on (provider, %s)" % (job, tag, tag)),
-          "2 not produced: value null, the held read is %s, the adapter's read of the jobs to be produced gives it, and the job holds its own read on (provider, <its tag>)" % json.dumps(unknown))
+          and host_said("the jobs hold one read on (provider)"),
+          "2 not produced: value null, the held read is %s, the adapter's read of the jobs to be produced gives it, and the jobs hold one read on (provider)" % json.dumps(unknown))
 
     adapter.says(tag, "provider-run-1")
-    has_it = m.read("provider", tag)
-    check(job_a.ask() is None and job_a.held(wait_s=0.5) == [] and [(c["instance"], c["bag"]) for c in has_it] == [(adapter.who, {"provider_id": "provider-run-1"})],
+    has_it = m.read("provider", adapter.who)
+    check(job_a.ask() is None and job_a.held(wait_s=0.5) == [] and [(c["instance"], c["bag"]) for c in has_it] == [(tag, {"provider_id": "provider-run-1"})],
           "3 the adapter's own tuple says the provider has the run; the job's value is not there and the held read is still []")
 
-    check(job_b.ask() is None and adapter.to_be_produced(wait_s=0.5) == [] and open(ram.log).read().count("holds its read on (provider, %s)" % tag) == 1,
-          "4 another holder asking is the same job: value null, it is not listed to be produced a second time, and it holds one read")
+    check(job_b.ask() is None and adapter.to_be_produced(wait_s=0.5) == [] and open(ram.log).read().count("the jobs hold one read on (provider)") == 1,
+          "4 another holder asking is the same job: value null, it is not listed to be produced a second time, and the jobs still hold one read")
 
     got = {}
     ts = [threading.Thread(target=lambda k=k, j=j: got.__setitem__(k, j.value())) for k, j in (("A", job_a), ("B", job_b))]
@@ -123,16 +123,17 @@ try:
     for t in ts: t.join(10)
     value = {"job": job, "tag": tag, "identity": IS, "provider_id": "provider-run-1", "result": RESULT, "result_sha256": sha(RESULT.encode()), "by": adapter.who}
     complete = job_a.held(wait_s=0.5)
-    check(held_before == {} and got == {"A": value, "B": value} and [(c["variable"], c["instance"], c["bag"]) for c in complete] == [(job, "value", value)],
-          "5 the adapter said the run complete: the job's read gave it its value, and both holders' held reads gave it to them: provider id %s, result %s" % (value["provider_id"], value["result_sha256"]))
-    check([c["instance"] for c in m.read("worldshepherd", "job")] == [odd.id] and job_b.ask() == value and len(m.read("jobmanager", job)) == 1
-          and host_said("job %s (tag %s) has its value" % (job, tag)) and host_said("its read has ended"),
-          "6 the job is no longer to be produced; asked again it gives its value; it has one value tuple; its read has ended")
+    check(held_before == {} and got == {"A": value, "B": value} and [(c["variable"], c["instance"], c["bag"]) for c in complete] == [("value", job, value)]
+          and [(c["instance"], c["bag"]) for c in ram_b.values(wait_s=0.5)] == [(job, value)],
+          "5 the adapter said the run complete: the jobs' read told the job of its tag, and both holders' held reads gave them its value, as did one read on (jobmanager, value): provider id %s, result %s" % (value["provider_id"], value["result_sha256"]))
+    check([c["instance"] for c in m.read("worldshepherd", "job")] == [odd.id] and job_b.ask() == value and len(m.read("jobmanager", "value", job)) == 1
+          and host_said("job %s (tag %s) has its value" % (job, tag)),
+          "6 the job is no longer to be produced; asked again it gives its value; it has one value tuple")
 
     refused = []
-    for who, s, v, i, bag in ((ram_a, "jobmanager", job, "value", {"result": "mine"}),
-                              (ram_a, "provider", tag, adapter.who, {"provider_id": "x"}),
-                              (adapter, "provider", tag, adapter.who, {"provider_id": "x", "result": "r", "result_sha256": "0" * 64}),
+    for who, s, v, i, bag in ((ram_a, "jobmanager", "value", job, {"result": "mine"}),
+                              (ram_a, "provider", adapter.who, tag, {"provider_id": "x"}),
+                              (adapter, "provider", adapter.who, tag, {"provider_id": "x", "result": "r", "result_sha256": "0" * 64}),
                               (adapter, "worldshepherd", "job", job, {"job": job})):
         try: who.session().write_landed(s, v, i, bag); refused.append(False)
         except ribbit.RibbitError: refused.append(True)
@@ -152,10 +153,10 @@ try:
 
     adapter2 = J.Adapter(W, "second")
     adapter2.says(tag, "provider-run-OTHER", RESULT)
-    both = {c["instance"]: c["bag"]["provider_id"] for c in m.read("provider", tag)}
+    both = {a.who: c["bag"]["provider_id"] for a in (adapter, adapter2) for c in m.read("provider", a.who, tag)}
     st = ram.stats(m, lambda b: b.get("jobs_with_their_value", 0) >= 2)
     check(job_b.ask() == value and both == {adapter.who: "provider-run-1", adapter2.who: "provider-run-OTHER"} and st.get("jobs") == 4 and st.get("jobs_with_their_value") == 2,
-          "9 a second complete run under the tag (another adapter, another provider id) changes nothing in the job; both are in (provider, <tag>) for anyone to read: %s" % sorted(both.values()))
+          "9 a second complete run under the tag (another adapter, another provider id) changes nothing in the job; each adapter's tuple is in the memory for anyone to read: %s" % sorted(both.values()))
     said = dict(identity=IS, canonical=J.canonical(IS), job=job, tag=tag, job_tuple=pointed[job], held_read_unknown=unknown, held_read_complete=complete)
 
     # ---- the memory is replaced ----------------------------------------------------------------------------------
@@ -178,11 +179,14 @@ try:
           "10 the memory was replaced under a held read: the holder asked the same job again in the new memory (the only job there), and has its value")
 
     j11 = J.Job(J.Ram(W), a_job("run-11"))
-    adapter.says(j11.tag, "provider-run-11", "run-11-result")  # the adapter says its own again, before anybody asks
-    asked11 = j11.ask(); v11 = j11.value()                     # the first ask starts the job's read, which reads the family from its start
-    check(v11["provider_id"] == "provider-run-11" and v11["by"] == adapter.who and (asked11 is None or asked11 == v11)
+    adapter.says(j11.tag, "provider-run-11", "run-11-result")  # the adapter says its own again, before anybody asks: said to nobody
+    asked11 = j11.ask(); held11 = j11.held(wait_s=0.5)
+    listed11 = adapter.to_be_produced(wait_s=5)                # the job is to be produced: the adapter looks its tag up at the provider
+    adapter.says(j11.tag, "provider-run-11", "run-11-result")  # and says what the provider shows
+    v11 = j11.value()
+    check(asked11 is None and held11 == [] and [w["job"] for w in listed11] == [j11.id] and v11["provider_id"] == "provider-run-11" and v11["by"] == adapter.who
           and [c["instance"] for c in j11.ram.session().read("worldshepherd", "job")] == [],
-          "11 the adapter said the run before anybody asked in this memory: the job's read took it from the start of its family, and the job is not left to be produced")
+          "11 a run said before anybody asked was said to nobody; the job was asked and listed, the adapter said what the provider shows, and the job has its value")
 
     if A.workbench:
         sys.path.insert(0, os.path.abspath(A.workbench))

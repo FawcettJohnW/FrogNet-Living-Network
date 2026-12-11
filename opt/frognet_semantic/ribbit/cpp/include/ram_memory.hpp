@@ -51,6 +51,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -133,8 +134,57 @@ struct Log {
 // takes as a spurious wake.
 struct WakeWord { std::atomic<uint32_t> n{0}; std::atomic<bool> in_use{true}; WakeWord* next = nullptr;
     void bump() { n.fetch_add(1, std::memory_order_release); n.notify_all(); } };
+// [A_HELD_READ_IS_AN_OBJECT_V1] (11 Dec 2026.) A held read that is not a thread asleep: an object that is hooked to a
+// family and read when a write lands there. It is for what lives in the RAM host (WorldShepherd's jobs are the
+// first): a class derives from HeldRead, hooks one object of it to a family with a cursor (Memory::hold), and fired()
+// is where it reads what was written since (Memory::read on the cursor). A read that is waiting costs its hook and
+// nothing else -- no thread. Hold ONE read on the generic family, not one an instance: the cells a read is given
+// carry their variable and instance. (WorldShepherd 0.34 held one read a job, each a thread asleep: 2,000 waiting
+// jobs were 2,000 threads. 0.35 held one hook a job on one family a job: 100,000 waiting jobs were 100,000 families
+// and 2.2 GB. 0.36 holds one read on (provider) for all of them.)
+//
+// John, 22 Nov 2026: "The held read should fire ON A THREAD and immediately release." A write calls fire(), which
+// hands fired() to a thread and returns; the writer does not wait for the read, and does not learn who reads.
+// However many writes land before fired() has run, it runs once for them; a write that lands while it is running
+// runs it once more. fired() is never running twice at once for one HeldRead.
+//
+// John, 11 Dec 2026, asked whether this belongs in the platform or in a Role's own kind of family: "both of these
+// things must be supported." Both are, by one class:
+//     the platform's   derive, write fired(). fire() is the platform's: the thread is the process's pool's (the RAM
+//                      host sets run_on_a_thread to its adaptive pool; a program with no host gets a thread started).
+//     a Role's own     derive and write fire() too. What a write does to that Role's reads is then the Role's: its
+//                      own threads, its own order, its own batching, or fired() run where the write is. The memory
+//                      calls fire() and nothing else.
+// The object outlives its hook: unhook it (Memory::unhook) before it goes, and a fired() already handed to a thread
+// may still run once.
+inline void start_a_thread_for(std::function<void()> f) { std::thread(std::move(f)).detach(); }
+inline void (*run_on_a_thread)(std::function<void()>) = &start_a_thread_for;
+struct HeldRead {
+    virtual ~HeldRead() = default;
+    virtual void fired() = 0;                      // a write landed in the family this is hooked to: read it
+    virtual void fire() {                          // what a write does to this read
+        uint8_t st = state_.load(std::memory_order_acquire);
+        for (;;) {
+            if (st == IDLE) { if (state_.compare_exchange_weak(st, HANDED, std::memory_order_acq_rel)) { run_on_a_thread([this] { run(); }); return; } }
+            else if (st == RUNNING) { if (state_.compare_exchange_weak(st, AGAIN, std::memory_order_acq_rel)) return; }
+            else return;                           // handed to a thread and not started, or to be run again: this write is read by that run
+        }
+    }
+private:
+    enum : uint8_t { IDLE = 0, HANDED = 1, RUNNING = 2, AGAIN = 3 };
+    std::atomic<uint8_t> state_{IDLE};
+    void run() {
+        for (;;) {
+            state_.store(RUNNING, std::memory_order_release);
+            fired();
+            uint8_t st = RUNNING;
+            if (state_.compare_exchange_strong(st, IDLE, std::memory_order_acq_rel)) return;   // AGAIN: a write landed while it read
+        }
+    }
+};
 struct Hook { std::atomic<WakeWord*> w{nullptr}; std::atomic<bool> live{true}; Hook* next = nullptr;
-              std::atomic<int>* readers = nullptr; };   // [WHEN_NO_READER_V1] the family's count of the reads on it: this one is one of them
+              std::atomic<int>* readers = nullptr;      // [WHEN_NO_READER_V1] the family's count of the reads on it: this one is one of them
+              std::atomic<HeldRead*> r{nullptr}; };     // [A_HELD_READ_IS_AN_OBJECT_V1] the read hooked here, when it is an object and not a thread's word
 // [WHEN_NO_READER_V1] (John, 2 Dec 2026: "What no held reads means is that there are no registered claimants ready to accept
 // the ticket at the moment ... It kind of makes sense for the Role to, as part of its definition, identify the tuple
 // families it sets, and those can be designated by the admin as 'Hold for first available', 'Drop if none available',
@@ -157,18 +207,21 @@ struct Reading { std::atomic<int>& n; explicit Reading(std::atomic<int>& x) : n(
                  ~Reading() { n.fetch_sub(1, std::memory_order_acq_rel); } };
 struct HookList {
     std::atomic<Hook*> head{nullptr};
-    Hook* add(WakeWord* w) {
+    Hook* add(WakeWord* w, HeldRead* r = nullptr) {
         for (Hook* h = head.load(std::memory_order_acquire); h; h = h->next) {
             bool f = false;
-            if (h->live.compare_exchange_strong(f, true, std::memory_order_acq_rel)) { h->w.store(w, std::memory_order_release); return h; }
+            if (h->live.compare_exchange_strong(f, true, std::memory_order_acq_rel)) { h->w.store(w, std::memory_order_release); h->r.store(r, std::memory_order_release); return h; }
         }
-        Hook* h = new Hook; h->w.store(w, std::memory_order_relaxed); Hook* o = head.load(std::memory_order_relaxed);
+        Hook* h = new Hook; h->w.store(w, std::memory_order_relaxed); h->r.store(r, std::memory_order_relaxed); Hook* o = head.load(std::memory_order_relaxed);
         do { h->next = o; } while (!head.compare_exchange_weak(o, h, std::memory_order_release, std::memory_order_relaxed));
         return h;
     }
     void fire() const {
         for (Hook* h = head.load(std::memory_order_acquire); h; h = h->next)
-            if (h->live.load(std::memory_order_acquire)) if (WakeWord* w = h->w.load(std::memory_order_acquire)) w->bump();
+            if (h->live.load(std::memory_order_acquire)) {
+                if (WakeWord* w = h->w.load(std::memory_order_acquire)) w->bump();
+                if (HeldRead* r = h->r.load(std::memory_order_acquire)) r->fire();    // [A_HELD_READ_IS_AN_OBJECT_V1]
+            }
     }
 };
 struct Service;
@@ -398,6 +451,14 @@ public:
     static void release(WakeWord* w) { w->in_use.store(false, std::memory_order_release); }
     // a standing read on the family: it counts as a reader from here until unhook ([WHEN_NO_READER_V1])
     static Hook* hook(Cursor& c, WakeWord* w) { Hook* h = c.hooks->add(w); h->readers = c.readers; if (c.readers) c.readers->fetch_add(1, std::memory_order_acq_rel); return h; }
+    // [A_HELD_READ_IS_AN_OBJECT_V1] an object's read, held on the cursor's family from here until unhook: each write
+    // there calls r->fire(). The family is whatever the cursor names: one variable, one instance of it, or the whole
+    // service (v ""). In fired() the object reads from the cursor (Memory::read): each cell it is given carries its
+    // variable, its instance and its value, so one read on a generic family serves every object the family is about
+    // -- the cell says which. (John, 11 Dec 2026: "You can hold a read on a generic family. You do not need to hold a
+    // specific instance. When something in the family fires, it carries the instance that caused the trigger with it,
+    // so you don't have to look shit up.") It counts as a reader of the family.
+    static Hook* hold(Cursor& c, HeldRead* r) { Hook* h = c.hooks->add(nullptr, r); h->readers = c.readers; if (c.readers) c.readers->fetch_add(1, std::memory_order_acq_rel); return h; }
     static void unhook(Hook* h) { if (h->live.exchange(false, std::memory_order_acq_rel) && h->readers) h->readers->fetch_sub(1, std::memory_order_acq_rel); }
     // [WHEN_NO_READER_V1] a family's policy (v "": the service's, for every family of it that has none of its own)
     void when_no_reader(const std::string& s, const std::string& v, int policy) {

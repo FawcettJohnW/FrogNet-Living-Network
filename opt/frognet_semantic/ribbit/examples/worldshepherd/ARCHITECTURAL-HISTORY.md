@@ -523,6 +523,23 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
   its id, tag and value. **Rule now:** if an object must learn of a change, give the change a family that is about
   that object and let the object hold its read there. Do not call the object from the write path, and do not copy
   into the object what the memory already holds.
+- **What 0.34 and 0.35 got wrong: one read a job.** 0.34 held each job's read as a thread asleep on the family's word:
+  2,000 waiting jobs were 2,000 threads, and a job whose value never came kept its thread. Asked why, the answer was
+  that the platform's held read is a sleeping thread, and that the platform's hook should be able to run something
+  instead. John, asked whether that belongs in the platform or in a Role's own kind of family: "both of these things
+  must be supported." It is now `ramm::HeldRead` in `cpp/include/ram_memory.hpp` (`[A_HELD_READ_IS_AN_OBJECT_V1]`): the
+  platform fires it on a thread of the pool's, and a Role that writes its own `fire()` decides what a write does.
+  0.35 then gave every job its own hook on its own family, `(provider, <tag>)`: no threads, but 100,000 waiting jobs
+  were 100,000 families, 2.2 GB, and 85 s to value them. John: "You can hold a read on a generic family. You do not
+  need to hold a specific instance. When something in the family fires, it carries the instance that caused the
+  trigger with it, so you don't have to look shit up. I mean, get real here and look at how this thing actually
+  works." A family read hands its reader each cell with its variable, instance and value (`Memory::read` on a
+  cursor); that had been true all along. In 0.36 (`[THE_JOBS_HOLD_ONE_READ_V1]`) the adapter's tuple is
+  `(provider, <adapter>, <tag>)`, the jobs hold ONE read on `(provider)`, and each cell's instance names its job.
+  The values moved the same way, to `(jobmanager, value, <id>)`, so a holder of many jobs holds one read too.
+  100,000 waiting jobs: one read, 528 MB. **Rule now:** hold one read on the generic family and let the cell say
+  which object it is for. Put the object's key in the instance. A family, a hook or a thread for each object is the
+  per-connection thinking of a message system.
 
 ## Not determined
 

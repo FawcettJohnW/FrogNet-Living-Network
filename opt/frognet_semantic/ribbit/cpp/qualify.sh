@@ -70,6 +70,7 @@ if has build; then
   run bin/test-write-window -std=c++20 -O2 -pthread $WERR $I tests/test_write_window.cpp src/lf_ebr.cpp
   run bin/test-row-scan-bound -std=c++20 -O2 -pthread $WERR $I tests/test_row_scan_bound.cpp src/lf_ebr.cpp
   run bin/test-family-hooks -std=c++20 -O2 -pthread $WERR $I tests/test_family_hooks.cpp src/lf_ebr.cpp
+  run bin/test-held-read-object -std=c++20 -O2 -pthread $WERR $I tests/test_held_read_object.cpp src/lf_ebr.cpp   # [A_HELD_READ_IS_AN_OBJECT_V1]
   run bin/test-fnwp-e2e -std=c++20 -O2 -pthread $WERR $I tests/test_fnwp_e2e.cpp src/frogram.cpp src/lf_ebr.cpp -llz4 -lcrypto
   run bin/test-session-tcp -std=c++20 -O2 -pthread $WERR $I tests/test_session_tcp.cpp src/frogram.cpp src/lf_ebr.cpp -llz4 -lcrypto
   run bin/test-fanin-data -std=c++20 -O2 -pthread $WERR $I tests/test_fanin_data.cpp src/frogram.cpp src/lf_ebr.cpp -llz4 -lcrypto
@@ -152,6 +153,7 @@ if has memory; then
   repeat_race WRITE-WINDOW 20 ./bin/test-write-window
   repeat_race ROW-SCAN-BOUND 5 ./bin/test-row-scan-bound
   repeat_race FAMILY-HOOKS 10 ./bin/test-family-hooks
+  repeat_race HELD-READ-OBJECT 10 ./bin/test-held-read-object    # [A_HELD_READ_IS_AN_OBJECT_V1] a held read that is an object: the platform's kind, a Role's own, one read on a generic family
 fi
 
 if has lockfree; then

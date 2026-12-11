@@ -1454,9 +1454,11 @@ for its value. WorldShepherd's job is the worked example (`ribbit/examples/world
 `JOB-INTERFACE.md` is its contract; `ARCHITECTURAL-HISTORY.md` entry 33 is the rule and the message-shaped build that
 was taken out). The handle the outside party uses is derived from the identity before anything runs. Its identity is its own
 data, the JSON its tuple points to; the Role names no field of it. The object's own tuple says it is to be produced
-(a named family, like `unassigned`); the outside party's adapter writes what it saw in its own tuple, in a family
-that is about that one object; the object holds its own read on that family, takes its value from it and writes it
-once. Do not call the object from the write path. An empty read is "not observed", never
+(a named family, like `unassigned`); the outside party's adapter writes what it saw in its own tuple, with the
+object's key as the instance; the objects hold ONE read on that generic family (a `ramm::HeldRead`, the platform's
+held read that is an object, `[A_HELD_READ_IS_AN_OBJECT_V1]` in `ribbit/cpp/include/ram_memory.hpp`), and each cell
+it is given carries the instance, so the object is told directly, takes its value and writes it once. Do not call
+the object from the write path, and do not give each object its own family, hook or thread. An empty read is "not observed", never
 "no such thing". Do not give the object a submitted flag, an uncertain state, an acknowledgement or a retry rule:
 recovery is another holder asking the same object the same question.
 

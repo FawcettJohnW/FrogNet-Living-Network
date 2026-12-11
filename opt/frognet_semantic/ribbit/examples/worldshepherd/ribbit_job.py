@@ -20,18 +20,21 @@
 # The tuples, each written only by its owner:
 #     (worldshepherd, job, <id>)                    the identity, as it is
 #         the job's: a job asked for whose value is not there. A provider's adapter holds a read on this family.
-#     (provider, <tag>, <adapter>)                  {"provider_id"[,"result","result_sha256"]}
+#     (provider, <adapter>, <tag>)                  {"provider_id"[,"result","result_sha256"]}
 #         the adapter's: what it has seen at the provider under that tag. No result: the provider has the run.
-#         A result (text, with the SHA-256 of its bytes): the run is complete. The job holds its own read on the
-#         family (provider, <its tag>).
-#     (jobmanager, <id>, value)                     {"job","tag","identity","provider_id","result","result_sha256","by"}
-#         the job's value, written once by the job.
+#         A result (text, with the SHA-256 of its bytes): the run is complete. The jobs hold one read on the generic
+#         family (provider); what it is given carries the tag, so the job is told directly. An adapter says what the
+#         provider shows under a tag when the job's tuple says the job is to be produced.
+#     (jobmanager, value, <id>)                     {"job","tag","identity","provider_id","result","result_sha256","by"}
+#         the job's value, written once by the job. (jobmanager, value) is the one family of every job's value: a
+#         read held on it naming an id is that job's; a read held on the family is every job's, each cell its id.
 #
 # A holder:    ram = Ram(where)                            one session to WorldShepherd's RAM
 #              job = Job(ram, identity)                    the job of that identity: job.id, job.tag, job.identity
 #              job.value()                                 its value; asked, and when it is not there, read held until it is
 #              job.ask()                                   asked once: its value or None
-#              job.held(wait_s)                            one read held on (jobmanager, <id>): [] is "not observed"
+#              job.held(wait_s)                            one read held on (jobmanager, value, <id>): [] is "not observed"
+#              ram.values(after, wait_s)                   one read held on (jobmanager, value): every job's value written past `after`
 # An adapter:  Adapter(where, name).to_be_produced()       each job to be produced, as it is asked for (a standing read)
 #              Adapter(where, name).says(tag, provider_id[, result])     its own tuple
 #
@@ -48,12 +51,12 @@ import time
 
 import ribbit
 
-BUILD = "worldshepherd-job 0.34 2026-12-11c [A_JOB_HOLDS_ITS_OWN_READ_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1]"
+BUILD = "worldshepherd-job 0.36 2026-12-11e [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1]"
 APP, RAM = "worldshepherd", "general"
 API = "/FawcettInnovations.RINA.ram_interface.php"      # fdfram.API: the endpoint every app's RAM answers
 SERVICE = "worldshepherd"
-JOBS = "jobmanager"                                     # (jobmanager, <job id>, value): written by the job when its value is there
-PROVIDER = "provider"                                   # (provider, <tag>, <adapter>): what an adapter has seen at the provider under a tag
+JOBS = "jobmanager"                                     # (jobmanager, value, <job id>): written by the job when its value is there
+PROVIDER = "provider"                                   # (provider, <adapter>, <tag>): what an adapter has seen at the provider under a tag
 
 
 def _whole_numbers(j):
@@ -128,6 +131,11 @@ class Ram:
         if self.memory is not None:
             self.memory.close(); self.memory = None
 
+    def values(self, after=0, wait_s=ribbit.HOLD_S):
+        """One read held on the generic family (jobmanager, value): every job's value written past `after` (a cell's
+        "id"), each cell carrying its job's id as its "instance". For a holder of many jobs: one read, not one a job."""
+        return self.session().read(JOBS, "value", "", after=after, wait_s=wait_s)
+
 
 class Job:
     """A job, for a holder. A holder is whoever wants the job's value: the worker that first asked, or any other.
@@ -140,7 +148,7 @@ class Job:
 
     def ask(self):
         """The job is asked for its value, once: its value, or None -- it is not there, the job's tuple in
-        (worldshepherd, job) says it is to be produced, and the job holds its read on what adapters say of it."""
+        (worldshepherd, job) says it is to be produced, and the job is told what adapters say under its tag."""
         m = self.ram.session()
         r = m.call("POST", m.api + "?op=job", canonical(self.identity))
         if not r.get("ok") or r.get("job") != self.id or r.get("tag") != self.tag:
@@ -148,9 +156,9 @@ class Job:
         return r["value"]
 
     def held(self, wait_s=ribbit.HOLD_S):
-        """One read held on (jobmanager, <id>) until something is written there, at most wait_s: the job's value
-        tuple in a list, or [] -- not observed. [] says nothing about whether the provider has a run."""
-        return self.ram.session().read(JOBS, self.id, "", after=0, wait_s=wait_s)
+        """One read held on (jobmanager, value) for this job's id, until its value is written, at most wait_s: the
+        job's value tuple in a list, or [] -- not observed. [] says nothing about whether the provider has a run."""
+        return self.ram.session().read(JOBS, "value", self.id, after=0, wait_s=wait_s)
 
     def value(self):
         """The job's value. Asked; when it is not there, a read is held on it until it is. When the memory moves
@@ -172,7 +180,7 @@ class Job:
 
 class Adapter(Ram):
     """What a provider's adapter uses. <who> is its name and a random token made when it opens; only its session
-    writes (provider, <tag>, <who>)."""
+    writes (provider, <who>, <tag>)."""
 
     def __init__(self, where=None, name="adapter"):
         super().__init__(where)
@@ -195,7 +203,7 @@ class Adapter(Ram):
         if result is not None:
             bag["result"] = result
             bag["result_sha256"] = hashlib.sha256(result.encode("utf-8")).hexdigest()
-        return self.session().write_landed(PROVIDER, tag, self.who, bag)
+        return self.session().write_landed(PROVIDER, self.who, tag, bag)
 
     def gone(self, why, session=None):
         self.standing = None

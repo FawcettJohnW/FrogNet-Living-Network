@@ -94,10 +94,9 @@
 #include <cstring>
 #include <functional>
 #include <string>
-#include <thread>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.34 2026-12-11c [A_JOB_HOLDS_ITS_OWN_READ_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.36 2026-12-11e [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -461,32 +460,40 @@ static long cpu_s() { struct rusage u; if (getrusage(RUSAGE_SELF, &u) != 0) retu
 // its identity, and its value. It keeps nothing about what was done: no submission, no state, no acknowledgement, and
 // (0.34) no note that it wrote its tuple and no list of what adapters said. What is so is read from the memory.
 //
-// [A_JOB_HOLDS_ITS_OWN_READ_V1] (0.34, 11 Dec 2026.) The job reads what adapters say through a read it holds itself, on
-// the one family that is about it: (provider, <its tag>). The read is held from when the job is first asked and has
-// no value, on the job's own thread, asleep on that family's word (the memory's blocking read, the same one a
-// session's held read uses), and it ends when the job has its value. It reads the family from its start, so a run an
-// adapter said before the job was asked for in this memory is read like any other. 0.32 and 0.33 did not hold a
-// read: the host's write rule called the job when an adapter's tuple arrived, before that write had landed, and the
-// job kept a list of what had been said and a flag that it had written its tuple (ARCHITECTURAL-HISTORY.md entry 33).
+// [THE_JOBS_HOLD_ONE_READ_V1] (0.36, 11 Dec 2026. John: "You can hold a read on a generic family. You do not need to hold
+// a specific instance. When something in the family fires, it carries the instance that caused the trigger with it,
+// so you don't have to look shit up.") The jobs read what adapters say through ONE held read, on the generic family
+// (provider): every adapter's tuple, (provider, <adapter>, <tag>). It is a ramm::HeldRead, the platform's held read
+// that is an object ([A_HELD_READ_IS_AN_OBJECT_V1], ram_memory.hpp), hooked when the first job is asked for. A write
+// there fires it on a thread of the pool's; each cell it is given carries its instance, which is the job's tag, and
+// its value, so the job is found by its tag and handed the cell. Nothing is read back and nothing is searched for.
+// A job that is waiting holds nothing of its own: no hook, no thread, no family. An adapter says what the provider
+// shows under a tag when the job's tuple says the job is to be produced, so a job is always there to be told.
+// How this was built wrong first (ARCHITECTURAL-HISTORY.md entry 33): 0.32 and 0.33 held no read (the host's write
+// rule called the job, which kept a list of what was said and a flag that it wrote its tuple); 0.34 held one read a
+// job, each a thread asleep (2,000 waiting jobs, 2,000 threads); 0.35 held one hook a job on one family a job
+// (100,000 waiting jobs: 100,000 families, 2.2 GB, 85 s to value them).
 //
 // Its tuples, each in its owner's own space:
 //     (worldshepherd, job, <id>)               the identity, as it is
 //         the job's: there from when it is asked for its value and the value is not there, until the value is there.
 //         A provider's adapter holds a read on this family: a tuple here is a job to be produced.
-//     (provider, <tag>, <adapter>)             {"provider_id"[,"result","result_sha256"]}
+//     (provider, <adapter>, <tag>)             {"provider_id"[,"result","result_sha256"]}
 //         the adapter's own (only the session that owns <adapter> writes it): what it has seen at the provider under
-//         that tag. The family (provider, <tag>) is every adapter's word on one job, and the job holds its read on it. With no result: the provider has the run. With a result: the run is complete. "result" is text;
+//         that tag. (provider) is every adapter's word on every job: the jobs hold one read on it. With no result: the provider has the run. With a result: the run is complete. "result" is text;
 //         "result_sha256" is the SHA-256 of its bytes, and a tuple whose digest is not its result's is refused.
-//     (jobmanager, <id>, value)                {"job","tag","identity","provider_id","result","result_sha256","by"}
-//         the job's value, written once by the job: the first complete run in (provider, <its tag>).
-//         A read held on (jobmanager, <id>) is how a holder reads it: no tuple there is "not observed".
+//     (jobmanager, value, <id>)                {"job","tag","identity","provider_id","result","result_sha256","by"}
+//         the job's value, written once by the job: the first complete run it is told of under its tag.
+//         (jobmanager, value) is the one family of every job's value. A holder reads one job by a read held on that
+//         family naming the job's id as the instance, or all its jobs by one read on the family: each cell carries
+//         its job's id. No tuple for an id is "not observed".
 //
 // The one operation, a call on the caller's session. The caller is nothing: not an owner, not a holder of record.
 //     op=job <the identity> -> {"job","tag","value": the value tuple's bag, or null}
 // Asking again is the same question of the same object, from the same holder or another one, in this memory or in one
 // that replaced it. What the adapter does about a job to be produced (look the tag up at the provider; submit only
 // where the provider keys on the tag or the adapter has established that no run exists) is the adapter's, not the job's.
-static const std::string JOBS = "jobmanager";             // (jobmanager, <job id>, value): written by the job when its value is there
+static const std::string JOBS = "jobmanager";             // (jobmanager, value, <job id>): written by the job when its value is there
 static std::atomic<uint64_t> g_job_calls{0}, g_jobs{0}, g_job_values{0}, g_jobs_dropped{0};
 static std::string sha256_hex(const std::string& text) {
     unsigned char d[SHA256_DIGEST_LENGTH]; SHA256(reinterpret_cast<const unsigned char*>(text.data()), text.size(), d);
@@ -548,7 +555,6 @@ public:
         if (is_.compare_exchange_strong(is, mine, std::memory_order_acq_rel)) { is = mine; g_jobs.fetch_add(1, std::memory_order_relaxed); said("job " + is->job + " (tag " + id + ") is in this memory: " + is->json); }
         else delete mine;
         if (const std::string* v = value_.load(std::memory_order_acquire)) return *v;
-        hold_my_read(*is);
         to_be_produced(*is);
         const std::string* v = value_.load(std::memory_order_acquire);
         return v ? *v : std::string();
@@ -556,47 +562,27 @@ public:
 private:
     std::atomic<const Identity*> is_{nullptr};
     std::atomic<const std::string*> value_{nullptr};              // the bag of its value tuple
-    std::atomic<bool> reading_{false};                            // its read is held now (a thread is asleep on its family's word)
-
-    // [A_JOB_HOLDS_ITS_OWN_READ_V1] Its read, on its own thread. No thread to be had: said, and the read is started when
-    // the job is next asked (John, 30 Nov 2026: "If it can't start a new thread, it should wait until it can").
-    void hold_my_read(const Identity& is) {
-        if (reading_.exchange(true, std::memory_order_acq_rel)) return;
-        try { std::thread([this, &is] { my_read(is); }).detach(); }
-        catch (const std::exception& x) {
-            reading_.store(false, std::memory_order_release);
-            said("job " + is.job + " (tag " + id + "): no thread to hold its read on (" + x.what() + "); its read is started when it is next asked");
-        }
-    }
-    // The family (provider, <tag>) from its start, in the order it was written: the first tuple there that is a complete
-    // run is the job's value. Until there is one, asleep on the family's word; a write there wakes it and it reads again.
-    void my_read(const Identity& is) {
-        said("job " + is.job + " (tag " + id + ") holds its read on (provider, " + id + ")");
-        std::string by, provider_id, result, digest;
-        const auto forever = std::chrono::steady_clock::now() + std::chrono::hours(24 * 365 * 100);
-        MEM().wait(PROVIDER, id, "", forever,
-            [&] { return MEM().match(PROVIDER, id, "", 0, 1 << 30, now_s()); },
-            [&](const std::vector<ramm::Cell>& said_of_me) {
-                for (const ramm::Cell& c : said_of_me) {
-                    if (c.gone) continue;
-                    Json b; try { b = Json::parse(c.text()); } catch (const std::exception&) { continue; }
-                    if (b.type != Json::Obj || b["result"].type != Json::Str) continue;     // the provider has the run; it is not complete
-                    by = c.instance; provider_id = b["provider_id"].s; result = b["result"].s; digest = b["result_sha256"].s;
-                    return true;
-                }
-                return false;
-            });
-        // Its value is that run. Written in its own space, once; then its tuple no longer says it is to be produced.
-        const std::string* v = new std::string("{\"job\":" + Json::quote(is.job) + ",\"tag\":" + Json::quote(id) + ",\"identity\":" + is.json
-            + ",\"provider_id\":" + Json::quote(provider_id) + ",\"result\":" + Json::quote(result) + ",\"result_sha256\":" + Json::quote(digest) + ",\"by\":" + Json::quote(by) + "}");
-        {   ramm::WritingFor mine(0, ramm::LINGER_STAYS); ramm::WrittenAsItWas whoever_reads;
-            MEM().write(JOBS, is.job, "value", *v, now_s()); }
-        value_.store(v, std::memory_order_release);
+public:
+    // An adapter said something under this job's tag: the cell the jobs' read was given. A complete run is the job's
+    // value, if it had none: written in its own space once, and its tuple no longer says it is to be produced.
+    void told(const ramm::Cell& c) {
+        if (value_.load(std::memory_order_acquire)) return;
+        const Identity* is = is_.load(std::memory_order_acquire);
+        if (!is) return;                                          // nobody has asked for it in this memory: it was said to nobody
+        Json b; try { b = Json::parse(c.text()); } catch (const std::exception&) { return; }
+        if (b.type != Json::Obj || b["result"].type != Json::Str) return;                // the provider has the run; it is not complete
+        const std::string* v = new std::string("{\"job\":" + Json::quote(is->job) + ",\"tag\":" + Json::quote(id) + ",\"identity\":" + is->json
+            + ",\"provider_id\":" + Json::quote(b["provider_id"].s) + ",\"result\":" + Json::quote(b["result"].s) + ",\"result_sha256\":" + Json::quote(b["result_sha256"].s)
+            + ",\"by\":" + Json::quote(c.variable) + "}");
+        const std::string* none = nullptr;
+        if (!value_.compare_exchange_strong(none, v, std::memory_order_acq_rel)) { delete v; return; }
         g_job_values.fetch_add(1, std::memory_order_relaxed);
-        not_to_be_produced(is);
-        reading_.store(false, std::memory_order_release);
-        said("job " + is.job + " (tag " + id + ") has its value: provider id " + provider_id + ", result " + digest + ", said by " + by + "; its read has ended");
+        {   ramm::WritingFor mine(0, ramm::LINGER_STAYS); ramm::WrittenAsItWas whoever_reads;
+            MEM().write(JOBS, "value", is->job, *v, now_s()); }
+        not_to_be_produced(*is);
+        said("job " + is->job + " (tag " + id + ") has its value: provider id " + b["provider_id"].s + ", result " + b["result_sha256"].s + ", said by " + c.variable);
     }
+private:
     // Its tuple in (worldshepherd, job): there if it is there. Whether it is listed is read from the memory, not kept.
     // [WHEN_NO_READER_V1] (worldshepherd, job) is a family the Role names: with no adapter holding a read on it, the
     // tuple is held for the first adapter back (the default), or not written (drop: the next ask writes it).
@@ -614,6 +600,23 @@ private:
 };
 static Table<std::string, Job> g_jobs_by_tag;
 Job& Job::named(const std::string& tag) { return *g_jobs_by_tag.find_or_add(tag, [&] { return new Job(tag); }); }
+
+// [THE_JOBS_HOLD_ONE_READ_V1] The one read, on the generic family (provider), from when it is first wanted. Each cell
+// it is given names its job by its instance, the tag.
+class JobsRead : public ramm::HeldRead {
+public:
+    static JobsRead& held() { static JobsRead* const r = new JobsRead; return *r; }   // hooked once, before the first job is asked
+private:
+    ramm::Memory::Cursor at_;
+    JobsRead() : at_(MEM().cursor(PROVIDER, "", "", -1)) {
+        ramm::Memory::hold(at_, this);
+        said("the jobs hold one read on (provider): a write there is given to the job of its tag");
+    }
+    void fired() override {
+        std::vector<ramm::Cell> given; MEM().read(at_, given);
+        for (const ramm::Cell& c : given) if (!c.gone) if (Job* j = g_jobs_by_tag.find(c.instance)) j->told(c);
+    }
+};
 
 class WorldShepherdRam : public ribbit::RamHost {
 public:
@@ -683,7 +686,7 @@ public:
         if (op == "job") {
             // [A_JOB_IS_ITS_VALUE_V1] op=job <the identity> -> {"job","tag","value": its value, or null}. The body is
             // the job's identity, one JSON object. The job is asked for its value. null: it is not there, and its
-            // tuple in (worldshepherd, job) says it is to be produced; the caller's held read on (jobmanager, <job>)
+            // tuple in (worldshepherd, job) says it is to be produced; the caller's held read on (jobmanager, value, <job>)
             // says when it is there.
             std::string identity;
             if (b.type != Json::Obj || b.o.empty() || !canonical(b, identity))
@@ -698,6 +701,7 @@ public:
             const std::string job = Job::id_of(identity), tag = Job::tag_of(job);
             if (MEM().no_reader_says(SVC, "job", false) == ramm::NO_READER_ERROR)
                 return ribbit::error_reply(409, "ENOREADER: no provider's adapter holds a read on the jobs; jobs are set to 'Error if none available', so " + job + " was not asked");
+            JobsRead::held();
             const std::string v = Job::named(tag).asked(new Identity{job, identity});
             return ribbit::Reply{200, "{\"ok\":true,\"job\":" + Json::quote(job) + ",\"tag\":" + Json::quote(tag) + ",\"value\":" + (v.empty() ? std::string("null") : v) + "}"};
         }
@@ -814,12 +818,12 @@ public:
         if (s == GRANTED) return "(ticketmanager, " + v + ", " + i + ") is written by the ticket when it is won; nobody else writes there";
         if (s == JOBS) return "(jobmanager, " + v + ", " + i + ") is written by the job when its value is there; nobody else writes there";
         if (s == PROVIDER) {                                      // [A_JOB_IS_ITS_VALUE_V1] an adapter's own tuple: what it has seen at the provider under a tag
-            std::string no = owns(session, i);                    // v: the tag; i: the adapter. The job reads it by its own held read
+            std::string no = owns(session, v);                    // v: the adapter; i: the tag. The jobs read it by their one held read
             if (no.empty()) {
                 Json b; try { b = Json::parse(bag_text); } catch (const std::exception&) { }
                 const bool complete = b.type == Json::Obj && (b["result"].type != Json::Null || b["result_sha256"].type != Json::Null);
-                if (v.size() != 64 || b.type != Json::Obj || b["provider_id"].type != Json::Str || b["provider_id"].s.empty())
-                    no = "(provider, <tag>, " + i + ") is what an adapter has seen at the provider under a job's tag: \"provider_id\", and for a complete run \"result\" (text) and \"result_sha256\"";
+                if (i.size() != 64 || b.type != Json::Obj || b["provider_id"].type != Json::Str || b["provider_id"].s.empty())
+                    no = "(provider, " + v + ", <tag>) is what an adapter has seen at the provider under a job's tag: \"provider_id\", and for a complete run \"result\" (text) and \"result_sha256\"";
                 else if (complete && (b["result"].type != Json::Str || !is_digest(b["result_sha256"]) || sha256_hex(b["result"].s) != b["result_sha256"].s))
                     no = "(provider, " + v + ", " + i + "): \"result_sha256\" is not the SHA-256 of \"result\"";
             }
@@ -839,7 +843,7 @@ public:
             return no;
         }
         const std::string no = v == "sara" ? owns(session, i)
-                             : "(worldshepherd, " + v + ") is written by the ticket or the job; a SARA writes (worldshepherd, sara, <who>) and (worldshepherd, created.<who>) and calls issue and claim; a provider's adapter writes (provider, <tag>, <who>)";
+                             : "(worldshepherd, " + v + ") is written by the ticket or the job; a SARA writes (worldshepherd, sara, <who>) and (worldshepherd, created.<who>) and calls issue and claim; a provider's adapter writes (provider, <who>, <tag>)";
         if (!no.empty()) said("refused (" + v + ", " + i + ") from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no);
         return no;
     }
