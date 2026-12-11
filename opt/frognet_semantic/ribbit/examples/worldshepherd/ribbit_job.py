@@ -9,28 +9,28 @@
 # for its value; the value is there, or producing it is the job's own behaviour; an empty read is "not observed",
 # never "no job"; nothing is acknowledged and nothing about what was done is kept.
 #
-# The identity of a job is three lines of text, and nothing else:
-#     scope     where it runs at the provider (the provider's project and backend, as the provider's adapter names them)
-#     circuit   the SHA-256 of the circuit, 64 lowercase hex digits
-#     run       its asker's name for this run of that circuit there
-# Anyone derives from it, before anything runs (job_id, job_tag below):
-#     its id    SHA-256 of  "worldshepherd.job.v1" \n scope \n circuit \n run       (UTF-8, lowercase hex)
-#     its tag   SHA-256 of  "worldshepherd.tag.v1" \n id        what the adapter labels the run with at the provider
+# The identity of a job is the JSON data its job tuple points to: one JSON object, whatever its asker says the job
+# is. WorldShepherd names no field of it. Anyone derives from it, before anything runs (canonical, job_id, job_tag):
+#     canonical  the identity as text: json.dumps(identity, sort_keys=True, separators=(",", ":")). Its numbers are
+#                whole numbers; any other number is refused, because two programs do not write it the same way.
+#                Its top-level keys are ASCII: a standing read does not carry any other today.
+#     its id     SHA-256 of  "worldshepherd.job.v1" \n canonical       (lowercase hex)
+#     its tag    SHA-256 of  "worldshepherd.tag.v1" \n id        what the adapter labels the run with at the provider
 #
 # The tuples, each written only by its owner:
-#     (worldshepherd, job, <id>)                    {"job","tag","scope","circuit","run"}
+#     (worldshepherd, job, <id>)                    the identity, as it is
 #         the job's: a job asked for whose value is not there. A provider's adapter holds a read on this family.
-#     (worldshepherd, provider.<adapter>, <tag>)    {"provider_id","circuit"[,"result","result_sha256"]}
+#     (worldshepherd, provider.<adapter>, <tag>)    {"provider_id"[,"result","result_sha256"]}
 #         the adapter's: what it has seen at the provider under that tag. No result: the provider has the run.
 #         A result (text, with the SHA-256 of its bytes): the run is complete.
-#     (jobmanager, <id>, value)                     {"job","tag","scope","circuit","run","provider_id","result","result_sha256","by"}
+#     (jobmanager, <id>, value)                     {"job","tag","identity","provider_id","result","result_sha256","by"}
 #         the job's value, written once by the job.
 #
-# A holder:    Jobs(where).value(scope, circuit, run)      the value; asked, and when it is not there, read held until it is
-#              Jobs(where).ask(scope, circuit, run)        asked once: {"job","tag","value": the value or None}
+# A holder:    Jobs(where).value(identity)                 the value; asked, and when it is not there, read held until it is
+#              Jobs(where).ask(identity)                   asked once: {"job","tag","value": the value or None}
 #              Jobs(where).held(job, wait_s)               one read held on (jobmanager, <job>): [] is "not observed"
 # An adapter:  Adapter(where, name).to_be_produced()       each job to be produced, as it is asked for (a standing read)
-#              Adapter(where, name).says(tag, provider_id, circuit[, result])     its own tuple
+#              Adapter(where, name).says(tag, provider_id[, result])     its own tuple
 #
 # Jobs() and Adapter(name=...) are programs on a node: WorldShepherd's RAM is found where the network serves it now
 # (fdf_appram), and when it moves the holder asks the same job the same question where it is now. Jobs("HOST:PORT")
@@ -45,16 +45,35 @@ import time
 
 import ribbit
 
-BUILD = "worldshepherd-job 0.32 2026-12-11a [A_JOB_IS_ITS_VALUE_V1]"
+BUILD = "worldshepherd-job 0.33 2026-12-11b [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1]"
 APP, RAM = "worldshepherd", "general"
 API = "/FawcettInnovations.RINA.ram_interface.php"      # fdfram.API: the endpoint every app's RAM answers
 SERVICE = "worldshepherd"
 JOBS = "jobmanager"                                     # (jobmanager, <job id>, value): written by the job when its value is there
 
 
-def job_id(scope, circuit, run):
+def _whole_numbers(j):
+    if isinstance(j, float): raise ValueError("a job's identity holds whole numbers only: %r is not one" % j)
+    if isinstance(j, dict):
+        for k, v in j.items():
+            if not isinstance(k, str): raise ValueError("a job's identity is JSON: the key %r is not text" % (k,))
+            _whole_numbers(v)
+    elif isinstance(j, (list, tuple)):
+        for v in j: _whole_numbers(v)
+
+
+def canonical(identity):
+    """a job's identity as text, the same from every program: keys in order, no spaces, ASCII"""
+    if not isinstance(identity, dict) or not identity: raise ValueError("a job's identity is one JSON object, not empty")
+    _whole_numbers(identity)
+    for k in identity:                                   # the RAM host says why (worldshepherd_ram.cpp, op=job)
+        if not k.isascii(): raise ValueError("a job's identity has the top-level key %r, which is not ASCII: a standing read does not carry such a key today" % k)
+    return json.dumps(identity, sort_keys=True, separators=(",", ":"))
+
+
+def job_id(identity):
     """a job's id, from its identity"""
-    return hashlib.sha256("\n".join(["worldshepherd.job.v1", scope, circuit, run]).encode("utf-8")).hexdigest()
+    return hashlib.sha256(("worldshepherd.job.v1\n" + canonical(identity)).encode("ascii")).hexdigest()
 
 
 def job_tag(job):
@@ -107,11 +126,11 @@ class _OnTheMemory:
 class Jobs(_OnTheMemory):
     """What a holder uses. A holder is whoever wants the job's value: the worker that first asked, or any other."""
 
-    def ask(self, scope, circuit, run):
-        """The job is asked for its value, once: {"job": its id, "tag": its tag, "value": its value, or None}.
+    def ask(self, identity):
+        """The job of that identity is asked for its value, once: {"job": its id, "tag": its tag, "value": its value, or None}.
         None: it is not there, and the job's tuple in (worldshepherd, job) says it is to be produced."""
         m = self.session()
-        r = m.call("POST", m.api + "?op=job", json.dumps({"scope": scope, "circuit": circuit, "run": run}))
+        r = m.call("POST", m.api + "?op=job", canonical(identity))
         if not r.get("ok"):
             raise ribbit.RibbitError("%s op=job refused: %s" % (m.where, r))
         return {"job": r["job"], "tag": r["tag"], "value": r["value"]}
@@ -121,12 +140,12 @@ class Jobs(_OnTheMemory):
         tuple in a list, or [] -- not observed. [] says nothing about whether the provider has a run."""
         return self.session().read(JOBS, job, "", after=0, wait_s=wait_s)
 
-    def value(self, scope, circuit, run):
+    def value(self, identity):
         """The job's value. Asked; when it is not there, a read is held on it until it is. When the memory moves
         under the read, the same job is asked the same question where the memory is now: that is all recovery is."""
         while True:
             try:
-                asked = self.ask(scope, circuit, run)
+                asked = self.ask(identity)
                 if asked["value"] is not None:
                     return asked["value"]
                 while True:
@@ -150,17 +169,17 @@ class Adapter(_OnTheMemory):
 
     def to_be_produced(self, wait_s=None):
         """The jobs to be produced, written since the last call (the first call: every one there now): a list of
-        {"job","tag","scope","circuit","run"}. Waits for one (wait_s: at most that long, then []). A job whose value
-        arrived is no longer there."""
+        {"job": its id, "tag": its tag, "identity": what its tuple points to}. Waits for one (wait_s: at most that
+        long, then []). A job whose value arrived is no longer there."""
         if self.standing is None:
             self.standing = self.session().standing(SERVICE, "job", after=0)
-        return [c["bag"] for c in self.standing.cells(wait_s) if c.get("bag")]
+        return [{"job": c["instance"], "tag": job_tag(c["instance"]), "identity": c["bag"]} for c in self.standing.cells(wait_s) if c.get("bag")]
 
-    def says(self, tag, provider_id, circuit, result=None):
+    def says(self, tag, provider_id, result=None):
         """This adapter's own tuple for a tag: what it has seen at the provider. result None: the provider has the
         run (its provider_id). result (text): the run is complete, and that is its result. Returns once the memory
         has it; a tuple the RAM host refuses raises."""
-        bag = {"provider_id": provider_id, "circuit": circuit}
+        bag = {"provider_id": provider_id}
         if result is not None:
             bag["result"] = result
             bag["result_sha256"] = hashlib.sha256(result.encode("utf-8")).hexdigest()

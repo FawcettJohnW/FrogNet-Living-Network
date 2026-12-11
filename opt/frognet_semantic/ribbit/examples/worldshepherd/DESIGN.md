@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.32, 11 December 2026)
+# WorldShepherd SARA on the memory: the design (0.33, 11 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -242,7 +242,7 @@ Measured between three simulated machines (`simulation/role_port_tier.py`, check
 controller and two claimants on Seattle5 over the wire and sealed, one claimant on New-York-1; 20,000 tickets, each
 won once, registered 3,293 a second and claimed 12,018 a second.
 
-## A job: a value produced outside the memory (0.32, 11 Dec 2026) [A_JOB_IS_ITS_VALUE_V1]
+## A job: a value produced outside the memory (0.33, 11 Dec 2026) [A_JOB_IS_ITS_VALUE_V1]
 
 The Role's second object. A job is one run of one circuit at an outside provider (Brandon Davis's hybrid quantum
 jobs). The rule it is built to is `ARCHITECTURAL-HISTORY.md` entry 33. `JOB-INTERFACE.md` is the contract, written to
@@ -260,20 +260,23 @@ flowchart LR
 | truth | owner (its one writer) | where it lives | readers, and their trigger |
 |---|---|---|---|
 | the job: its identity and its value | the job | one record in `worldshepherd-ram`, found by its tag; its identity and its value are each set once by one compare-and-swap | `op=job` |
-| a job to be produced | the job | `(worldshepherd, job, <id>)` `{"job","tag","scope","circuit","run"}`, from when it is asked for and has no value until it has one | a provider's adapter, by a read held on the family |
-| what the provider shows under a tag | the adapter | `(worldshepherd, provider.<adapter>, <tag>)` `{"provider_id","circuit"[,"result","result_sha256"]}` | the job; anyone who wants to know whether the provider has the run |
-| the job's value | the job | `(jobmanager, <id>, value)` `{"job","tag","scope","circuit","run","provider_id","result","result_sha256","by"}`, written once | a holder, by a read held on `(jobmanager, <id>)` |
+| a job to be produced | the job | `(worldshepherd, job, <id>)`, whose value is the identity and nothing else, from when it is asked for and has no value until it has one | a provider's adapter, by a read held on the family |
+| what the provider shows under a tag | the adapter | `(worldshepherd, provider.<adapter>, <tag>)` `{"provider_id"[,"result","result_sha256"]}` | the job; anyone who wants to know whether the provider has the run |
+| the job's value | the job | `(jobmanager, <id>, value)` `{"job","tag","identity","provider_id","result","result_sha256","by"}`, written once | a holder, by a read held on `(jobmanager, <id>)` |
 
-- **Identity.** `scope` (where it runs at the provider), `circuit` (the SHA-256 of the circuit) and `run` (the asker's
-  name for this run). Its id is the SHA-256 of `worldshepherd.job.v1`, scope, circuit and run, one to a line; its tag is
-  the SHA-256 of `worldshepherd.tag.v1` and the id. Both are derived by anyone before anything runs. The tag is what
-  the adapter labels the run with at the provider.
-- **Asking.** `op=job {"scope","circuit","run"} -> {"job","tag","value"}`. The caller is nothing. `value` is null when
-  it is not there, and the job's tuple then says it is to be produced. Asking again, from the same holder or another,
-  is the same question of the same object.
+- **Identity** (`[A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1]`, John, 11 Dec 2026: "The identity of the job is the JSON data
+  pointed to by the job tuple"). One JSON object, whatever its asker says the job is. The Role names no field of it
+  and reads none. Its canonical text is its JSON with keys in order, no spaces, ASCII. Its id is the SHA-256 of
+  `worldshepherd.job.v1`, a newline and the canonical text; its tag is the SHA-256 of `worldshepherd.tag.v1`, a
+  newline and the id. Both are derived by anyone before anything runs. The tag is what the adapter labels the run with
+  at the provider. A number in it is a whole number, and its top-level keys are ASCII (a standing read hands a tuple
+  with any other top-level key to its reader as `{"value": null}`; found here, in `cpp/include/semtpl.hpp`'s path).
+- **Asking.** `op=job <the identity> -> {"job","tag","value"}`. The caller is nothing. `value` is null when it is not
+  there, and the job's tuple then says it is to be produced. Asking again, from the same holder or another, is the
+  same question of the same object.
 - **Not observed.** A read held on `(jobmanager, <id>)` that returns nothing says the value has not been observed. It
   never says the provider has no run.
-- **The value.** The job takes the first complete run of its own circuit an adapter writes under its tag. A complete
+- **The value.** The job takes the first complete run an adapter writes under its tag. A complete
   run written before the job was asked for in this memory is kept for it. The job keeps nothing else: no submission,
   no state, no acknowledgement.
 - **Submitting** is the adapter's, never the job's: it submits where the provider keys on the tag, or where it has

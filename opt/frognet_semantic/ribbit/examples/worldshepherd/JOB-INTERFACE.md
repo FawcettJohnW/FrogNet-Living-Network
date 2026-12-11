@@ -1,4 +1,4 @@
-# WorldShepherd on FrogNet: the job interface (0.32, 11 December 2026)
+# WorldShepherd on FrogNet: the job interface (0.33, 11 December 2026)
 
 This page is the whole contract between a job in FrogNet's shared memory and a provider adapter outside it. It is
 written for Brandon Ray Davis's offline provider workbench (v2), and it stands on its own. The code is
@@ -14,6 +14,7 @@ written for Brandon Ray Davis's offline provider workbench (v2), and it stands o
 | tuple | one value in the memory, named by three words: `(service, variable, instance)`. Its value is a JSON object. Each tuple has one owner, and only the owner writes it. |
 | held read | a read of a family of tuples that the memory keeps open until something is written there. It is how a participant is told of a change. It returns the tuples written, or an empty list when its time ends with nothing written. |
 | job | one run of one circuit at a provider. In the memory it is an object, found by its identity. |
+| identity | the JSON data the job's tuple points to. It is the whole of what the job is. |
 | holder | any worker that wants the job's value: the one that first asked, or one that replaces it. |
 | adapter | the program that talks to the provider. It is the only thing that submits, looks up or reads anything at the provider. |
 | manager | `worldshepherd-ram`, the program that serves the memory and holds the job and ticket objects. |
@@ -28,48 +29,60 @@ it asks the same job the same question.
 
 ## Identity, job ID and tag
 
-The identity is three lines of text.
+The identity of a job is the JSON data its job tuple points to. It is one JSON object, and whoever asks for the job
+says what is in it. WorldShepherd names no field of it and reads none. Two askers that give the same data are asking
+for the same job. One more field, or one different value, is another job.
 
-| field | meaning | rule |
-|---|---|---|
-| `scope` | where the job runs at the provider (project and backend, as the adapter names them) | text, one line, not empty |
-| `circuit` | SHA-256 of the circuit | 64 lowercase hex digits |
-| `run` | the asker's name for this run of that circuit there | text, one line, not empty |
+Anyone derives the ID and the tag from the identity, before anything runs.
 
-Anyone derives the ID and the tag from the identity, before anything runs. The lines are joined by one newline
-(`\n`), encoded as UTF-8, and the digests are written in lowercase hex.
+    canonical = the identity as JSON text: keys in order, no spaces, ASCII
+    job ID    = SHA-256( "worldshepherd.job.v1" \n canonical )
+    tag       = SHA-256( "worldshepherd.tag.v1" \n job ID )
 
-    job ID = SHA-256( "worldshepherd.job.v1" \n scope \n circuit \n run )
-    tag    = SHA-256( "worldshepherd.tag.v1" \n job ID )
+The digests are written in lowercase hex. In Python:
 
-In Python:
-
-    import hashlib
-    def job_id(scope, circuit, run):
-        return hashlib.sha256("\n".join(["worldshepherd.job.v1", scope, circuit, run]).encode("utf-8")).hexdigest()
+    import hashlib, json
+    def canonical(identity):
+        return json.dumps(identity, sort_keys=True, separators=(",", ":"))
+    def job_id(identity):
+        return hashlib.sha256(("worldshepherd.job.v1\n" + canonical(identity)).encode("ascii")).hexdigest()
     def job_tag(job):
-        return hashlib.sha256(("worldshepherd.tag.v1\n" + job).encode("utf-8")).hexdigest()
+        return hashlib.sha256(("worldshepherd.tag.v1\n" + job).encode("ascii")).hexdigest()
+
+Three rules keep the text the same from every program:
+
+- A number in the identity is a whole number. Any other number is refused.
+- A key appears once in its object.
+- The identity's top-level keys are ASCII. Keys below the top level, and all values, may be any text.
 
 The tag is what the adapter labels the run with at the provider. The same identity always gives the same tag, so a
 replacement worker derives the tag the first worker's submission carried without being told anything.
 
 ### One example
 
+The identity, with the workbench's fixture circuit (the SHA-256 of `offline-circuit-fixture-v2`). The field names are
+the asker's choice; these follow the workbench's `Job`.
+
+    {"scope": "fixture-project/fixture-backend",
+     "circuit_sha256": "8302581bd237ac43b77b1baed44e49e6ad92f91cd36d778969991f49962b3b96",
+     "run": "run-1"}
+
+Its canonical text, on one line:
+
+    {"circuit_sha256":"8302581bd237ac43b77b1baed44e49e6ad92f91cd36d778969991f49962b3b96","run":"run-1","scope":"fixture-project/fixture-backend"}
+
 | | |
 |---|---|
-| scope | `fixture-project/fixture-backend` |
-| circuit | `8302581bd237ac43b77b1baed44e49e6ad92f91cd36d778969991f49962b3b96` (SHA-256 of `offline-circuit-fixture-v2`, the workbench's fixture circuit) |
-| run | `run-1` |
-| **job ID** | `ffc9150a3ff1303c31558d6803e8197fb9715cc3f7a77cfb4d858c5cb3adb243` |
-| **tag** | `70dd10cc25f9bb92270baeb477a881ed5c4503c8d7ff08cd097b63779d2433b6` |
+| **job ID** | `0e02a15eb70968d0748fbc317e3bfa18a5def982c2e7e369df29548364a5a96b` |
+| **tag** | `e6360fa76451b76df34cf2af7f4d7864421eaa16bf05fe8898e0f8027886c50a` |
 
 ## The tuples
 
 | tuple | owner | value | there |
 |---|---|---|---|
-| `(worldshepherd, job, <job ID>)` | the job | `{"job","tag","scope","circuit","run"}` | from when the job is asked for its value and the value is not there, until the value is there |
-| `(worldshepherd, provider.<adapter>, <tag>)` | the adapter | `{"provider_id","circuit"}`, and for a complete run also `"result"` and `"result_sha256"` | when the adapter writes it |
-| `(jobmanager, <job ID>, value)` | the job | `{"job","tag","scope","circuit","run","provider_id","result","result_sha256","by"}` | once the job has its value; written once |
+| `(worldshepherd, job, <job ID>)` | the job | the identity, and nothing else | from when the job is asked for its value and the value is not there, until the value is there |
+| `(worldshepherd, provider.<adapter>, <tag>)` | the adapter | `{"provider_id"}`, and for a complete run also `"result"` and `"result_sha256"` | when the adapter writes it |
+| `(jobmanager, <job ID>, value)` | the job | `{"job","tag","identity","provider_id","result","result_sha256","by"}` | once the job has its value; written once |
 
 - `<adapter>` is the adapter's name in the memory. It belongs to the adapter's session, and a write to
   `provider.<adapter>` from any other session is refused.
@@ -82,7 +95,9 @@ replacement worker derives the tag the first worker's submission carried without
 
 One call on the caller's session. The caller needs no name and owns nothing.
 
-    op=job  {"scope","circuit","run"}  ->  {"ok":true, "job": <job ID>, "tag": <tag>, "value": <the value> or null}
+    op=job  <the identity>  ->  {"ok":true, "job": <job ID>, "tag": <tag>, "value": <the value> or null}
+
+The body of the call is the identity itself.
 
 `value` is the object in the job's value tuple, or `null` when the value is not there. The first ask that finds no
 value writes the job's tuple in `(worldshepherd, job)`. Asking again, by the same holder or another, is the same
@@ -105,18 +120,20 @@ strength of it.
     [
      {
       "id": 1,
-      "variable": "ffc9150a3ff1303c31558d6803e8197fb9715cc3f7a77cfb4d858c5cb3adb243",
+      "variable": "0e02a15eb70968d0748fbc317e3bfa18a5def982c2e7e369df29548364a5a96b",
       "instance": "value",
       "bag": {
-       "job": "ffc9150a3ff1303c31558d6803e8197fb9715cc3f7a77cfb4d858c5cb3adb243",
-       "tag": "70dd10cc25f9bb92270baeb477a881ed5c4503c8d7ff08cd097b63779d2433b6",
-       "scope": "fixture-project/fixture-backend",
-       "circuit": "8302581bd237ac43b77b1baed44e49e6ad92f91cd36d778969991f49962b3b96",
-       "run": "run-1",
+       "job": "0e02a15eb70968d0748fbc317e3bfa18a5def982c2e7e369df29548364a5a96b",
+       "tag": "e6360fa76451b76df34cf2af7f4d7864421eaa16bf05fe8898e0f8027886c50a",
+       "identity": {
+        "circuit_sha256": "8302581bd237ac43b77b1baed44e49e6ad92f91cd36d778969991f49962b3b96",
+        "run": "run-1",
+        "scope": "fixture-project/fixture-backend"
+       },
        "provider_id": "provider-run-1",
        "result": "fixture-shot-counts:00=32;11=32",
        "result_sha256": "552182dab9aef59e2d1423b84b9ebcc585c6671d5859b230bb24a9a6902f149b",
-       "by": "fixture-51d3eb00"
+       "by": "fixture-f6e6daae"
       }
      }
     ]
@@ -126,7 +143,8 @@ value. `by` ends in a random token made when the adapter opened, so it differs f
 
 ## What the adapter does
 
-1. It holds a read on `(worldshepherd, job)`. A tuple there is a job to be produced, with its tag, scope and circuit.
+1. It holds a read on `(worldshepherd, job)`. A tuple there is a job to be produced: the tuple's name gives the job ID,
+   the tag is derived from that, and the tuple's value is the identity, which says what to run.
 2. It looks the tag up at the provider.
 3. When the provider shows a run under that tag, it writes its own tuple with the provider's ID for the run. When the
    run is complete it writes the tuple again with the result.
@@ -135,8 +153,8 @@ value. `by` ends in a random token made when the adapter opened, so it differs f
    where it has established that no run exists (the fenced-absence mode). It never submits because a lookup was empty
    (the weak-lookup mode holds).
 
-The job takes as its value the first complete run of its own circuit written under its tag. A complete run of
-another circuit under the tag is not taken. A later complete run under the same tag with another provider ID changes
+The job takes as its value the first complete run written under its tag. The tag is derived from the whole
+identity, so a run under the tag is a run of that job. A later complete run under the same tag with another provider ID changes
 nothing in the job; the manager counts it (`other_complete_runs_under_a_tag` in its statistics) and names both
 provider IDs in its log. The job's value says which run the job has. It does not say how many runs the provider
 accepted. That count comes from the provider's own ledger, which is what the workbench's checker reads.
@@ -174,12 +192,12 @@ running and `PYTHONPATH` naming this directory and its `lib`:
     holder  = J.Jobs("127.0.0.1:PORT")
     adapter = J.Adapter("127.0.0.1:PORT", "fixture")
 
-    asked = holder.ask(scope, circuit, run)          # {"job", "tag", "value": None}
+    asked = holder.ask(identity)                     # {"job", "tag", "value": None}
     holder.held(asked["job"], wait_s=1)              # []  -- not observed
-    adapter.to_be_produced(wait_s=5)                 # [{"job","tag","scope","circuit","run"}]
-    adapter.says(asked["tag"], provider_id, circuit)             # the provider has the run
-    adapter.says(asked["tag"], provider_id, circuit, result)     # the run is complete
-    holder.value(scope, circuit, run)                # the value; held until it is there
+    adapter.to_be_produced(wait_s=5)                 # [{"job", "tag", "identity"}]
+    adapter.says(asked["tag"], provider_id)          # the provider has the run
+    adapter.says(asked["tag"], provider_id, result)  # the run is complete
+    holder.value(identity)                           # the value; held until it is there
 
 The binding from the workbench's `Observation` to the adapter's tuple is the function `observe` in the test: a
 `queued` or `running` observation is written with its provider ID, a `done` observation with its result, and

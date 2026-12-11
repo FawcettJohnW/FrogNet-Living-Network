@@ -506,6 +506,12 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
   is produced, and its identity is what makes producing it safe to repeat.
 - **Built.** 0.32, 11 December 2026, `[A_JOB_IS_ITS_VALUE_V1]`: the job in `worldshepherd_ram.cpp`, `ribbit_job.py`, and
   the contract in `JOB-INTERFACE.md`.
+- **What 0.32 got wrong, the same day.** It gave the job an identity of three fields the Role chose (`scope`, `circuit`,
+  `run`), built the id from those three, and compared an adapter's `circuit` with the job's. That is the Role deciding
+  what somebody else's job is. John: "The identity of the job is the JSON data pointed to by the job tuple." In 0.33
+  (`[A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1]`) the job tuple's value is the identity, whatever JSON its asker gives; the
+  id is derived from that JSON; and the Role reads no field of it. **Rule now:** an object's identity is its own data,
+  as its owner wrote it. A Role that names the fields has put its own schema where the identity should be.
 
 ## Not determined
 
