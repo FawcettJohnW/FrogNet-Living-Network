@@ -586,7 +586,7 @@ def controller(a):
     channel_said("after every result was read")
     chan_done.set()
     print("[race] controller: the Role's channel as run %s ends: %s; %d change(s) during the run" % (run, chan["now"] or "not read", len(chan["changes"])), flush=True)
-    if hasattr(store, "won_of_mine"):
+    if hasattr(store, "won_of_mine_as_read"):
         # [THE_ISSUER_READS_WHO_WON_V1] (John, 2 Dec 2026: "Are we doing unnecessary queries for things like verification
         # when we don't need to?" Each winner wrote a cell for every win, this controller read them all back, then got
         # every ticket's status: three passes over every ticket.) This controller issued the tickets: its own family,
@@ -643,7 +643,7 @@ def controller(a):
     # the new memory too and stays its winner's; nobody else is granted it, and its winner, not told, does nothing.
     untold = consumed - len(wins)
     for c in silent:
-        if hasattr(store, "won_of_mine"):
+        if hasattr(store, "won_of_mine_as_read"):
             print("[race] controller: the tickets say %s was granted %d of them" % (c, named.get(c, 0)), flush=True)
     # [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] the other side of the same: this creator saw a ticket granted in the memory that
     # went, and said so in the next one (its own tuple). Its winner, never answered, is named by the ticket for one
@@ -657,7 +657,7 @@ def controller(a):
     out = {"label": a.label, "store": a.store, "run": run, "claimants": len(results), "threads": a.threads or "as needed", "tickets": len(tickets),
            "claims": total, "won_once": len(tickets) - len(never) - len(twice), "won_twice": len(twice),
            "never_won": len(never), "store_says_consumed": consumed, "memory_replaced_during_the_race": replaced,
-           "claims_answered_outcome_unknown": unknown, "consumed_but_its_winner_was_not_told": untold, "there_and_silent": ({c: named.get(c, 0) for c in silent} if hasattr(store, "won_of_mine") else silent), "consumptions_restored_by_the_creators_word": restored, "claims_lost_because": lost, "register_per_s": round(len(tickets) / reg_s, 1),
+           "claims_answered_outcome_unknown": unknown, "consumed_but_its_winner_was_not_told": untold, "there_and_silent": ({c: named.get(c, 0) for c in silent} if hasattr(store, "won_of_mine_as_read") else silent), "consumptions_restored_by_the_creators_word": restored, "claims_lost_because": lost, "register_per_s": round(len(tickets) / reg_s, 1),
            "claims_per_s": round(total / slowest, 1), "slowest_claimant_s": round(slowest, 3),
            "claim_ms_p50": sorted(r["p50_ms"] for r in results.values())[len(results) // 2],
            "claim_ms_p99_worst": max(r["p99_ms"] for r in results.values()), "builds": [str(b).split(" [")[0] for b in builds],

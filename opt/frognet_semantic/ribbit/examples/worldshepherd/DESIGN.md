@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.38, 12 December 2026)
+# WorldShepherd SARA on the memory: the design (0.39, 12 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -337,6 +337,29 @@ family's beginning and read every one back, and the SARA did not say what it had
 Measured here with three claimants holding about 150,000 tickets each from the race before, the RAM moved, then a
 6,000-ticket race: on 0.37 the three results arrived 5 to 6 s after the last ticket was created; on 0.38 in the same
 second.
+
+## No thread of a SARA waits on another (0.39, 12 Dec 2026) [NO_THREAD_OF_A_SARA_WAITS_ON_ANOTHER_V1]
+
+John, 12 Dec 2026, of the claim store's threads waiting on each other: "This should not be happening. That is
+messaging." A SARA (`ribbit_claim_store.py`) has threads that each hold a read. Until 0.38 they shared state behind
+two conditions and two locks, and a thread that wanted to know how far another had read waited on it. In 0.39 each
+piece of state has one thread that writes it, the others read it as it stands, and there is no condition and no
+lock in the store:
+
+| state | written by | read by |
+|---|---|---|
+| its copy of a ticket it holds, `_mine[("claim", t)]` | whoever was given the ticket, one store into a dictionary | anyone, as it stands |
+| which old copies are let go | the thread that reads its granted tuples, and no other (`_lets_go`) | |
+| the tickets it created and who won them, `_seen`, `_won_ever` | the thread that reads `ticketmanager` for a creator | anyone, as it stands |
+| how far that read has got | that thread, in its own cell in the memory: `(sara, <who>, read.ticketmanager)` `{"memory", "to"}` | whoever needs to know it has caught up holds a read on the cell (`won_of_mine_as_read`) |
+
+`holds()` returns what the SARA holds as it stands and waits for nothing. `(sara, <who>, ...)` is written only by
+the session that owns `<who>`; the RAM host refuses anyone else.
+
+One wait is left, and it is not on a thread. A call made while the SARA is on no memory (the one it was on is
+gone, and it is saying its own again where the RAM is served now) waits until it is on one, because there is no
+memory to make the call in and nothing is served before a SARA's own is said again. It prints a `[WS-WAITING]`
+line each 30 s while it lasts.
 
 ## A ticket's tuple is its last write (0.38) [THE_TUPLE_THAT_SAYS_IT_IS_THERE_IS_WRITTEN_LAST_V1]
 

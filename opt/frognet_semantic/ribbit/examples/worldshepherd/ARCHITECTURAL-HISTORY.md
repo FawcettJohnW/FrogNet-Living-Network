@@ -564,6 +564,18 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
   (`[WHAT_IT_SAID_AGAIN_IS_NOT_READ_BACK_V1]`) the calls that say them again answer how many are that SARA's there,
   and its read begins after them. **Recognise it:** reading your own truth back from the memory to learn what you
   already hold.
+- **The claim store's threads waited on each other (to 0.38).** A SARA's reading threads and its calling thread
+  shared state behind two conditions and two locks. To learn how far a sibling thread had read, a thread asked the
+  RAM host for the family's newest id and waited on a condition for the sibling to report it. This stopped a run
+  three times: 4 December, Seattle3B, two threads letting copies go; 5 December, a controller waiting for a count;
+  11 December, Seattle5, a claimant waiting for its own read. Each was fixed where it showed, with a lock or a
+  bound, and the next one came. John, 12 December: "This should not be happening. That is messaging." In 0.39
+  (`[NO_THREAD_OF_A_SARA_WAITS_ON_ANOTHER_V1]`) each piece of state has one thread that writes it and the others read
+  it as it stands; how far a read has got is that thread's own cell in the memory, and whoever needs it holds a read
+  on the cell. **Recognise it:** a condition variable, or a lock two threads take turns on, inside a participant.
+  One thread asking where another has got to is a message, whatever it is made of. Give the state one writer, and
+  publish what must be known as a cell.
+
 ## Not determined
 
 - Why Seattle7's session to the RAM host ended three times about 5 seconds apart at 07:55 on 3 December 2026.

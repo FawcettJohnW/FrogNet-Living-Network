@@ -11,12 +11,19 @@ import sys; sys.path[:0] = [W, W + "/lib", os.environ.get("SARA", ""), W + "/../
 import threading, time
 from ribbit_claim_store import RibbitClaimStore
 import collections
-s = RibbitClaimStore.__new__(RibbitClaimStore); s._mine, s._kept, s._keeping = {}, collections.deque(), threading.Lock()
-errs = []
-def keep(a):
+s = RibbitClaimStore.__new__(RibbitClaimStore); s._mine, s._kept = {}, collections.deque()
+errs, done = [], []
+def keep(a):                                                  # any thread keeps a copy
     try:
         for k in range(200000):
             s._keeps({"ticket": "t%d" % (k % 50000), "sha": "x", "exp": time.time() - 700, "by": "c", "bn": 1, "n": k, "at": 1.0})
     except Exception as e: errs.append(repr(e))
+def let_go():                                                 # one thread lets them go ([NO_THREAD_OF_A_SARA_WAITS_ON_ANOTHER_V1])
+    try:
+        while not done: s._lets_go()
+        s._lets_go()
+    except Exception as e: errs.append(repr(e))
+g = threading.Thread(target=let_go); g.start()
 ts = [threading.Thread(target=keep, args=(i,)) for i in range(4)]; [t.start() for t in ts]; [t.join() for t in ts]
-print("RESULT", "PASS: 800,000 copies kept and let go by 4 threads, no error" if not errs else "FAIL: %s" % errs[:2])
+done.append(1); g.join()
+print("RESULT", "PASS: 800,000 copies kept by 4 threads and let go by one, no lock, no error; %d left" % len(s._mine) if not errs and not s._mine and not s._kept else "FAIL: %s; %d copies and %d entries left" % (errs[:2], len(s._mine), len(s._kept)))

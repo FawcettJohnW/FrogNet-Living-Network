@@ -229,7 +229,7 @@ threads inside one participant sharing state and waiting on each other.
 | W2 | a run said before the job is asked is thrown away | fixed: the job is made by what comes first and keeps its run |
 | W3 | the adapter's every write waits for an answer | fixed: posted; the adapter keeps its own and says it again first |
 | W4 | a ticket's tuple is written before the ticket can be taken | fixed: the tuple is the last write |
-| W5 | the claim store's threads wait on each other | not changed. Needs one thing the session library does not have: one thread holding reads on several families. W10 removes the wait that stalled claimants |
+| W5 | the claim store's threads wait on each other | fixed in 0.39: no condition and no lock in the store; each piece of state has one writing thread; how far the creator's read has got is its own cell, `(sara, <who>, read.ticketmanager)`; `holds()` waits for nothing. One wait is left, not on a thread: a call made while the SARA is on no memory |
 | W6 | the controller holds its verdict for every claimant's report | not changed |
 | W7 | the job run's holder asks one call at a time | fixed: `ribbit_job.Jobs` asks all at once and holds one read. 5,000 jobs, three holders: 1,744 jobs a second on 0.37, 4,136 on 0.38 |
 | W8 | locks on the RAM host's paths | the job's two stderr lines are gone; `ST_MU` and `FAM_MU` not changed |
