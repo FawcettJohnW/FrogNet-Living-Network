@@ -96,7 +96,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.37 2026-12-11f [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.38 2026-12-12a [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -643,10 +643,14 @@ Job& Job::named(const std::string& tag) { return *g_jobs_by_tag.find_or_add(tag,
 // it is given names its job by its instance, the tag.
 class JobsRead : public ramm::HeldRead {
 public:
-    static JobsRead& held() { static JobsRead* const r = new JobsRead; return *r; }   // hooked once, before the first job is asked
+    // Hooked once, when the host starts, at the beginning of the family: an adapter may say a run before any job is
+    // asked ([A_JOB_IS_MADE_BY_WHAT_COMES_FIRST_V1]). (To 0.37 it was hooked by the first op=job, from what was written
+    // after: found 12 Dec 2026 when an adapter said its own again in a new memory before any holder had asked there,
+    // and those runs were never read.)
+    static JobsRead& held() { static JobsRead* const r = new JobsRead; return *r; }
 private:
     ramm::Memory::Cursor at_;
-    JobsRead() : at_(MEM().cursor(PROVIDER, "", "", -1)) {
+    JobsRead() : at_(MEM().cursor(PROVIDER, "", "", 0)) {
         ramm::Memory::hold(at_, this);
         said("the jobs hold one read on (provider): a write there is given to the job of its tag");
     }
@@ -678,7 +682,7 @@ public:
              + ",\"jobs_not_listed_no_adapter\":" + std::to_string(g_jobs_dropped.load())
              + ",\"rss_mb\":" + std::to_string(rss_mb()) + ",\"cpu_s\":" + std::to_string(cpu_s());
     }
-    void listening(const std::string& bound) override { said(std::string(WORLDSHEPHERD_RAM_BUILD) + " listening at " + bound + ", answering " + API); }
+    void listening(const std::string& bound) override { said(std::string(WORLDSHEPHERD_RAM_BUILD) + " listening at " + bound + ", answering " + API); JobsRead::held(); }
     void session_up(uint64_t id, const std::string& peer) override { g_sessions.find_or_add(id, [&] { return new Session(id, peer); }); }
     void session_down(uint64_t id) override { if (Session* s = g_sessions.find(id)) s->up.store(false, std::memory_order_release); }
 
@@ -739,7 +743,6 @@ public:
             const std::string job = Job::id_of(identity), tag = Job::tag_of(job);
             if (MEM().no_reader_says(SVC, "job", false) == ramm::NO_READER_ERROR)
                 return ribbit::error_reply(409, "ENOREADER: no provider's adapter holds a read on the jobs; jobs are set to 'Error if none available', so " + job + " was not asked");
-            JobsRead::held();
             const std::string v = Job::named(tag).asked(new Identity{job, identity});
             return ribbit::Reply{200, "{\"ok\":true,\"job\":" + Json::quote(job) + ",\"tag\":" + Json::quote(tag) + ",\"value\":" + (v.empty() ? std::string("null") : v) + "}"};
         }

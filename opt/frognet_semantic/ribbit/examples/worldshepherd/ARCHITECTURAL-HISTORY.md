@@ -541,6 +541,29 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
   which object it is for. Put the object's key in the instance. A family, a hook or a thread for each object is the
   per-connection thinking of a message system.
 
+- **What 0.34 to 0.37 got wrong (found by the audit of 11 to 12 December, `ribbit/docs/AUDIT-WORLDSHEPHERD-AGAINST-THE-MODEL-2026-12-11.md`).**
+  Three things, all from reading "the job keeps nothing about what it did" as "the job keeps no word of its own".
+  (1) The job kept no word for its tuple in `(worldshepherd, job)`. It read the memory to see whether the tuple was
+  there and wrote it if not, so every asker that read it absent wrote it: two threads on one tuple. It removed it by
+  reading it and removing by the id the read returned, and a tuple still being written is given the newest id in
+  the family, which is another job's. (2) A run an adapter said before the job was asked was dropped ("said to
+  nobody"), so an adapter had to write the same value a second time to be heard, and an adapter that said its own
+  again first in a new memory, as every participant does, said it to nobody. (3) The jobs' one read was hooked by
+  the first `op=job`, from what was written after, so everything said before it was never read. In 0.38
+  (`[A_JOB_IS_MADE_BY_WHAT_COMES_FIRST_V1]`) the job holds four words, each changed by one compare-and-swap: its
+  identity, the first complete run said under its tag, its value, and its tuple's id, taken by whoever writes the
+  tuple and taken out by whoever removes it, as the ticket does. The jobs' read is hooked when the host starts.
+  **Recognise it:** an object that reads the shared memory to find out what it has itself written is doing a
+  read-modify-write in the open. A word the object owns and changes with one compare-and-swap is not a record of
+  what it did; it is who writes next. And a writer that has to write an unchanged value again to be noticed is
+  sending a message.
+- **The same audit, in the claim store.** A SARA that came to a new memory read back, through its read on its own
+  granted tuples, every ticket it had just said again there, and would not say what it won in a race until it had
+  (`holds`). On John's nodes on 11 December Seattle5 held 784,683 tickets from the race before and was silent after
+  the next race; here three claimants holding about 150,000 each said their results 5 to 6 s late. In 0.38
+  (`[WHAT_IT_SAID_AGAIN_IS_NOT_READ_BACK_V1]`) the calls that say them again answer how many are that SARA's there,
+  and its read begins after them. **Recognise it:** reading your own truth back from the memory to learn what you
+  already hold.
 ## Not determined
 
 - Why Seattle7's session to the RAM host ended three times about 5 seconds apart at 07:55 on 3 December 2026.

@@ -1,4 +1,4 @@
-# WorldShepherd on FrogNet: the job interface (0.36, 11 December 2026)
+# WorldShepherd on FrogNet: the job interface (0.38, 12 December 2026)
 
 This page is the whole contract between a job in FrogNet's shared memory and a provider adapter outside it. It is
 written for Brandon Ray Davis's offline provider workbench (v2), and it stands on its own. The code is
@@ -87,8 +87,9 @@ Its canonical text, on one line:
 
 - `<adapter>` is the adapter's name in the memory. It belongs to the adapter's session, and a write under that name
   from any other session is refused.
-- `(provider)` is one family: everything every adapter has said about every job. The jobs hold one read on it. A
-  write there carries its tag, and the job of that tag is told. A waiting job holds nothing of its own.
+- `(provider)` is one family: everything every adapter has said about every job. The jobs hold one read on it, from
+  the moment the memory starts. A write there carries its tag, and the job of that tag is told, whether or not
+  anybody has asked for that job yet. A waiting job holds nothing of its own.
 - `(jobmanager, value)` is one family: every job's value. A holder reads one job by naming its ID, or all its jobs
   with one read on the family, where each tuple carries its job's ID.
 - `result` is text. `result_sha256` is the SHA-256 of its UTF-8 bytes. A tuple whose `result_sha256` is not the
@@ -152,8 +153,9 @@ value. `by` ends in a random token made when the adapter opened, so it differs f
    the tag is derived from that, and the tuple's value is the identity, which says what to run.
 2. It looks the tag up at the provider.
 3. When the provider shows a run under that tag, it writes its own tuple with the provider's ID for the run. When the
-   run is complete it writes the tuple again with the result. It does this for every job it reads in step 1, including
-   a job whose run it has already written about: a job is told only what is written after it was asked for.
+   run is complete it writes the tuple again with the result. It writes a run once. It may also write a run it
+   already knows before any job tuple asks for it: the job keeps the first complete run said under its tag and has
+   its value as soon as a holder asks.
 4. When the provider shows nothing, the adapter writes nothing. Whether it may submit is the adapter's decision and
    depends on the provider: it submits where the provider keys on the tag (the workbench's atomic-dedupe mode), or
    where it has established that no run exists (the fenced-absence mode). It never submits because a lookup was empty
@@ -170,7 +172,10 @@ accepted. That count comes from the provider's own ledger, which is what the wor
 The memory can move to another machine, and the new memory starts empty. Each participant then says its own again:
 
 - A holder's held read ends. It asks the same job again in the new memory, which writes the job's tuple there.
-- The adapter reads the job's tuple there, looks the tag up at the provider, and writes what the provider shows.
+- The adapter writes the tuples it wrote before, first, from its own copy of them (`ribbit_job.Adapter` does this).
+  A job whose run it had already written has its value as soon as a holder asks, and is never listed to be produced.
+- For a job it had not written about, the adapter reads the job's tuple there, looks the tag up at the provider, and
+  writes what the provider shows.
 
 Nothing else is restored, and no worker needs to know what another worker did.
 

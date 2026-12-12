@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.36, 11 December 2026)
+# WorldShepherd SARA on the memory: the design (0.38, 12 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -279,7 +279,7 @@ flowchart LR
 - **One read for all the jobs** (`[THE_JOBS_HOLD_ONE_READ_V1]`; John, 11 Dec 2026: "You can hold a read on a generic
   family. You do not need to hold a specific instance. When something in the family fires, it carries the instance
   that caused the trigger with it, so you don't have to look shit up."). The jobs hold one read on the generic family
-  `(provider)`, hooked when the first job is asked for. It is a `ramm::HeldRead`, the platform's held read that is an
+  `(provider)`, hooked when the RAM host starts, at the family's beginning (0.38). It is a `ramm::HeldRead`, the platform's held read that is an
   object (`[A_HELD_READ_IS_AN_OBJECT_V1]`, `cpp/include/ram_memory.hpp`): a write there fires it on a thread of the
   pool's, and each cell it is given carries its instance, the tag, and its value. The job of that tag is told. A
   waiting job holds nothing of its own. Measured on a two-core machine, 100,000 jobs waiting at once, all valued:
@@ -302,6 +302,46 @@ flowchart LR
   while no adapter is reading is kept for the first adapter back.
 
 `harness/test_a_job_is_its_value.py` is its test: 13 checks, two of them with Brandon's offline provider workbench.
+
+## The job's four words (0.38, 12 Dec 2026) [A_JOB_IS_MADE_BY_WHAT_COMES_FIRST_V1]
+
+The job is one object for a tag, made by whichever comes first: a holder asking for its value or an adapter saying a
+run under its tag. It holds four words, each changed by one compare-and-swap, and each of its tuples has one writer
+at a time, decided by the object:
+
+| word | set | what follows |
+|---|---|---|
+| its identity | once, by the first ask | |
+| its run | once, by the first complete run an adapter says under its tag | |
+| its value | once, when it has both | the thread that set it removes the job's tuple and then writes `(jobmanager, value, <id>)`, the last write |
+| its tuple's id | taken by whoever writes `(worldshepherd, job, <id>)`; taken out by whoever removes it | as the ticket's `cell_` |
+
+An adapter says a run once. What it has said is its own: `ribbit_job.Adapter` keeps it outside the RAM and says it
+again first in a memory that replaces the one it was on, and its writes are posted. A holder with many jobs
+(`ribbit_job.Jobs`) asks them all in one lot, the calls in flight together, and holds one read on
+`(jobmanager, value)`.
+
+Measured on one machine, three holders each asking every job, one adapter:
+
+| jobs | 0.37 jobs a second | 0.38 jobs a second |
+|---|---|---|
+| 5,000 | 1,744 | 4,136 |
+| 20,000 | not run | 5,188 |
+
+## What a SARA said again is not read back (0.38) [WHAT_IT_SAID_AGAIN_IS_NOT_READ_BACK_V1]
+
+In a memory that replaces the one it was on, a SARA says the tickets it holds again (`op=again`, 1,000 to a call).
+Each call answers how many of its tickets are that SARA's in this memory. When every call was answered and the sum is
+all of them, the SARA's read of `(ticketmanager, <itself>)` begins after them. Until 0.37 that read began at the
+family's beginning and read every one back, and the SARA did not say what it had won in a race until it had.
+Measured here with three claimants holding about 150,000 tickets each from the race before, the RAM moved, then a
+6,000-ticket race: on 0.37 the three results arrived 5 to 6 s after the last ticket was created; on 0.38 in the same
+second.
+
+## A ticket's tuple is its last write (0.38) [THE_TUPLE_THAT_SAYS_IT_IS_THERE_IS_WRITTEN_LAST_V1]
+
+A ticket is put where `op=next` takes it and then its tuple in `(worldshepherd, unassigned)` is written. Claimants
+hold their read on that tuple, so it is written last.
 
 ## A job run across machines (0.37, 11 Dec 2026) [A_JOB_RUN_ACROSS_MACHINES_V1]
 

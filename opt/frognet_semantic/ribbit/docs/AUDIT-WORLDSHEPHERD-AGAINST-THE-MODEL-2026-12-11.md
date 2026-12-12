@@ -176,6 +176,78 @@ written by a call that runs after its session's rows were removed belongs to a p
 there, and nothing removes it. The model's lifetime rule is that a session's facts stop being live when the session
 ends.
 
+## Added on 12 December: the rest read, and what 0.38 changes
+
+After the first version of this page the rest of `ribbit_claim_store.py` was read line by line (every method), and
+`harness/race.py`'s claimant and controller. Three more findings, and the state of each of the nine above.
+
+### W10. A SARA read back from a new memory everything it had just said there, and said nothing of a race until it had
+
+`ribbit_claim_store.py`, `_read_a_family` (a memory come to after another is read from its beginning),
+`_count_what_it_said_again`, `holds`.
+
+In a memory that replaces the one it was on, a SARA says the tickets it holds again, 1,000 to a call. Its read on
+its own granted tuples then began at the family's beginning, so it was given every one of them back, and `holds`,
+which a claimant calls before it writes its result, waited for that read to reach the newest. The count that
+John's ruling of 4 December allows ("check the count of the family") was done by reading every tuple. Each
+`op=again` call already answers how many of its tickets are that SARA's there, and those answers were thrown away.
+
+Measured here: three claimants holding about 150,000 tickets each from the race before, the RAM moved, a
+6,000-ticket race. On 0.37 the results arrived 5 to 6 s after the last ticket was created. On John's nodes on 11
+December Seattle5 held 784,683. This is the measured cause of a claimant being silent after a race that follows a
+move; whether it is all of what Seattle5 did is not shown, because its record file was not read.
+
+### W11. The jobs' one read was hooked by the first `op=job`, from what was written after (mine)
+
+`worldshepherd_ram.cpp`, `JobsRead`. Everything an adapter said before the first ask in a memory was never read.
+Found when the RAM-as-a-service test's step 10 stopped: an adapter said its own again in a new memory before any
+holder had asked there.
+
+### W12. Nothing a ticket leaves behind is ever let go, in the RAM host or in the SARA that created it
+
+`worldshepherd_ram.cpp`: `Table` ("never moved or freed"), every `Ticket`, `Issue`, `Claim` and the rows of its
+tuples. `ribbit_claim_store.py`: `_mine[("issue", ticket)]`, `_won_ever` and `_seen` for every ticket a SARA ever
+created (only its copies of tickets it holds are let go, `_keeps`).
+
+A ticket is a single-use permission that lasts at most five minutes. A policy engine that issues one for each
+action issues them for as long as it runs. Both the RAM host and the creating SARA grow by every ticket ever
+issued. The races end and the memory is replaced, so they do not show it. Not measured per ticket. Not changed in
+0.38: what a ticket past its life answers ("expired" today; "absent" if it is gone) is Brandon's contract.
+
+### The private waits: three hangs of one kind
+
+The construct of W5 has stopped a run three times: 4 December, Seattle3B, two threads keeping copies (`_keeps`,
+fixed with a lock); 5 December, a controller waiting for a count (`won_of_mine_as_read`, fixed in that function);
+11 December, Seattle5 (`holds`, W10). Each fix was made where it showed. The cause is the same each time: several
+threads inside one participant sharing state and waiting on each other.
+
+### State of each finding
+
+| | finding | 0.38 |
+|---|---|---|
+| W1 | the job's tuple has no one writer | fixed: the job holds its tuple's id in one word, as the ticket does |
+| W2 | a run said before the job is asked is thrown away | fixed: the job is made by what comes first and keeps its run |
+| W3 | the adapter's every write waits for an answer | fixed: posted; the adapter keeps its own and says it again first |
+| W4 | a ticket's tuple is written before the ticket can be taken | fixed: the tuple is the last write |
+| W5 | the claim store's threads wait on each other | not changed. Needs one thing the session library does not have: one thread holding reads on several families. W10 removes the wait that stalled claimants |
+| W6 | the controller holds its verdict for every claimant's report | not changed |
+| W7 | the job run's holder asks one call at a time | fixed: `ribbit_job.Jobs` asks all at once and holds one read. 5,000 jobs, three holders: 1,744 jobs a second on 0.37, 4,136 on 0.38 |
+| W8 | locks on the RAM host's paths | the job's two stderr lines are gone; `ST_MU` and `FAM_MU` not changed |
+| W9 | a session's rows go while its queued calls can still write | not changed (platform) |
+| W10 | what a SARA said again was read back | fixed: results in the same second as the last ticket, where 0.37 took 5 to 6 s |
+| W11 | the jobs' read hooked late | fixed: hooked when the host starts, at the family's beginning |
+| W12 | nothing a ticket leaves is let go | not changed |
+
+From the first pass, in the memory itself and not changed: F1 (a log reader handed a freed value), F2 (`match` gives
+a landing cell another cell's id; the job no longer uses it), F7 (a family's log holds 2^32 writes).
+
+Checks run on 0.38: the job's test 13 of 13; Brandon's 31 tests and the 400-ticket race; the RAM-as-a-service test
+11 of 11, including the job run with the RAM host killed and the two races with the RAM moved between; the five
+one-rule tests for a session ending or a memory moving; the acceptance study on a LAN link (PASS, with the one
+control it has always left to read); `simulation/role_port_tier.py` 24 of 24 on its second run. On its first run
+that tier's check 2 failed once: a read held from Seattle5 on `(units, order, one)` was given nothing in 30 s though
+the write was made. It did not repeat and its cause was not found. `simulation/run_all.py` was not run whole.
+
 ## What was checked and is as the model says
 
 - The ticket: one object, its issue, its winner and its held claims each one compare-and-swap; it writes only its
