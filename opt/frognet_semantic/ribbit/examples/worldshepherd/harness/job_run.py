@@ -105,25 +105,12 @@ def holder(a):
                 continue
             done.add(g["run"])
             run, n = g["run"], int(g["jobs"])
-            jobs = [J.Job(ram, identity(run, k)) for k in range(n)]
-            by_id = {j.id: j for j in jobs}
-            values, moved, t0, asked_s = {}, 0, time.time(), None
-            say(who, "run %s: asking %d job(s) for their values" % (run, n))
-            while len(values) < n:
-                try:
-                    m = mine.session(); after = 0
-                    for j in jobs:                                  # each job not yet valued is asked: the same question, here or in a new memory
-                        if j.id not in values:
-                            v = j.ask()
-                            if v is not None: values[j.id] = v
-                    if asked_s is None: asked_s = time.time() - t0
-                    while len(values) < n:                          # ONE read on (jobmanager, value): each cell carries its job's id
-                        for c in ram.values(after=after):
-                            after = max(after, c["id"])
-                            if c["instance"] in by_id and c.get("bag"): values[c["instance"]] = c["bag"]
-                except ribbit.RibbitError as e:
-                    moved += 1; ram.gone(str(e))
-                    say(who, "run %s: the memory moved with %d of %d valued; asking the rest again where it is now" % (run, len(values), n))
+            jobs = J.Jobs(ram, [identity(run, k) for k in range(n)]); by_id = jobs.by_id
+            t0, first = time.time(), []
+            say(who, "run %s: asking %d job(s) for their values, all at once" % (run, n))
+            mine.session()
+            values = jobs.all(each=lambda have: first.append(time.time() - t0) if not first else None)   # asked at once; one read on (jobmanager, value)
+            asked_s, moved = first[0], jobs.moved
             valued_s = time.time() - t0
             digest = hashlib.sha256("\n".join("%s %s %s" % (i, values[i]["provider_id"], values[i]["result_sha256"]) for i in sorted(values)).encode()).hexdigest()
             wrong = sum(1 for i, v in values.items() if v["identity"] != by_id[i].identity or v["tag"] != by_id[i].tag
@@ -170,7 +157,7 @@ def adapter(a):
             listed = ad.to_be_produced(wait_s=ribbit.HOLD_S)
             for job in listed:                                      # for every job it reads: what its provider shows under the tag
                 pid, result = provider.submit(job["tag"], job["identity"])
-                ad.says(job["tag"], pid, result); said += 1
+                ad.says(job["tag"], pid, result); said += 1         # written once: said before, it is in this memory already
             if listed:
                 mine.keep("ledger", who, {"accepted": provider.accepted, "tags": len(provider.runs), "submitted": provider.submitted, "said": said})
         except ribbit.RibbitError as e:

@@ -178,14 +178,68 @@ class Job:
                 self.ram.gone(str(e), m)
 
 
+class Jobs:
+    """[THE_HOLDER_ASKS_AT_ONCE_AND_HOLDS_ONE_READ_V1] (0.38) A holder's jobs, many of them: every job asked in one lot, the
+    calls in flight together on the session, and then ONE read held on the generic family (jobmanager, value); each
+    cell it is given carries its job's id. When the memory moves under it, the jobs that have no value are asked
+    the same question where the memory is now. (0.37's test holder asked one call at a time: 5,000 jobs took
+    2.2 s to ask.)"""
+
+    def __init__(self, ram, identities):
+        self.ram = ram
+        self.jobs = [Job(ram, i) for i in identities]
+        self.by_id = {j.id: j for j in self.jobs}
+        self.values = {}                                     # job id -> its value, as each is read
+        self.moved = 0                                       # how many times the memory moved under it
+
+    def ask(self):
+        """every job that has no value yet is asked, all at once; those that have one are taken in"""
+        m = self.ram.session()
+        asking = [j for j in self.jobs if j.id not in self.values]
+        for j, (_, r) in zip(asking, m.call_many("POST", m.api + "?op=job", [canonical(j.identity) for j in asking])):
+            if not r.get("ok") or r.get("job") != j.id or r.get("tag") != j.tag:
+                raise ribbit.RibbitError("%s op=job for job %s (tag %s) answered %s" % (m.where, j.id, j.tag, r))
+            if r["value"] is not None: self.values[j.id] = r["value"]
+
+    def all(self, each=None):
+        """every job's value: {job id: value}. each(n): called when more have their value, with how many do."""
+        while len(self.values) < len(self.jobs):
+            m = None
+            try:
+                m = self.ram.session(); self.ask(); after = 0
+                if each: each(len(self.values))
+                while len(self.values) < len(self.jobs):
+                    for c in self.ram.values(after=after):
+                        after = max(after, c["id"])
+                        if c["instance"] in self.by_id and c.get("bag"): self.values[c["instance"]] = c["bag"]
+                    if each: each(len(self.values))
+            except ribbit.RibbitError as e:
+                if m is None: raise
+                self.moved += 1; self.ram.gone(str(e), m)
+        return self.values
+
+
 class Adapter(Ram):
     """What a provider's adapter uses. <who> is its name and a random token made when it opens; only its session
-    writes (provider, <who>, <tag>)."""
+    writes (provider, <who>, <tag>).
+    [AN_ADAPTER_SAYS_A_RUN_ONCE_V1] (0.38) What it has said is its own: kept here, outside the RAM, and said again first
+    in a memory that replaces the one it was on ([A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1]). A job takes a run
+    said before it was asked, so nothing is said twice in one memory to be heard. Its writes are posted, as every
+    write is: nothing answers them. A tuple the RAM host refuses is counted by the session (refused())."""
 
     def __init__(self, where=None, name="adapter"):
         super().__init__(where)
         self.who = "%s-%s" % (name, secrets.token_hex(4))
         self.standing = None
+        self._said = {}                                      # tag -> the bag of its own tuple
+
+    def session(self):
+        new = self.memory is None
+        m = super().session()
+        if new and self._said:                               # its own, said again first
+            for tag, bag in list(self._said.items()): m.write(PROVIDER, self.who, tag, bag)
+            said("%s: its %d own tuple(s) said again in this memory" % (self.who, len(self._said)))
+        return m
 
     def to_be_produced(self, wait_s=None):
         """The jobs to be produced, written since the last call (the first call: every one there now): a list of
@@ -197,13 +251,20 @@ class Adapter(Ram):
 
     def says(self, tag, provider_id, result=None):
         """This adapter's own tuple for a tag: what it has seen at the provider. result None: the provider has the
-        run (its provider_id). result (text): the run is complete, and that is its result. Returns once the memory
-        has it; a tuple the RAM host refuses raises."""
+        run (its provider_id). result (text): the run is complete, and that is its result. Written once; the same
+        thing said again is not written again."""
         bag = {"provider_id": provider_id}
         if result is not None:
             bag["result"] = result
             bag["result_sha256"] = hashlib.sha256(result.encode("utf-8")).hexdigest()
-        return self.session().write_landed(PROVIDER, self.who, tag, bag)
+        m = self.session()
+        if self._said.get(tag) == bag: return
+        self._said[tag] = bag
+        m.write(PROVIDER, self.who, tag, bag)
+
+    def refused(self):
+        """how many of its writes the RAM host has refused on this session"""
+        return self.session().refused()
 
     def gone(self, why, session=None):
         self.standing = None

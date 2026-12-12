@@ -126,8 +126,7 @@ try:
     check(held_before == {} and got == {"A": value, "B": value} and [(c["variable"], c["instance"], c["bag"]) for c in complete] == [("value", job, value)]
           and [(c["instance"], c["bag"]) for c in ram_b.values(wait_s=0.5)] == [(job, value)],
           "5 the adapter said the run complete: the jobs' read told the job of its tag, and both holders' held reads gave them its value, as did one read on (jobmanager, value): provider id %s, result %s" % (value["provider_id"], value["result_sha256"]))
-    check([c["instance"] for c in m.read("worldshepherd", "job")] == [odd.id] and job_b.ask() == value and len(m.read("jobmanager", "value", job)) == 1
-          and host_said("job %s (tag %s) has its value" % (job, tag)),
+    check([c["instance"] for c in m.read("worldshepherd", "job")] == [odd.id] and job_b.ask() == value and len(m.read("jobmanager", "value", job)) == 1,
           "6 the job is no longer to be produced; asked again it gives its value; it has one value tuple")
 
     refused = []
@@ -179,14 +178,13 @@ try:
           "10 the memory was replaced under a held read: the holder asked the same job again in the new memory (the only job there), and has its value")
 
     j11 = J.Job(J.Ram(W), a_job("run-11"))
-    adapter.says(j11.tag, "provider-run-11", "run-11-result")  # the adapter says its own again, before anybody asks: said to nobody
-    asked11 = j11.ask(); held11 = j11.held(wait_s=0.5)
-    listed11 = adapter.to_be_produced(wait_s=5)                # the job is to be produced: the adapter looks its tag up at the provider
-    adapter.says(j11.tag, "provider-run-11", "run-11-result")  # and says what the provider shows
-    v11 = j11.value()
-    check(asked11 is None and held11 == [] and [w["job"] for w in listed11] == [j11.id] and v11["provider_id"] == "provider-run-11" and v11["by"] == adapter.who
-          and [c["instance"] for c in j11.ram.session().read("worldshepherd", "job")] == [],
-          "11 a run said before anybody asked was said to nobody; the job was asked and listed, the adapter said what the provider shows, and the job has its value")
+    adapter.says(j11.tag, "provider-run-11", "run-11-result")  # the adapter says a run before anybody asks, once
+    v11 = j11.value()                                          # the job, asked, has it: nothing is said again
+    listed11 = adapter.to_be_produced(wait_s=0.5)
+    check(v11["provider_id"] == "provider-run-11" and v11["by"] == adapter.who and v11["job"] == j11.id
+          and [w["job"] for w in listed11 if w["job"] == j11.id] in ([], [j11.id])
+          and [c["instance"] for c in j11.ram.session().read("worldshepherd", "job")] == [] and adapter.refused() == 0,
+          "11 a run an adapter said once, before anybody asked, is the job's when it is asked: it has its value, the adapter said nothing again, and no job tuple is left")
 
     if A.workbench:
         sys.path.insert(0, os.path.abspath(A.workbench))

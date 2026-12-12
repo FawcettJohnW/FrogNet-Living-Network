@@ -193,12 +193,14 @@ static std::atomic<uint64_t> g_issue_calls{0}, g_claim_calls{0}, g_authorized{0}
 static std::atomic<uint64_t> g_next_calls{0}, g_next_none{0}, g_next_again{0};   // op=next: calls, and those answered that there is none
 static std::atomic<uint64_t> g_dropped{0};            // tickets not created: no claimant held a read on the tickets, and their policy is drop
 static std::atomic<uint64_t> g_issued{0}, g_again{0}, g_consumed{0}, g_unknown{0}, g_calls{0}; static std::atomic<int64_t> g_told{0};
+static std::atomic<uint64_t> g_job_calls{0}, g_jobs{0}, g_job_values{0}, g_jobs_dropped{0};
 static void count() {                                             // at most once a second, by whichever call notices
     g_calls.fetch_add(1, std::memory_order_relaxed);
     const int64_t now = int64_t(now_s()); int64_t was = g_told.load(std::memory_order_relaxed);
     if (now > was && g_told.compare_exchange_strong(was, now))
         said("tickets: issued " + std::to_string(g_issued.load()) + " (" + std::to_string(g_again.load()) + " brought from an earlier memory), consumed " + std::to_string(g_consumed.load())
-             + "; claims not granted because the outcome is unknown: " + std::to_string(g_unknown.load()) + "; calls " + std::to_string(g_calls.load()));
+             + "; claims not granted because the outcome is unknown: " + std::to_string(g_unknown.load()) + "; jobs asked " + std::to_string(g_jobs.load())
+             + ", with their value " + std::to_string(g_job_values.load()) + "; calls " + std::to_string(g_calls.load()));
 }
 
 struct Claim { const std::string who, sha; const double at; const uint64_t n; Claim* next = nullptr; };
@@ -339,10 +341,14 @@ private:
     //   (ticketmanager, <winner>, <ticket>)      {"ticket","sha","exp","by","bn","claim","at"}   "ticket granted": the winner's family
     void tell_issued(const Issue& is) {
         if (!is.offered()) return;                                // brought from an earlier memory: nobody new is given it, so it is not listed
+        // [THE_TUPLE_THAT_SAYS_IT_IS_THERE_IS_WRITTEN_LAST_V1] (the audit of 11 Dec 2026, W4.) The ticket is put where op=next
+        // takes it, and then its tuple is written: the tuple is what claimants hold a read on, so it is the last
+        // write. Until 0.37 the tuple was written first, and a claimant woken by it that asked before the ticket was
+        // in place was told there was none, with nothing written after for that ticket.
+        g_unassigned.put(this);
         {   ramm::WritingFor mine(0, ramm::LINGER_STAYS);
             cell_.store(MEM().write(SVC, "unassigned", id, "{\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who) + ",\"bn\":" + std::to_string(is.n) + "}", now_s()),
                         std::memory_order_release); }
-        g_unassigned.put(this);
         if (won_.load(std::memory_order_acquire)) not_unassigned();   // claimed by its name while its tuple was being written
     }
 public:
@@ -494,7 +500,6 @@ static long cpu_s() { struct rusage u; if (getrusage(RUSAGE_SELF, &u) != 0) retu
 // that replaced it. What the adapter does about a job to be produced (look the tag up at the provider; submit only
 // where the provider keys on the tag or the adapter has established that no run exists) is the adapter's, not the job's.
 static const std::string JOBS = "jobmanager";             // (jobmanager, value, <job id>): written by the job when its value is there
-static std::atomic<uint64_t> g_job_calls{0}, g_jobs{0}, g_job_values{0}, g_jobs_dropped{0};
 static std::string sha256_hex(const std::string& text) {
     unsigned char d[SHA256_DIGEST_LENGTH]; SHA256(reinterpret_cast<const unsigned char*>(text.data()), text.size(), d);
     static const char* const H = "0123456789abcdef"; std::string out(2 * SHA256_DIGEST_LENGTH, '0');
@@ -538,8 +543,25 @@ static bool canonical(const Json& j, std::string& out) {
 }
 
 struct Identity { const std::string job, json; };             // json: the identity, canonical
-static const std::string PROVIDER = "provider";               // (provider, <tag>, <adapter>): what an adapter has seen at the provider under a tag
+struct Run { const std::string provider_id, result, sha, by; };  // a complete run an adapter said under the job's tag
+static const std::string PROVIDER = "provider";               // (provider, <adapter>, <tag>): what an adapter has seen at the provider under a tag
 
+// [A_JOB_IS_MADE_BY_WHAT_COMES_FIRST_V1] (0.38, the audit of 11 Dec 2026, W1 and W2.) The job is one object for a tag,
+// made by whichever comes first: a holder asking for its value, or an adapter saying a run under its tag. It holds
+// four words, each its own and each changed by one compare-and-swap:
+//     its identity     set once, by the first ask
+//     its run          set once: the first complete run an adapter said under its tag
+//     its value        set once, when it has both: the thread that sets it writes (jobmanager, value, <id>)
+//     its tuple's id   its tuple in (worldshepherd, job), while it is there. Whoever writes the tuple takes the word
+//                      first; whoever removes it takes the id out of it. As the ticket does with its own (cell_).
+// So each of its tuples has one writer at a time, decided by the object, and a run said before the job was asked is
+// the job's when it is asked: an adapter says a run once, in each memory, whenever it likes -- first, after a memory
+// was replaced, as every participant says its own.
+// How 0.34 to 0.37 had it (ARCHITECTURAL-HISTORY.md entry 33): the job kept no word for its tuple, read the memory to
+// see whether the tuple was there, and wrote it if not -- every asker that read it absent wrote it, two threads on
+// one tuple; it removed it by reading it and removing by the id the read gave, which for a tuple still being written
+// is another job's id. And a run said before the job was asked was dropped, so an adapter had to write the same
+// value again to be heard.
 class Job {
 public:
     const std::string id; Job* next = nullptr;                    // id: its tag, what it is found by here and at the provider
@@ -548,54 +570,70 @@ public:
     static std::string tag_of(const std::string& job) { return sha256_hex("worldshepherd.tag.v1\n" + job); }
     static Job& named(const std::string& tag);                    // the job of that tag, made if it was not there
 
-    // Asked for its value. `mine`: its identity as this call says it. The value tuple's bag, or "": it is not there;
-    // the job's tuple says it is to be produced, and the job holds its read on what the adapters say of it.
+    // Asked for its value. `mine`: its identity as this call says it. The value tuple's bag, or "": it is not there,
+    // and the job's tuple says it is to be produced.
     std::string asked(const Identity* mine) {
         const Identity* is = nullptr;
-        if (is_.compare_exchange_strong(is, mine, std::memory_order_acq_rel)) { is = mine; g_jobs.fetch_add(1, std::memory_order_relaxed); said("job " + is->job + " (tag " + id + ") is in this memory: " + is->json); }
+        if (is_.compare_exchange_strong(is, mine, std::memory_order_acq_rel)) { is = mine; g_jobs.fetch_add(1, std::memory_order_relaxed); }
         else delete mine;
-        if (const std::string* v = value_.load(std::memory_order_acquire)) return *v;
+        if (const std::string* v = has_its_value()) return *v;
         to_be_produced(*is);
         const std::string* v = value_.load(std::memory_order_acquire);
         return v ? *v : std::string();
     }
-private:
-    std::atomic<const Identity*> is_{nullptr};
-    std::atomic<const std::string*> value_{nullptr};              // the bag of its value tuple
-public:
-    // An adapter said something under this job's tag: the cell the jobs' read was given. A complete run is the job's
-    // value, if it had none: written in its own space once, and its tuple no longer says it is to be produced.
+    // An adapter said something under this job's tag: the cell the jobs' read was given. A complete run is the
+    // job's run, if it had none.
     void told(const ramm::Cell& c) {
-        if (value_.load(std::memory_order_acquire)) return;
-        const Identity* is = is_.load(std::memory_order_acquire);
-        if (!is) return;                                          // nobody has asked for it in this memory: it was said to nobody
+        if (run_.load(std::memory_order_acquire)) return;
         Json b; try { b = Json::parse(c.text()); } catch (const std::exception&) { return; }
         if (b.type != Json::Obj || b["result"].type != Json::Str) return;                // the provider has the run; it is not complete
-        const std::string* v = new std::string("{\"job\":" + Json::quote(is->job) + ",\"tag\":" + Json::quote(id) + ",\"identity\":" + is->json
-            + ",\"provider_id\":" + Json::quote(b["provider_id"].s) + ",\"result\":" + Json::quote(b["result"].s) + ",\"result_sha256\":" + Json::quote(b["result_sha256"].s)
-            + ",\"by\":" + Json::quote(c.variable) + "}");
-        const std::string* none = nullptr;
-        if (!value_.compare_exchange_strong(none, v, std::memory_order_acq_rel)) { delete v; return; }
-        g_job_values.fetch_add(1, std::memory_order_relaxed);
-        {   ramm::WritingFor mine(0, ramm::LINGER_STAYS); ramm::WrittenAsItWas whoever_reads;
-            MEM().write(JOBS, "value", is->job, *v, now_s()); }
-        not_to_be_produced(*is);
-        said("job " + is->job + " (tag " + id + ") has its value: provider id " + b["provider_id"].s + ", result " + b["result_sha256"].s + ", said by " + c.variable);
+        const Run* mine = new Run{b["provider_id"].s, b["result"].s, b["result_sha256"].s, c.variable}; const Run* none = nullptr;
+        if (!run_.compare_exchange_strong(none, mine, std::memory_order_acq_rel)) { delete mine; return; }
+        has_its_value();
     }
 private:
-    // Its tuple in (worldshepherd, job): there if it is there. Whether it is listed is read from the memory, not kept.
+    static constexpr uint64_t BEING_WRITTEN = ~uint64_t(0);
+    std::atomic<const Identity*> is_{nullptr};
+    std::atomic<const Run*> run_{nullptr};
+    std::atomic<const std::string*> value_{nullptr};              // the bag of its value tuple
+    std::atomic<uint64_t> cell_{0};                               // its tuple in (worldshepherd, job): 0, BEING_WRITTEN, or its id there
+
+    // Its value, if it is there or can be now: it has its identity and its run. The thread that sets it writes its
+    // tuple, once, and the job's tuple no longer says it is to be produced.
+    const std::string* has_its_value() {
+        if (const std::string* v = value_.load(std::memory_order_acquire)) return v;
+        const Identity* is = is_.load(std::memory_order_acquire); const Run* r = run_.load(std::memory_order_acquire);
+        if (!is || !r) return nullptr;
+        const std::string* v = new std::string("{\"job\":" + Json::quote(is->job) + ",\"tag\":" + Json::quote(id) + ",\"identity\":" + is->json
+            + ",\"provider_id\":" + Json::quote(r->provider_id) + ",\"result\":" + Json::quote(r->result) + ",\"result_sha256\":" + Json::quote(r->sha)
+            + ",\"by\":" + Json::quote(r->by) + "}");
+        const std::string* none = nullptr;
+        if (!value_.compare_exchange_strong(none, v, std::memory_order_acq_rel)) { delete v; return none; }
+        g_job_values.fetch_add(1, std::memory_order_relaxed);
+        not_to_be_produced();                                     // it is no longer to be produced; then its value, the last write
+        {   ramm::WritingFor mine(0, ramm::LINGER_STAYS); ramm::WrittenAsItWas whoever_reads;
+            MEM().write(JOBS, "value", is->job, *v, now_s()); }
+        return v;
+    }
+    // Its tuple in (worldshepherd, job), written by the one thread that takes its word.
     // [WHEN_NO_READER_V1] (worldshepherd, job) is a family the Role names: with no adapter holding a read on it, the
-    // tuple is held for the first adapter back (the default), or not written (drop: the next ask writes it).
+    // tuple is held for the first adapter back (the default), or not written (drop: the word is given back, and the
+    // next ask writes it).
     void to_be_produced(const Identity& is) {
-        if (!MEM().match(SVC, "job", is.job, -1, 1 << 30, now_s()).empty()) return;
+        uint64_t none = 0;
+        if (!cell_.compare_exchange_strong(none, BEING_WRITTEN, std::memory_order_acq_rel)) return;   // it is there, or its writer is writing it
         uint64_t at;
         {   ramm::WritingFor mine(0, ramm::LINGER_STAYS);
             at = MEM().write(SVC, "job", is.job, is.json, now_s()); }             // the job tuple points to the identity, and to nothing else
-        if (!at) { g_jobs_dropped.fetch_add(1, std::memory_order_relaxed); return; }
-        if (value_.load(std::memory_order_acquire)) not_to_be_produced(is);         // its value arrived while its tuple was being written
+        if (!at) g_jobs_dropped.fetch_add(1, std::memory_order_relaxed);
+        cell_.store(at, std::memory_order_release);
+        if (value_.load(std::memory_order_acquire)) not_to_be_produced();           // its value arrived while its tuple was being written
     }
-    void not_to_be_produced(const Identity& is) {
-        for (const ramm::Cell& c : MEM().match(SVC, "job", is.job, -1, 1 << 30, now_s())) if (!c.gone) MEM().remove(SVC, "job", c.id, true);
+    // Whoever gets there first takes its id out and removes it. While it is being written, its writer does.
+    void not_to_be_produced() {
+        uint64_t was = cell_.load(std::memory_order_acquire);
+        while (was && was != BEING_WRITTEN)
+            if (cell_.compare_exchange_weak(was, 0, std::memory_order_acq_rel)) { MEM().remove(SVC, "job", was, true); return; }
     }
 };
 static Table<std::string, Job> g_jobs_by_tag;
@@ -614,7 +652,7 @@ private:
     }
     void fired() override {
         std::vector<ramm::Cell> given; MEM().read(at_, given);
-        for (const ramm::Cell& c : given) if (!c.gone) if (Job* j = g_jobs_by_tag.find(c.instance)) j->told(c);
+        for (const ramm::Cell& c : given) if (!c.gone && (c.arr || !c.bag.empty())) Job::named(c.instance).told(c);   // the job is made if this is the first said of it
     }
 };
 
@@ -697,7 +735,7 @@ public:
             // the engine carries it. Keys below the top level, and every value, are carried.
             for (const auto& kv : b.o) for (unsigned char c : kv.first) if (c >= 0x80)
                 return ribbit::error_reply(400, "job's identity has the top-level key " + Json::quote(kv.first) + ", which is not ASCII: a standing read does not carry such a key today, so an adapter could not read this job");
-            g_job_calls.fetch_add(1, std::memory_order_relaxed);
+            count(); g_job_calls.fetch_add(1, std::memory_order_relaxed);
             const std::string job = Job::id_of(identity), tag = Job::tag_of(job);
             if (MEM().no_reader_says(SVC, "job", false) == ramm::NO_READER_ERROR)
                 return ribbit::error_reply(409, "ENOREADER: no provider's adapter holds a read on the jobs; jobs are set to 'Error if none available', so " + job + " was not asked");

@@ -346,7 +346,7 @@ try:
             import threading as _t
             killer = _t.Timer(float(os.environ.get("TWO_RACES_LIMIT", "240")), co.kill); killer.start()
             for line in co.stdout:
-                open(T + "/race-%s-controller-%d.out" % (tag, k), "a").write(line)
+                open(T + "/race-%s-controller-%d.out" % (tag, k), "a").write(time.strftime("%H:%M:%S ") + line)
                 if k == 1 and "claimant(s) present" in line and moved is None:
                     moved = move_the_ram()                      # as on his nodes: after the controller saw who is there, before its go
                 if line.startswith("{"): out = json.loads(line)
