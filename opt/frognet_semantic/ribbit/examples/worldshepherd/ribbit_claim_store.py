@@ -850,19 +850,30 @@ class RibbitClaimStore:
         return {c["instance"]: c["bag"] for c in self._in_the_memory(lambda m: m.read(SERVICE, "unassigned")) if c["bag"]}
 
     def here_now(self):
-        """where WorldShepherd's service stands now: pass it to wait_for_something after finding nothing to do"""
-        return self._in_the_memory(lambda m: (m.number, m.newest(SERVICE, "")))
+        """where the family that says tickets are available stands now: pass it to wait_for_something after finding
+        nothing to do"""
+        return self._in_the_memory(lambda m: (m.number, m.newest(SERVICE, "available")))
 
     def wait_for_something(self, since):
-        """the held read that says there is a new ticket (or that a SARA said something of itself): returns when
-        anything is written in WorldShepherd's service after `since` (here_now()), or at once in another memory.
-        While it is held, this SARA is a reader of the tickets: an available claimant ([WHEN_NO_READER_V1])."""
+        """[TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] (John, 12 Dec 2026: "All the claimants need to know is that there are tickets
+        available. That is a held read." "The claimants should not be SENT anything. They should REQUEST the next
+        ticket.") The held read on (worldshepherd, available): the ticket manager's one tuple there, written when it
+        has tickets after having had none, and a SARA's own tuple there when it has something to tell those waiting
+        (tells_the_waiting). Returns when one is written after `since` (here_now()), or at once in another memory.
+        What it is sent is that one small tuple: never a ticket. (To 0.41 this read was on the whole service, and its
+        answer carried every ticket created since: 160 to 385 bytes a ticket to every claimant, measured.)
+        While it is held, this SARA is an available claimant ([WHEN_NO_READER_V1])."""
         def read(m):
             if m.number != since[0]:
                 return True
-            return bool(m.read(SERVICE, "", "", after=since[1], wait_s=ribbit.HOLD_S))
+            return bool(m.read(SERVICE, "available", "", after=since[1], wait_s=ribbit.HOLD_S))
         while not self._in_the_memory(read):
-            self._waiting("wait-for-something", "something written in %s's service after id %d in memory %d" % (SERVICE, since[1], since[0]))
+            self._waiting("wait-for-something", "(%s, available) to be written after id %d in memory %d" % (SERVICE, since[1], since[0]))
+
+    def tells_the_waiting(self):
+        """this SARA has said something of itself (say) that a claimant waiting for tickets must look at: its own tuple
+        (worldshepherd, available, <this SARA>), which their held read is on"""
+        self._in_the_memory(lambda m: m.write(SERVICE, "available", self.who, {"at": time.time()}, own=True))
 
     def _waiting(self, where, what):
         """[A_WAIT_SAYS_WHAT_IT_WAITS_FOR_V1] (John's nodes, 11 Dec 2026: Seattle5's claimant never said what it won and its

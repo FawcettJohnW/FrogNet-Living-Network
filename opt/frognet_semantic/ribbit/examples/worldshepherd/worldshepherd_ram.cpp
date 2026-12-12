@@ -238,12 +238,32 @@ struct Unassigned {
         if (!c && make) { auto* n = new std::atomic<Ticket*>[CH](); if (d.compare_exchange_strong(c, n, std::memory_order_acq_rel)) c = n; else delete[] n; }
         return c;
     }
-    void put(Ticket* t) { const uint64_t i = tail.fetch_add(1, std::memory_order_acq_rel); if (auto* c = chunk(i, true)) c[i % CH].store(t, std::memory_order_release); }
+    // [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] (John Fawcett, 12 Dec 2026, of his 1,000,000-ticket run in which every claimant was
+    // sent every ticket's row, about 10 MiB/s at the RAM host: "The claimants should not be SENT anything. They should
+    // REQUEST the next ticket." "All the claimants need to know is that there are tickets available. That is a held
+    // read.") The factory says that it has tickets in one tuple of its own, (worldshepherd, available, tickets),
+    // written when a ticket is put and the factory has not said so since somebody last found it empty. A claimant
+    // told there is none holds its read on that tuple and on nothing else: it is sent that one small tuple, never a
+    // ticket. `said`: the factory has said so and nobody has found it empty since.
+    //   put:   the ticket is put, then, if it had not said so, it says so.
+    //   take:  finding it empty, it marks that it must say so again, and looks once more: a ticket put before the mark
+    //          is found by that look, and one put after it is said.
+    std::atomic<bool> said{false};
+    std::atomic<uint64_t> times{0};
+    void say();
+    void put(Ticket* t) {
+        const uint64_t i = tail.fetch_add(1, std::memory_order_acq_rel); if (auto* c = chunk(i, true)) c[i % CH].store(t, std::memory_order_release);
+        if (!said.exchange(true, std::memory_order_acq_rel)) say();
+    }
     Ticket* take() {
-        for (;;) {
+        for (bool looked_again = false;;) {
             uint64_t h = head.load(std::memory_order_acquire);
-            std::atomic<Ticket*>* c = chunk(h, false); if (!c) return nullptr;
-            Ticket* t = c[h % CH].load(std::memory_order_acquire); if (!t) return nullptr;
+            std::atomic<Ticket*>* c = chunk(h, false);
+            Ticket* t = c ? c[h % CH].load(std::memory_order_acquire) : nullptr;
+            if (!t) {
+                if (looked_again) return nullptr;
+                said.store(false, std::memory_order_release); looked_again = true; continue;
+            }
             if (head.compare_exchange_weak(h, h + 1, std::memory_order_acq_rel)) return t;
         }
     }
@@ -382,6 +402,11 @@ private:
     }
 };
 static Table<std::string, Ticket> g_tickets;
+void Unassigned::say() {
+    ramm::WritingFor mine(0, ramm::LINGER_STAYS);
+    ramm::WrittenAsItWas whoever_reads;                       // the factory's own word: written whether or not a claimant is waiting now
+    MEM().write(SVC, "available", "tickets", "{\"times\":" + std::to_string(times.fetch_add(1, std::memory_order_relaxed) + 1) + "}", now_s());
+}
 Ticket& Ticket::named(const std::string& id) { return *g_tickets.find_or_add(id, [&] { return new Ticket(id); }); }
 Ticket* Ticket::find(const std::string& id) { return g_tickets.find(id); }
 
@@ -833,7 +858,9 @@ public:
             // [WHEN_NO_READER_V1] the ticket family's policy, as its admin set it: with no read on the tickets now, a
             // ticket is held for the first claimant back (the default), or not created and its creator told nothing
             // (drop), or not created and the call fails (error).
-            const int nobody = MEM().no_reader_says(SVC, "unassigned", false);
+            // [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] a claimant that is waiting holds its read on (worldshepherd, available): that is
+            // the family whose readers are the available claimants, and whose policy this is.
+            const int nobody = MEM().no_reader_says(SVC, "available", true);
             if (nobody == ramm::NO_READER_ERROR) return ribbit::error_reply(409, "ENOREADER: no claimant holds a read on the tickets; tickets are set to 'Error if none available', so " + b["ticket"].s + " was not created");
             if (nobody == ramm::NO_READER_DROP) { g_dropped.fetch_add(1, std::memory_order_relaxed); return ribbit::Reply{200, "{\"ok\":true,\"dropped\":true,\"state\":null}"}; }
             // [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] "again": its creator already sent this
@@ -889,7 +916,8 @@ public:
             return no;
         }
         const std::string no = v == "sara" ? owns(session, i)
-                             : "(worldshepherd, " + v + ") is written by the ticket or the job; a SARA writes (worldshepherd, sara, <who>) and (worldshepherd, created.<who>) and calls issue and claim; a provider's adapter writes (provider, <who>, <tag>)";
+                             : v == "available" ? (i == "tickets" ? std::string("(worldshepherd, available, tickets) is the ticket manager's own: it says there that it has tickets") : owns(session, i))
+                             : "(worldshepherd, " + v + ") is written by the ticket or the job; a SARA writes (worldshepherd, sara, <who>), (worldshepherd, available, <who>) and (worldshepherd, created.<who>) and calls issue and claim; a provider's adapter writes (provider, <who>, <tag>)";
         if (!no.empty()) said("refused (" + v + ", " + i + ") from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no);
         return no;
     }

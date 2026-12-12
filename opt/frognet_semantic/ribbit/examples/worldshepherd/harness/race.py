@@ -603,6 +603,7 @@ def controller(a):
     reg_s = time.perf_counter() - t0
     if offered:
         store.say(registered=run)                            # after the last ticket: its claimants read it there
+        store.tells_the_waiting()                             # and those holding their read for tickets are woken to look
         print("[race] controller: run %s: every ticket created; waiting for %d result(s)" % (run, len(racers)), flush=True)
     else:
         p.keep(S, "go", run, {"run": run, "store": a.store, "tickets": len(tickets), "now": now + 1, "threads": a.threads or 0, "racers": racers})
