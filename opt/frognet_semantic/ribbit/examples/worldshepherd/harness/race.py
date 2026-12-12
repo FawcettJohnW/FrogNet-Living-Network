@@ -482,6 +482,7 @@ def controller(a):
     # itself ([A_ROLES_PORT_RIDES_THE_WIRE_V1]). This run reads that setting as it starts and holds a read on it: each
     # change is said with its time and how far the run had got, and all of it is in the result line. The setting's
     # number and check are never printed.
+    NOTHING_NEW = object()
     def channel_words(bag):
         if not bag:
             return "no setting: tcp, not sealed"
@@ -490,8 +491,15 @@ def controller(a):
     clock = lambda at: time.strftime("%H:%M:%S", time.localtime(at)) + ".%03d" % int((at % 1) * 1000)
     try:
         import fdfram
-        setting_ram = fdfram.role_ram("%sHost.frognet" % APP, "")
-        read_setting = lambda held: next(iter([c["bag"] for c in setting_ram.read("channel", "SD:setting", APP.lower(), after=0 if held else -1, wait_s=ribbit.HOLD_S if held else 0)]), None)
+        # [THE_SETTING_IS_READ_WHERE_THE_ROLE_IS_NOW_V1] (John's nodes, 12 Dec 2026, 0.44: the setting was read at the address the
+        # Role's host had when the run started. The Role was moved four times; a held read at the old address
+        # brought nothing in 30 s, that was printed as "no setting: tcp, not sealed", and seven key steps after it
+        # were not seen.) Each read is made where /etc/hosts names the Role's host now, and a held read that
+        # brought nothing is nothing new.
+        setting_ram = True
+        def read_setting(held):
+            cells = fdfram.role_ram("%sHost.frognet" % APP, "").read("channel", "SD:setting", APP.lower(), after=0 if held else -1, wait_s=ribbit.HOLD_S if held else 0)
+            return cells[0]["bag"] if cells else (NOTHING_NEW if held else None)
         chan["start"] = chan["now"] = channel_words(read_setting(False))
     except Exception as e:
         setting_ram, chan["why"] = None, "%s: %s" % (type(e).__name__, str(e)[:160])
@@ -500,9 +508,14 @@ def controller(a):
     def channel_held():
         while setting_ram is not None and not chan_done.is_set():
             try:
-                words = channel_words(read_setting(True))
-            except Exception:
-                return                                 # the Role's memory is elsewhere or gone: the run's own lines say that
+                bag = read_setting(True)
+            except Exception as e:                     # said in the run's result: the channel was not followed from here
+                chan["lost"] = "%s (%s: %s)" % (clock(time.time()), type(e).__name__, str(e)[:160])
+                print("[race] controller: THE ROLE'S CHANNEL IS NOT FOLLOWED from %s: a change after this is not in this run's result" % chan["lost"], flush=True)
+                return
+            if bag is NOTHING_NEW:
+                continue
+            words = channel_words(bag)
             if words != chan["now"] and not chan_done.is_set():
                 chan["news"].append((time.time(), words))
     threading.Thread(target=channel_held, daemon=True, name="race-channel").start()
@@ -640,7 +653,7 @@ def controller(a):
     said_won = sum(r["won"] for r in results.values())
     channel_said("after every result was read")
     chan_done.set()
-    print("[race] controller: the Role's channel as run %s ends: %s; %d change(s) during the run" % (run, chan["now"] or "not read", len(chan["changes"])), flush=True)
+    print("[race] controller: the Role's channel as run %s ends: %s; %d change(s) during the run" % (run, (chan["now"] or "not read") + ("; NOT FOLLOWED from %s" % chan["lost"] if chan.get("lost") else ""), len(chan["changes"])), flush=True)
     # [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] the creator reads nothing and asks nothing: each claimant said which of the
     # run's tickets are its own (owned), and the verdict is those put together.
     once = twice_bits = 0
@@ -667,7 +680,7 @@ def controller(a):
            "claims_per_s": round(total / slowest, 1), "slowest_claimant_s": round(slowest, 3),
            "claim_ms_p50": sorted(r["p50_ms"] for r in results.values())[len(results) // 2],
            "claim_ms_p99_worst": max(r["p99_ms"] for r in results.values()), "builds": [str(b).split(" [")[0] for b in builds],
-           "channel_as_the_run_started": chan["start"], "channel_as_the_run_ended": chan["now"], "channel_changes_during_the_race": chan["changes"],
+           "channel_as_the_run_started": chan["start"], "channel_as_the_run_ended": chan["now"], "channel_changes_during_the_race": chan["changes"], "channel_not_followed_from": chan.get("lost", ""),
            "verdict": ("PASS" if not never_won else "PASS: no ticket won twice; the memory was replaced during the race and %d ticket(s) nobody had won were granted to nobody after" % never_won) if ok else "FAIL"}
     doing("done: %s; %d ticket(s), %d won once, %d a claimant and the tickets disagree on; registered %.0f/s, claimed %.0f/s"
           % (out["verdict"].split(":")[0], len(tickets), out["won_once"], out["won_twice"], out["register_per_s"], out["claims_per_s"]), now_=True)
