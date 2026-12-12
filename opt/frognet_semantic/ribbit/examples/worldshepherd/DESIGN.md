@@ -506,6 +506,14 @@ them.
 the owner's copy is dropped, so it is not asserted in any memory after. In the memory it was done in, the ticket
 stays consumed: asked for again it is refused.
 
+## A SARA's own copies are read in one step, and a SARA that loses a thread ends (0.44) [A_COUNT_IS_OF_A_COPY_OF_THE_KEYS_V1] [A_SARA_WITHOUT_ONE_OF_ITS_THREADS_ENDS_V1]
+
+`RibbitClaimStore._mine` is written by the SARA's claim threads and read by its attach thread, with no lock. Every
+read of it is one dict operation (`get`, `setdefault`, `pop`, `in`) or is made from `list(self._mine)`, a copy of
+the keys taken in one step; `_how_many(op)` is the only count. Nothing loops over the dict itself. The store's own
+threads (attach, where-the-RAM-is, granted) run inside `_or_this_program_ends`: one that ends on an error in the
+program prints `[WS-ENDED]` and the traceback, and the program exits with status 70.
+
 ## A run says the channel it ran under (0.31, 6 Dec 2026) [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1]
 
 John Fawcett, 6 Dec 2026: "I was making key and protocol changes during this run. I need to have those reflected in

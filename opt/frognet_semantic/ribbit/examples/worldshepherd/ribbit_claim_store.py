@@ -84,7 +84,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.43 2026-12-12f [THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1] [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.44 2026-12-12g [THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1] [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 
 # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (John, 4 Dec 2026: "ALL client-server communications are from a client
@@ -179,8 +179,8 @@ class RibbitClaimStore:
         # session keeps the socket's own limit.
         self._attach("opened")
         if not self.fixed:
-            threading.Thread(target=self._leave_when_the_ram_is_elsewhere, daemon=True, name="worldshepherd-where-" + self.who).start()
-        threading.Thread(target=self._hold_the_saras, daemon=True, name="worldshepherd-attach-" + self.who).start()
+            threading.Thread(target=self._or_this_program_ends, args=(self._leave_when_the_ram_is_elsewhere,), daemon=True, name="worldshepherd-where-" + self.who).start()
+        threading.Thread(target=self._or_this_program_ends, args=(self._hold_the_saras,), daemon=True, name="worldshepherd-attach-" + self.who).start()
 
     # ---- the session, and this SARA's own truth in whatever memory answers ------------------------------------
     def _leave_when_the_ram_is_elsewhere(self):
@@ -279,7 +279,7 @@ class RibbitClaimStore:
             # [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] (the acceptance study, restart:reassertion, 2026-11-25: every SARA ended
             # here with "nothing more is tried") the memory this SARA was writing its own truth into is gone too. Nothing
             # of that attempt stands; it is done again, whole, in the memory that answers next.
-            record(self.who, "attach-not-finished", where=where, said=str(e), after_s=round(time.time() - began, 3), held=len([1 for (op, _) in self._mine if op == "claim"]))
+            record(self.who, "attach-not-finished", where=where, said=str(e), after_s=round(time.time() - began, 3), held=self._how_many("claim"))
             print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: the memory at %s went while this SARA was writing its own truth into it (%s); done again in the next one"
                   % (self.who, where, str(e).split(": ", 1)[-1]), file=sys.stderr, flush=True)
             # [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] (the acceptance study on 0.11, 2026-11-25: this session was left open,
@@ -336,7 +336,7 @@ class RibbitClaimStore:
         event = self._what_happened(self._where, where, self._host_started, started); self._where, self._host_started = where, started
         was, self.memory = self.memory, memory                # one store, replaced whole, by this thread only
         try:
-            memory.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": len([1 for (op, _) in self._mine if op == "claim"])}, **self._says), own=True)
+            memory.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": self._how_many("claim")}, **self._says), own=True)
             self._last = max([c["id"] for c in memory.read(SERVICE, "sara")] or [0])   # where this SARA's one held read begins
         except ribbit.RibbitError:
             self._last = 0                                    # this memory went too: the read held on it says so, and it is done again
@@ -347,7 +347,7 @@ class RibbitClaimStore:
         except ribbit.RibbitError: pass
         record(self.who, "attached", rtt_ms=rtt, phases=dict(getattr(self, "_phases", {}), whole_s=round(time.time() - getattr(self, "_attach_began", time.time()), 3)), where=where, was=getattr(was, "where", None) and was.where.split("/")[0], why=why, memory=memory.number, memories=self.memories,
                another_memory=bool(memory.after_another), ram_host_started=started, ram_host_cell=self._last, build=BUILD.split(" [")[0],
-               issues=len([1 for (op, _) in self._mine if op == "issue"]), holds=len([1 for (op, _) in self._mine if op == "claim"]), cells=len(self._cells),
+               issues=self._how_many("issue"), holds=self._how_many("claim"), cells=len(self._cells),
                said_again=getattr(self, "_again", []), since_gone_s=round(time.time() - self._gone_at, 3) if getattr(self, "_gone_at", None) else None,
                window=self.pace.window if hasattr(self, "pace") else None)
         self._gone_at = None
@@ -364,7 +364,7 @@ class RibbitClaimStore:
         # above). Its presence tuple is written after that, the last write: whoever holds a read on it and is given it
         # finds this SARA's calls being made here. Then its held reads are set up in this memory, each on its own
         # thread, which ends with this memory.
-        threading.Thread(target=self._read_a_family, args=(GRANTED, self.who, self._granted_to_me), daemon=True, name="worldshepherd-granted-" + self.who).start()
+        threading.Thread(target=self._or_this_program_ends, args=(self._read_a_family, GRANTED, self.who, self._granted_to_me), daemon=True, name="worldshepherd-granted-" + self.who).start()
 
     @staticmethod
     def _what_happened(was, now, started_was=None, started=None):
@@ -422,6 +422,29 @@ class RibbitClaimStore:
         """`call(memory)` in the memory this participant is on; if that memory goes under it, in the next one"""
         return self._in_the_memory(call)
 
+    def _or_this_program_ends(self, thread, *args):
+        """run one of this SARA's own threads. [A_SARA_WITHOUT_ONE_OF_ITS_THREADS_ENDS_V1] (John's nodes, 12 Dec 2026, 0.43:
+        Seattle5's attach thread ended on an error in this file; the program stayed up, printed every 30 s that it was
+        saying its own again, and the controller waited for it without end because its machine was up.) A SARA that
+        has lost the thread that puts it on a memory, or the one that reads what it was granted, is not a SARA. It
+        says what ended the thread and the program ends: its session ends with it, and the others see it gone."""
+        try:
+            thread(*args)
+        except BaseException:
+            import traceback
+            print(time.strftime("%H:%M:%S ") + "[WS-ENDED] %s: %s: its thread %s ended on an error in the program, below. The program ends with it."
+                  % (self.who, BUILD.split(" [")[0], threading.current_thread().name), file=sys.stderr, flush=True)
+            traceback.print_exc(); sys.stderr.flush()
+            record(self.who, "thread-ended-the-program", thread=threading.current_thread().name, said=traceback.format_exc()[-2000:])
+            os._exit(70)
+
+    def _how_many(self, op):
+        """how many copies of that kind this SARA has. [A_COUNT_IS_OF_A_COPY_OF_THE_KEYS_V1] (John's nodes, 12 Dec 2026, 0.43:
+        Seattle5's attach thread counted by going through _mine while its claim threads were putting tickets in it,
+        Python ended the thread with "dictionary changed size during iteration", and with that thread gone this SARA
+        was never on a memory again.) list(dict) is one step: the keys as they stand, then counted."""
+        return sum(1 for k in list(self._mine) if k[0] == op)
+
     def _hold_the_saras(self):
         """the one read this SARA holds: the SARAs' family, where its own cell is. It ends when the memory is gone: that is the event."""
         while True:
@@ -434,7 +457,7 @@ class RibbitClaimStore:
                 memory.known_gone = True                      # [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1]: from here its calls wait for the next
                 self._gone_at = time.time()
                 record(self.who, "session-ended", where=memory.where.split("/")[0], memory=getattr(memory, "number", None), said=str(gone),
-                       issues=len([1 for (op, _) in self._mine if op == "issue"]), holds=len([1 for (op, _) in self._mine if op == "claim"]), window=self.pace.window)
+                       issues=self._how_many("issue"), holds=self._how_many("claim"), window=self.pace.window)
                 time.sleep(0.25)                              # [SLOW_IS_NOT_GONE_V1] "pause a quarter second and try again"
                 try:
                     self._attach("the memory it was reading is gone: %s" % str(gone).split(": ", 1)[-1])
@@ -683,7 +706,7 @@ class RibbitClaimStore:
         and again with the cell in every memory it is on after. Whoever reads the service is given it in its place among
         the tickets -- after every ticket created before it."""
         self._says.update(what)
-        self._in_the_memory(lambda m: m.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": sum(1 for op, _ in list(self._mine) if op == "claim")}, **self._says), own=True))
+        self._in_the_memory(lambda m: m.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": self._how_many("claim")}, **self._says), own=True))
 
     # ---- [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] (John, 2 Dec 2026: "Every claimant gets a held read that says there is a new
     # ticket. Not the other way around. The ticket exists, therefore the claimant can see it." "Have an API that gives

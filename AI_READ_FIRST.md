@@ -1317,6 +1317,12 @@ mechanism and on a switch (`/etc/frognet/flight`: off | events | io | calls), in
 line to find a fault and do not guess from one host's journal: read the record. A new native build script sources
 `ribbit/cpp/tools/flight_flags.sh`; nothing else needs a line.
 
+In a lockless Python participant, state shared between its threads is read by single operations (`get`,
+`setdefault`, `pop`, `in`, `len`) or from a one-step copy (`list(d)`), never by a loop over the dict or list itself:
+a loop over a dict another thread writes ends the looping thread with "dictionary changed size during iteration"
+(WorldShepherd 0.43, Seattle5, 12 Dec 2026: the attach thread ended and the program hung). A thread a participant
+cannot work without runs inside a wrapper that ends the program, with the traceback, when the thread ends on an error.
+
 `[A_LINE_IS_PUT_ON_THE_DISK_BY_ONE_THREAD_OF_ITS_OWN_V1]` (2 Dec 2026; John: "Logging should be done through a separate
 output thread that takes a queue."). No thread that does the program's work writes the record's file. In C++
 (`ribbit/cpp/src/flight.cpp` v2) a line is copied into a lock-free ring in memory and the `flight-write` thread writes

@@ -2,13 +2,13 @@
 
 The newest run is first. Each later section is the study as it was run on the build it names, kept as measured.
 
-## As of 0.43 (12 December 2026)
+## As of 0.44 (12 December 2026)
 
 The creator's read of who won its tickets and its word on it in a new memory are gone (John Fawcett, 12 Dec 2026:
 "Creator creates the tuples. Claimant claims the tuple. On failover, creator does NOTHING unless it needs to create
 more tickets. On failover, claimants assert their ownership."). The three `access:restored-winner` cases below are
 replaced by one, `access:asserted-by-another`, reported to be read: in a new memory the first to assert a ticket
-owns it. On 0.43, LAN, long case skipped: 34 PASS, 0 FAIL, that one to read. The dated sections below are the
+owns it. On 0.44, LAN, long case skipped: 34 PASS, 0 FAIL, that one to read. The dated sections below are the
 record of the runs they name.
 
 ## The study on 0.28 (4 December 2026)

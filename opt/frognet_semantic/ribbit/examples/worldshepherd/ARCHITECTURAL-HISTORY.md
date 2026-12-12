@@ -784,3 +784,26 @@ knows the phrase was right because the Role opens. It still reaches another mach
 (`line`, `take`). `fdf-app` and the Admin apps make no secret. A machine that already holds a secret keeps it. The
 rule: nothing that guards a Role is computed from something whose check is public.
 
+
+## A count made by going through the SARA's own copies while its other threads wrote them (0.43, removed in 0.44)
+
+**What was built.** A SARA keeps its own copy of every ticket it created or was given in one Python dict
+(`RibbitClaimStore._mine`). Its claim threads put copies in and take them out with single dict operations, which is
+safe without a lock. Four places that only wanted a number for a log line or for the presence tuple counted the
+copies with `len([1 for (op, _) in self._mine if op == "claim"])`: a loop over the dict itself.
+
+**What happened.** John's nodes, 12 Dec 2026, a 1,000,000-ticket race on 0.43 with the RAM moved twice. On the
+second move Seattle5's attach thread (the one thread that puts a SARA on the next memory) ran that count while its
+claim threads were still being given tickets. Python raised `RuntimeError: dictionary changed size during
+iteration` inside the thread and the thread ended. The program stayed up. Its main thread held a read on its own
+presence tuple, which nothing would ever write, and printed every 30 s that the SARA "is saying its own again
+there". The controller waited for Seattle5's result without end, because its machine was up.
+
+**Why it was wrong.** Single operations on a dict another thread writes are safe; going through it is not one
+operation. And a SARA that has lost its attach thread cannot do anything, yet nothing ended it or said so.
+
+**What replaced it.** `_how_many(op)` counts over `list(self._mine)`, a copy of the keys taken in one step
+([A_COUNT_IS_OF_A_COPY_OF_THE_KEYS_V1], `harness/test_a_count_is_of_a_copy_of_the_keys.py`). Each of the store's own
+threads runs inside `_or_this_program_ends`: if one ends on an error in the program, it prints `[WS-ENDED]` with the
+traceback and the program exits with status 70 ([A_SARA_WITHOUT_ONE_OF_ITS_THREADS_ENDS_V1]). The rule: anything
+shared between a SARA's threads is read by single operations or from a one-step copy, never by a loop over it.
