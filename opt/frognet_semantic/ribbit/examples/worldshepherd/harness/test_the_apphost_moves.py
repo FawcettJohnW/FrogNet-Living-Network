@@ -211,7 +211,7 @@ try:
     os.environ.update(FDF_HOSTS=HOSTS, FDF_APPS=T + "/a/apps", FDF_VAR=T + "/a", FROGNET_CHANNEL_SECRETS=T + "/a/channel_secrets")
     sys.path[:0] = [HERE, os.path.join(HERE, "lib"), A.sara]
     import ribbit_claim_store as S  # noqa: E402
-    issuer, winner, loser = (S.RibbitClaimStore(name=n) for n in ("issuer", "winner", "loser"))
+    issuer, winner, loser = (S.RibbitClaimStore(name=n) for n in ("issuer", "winner", "loser")); not_available = []
     saras = (issuer, winner, loser)
     sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
     far = time.time() + 250
@@ -231,8 +231,13 @@ try:
     got, raised = {}, []
     def claimer(s, tag):
         for i in range(K):
-            try: got[(tag, i)] = claim(s, "M%d" % i)
-            except Exception as e: raised.append("%s M%d: %r" % (tag, i, e))
+            while (tag, i) not in got:                     # [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1]: the claim fails; this program holds a
+
+                try: got[(tag, i)] = claim(s, "M%d" % i)        # read on its SARA's presence tuple and makes the claim when it is there
+
+                except S.RamNotAvailable: not_available.append((tag, i)); s.held_until_on_a_memory()
+
+                except Exception as e: raised.append("%s M%d: %r" % (tag, i, e)); break
     th = [threading.Thread(target=claimer, args=(s, t)) for s, t in ((winner, "w"), (loser, "l"))]
     for t in th: t.start()
     stop("c"); t0 = time.monotonic()
@@ -266,8 +271,10 @@ try:
     got2, raised2 = {}, []
     def claimer2(s, tag):
         for i in range(K):
-            try: got2[(tag, i)] = claim(s, "N%d" % i)
-            except Exception as e: raised2.append("%s N%d: %r" % (tag, i, e))
+            while (tag, i) not in got2:                    # as above: a claim that fails is made again when its SARA is on a memory
+                try: got2[(tag, i)] = claim(s, "N%d" % i)
+                except S.RamNotAvailable: not_available.append((tag, i)); s.held_until_on_a_memory()
+                except Exception as e: raised2.append("%s N%d: %r" % (tag, i, e)); break
     th = [threading.Thread(target=claimer2, args=(s, t)) for s, t in ((winner, "w"), (loser, "l"))]
     was = [s.memory for s in saras]
     for t in th: t.start()

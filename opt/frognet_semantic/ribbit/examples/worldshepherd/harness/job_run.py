@@ -82,6 +82,21 @@ class Mine:
         return cells
 
 
+def goes_on(ram, who, e):
+    """[A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] (John, 12 Dec 2026: "If the ram is not available the service fails. It
+    does not wait.") A call this program made failed. What it does about it is its own: it says so, lets the session
+    go, holds a read on where the platform says the RAM is served, and goes round to make its call again. With one
+    RAM host's address given and nothing answering there, it ends."""
+    say(who, "a call failed: %s" % str(e).split(": ", 1)[-1][:200])
+    ram.gone(str(e))
+    if ram.fixed:
+        try: ram.session()
+        except ribbit.RamNotAvailable as none:
+            say(who, "no RAM manager at %s (%s): it ends" % (ram.fixed, none)); raise SystemExit(1)
+        return
+    ram.held_until_served()
+
+
 def identity(run, n):
     return {"run": run, "n": n}
 
@@ -96,7 +111,7 @@ def holder(a):
         try:
             gos = mine.after("go", marks)
         except ribbit.RibbitError as e:
-            ram.gone(str(e)); continue
+            goes_on(ram, who, e); continue
         for go in gos:
             g = go.get("bag") or {}
             if g.get("end"):
@@ -108,8 +123,14 @@ def holder(a):
             jobs = J.Jobs(ram, [identity(run, k) for k in range(n)]); by_id = jobs.by_id
             t0, first = time.time(), []
             say(who, "run %s: asking %d job(s) for their values, all at once" % (run, n))
-            mine.session()
-            values = jobs.all(each=lambda have: first.append(time.time() - t0) if not first else None)   # asked at once; one read on (jobmanager, value)
+            while True:
+                try:
+                    mine.session()
+                    values = jobs.all(each=lambda have: first.append(time.time() - t0) if not first else None)   # asked at once; one read on (jobmanager, value)
+                    break
+                except ribbit.RibbitError as e:                 # the RAM went under it: the jobs with no value are asked where it is next
+                    goes_on(ram, who, e)
+                    say(who, "run %s: %d of %d valued; asking the rest where the RAM is served now" % (run, len(jobs.values), n))
             asked_s, moved = first[0], jobs.moved
             valued_s = time.time() - t0
             digest = hashlib.sha256("\n".join("%s %s %s" % (i, values[i]["provider_id"], values[i]["result_sha256"]) for i in sorted(values)).encode()).hexdigest()
@@ -148,7 +169,7 @@ def adapter(a):
                     marks[id(m)] = max(marks[id(m)], c["id"])
                     if (c.get("bag") or {}).get("end"): ended.set()
             except ribbit.RibbitError as e:
-                r.gone(str(e))
+                goes_on(r, who, e)
     threading.Thread(target=told_to_end, daemon=True).start()
     said = 0
     while not ended.is_set():
@@ -161,8 +182,8 @@ def adapter(a):
             if listed:
                 mine.keep("ledger", who, {"accepted": provider.accepted, "tags": len(provider.runs), "submitted": provider.submitted, "said": said})
         except ribbit.RibbitError as e:
-            ad.gone(str(e))
-            say(who, "the memory moved; its provider has %d run(s); holding a read on the jobs where the memory is now" % provider.accepted)
+            goes_on(ad, who, e)
+            say(who, "its provider has %d run(s); it holds its read on the jobs where the RAM is served now" % provider.accepted)
     say(who, "told to end; its provider accepted %d run(s) for %d tag(s), submitted %d time(s)" % (provider.accepted, len(provider.runs), provider.submitted))
 
 
@@ -197,7 +218,7 @@ def controller(a):
             elif waiting and time.time() - t0 > 30:
                 say(who, "run %s: still waiting for %s" % (run, " ".join(waiting)))
         except ribbit.RibbitError as e:
-            moved += 1; ram.gone(str(e)); marks = {}
+            moved += 1; goes_on(ram, who, e); marks = {}
     took = time.time() - t0
     in_memory, ledgers = None, {}
     while in_memory is None:
@@ -207,7 +228,7 @@ def controller(a):
             in_memory = sum(1 for c in m.read("jobmanager", "value") if c["instance"] in mine_ids and c.get("bag"))
             ledgers = {c["instance"]: c["bag"] for c in m.read(S, "ledger") if c.get("bag")}
         except ribbit.RibbitError as e:
-            moved += 1; ram.gone(str(e))
+            moved += 1; goes_on(ram, who, e)
     digests = sorted({r["digest"] for r in results.values()})
     twice = {w: b["accepted"] - b["tags"] for w, b in ledgers.items()}
     accepted = {w: b["accepted"] - ledger0.get(w, {}).get("accepted", 0) for w, b in ledgers.items()}

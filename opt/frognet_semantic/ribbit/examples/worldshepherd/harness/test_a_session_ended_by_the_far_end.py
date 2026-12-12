@@ -51,7 +51,7 @@ def the_path_stops():
             try: x.shutdown(socket.SHUT_RDWR)
             except OSError: pass
 try:
-    from ribbit_claim_store import RibbitClaimStore
+    from ribbit_claim_store import RibbitClaimStore, RamNotAvailable
     said = io.StringIO()
     with contextlib.redirect_stderr(said):
         direct = RibbitClaimStore("127.0.0.1:%d" % HP, "issuer")
@@ -61,15 +61,21 @@ try:
         marks = {sara.memory.number: max([c["id"] for c in sara.in_the_memory(lambda m: m.read("ws.test", "go"))] + [0])}
         T = ["F%04d" % i for i in range(600)]
         for t in T: direct.register(ticket_id=t, ticket_sha256="s" + t, expires_at=time.time() + 600)
-        out = {}
+        out, failed = {}, []
         def claim(ts):
-            for t in ts: out[t] = sara.claim(ticket_id=t, ticket_sha256="s" + t, now=time.time())
+            # [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] a claim made when the session has ended fails; this program holds a
+            # read on its SARA's presence tuple and makes the claim when the SARA is on its memory again
+            for t in ts:
+                while t not in out:
+                    try: out[t] = sara.claim(ticket_id=t, ticket_sha256="s" + t, now=time.time())
+                    except RamNotAvailable: failed.append(t); sara.held_until_on_a_memory()
         ws = [threading.Thread(target=claim, args=(T[k::8],)) for k in range(8)]
         for w in ws: w.start()
         time.sleep(0.05); the_path_stops()
         for w in ws: w.join(60)
         direct.keep("ws.test", "go", "new", {"i": 9})
         direct.in_the_memory(lambda m: m.read("ws.test", "go"))
+        sara.held_until_on_a_memory()
         after = [c["instance"] for c in sara.cells_after("ws.test", "go", marks, wait_s=5)]
         again = {t: direct.claim(ticket_id=t, ticket_sha256="s" + t, now=time.time()) for t in T}   # another SARA claims every ticket after
         stands = {t: direct.status(t) for t in T}

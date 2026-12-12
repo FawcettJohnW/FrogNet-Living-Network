@@ -33,7 +33,7 @@ import faulthandler
 import argparse, collections, hashlib, json, os, random, re, secrets, sys, threading, time
 
 import ribbit
-from ribbit_claim_store import APP, BUILD, RibbitClaimStore, record
+from ribbit_claim_store import APP, BUILD, RamNotAvailable, RibbitClaimStore, record
 
 from ribbit_claim_store import API
 S = "ws.race"
@@ -87,11 +87,13 @@ WAITED_S, IDLE_S, BATCH = 0.05, 60.0, 64
 def run_each(items, fn, asked, what, quiet=False):
     """fn(item) for every item, each started when a thread is free for it; what each returned, in no order"""
     import queue
-    out, failed, lock = [], [], threading.Lock()
+    out, failed, lock, no_ram = [], [], threading.Lock(), []
     def some(mine):
         got = []
         try:
-            for x in mine: got.append(fn(x))
+            for x in mine:
+                try: got.append(fn(x))
+                except RamNotAvailable: no_ram.append(x)       # [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] this thread's call failed: it goes on to its next
         except Exception as e:
             failed.append(e); raise
         finally:
@@ -131,6 +133,11 @@ def run_each(items, fn, asked, what, quiet=False):
             print("[race] %s: %d call(s) on at most %d thread(s) at once, each started when a call had waited %d ms" % (what, len(items), most[0], int(1000 * WAITED_S)), flush=True)
     if failed:
         raise RuntimeError("race: %s: %d thread(s) failed; the first: %r" % (what, len(failed), failed[0]))
+    if no_ram:                                                 # the calls that failed because the RAM was not available: this program's one
+        sara = THIS_SARA[0]                                    # thread holds a read on its SARA's presence tuple, and they are made then
+        print(time.strftime("%H:%M:%S ") + "[race] %s: %d call(s) failed because the RAM was not available; made again when this program's SARA is on a memory" % (what, len(no_ram)), file=sys.stderr, flush=True)
+        sara.held_until_on_a_memory()
+        out += run_each(no_ram, fn, asked, what, quiet)
     return out
 
 
@@ -150,7 +157,7 @@ def held(memory, variable, last):
 
 def make_store(kind, where, who):
     if kind == "memory":
-        return RibbitClaimStore(where, name=who)
+        return GoesOn(RibbitClaimStore(where, name=who))
     if kind == "sql":
         import ticket_sql
         from worldshepherd_sara.connector_ticket_postgres import PostgresClaimStore
@@ -170,13 +177,51 @@ def ticket_ids(run, count):
     return ["%s-%04d-%s" % (run, k, hashlib.sha256(("%s:%d" % (run, k)).encode()).hexdigest()[:24]) for k in range(count)]
 
 
+THIS_SARA = []                                                 # this program's SARA (participant())
+
+
+class GoesOn:
+    """[A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] (John, 12 Dec 2026: "If the ram is not available the service fails. It
+    does not wait.") A SARA's call fails at once when its RAM is not available. This is what the race's programs do
+    about it, and it is theirs, not the store's: the program says the call failed, holds a read on its own SARA's
+    presence tuple where the RAM is served (held_until_on_a_memory: there when the SARA has said its own again), and
+    then makes the call. Every call this program makes through its SARA goes through here."""
+
+    def __init__(self, sara):
+        object.__setattr__(self, "_sara", sara)
+
+    def __setattr__(self, name, value):
+        setattr(self._sara, name, value)
+
+    def __getattr__(self, name):
+        v = getattr(self._sara, name)
+        if not callable(v) or name.startswith("_") or name == "held_until_on_a_memory":
+            return v
+        sara = self._sara
+
+        def goes_on(*args, **kw):
+            while True:
+                try:
+                    return v(*args, **kw)
+                except RamNotAvailable as e:
+                    if threading.current_thread() is not threading.main_thread():
+                        raise                                 # a thread of run_each: its call failed, and run_each says which
+                    record(sara.who, "call-failed-ram-not-available", call=name, said=str(e))
+                    print(time.strftime("%H:%M:%S ") + "[race] %s: its call %s failed: %s. It holds a read on its own presence tuple where the RAM is served, and makes the call when it is there"
+                          % (sara.who, name, str(e).split(": ", 1)[-1][:160]), file=sys.stderr, flush=True)
+                    sara.held_until_on_a_memory()
+        return goes_on
+
+
 def participant(a, name):
     """[A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] (John, 2026-11-30: "Keep track of your own memory outside the RAM.
     On failover, reassert your memory, then look for the others. Assume a network event has happened. What was it?")
     This program in the race: a participant of WorldShepherd's RAM. What it writes is kept here (keep) and written
     again in the memory it is on next; it says what the network event was; then it reads what the others wrote there.
     With no RAM_HOST:PORT it finds the RAM and follows it when its RAM host is changed."""
-    return RibbitClaimStore(a.ram or None, name=name)
+    p = GoesOn(RibbitClaimStore(a.ram or None, name=name))
+    if not THIS_SARA: THIS_SARA.append(p._sara)                # the first: this program's own
+    return p
 
 
 def this_machine():

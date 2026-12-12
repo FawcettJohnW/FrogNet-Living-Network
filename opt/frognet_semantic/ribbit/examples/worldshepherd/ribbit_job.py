@@ -99,25 +99,56 @@ class Ram:
     def __init__(self, where=None):
         self.fixed, self.memory, self.served = where, None, None
 
+    def _where(self):
+        if self.fixed: return self.fixed
+        _OPT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+        for d in (os.environ.get("FDF_PY") or os.path.join(_OPT, "fdf", "lib", "python"),
+                  os.environ.get("FROGNET_CORE") or os.path.join(_OPT, "frognet_semantic", "core")):
+            if d not in sys.path: sys.path.insert(0, d)
+        import fdf_appram
+        return fdf_appram.where(APP, RAM)
+
     def session(self):
+        """This program's session to WorldShepherd's RAM, opened where the RAM is served now.
+        [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] When it is served nowhere now, or nothing answers there, this fails
+        with ribbit.RamNotAvailable, at once. Nothing here waits for a RAM."""
         if self.memory is None:
-            where = self.fixed
-            if not where:                                # on a node: [A_PROGRAM_WAITS_FOR_ITS_RAM_BY_EVENTS_V1]
-                _OPT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
-                for d in (os.environ.get("FDF_PY") or os.path.join(_OPT, "fdf", "lib", "python"),
-                          os.environ.get("FROGNET_CORE") or os.path.join(_OPT, "frognet_semantic", "core")):
-                    if d not in sys.path: sys.path.insert(0, d)
-                import fdf_appram
-                self.served = fdf_appram.wait_served(APP, RAM, self.served)
-                where = fdf_appram.where(APP, RAM)
-                while not where:                         # nothing serves it now: held until what is served changes
-                    said("WorldShepherd's RAM is served nowhere now; holding until it is")
-                    self.served = fdf_appram.wait_served(APP, RAM, self.served)
-                    where = fdf_appram.where(APP, RAM)
+            where = self._where()
+            if not where:
+                raise ribbit.RamNotAvailable("WorldShepherd's RAM is served nowhere now")
             host, port = where.rsplit(":", 1)
-            self.memory = ribbit.Memory(host, int(port), API)
+            try:
+                self.memory = ribbit.Memory(host, int(port), API)
+            except ribbit.RibbitError as e:
+                raise ribbit.RamNotAvailable("nothing answers for WorldShepherd's RAM at %s (%s)" % (where, str(e).split(": ", 1)[-1]))
             said("%s: on WorldShepherd's RAM at %s" % (BUILD, where))
         return self.memory
+
+    def held_until_served(self):
+        """For a program whose call failed with ribbit.RamNotAvailable and that goes on when the RAM is there: it holds a
+        read on what the platform says is served ([A_PROGRAM_WAITS_FOR_ITS_RAM_BY_EVENTS_V1]: the family (fdf-app, serving,
+        worldshepherd.general.*) in the SystemRam, and this machine's hosts file being written) and returns when that
+        has changed. With one RAM host's address given there is no such word to hold a read on: it returns at once, and
+        the call the program makes next says whether a RAM is there."""
+        if self.fixed: return
+        self._where()
+        import fdf_appram
+        self.served = fdf_appram.wait_served(APP, RAM, self.served)
+        if self.served is not None and not fdf_appram.where(APP, RAM):
+            said("WorldShepherd's RAM is served nowhere now; holding a read on where it is served")
+            self.served = fdf_appram.wait_served(APP, RAM, self.served)
+
+    def failed(self, e, session=None):
+        """a call on this session failed. Its session ended (the memory moved, or its RAM host ended): the session is
+        let go, and the failure is ribbit.RamNotAvailable. Anything else is the RAM host's answer, raised as it is."""
+        m = session or self.memory
+        if isinstance(e, ribbit.RamNotAvailable): raise e
+        try:
+            if m is not None: m.read(SERVICE, "job", "-")    # any read: a session that has ended says so
+        except ribbit.RibbitError:
+            self.gone(str(e), m)
+            raise ribbit.RamNotAvailable("the session to WorldShepherd's RAM ended (%s)" % str(e).split(": ", 1)[-1])
+        raise e
 
     def gone(self, why, session=None):
         """the session ended under a call: the memory moved, or its RAM host ended. The next call opens where it is now.
@@ -161,21 +192,18 @@ class Job:
         return self.ram.session().read(JOBS, "value", self.id, after=0, wait_s=wait_s)
 
     def value(self):
-        """The job's value. Asked; when it is not there, a read is held on it until it is. When the memory moves
-        under the read, the same job is asked the same question where the memory is now: that is all recovery is."""
-        while True:
-            m = None
-            try:
-                m = self.ram.session()
-                v = self.ask()
-                while v is None:
-                    cells = self.held()
-                    if cells: v = cells[-1]["bag"]
-                return v
-            except ribbit.RibbitError as e:
-                if m is None:                            # it could not be opened where it is said to be: that is the failure
-                    raise
-                self.ram.gone(str(e), m)
+        """The job's value. Asked; when it is not there, a read is held on it until it is. When the memory goes under
+        it this fails with ribbit.RamNotAvailable ([A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1]). Recovery is the same
+        job asked the same question where the memory is next: the program calls value() again then."""
+        m = self.ram.session()
+        try:
+            v = self.ask()
+            while v is None:
+                cells = self.held()
+                if cells: v = cells[-1]["bag"]
+            return v
+        except ribbit.RibbitError as e:
+            self.ram.failed(e, m)
 
 
 class Jobs:
@@ -202,20 +230,21 @@ class Jobs:
             if r["value"] is not None: self.values[j.id] = r["value"]
 
     def all(self, each=None):
-        """every job's value: {job id: value}. each(n): called when more have their value, with how many do."""
-        while len(self.values) < len(self.jobs):
-            m = None
-            try:
-                m = self.ram.session(); self.ask(); after = 0
+        """every job's value: {job id: value}. each(n): called when more have their value, with how many do. When the
+        memory goes under it this fails with ribbit.RamNotAvailable; what it had read is kept, and the program calls
+        all() again where the memory is next: the jobs that have no value are asked there."""
+        m = self.ram.session()
+        try:
+            self.ask(); after = 0
+            if each: each(len(self.values))
+            while len(self.values) < len(self.jobs):
+                for c in self.ram.values(after=after):
+                    after = max(after, c["id"])
+                    if c["instance"] in self.by_id and c.get("bag"): self.values[c["instance"]] = c["bag"]
                 if each: each(len(self.values))
-                while len(self.values) < len(self.jobs):
-                    for c in self.ram.values(after=after):
-                        after = max(after, c["id"])
-                        if c["instance"] in self.by_id and c.get("bag"): self.values[c["instance"]] = c["bag"]
-                    if each: each(len(self.values))
-            except ribbit.RibbitError as e:
-                if m is None: raise
-                self.moved += 1; self.ram.gone(str(e), m)
+        except ribbit.RibbitError as e:
+            self.moved += 1
+            self.ram.failed(e, m)
         return self.values
 
 

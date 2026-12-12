@@ -103,6 +103,11 @@ class NoRamManager(Exception):
     pass
 
 
+RamNotAvailable = ribbit.RamNotAvailable    # [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] a call made when this SARA's memory is gone fails
+#   with this, at once: nothing in a call waits for a memory. A program that goes on when the RAM is there again holds
+#   a read on this SARA's own presence tuple (held_until_on_a_memory) and makes its call then.
+
+
 def record(who, what, **said):
     """[WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] (John, 4 Dec 2026: "You should be able to recreate any scenario from
     the log files and it doesn't look like it.") One line for each thing that happened to this participant, as JSON
@@ -180,6 +185,7 @@ class RibbitClaimStore:
         self.slow = 0                                         # calls made again because the RAM host was there and slow
         self.pace = Pace(self.who)                            # [THE_SENDER_PACES_ITSELF_V1] how many calls it has in flight at once
         self._says = {}                                       # what this SARA says of itself in its presence cell, beside its build (say)
+        self._creator_reads = False
         self._creating = itertools.count()                    # the first to take a number from it begins this SARA's creator's read
         # [A_MACHINE_GONE_IS_SAID_BY_THE_PLATFORM_V1] (John, 4 Dec 2026: "The only way the RAM goes down is a closed socket, as in
         # a socket error. Just being slow is not an error.") On a node, where this SARA follows the app's RAM by the
@@ -193,7 +199,6 @@ class RibbitClaimStore:
         if not self.fixed:
             threading.Thread(target=self._leave_when_the_ram_is_elsewhere, daemon=True, name="worldshepherd-where-" + self.who).start()
         threading.Thread(target=self._hold_the_saras, daemon=True, name="worldshepherd-attach-" + self.who).start()
-        threading.Thread(target=self._read_a_family, args=(GRANTED, self.who, self._granted_to_me), daemon=True, name="worldshepherd-granted-" + self.who).start()
 
     # ---- the session, and this SARA's own truth in whatever memory answers ------------------------------------
     def _leave_when_the_ram_is_elsewhere(self):
@@ -256,7 +261,6 @@ class RibbitClaimStore:
                 record(self.who, "nothing-answers", where=where or "", said=str(e))
                 print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: nothing answers for %s's RAM at %s (%s); held until fdf-app says it is served or %s is written"
                       % (self.who, APP, where or "no address", str(e).split(": ", 1)[-1], fdf_appram.HOSTS), file=sys.stderr, flush=True)
-        memory.replaced = threading.Event()                   # set when this SARA is on the memory after this one
         began = time.time(); self._again = []                 # for the record: this attach's lots of tickets said again
         self._phases = {"session_opened_s": round(began - t_attach, 3)}   # and how long each part of it took
         mine = list(self._mine.items())
@@ -298,9 +302,7 @@ class RibbitClaimStore:
             for (sv, va, inst), (bag, own) in list(self._cells.items()):     # [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] its other
                 if own or not same:                                          # cells: one that stays is still in the same memory
                     memory.write(sv, va, inst, bag, own=own)
-            memory.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": len(held)}, **self._says), own=True)   # after them, on the same session: where
-            #                                                   this cell is, this SARA's own cells are. It goes with the session.
-            self._last = max([c["id"] for c in memory.read(SERVICE, "sara")] or [0])   # where this SARA's one held read begins
+            memory.newest(SERVICE, "sara")                    # (its own is in: one call there and back; its presence tuple is written by _attach, last)
         except ribbit.RibbitError as e:
             # [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] (the acceptance study, restart:reassertion, 2026-11-25: every SARA ended
             # here with "nothing more is tried") the memory this SARA was writing its own truth into is gone too. Nothing
@@ -361,6 +363,11 @@ class RibbitClaimStore:
         memory.number = self.replaced + 1
         event = self._what_happened(self._where, where, self._host_started, started); self._where, self._host_started = where, started
         was, self.memory = self.memory, memory                # one store, replaced whole, by this thread only
+        try:
+            memory.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": len([1 for (op, _) in self._mine if op == "claim"])}, **self._says), own=True)
+            self._last = max([c["id"] for c in memory.read(SERVICE, "sara")] or [0])   # where this SARA's one held read begins
+        except ribbit.RibbitError:
+            self._last = 0                                    # this memory went too: the read held on it says so, and it is done again
         print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: %s, %s's RAM at %s (%s)%s; %d of its own issue(s) and won claim(s) and %d other cell(s) of its own made again in this memory; nobody is waited for"
               % (self.who, BUILD.split(" [")[0], APP, where, why, event, len(mine), len(self._cells)), file=sys.stderr, flush=True)
         t = time.time(); rtt = None
@@ -381,8 +388,13 @@ class RibbitClaimStore:
                 if a["its_here"] < a["lines"] and not a["not_answered_in_their_time"]:
                     print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: it said %d ticket(s) it holds again at %s and %d of them are its own there; its read of its granted tuples begins at the beginning and says which"
                           % (self.who, a["lines"], where, a["its_here"]), file=sys.stderr, flush=True)
-        if was is not None:
-            was.replaced.set()                                # this SARA's calls proceed
+        # [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] its own is said and its session is where its calls are made (self.memory,
+        # above). Its presence tuple is written after that, the last write: whoever holds a read on it and is given it
+        # finds this SARA's calls being made here. Then its held reads are set up in this memory, each on its own
+        # thread, which ends with this memory.
+        threading.Thread(target=self._read_a_family, args=(GRANTED, self.who, self._granted_to_me), daemon=True, name="worldshepherd-granted-" + self.who).start()
+        if self._creator_reads:                               # it has created tickets: its read of them, in this memory from its beginning
+            threading.Thread(target=self._read_a_family, args=(GRANTED, "", self._granted_of_mine), daemon=True, name="worldshepherd-tickets-" + self.who).start()
 
     @staticmethod
     def _what_happened(was, now, started_was=None, started=None):
@@ -459,27 +471,23 @@ class RibbitClaimStore:
                 except ribbit.RibbitError as e:               # a named address with nothing there: said, and this SARA's calls say it too
                     print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: no RAM manager at %s (%s). Its %d own cell(s) are in no memory; nothing more is tried"
                           % (self.who, self.fixed, str(e).split(": ", 1)[-1], len(self._mine)), file=sys.stderr, flush=True)
-                    memory.nothing_there = str(e); memory.replaced.set()
+                    memory.nothing_there = str(e)
                     return
 
     def _in_the_memory(self, call):
-        """make `call(memory)`. If the memory is gone under it, wait for this SARA to be on the next one and make it there.
-        If the memory is there and slow, back off and make it again."""
+        """make `call(memory)` in the memory this SARA is on. If that memory is gone the call fails, at once, with
+        RamNotAvailable ([A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1]): nothing here waits for a memory. If the memory is
+        there and slow, back off and make the call again ([SLOW_IS_NOT_GONE_V1])."""
         slow = 0
         while True:
             memory = self.memory
-            # [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] (the acceptance study, 3 Dec 2026, one run in five: 4 of 720
-            # tickets were granted to nobody. Their registrations were first made 0.6 s after the RAM host had been
-            # replaced: this SARA's held read had already ended, it was attaching to the next memory, and until that
-            # was done its calls still went to the one that was gone. They failed there, were made again in the next
-            # memory as registrations "sent before", and so made tickets nobody is granted.) Once this SARA's own read
-            # has told it the memory is gone, a call is not made there: it waits for the next memory and is first
-            # made in it. A call already on its way when the memory went is still one that was sent before.
-            if getattr(memory, "known_gone", False) and memory is self.memory:
-                self._until_on_a_memory(memory)
+            # [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] (the acceptance study, 3 Dec 2026: registrations first made
+            # 0.6 s after the RAM host had been replaced went to the memory that was gone.) Once this SARA's own read
+            # has told it the memory is gone, a call is not made there.
+            if getattr(memory, "known_gone", False):
                 if getattr(memory, "nothing_there", None):
                     raise NoRamManager("%s: no RAM manager at %s: %s" % (self.who, self.fixed, memory.nothing_there))
-                continue
+                raise RamNotAvailable("%s: the RAM is not available: its memory at %s is gone, and this SARA is saying its own again where the RAM is served now" % (self.who, memory.where.split("/")[0]))
             try:
                 return call(memory)
             except ribbit.RibbitError as e:
@@ -497,11 +505,9 @@ class RibbitClaimStore:
                 #       again, for as long as the session stays up. Said once each time the pause grows.
                 #   the RAM host answered and refused the call: the caller's to know.
                 if "ESTALE" in str(e) or memory is not self.memory or self._session_ended(memory):
-                    slow = 0
-                    self._until_on_a_memory(memory)
                     if getattr(memory, "nothing_there", None):
                         raise NoRamManager("%s: no RAM manager at %s: %s" % (self.who, self.fixed, memory.nothing_there))
-                    continue
+                    raise RamNotAvailable("%s: the RAM is not available: the memory at %s went under this call (%s)" % (self.who, memory.where.split("/")[0], str(e).split(": ", 1)[-1][:200]))
                 if "no reply within the timeout" not in str(e):
                     raise                                     # the memory is there and refused this call: the caller's to know
                 pause = min(0.25 * (2 ** slow), 8.0)
@@ -513,11 +519,48 @@ class RibbitClaimStore:
                 self.slow += 1
                 time.sleep(pause)
 
-    def _until_on_a_memory(self, memory):
-        """The one wait in this SARA: a call made when the memory it was on is gone waits until this SARA is on a memory
-        again (its own truth said there first: nothing is served before that). It says so each time 30 s pass."""
-        while not memory.replaced.wait(ribbit.HOLD_S):
-            self._waiting("on-no-memory", "this SARA to be on a memory again: the one at %s is gone, and it is saying its own again where the RAM is served now" % memory.where.split("/")[0])
+    def held_until_on_a_memory(self):
+        """[A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] For a program whose call failed with RamNotAvailable and that goes on
+        when the RAM is there again. It holds a read, on a session of its own, on this SARA's own presence tuple
+        (worldshepherd, sara, <who>) where the RAM is served now, and returns when that tuple is there: it is the last
+        thing this SARA writes when it has said its own again, after its calls are being made in that memory. Where
+        nothing answers yet it holds for the platform's word that the RAM is served (fdf_appram.wait_served). With one
+        RAM host's address given and nothing there: NoRamManager. It waits on no thread of this SARA."""
+        seen = None
+        while True:
+            m = self.memory
+            if getattr(m, "nothing_there", None):
+                raise NoRamManager("%s: no RAM manager at %s: %s" % (self.who, self.fixed, m.nothing_there))
+            if not getattr(m, "known_gone", False) and not self._session_ended(m):
+                return
+            if not self.fixed and seen is None:
+                seen = fdf_appram.wait_served(APP, RAM)        # what is served as this begins: read before the RAM is tried, so a
+                if seen == fdf_appram.NOT_HELD:               # the SystemRam did not take the read: said, and this fails. It is not held blind
+                    raise ribbit.RibbitError("%s: the read on where %s's RAM is served was not taken at the SystemRam: this program cannot tell when the RAM is there" % (self.who, APP))
+            where = self.fixed or fdf_appram.where(APP, RAM)  # change made while it is being tried is not held for again
+            try:
+                host, port = where.rsplit(":", 1)
+                mine = ribbit.Memory(host, int(port), API)
+            except (ribbit.RibbitError, ValueError) as e:
+                if self.fixed and "far end closed" not in str(e):
+                    raise NoRamManager("%s: no RAM manager at %s: %s" % (self.who, self.fixed, str(e).split(": ", 1)[-1]))
+                if not self.fixed:
+                    seen = fdf_appram.wait_served(APP, RAM, seen)
+                continue
+            try:
+                after = mine.newest(SERVICE, "sara")          # read first, so a tuple written between the two reads below is given
+                there = any(c.get("bag") for c in mine.read(SERVICE, "sara", self.who))
+                while not there:
+                    cells = mine.read(SERVICE, "sara", self.who, after=after, wait_s=ribbit.HOLD_S)
+                    if not cells:
+                        self._waiting("held-until-on-a-memory", "this SARA's presence tuple (%s, sara, %s) at %s: it is saying its own again there" % (SERVICE, self.who, where))
+                    for c in cells:
+                        after = max(after, c["id"]); there = there or bool(c.get("bag"))
+            except ribbit.RibbitError:
+                pass                                          # that memory went too: where the RAM is served next
+            finally:
+                try: mine.close()
+                except Exception: pass
 
     @staticmethod
     def _session_ended(memory):
@@ -593,12 +636,15 @@ class RibbitClaimStore:
             if said: said(done)
 
     def _read_a_family(self, service, variable, take, begins=None):
-        """one read held on a family for the life of this participant: take(memory, again, cells) for each answer --
+        """one read held on a family in the memory this SARA is on when it starts: take(memory, again, cells) for each answer --
         again: this is another memory, read from its beginning. take(None, False, None) when the read has ended.
         begins (memory, id): in that memory the read begins after that id, and not at the memory's beginning."""
         seen_in, last = (begins[0], begins[1]) if begins else (None, 0)
+        on = begins[0] if begins else self.memory             # the memory this read is held in: it ends with it
         while True:
             def read(memory):
+                if memory is not on:
+                    raise RamNotAvailable("the memory this read was held in is gone")
                 again = memory is not seen_in and (seen_in is None or memory.after_another)
                 # (a memory this SARA came to after another: from the family's beginning, or, for its own granted tuples, after
                 # those it said again itself [WHAT_IT_SAID_AGAIN_IS_NOT_READ_BACK_V1])
@@ -658,6 +704,7 @@ class RibbitClaimStore:
             record(self.who, "creates", memory=begins[0].number, granted_read_begins_after=begins[1])
             self._tickets_read_to = (begins[0].number, begins[1])
             self._says_how_far(begins[0])                     # before its thread starts: from here on that thread alone writes it
+            self._creator_reads = True                        # in each later memory _attach starts this read, from that memory's beginning
             threading.Thread(target=self._read_a_family, args=(GRANTED, "", self._granted_of_mine, begins), daemon=True, name="worldshepherd-creator-" + self.who).start()
 
     def _granted_of_mine(self, memory, again, cells):
@@ -665,9 +712,7 @@ class RibbitClaimStore:
         participant held a read on the whole service: every ticket's issue and win went to every one of them.) Only a
         SARA that creates tickets holds this read, on ticketmanager: each ticket as it is granted, and to whom. What it
         keeps is its own tickets."""
-        if memory is None:                                    # the read has ended: said in its own cell, where it is read
-            try: self._in_the_memory(lambda m: m.write(READS, self.who, "read." + GRANTED, {"ended": True}))
-            except (ribbit.RibbitError, NoRamManager): pass
+        if memory is None:                                    # the read ended with its memory: the next one's is started by _attach
             return
         tickets = {} if again or self._seen[0] is None else self._seen[1]
         for c in cells:
@@ -820,7 +865,7 @@ class RibbitClaimStore:
         """[A_WAIT_SAYS_WHAT_IT_WAITS_FOR_V1] (John's nodes, 11 Dec 2026: Seattle5's claimant never said what it won and its
         terminal said nothing: every wait it could have been in was silent.) A wait that has passed its hold with
         nothing says where it is and what it waits for, on the terminal and in the record, each time."""
-        record(self.who, "waiting", where=where, what=what, memory=getattr(self.memory, "number", None))
+        record(self.who, "waiting", where=where, waits_for=what, memory=getattr(self.memory, "number", None))
         print(time.strftime("%H:%M:%S ") + "[WS-WAITING] %s: %s: %.0f s more with nothing; waiting for %s" % (self.who, where, ribbit.HOLD_S, what), file=sys.stderr, flush=True)
 
     def said(self):

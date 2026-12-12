@@ -161,7 +161,11 @@ try:
     # ---- the memory is replaced ----------------------------------------------------------------------------------
     j10 = J.Job(ram_a, a_job("run-10")); j10.ask()
     got10 = {}
-    t = threading.Thread(target=lambda: got10.__setitem__("v", j10.value())); t.start()
+    def holds10():                                             # [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] its read fails when the memory
+        while "v" not in got10:                                # goes; this holder then asks the same job where the memory is next
+            try: got10["v"] = j10.value()
+            except ribbit.RamNotAvailable as e: got10.setdefault("failed", []).append(str(e)); ram_a.held_until_served()
+    t = threading.Thread(target=holds10); t.start()
     time.sleep(0.3)
     ram.kill(); ram.start()                                    # a new, empty memory at the same address
     adapter.gone("this test replaced the memory"); adapter2.close()
@@ -173,9 +177,9 @@ try:
     # what the adapter does then is its own business: it looks the tag up at the provider. Here the provider has the run complete.
     adapter.says(j10.tag, "provider-run-10", "run-10-result")
     t.join(10)
-    check(got10.get("v", {}).get("provider_id") == "provider-run-10" and got10["v"]["job"] == j10.id and got10["v"]["result"] == "run-10-result"
+    check(bool(got10.get("failed")) and got10.get("v", {}).get("provider_id") == "provider-run-10" and got10["v"]["job"] == j10.id and got10["v"]["result"] == "run-10-result"
           and [w["job"] for w in wanted10] == [j10.id],
-          "10 the memory was replaced under a held read: the holder asked the same job again in the new memory (the only job there), and has its value")
+          "10 the memory was replaced under a held read: the read failed at once (%s), the holder asked the same job again in the new memory (the only job there), and has its value" % (got10.get("failed") or ["it did not fail"])[0][:70])
 
     j11 = J.Job(J.Ram(W), a_job("run-11"))
     adapter.says(j11.tag, "provider-run-11", "run-11-result")  # the adapter says a run before anybody asks, once
