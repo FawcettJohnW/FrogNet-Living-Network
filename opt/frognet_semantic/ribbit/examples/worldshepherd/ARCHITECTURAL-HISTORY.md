@@ -585,12 +585,18 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
   event (its SARA's presence tuple in the memory served now) and makes its call. **Recognise it:** a call that
   blocks until a service comes back is a request held in a queue for a server, which is messaging. A memory that is
   not there is a failure the caller is told about.
-- **A call made again with a new number (0.40, before it was delivered).** Once calls failed instead of waiting,
-  the program made a failed claim again as a new claim. A claim whose answer was lost had already won its ticket,
-  so the new claim was answered "already consumed" and nobody had the ticket: 3 of 720 in the acceptance study's
-  `split:claimant-in-flight`. The store now keeps the number of a claim that failed for want of the RAM, and the
-  claim made again carries it (`[A_CLAIM_MADE_AGAIN_IS_THE_SAME_CLAIM_V1]`). **Recognise it:** when retrying moves
-  from inside a library to its caller, whatever made the retry the same request has to move with it.
+- **Tracking unanswered calls (0.40, delivered and replaced the same day).** Once calls failed instead of waiting,
+  a program made a failed claim again. A claim whose answer was lost had already consumed its ticket, so the new
+  claim was answered "already consumed" and nobody had the ticket: 3 of 720 in the acceptance study's
+  `split:claimant-in-flight`. 0.40 kept the number of the unanswered call so the ticket would answer the repeat as
+  it had before; a next attempt kept a set of unanswered tickets and queried for each. Both were request-and-reply
+  bookkeeping. John, 12 December: "A claim cannot fail. The claimant asks the ticket manager for the next ticket and
+  it gets it." "The ticket must be first created and consumed from the ticket manager. After that it is a property
+  of the claimant. You find out if one exists by querying for it." "This is basic OO stuff. Stop doing message
+  passing and locks and contention." In 0.41 (`[A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1]`) presenting a ticket is the
+  claimant looking at its own copy; the ticket manager is called only to consume a ticket that is not yet the
+  caller's, and its answer says who has it. No record of calls is kept. **Recognise it:** state named after a call
+  ("unanswered", "retry number", "pending") is a message protocol. Ask whose property the thing is, and look there.
 - **The library edited where it is built to (0.40, before it was delivered).** `lib/ribbit.py` is copied from
   `node/ribbit.py` by the Makefile, and the tarball packs `node/ribbit.py`. `RamNotAvailable` was added to the copy
   in `lib/`; a node would have had a library without it. One test had also been loading the kart example's

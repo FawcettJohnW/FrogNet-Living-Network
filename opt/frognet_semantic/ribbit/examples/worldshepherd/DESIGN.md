@@ -380,12 +380,48 @@ The events a program holds a read for:
 Each memory a SARA is on has its own held reads, started when the SARA gets there and ended with that memory. No
 thread of the store outlives its memory or waits for the next one.
 
-**A claim made again is the same claim** `[A_CLAIM_MADE_AGAIN_IS_THE_SAME_CLAIM_V1]`. A claim that failed with
-`RamNotAvailable` may have reached the ticket and won it; the answer is what did not arrive. The store keeps the
-number of that claim (`_failed`, the SARA's own, outside the RAM), and the program's next claim of that ticket
-carries it, so the ticket answers it as it answered before. A claim that was answered is over; the next claim of
-that ticket is another claim. Without this, the acceptance study's `split:claimant-in-flight` lost 3 of 720 tickets:
-each was won by a claim whose SARA was then told "already consumed".
+## The pattern: a factory (12 Dec 2026)
+
+John Fawcett, 12 Dec 2026: "You should be able to describe this as a factory pattern. The tickets are created by
+the factory and assigned on-demand by the factory. Once the object is in the world, it is owned by the thing that
+claimed it and nobody else. The tuple memory families make it discoverable, and it stays with whatever side of the
+split owned it."
+
+| Factory pattern | Here |
+|---|---|
+| The factory | the ticket manager: the Role's RAM manager (`worldshepherd_ram.cpp`), one on the network, on the machine the Role's election names |
+| It creates the objects | `register`: the `Ticket` object is made in the factory and listed in `(worldshepherd, unassigned, <ticket>)` |
+| It assigns them on demand | `next_tickets`: a consumer asks for the next one and is given it, first in first out. The ticket's own compare-and-swap sets its owner, once. Nobody picks, so nobody contends |
+| The object in the world has one owner | the ticket leaves `unassigned` and writes itself into its owner's family, `(ticketmanager, <owner>, <ticket>)`. The owner keeps its own copy outside the RAM. Nobody else writes there: the RAM manager refuses it |
+| Discoverable | by address, with no registry and no asking the owner: what an owner has is the family `(ticketmanager, <owner>)`; whether a ticket is unassigned is `(worldshepherd, unassigned, <ticket>)`; a creator sees who each of its tickets went to by holding a read on the service `ticketmanager` (the tuple's variable is the owner, its instance the ticket). Held reads on those families are the notifications |
+| It stays with its owner through a split | a memory on one side of a split holds what the owners on that side say again from their own copies. A ticket whose owner is on the other side is not there. An unassigned ticket has no owner and is not brought forward |
+
+The same holds for the job: the factory makes the `Job` from the first thing that names it, and its value is the
+first complete run an adapter said; each adapter owns the tuples it wrote and says them again.
+
+Brandon's contract adds one entry point to the factory, `claim` of a ticket by name, for a holder that was handed
+a specific ticket. It is the same assignment (the ticket's one compare-and-swap) asked for by name, and after it
+the ticket is the caller's property in the same way.
+
+## A consumed ticket is its claimant's (0.41, 12 Dec 2026) [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1]
+
+John Fawcett, 12 Dec 2026: "The ticket must be first created and consumed from the ticket manager. After that it
+is a property of the claimant. You find out if one exists by querying for it."
+
+| Step | Where | Who decides |
+|---|---|---|
+| Created | the ticket manager (`register`) | its creator |
+| Consumed, once | the ticket manager: `next_tickets` (the next one) or his contract's `claim` of a ticket that is not yet the caller's (that one, by name) | the ticket, by its one compare-and-swap |
+| Owned | the claimant: the ticket wrote `(ticketmanager, <claimant>, <ticket>)` in the claimant's family, and the claimant's copy is in `_mine` | nobody: it is the claimant's property |
+| Presented (his contract's `claim`) | the claimant, looking at its own copy | the claimant: granted the first time, "already consumed" after, with no call |
+
+A claimant's copy arrives by the call's answer or by its held read on its own family, whichever is first
+(`_mine.setdefault`: one copy). "Presented" is one mark on that copy. A ticket that is not the claimant's is
+consumed from the ticket manager; the ticket answers who has it, and if that is the caller it is the caller's
+property like any other.
+
+Nothing tracks whether a call was answered. A call that failed because the RAM was not available, and had consumed
+the ticket, left the ticket the claimant's, and the next look finds it there.
 
 What the programs here do: `harness/race.py` (`GoesOn`, and `run_each` for calls made on its threads),
 `harness/job_run.py` (`goes_on`) and `harness/acceptance_sara.py` say the call failed, hold the one read from their

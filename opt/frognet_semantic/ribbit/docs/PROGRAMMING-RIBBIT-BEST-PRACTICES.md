@@ -231,6 +231,26 @@ patterns that replace them:
   intent, one governing participant publishes the resolved truth, everyone else reads the resolved truth.
   That participant is an application choice, not a FrogNet authority.
 
+## 6a. Producer and consumer: the factory
+
+When producers make things that consumers each take one of (work items, tickets, jobs), build it as a factory in
+the Role's RAM manager. (John Fawcett, 12 Dec 2026: "The tickets are created by the factory and assigned on-demand
+by the factory. Once the object is in the world, it is owned by the thing that claimed it and nobody else. The
+tuple memory families make it discoverable, and it stays with whatever side of the split owned it.")
+
+- The factory creates the object and lists it in an unassigned family.
+- A consumer holds a read on that family (it says only that there is something), then asks the factory for the
+  next one. The object's own compare-and-swap sets its owner, once. Consumers never pick an object, so there is no
+  contention, no lock and no losing call.
+- The assigned object writes itself into its owner's family and leaves the unassigned one. From then on it is the
+  owner's property; the owner answers questions about it from its own copy.
+- Anyone finds it by address: the owner's family, the unassigned family, the creator's family of where its
+  objects went.
+- After a split or merge each owner says its own again. Unassigned objects are not brought forward.
+
+Worked example, measured to 4,000,000 tickets on seven nodes: `ribbit/examples/worldshepherd` (DESIGN.md, "The
+pattern: a factory").
+
 ## 7. Participants
 
 A participant is a program that lives in a blocking read, does one thing when woken, and writes what it did.
@@ -248,8 +268,10 @@ A participant is a program that lives in a blocking read, does one thing when wo
   Fawcett, 12 Dec 2026: "If the ram is not available the service fails. It does not wait. This is not messaging.")
   The program that made the call decides what follows. To go on, it holds a read for the event that says the
   memory is there (where the RAM is served; its own presence tuple there once it has said its own again) and makes
-  the call then. A call that may have been applied before its answer was lost is made again as the same call (the
-  same number), so the object answers it as it did before. Worked example: `ribbit/examples/worldshepherd`
+  the call then. What a failed call may have done is not tracked: an object
+  consumed from its manager is its consumer's property (the object wrote itself into the consumer's family), and
+  the consumer finds it by looking at its own. (John, the same day: "You find out if one exists by querying for
+  it.") Worked example: `ribbit/examples/worldshepherd`
   (`RamNotAvailable`, `held_until_on_a_memory`, DESIGN.md "A call fails when the RAM is not available").
 - No thread inside a participant waits on another of its threads (no condition, no lock taken in turns). Each
   piece of its state has one writing thread; what another thread must know is published as a cell.

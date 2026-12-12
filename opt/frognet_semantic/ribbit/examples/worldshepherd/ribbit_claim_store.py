@@ -77,7 +77,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.40 2026-12-12c [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CLAIM_MADE_AGAIN_IS_THE_SAME_CLAIM_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.41 2026-12-12d [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 
 # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (John, 4 Dec 2026: "ALL client-server communications are from a client
@@ -143,7 +143,6 @@ class RibbitClaimStore:
         self.fixed = where
         self.who = "%s-%s" % (name, secrets.token_hex(6))     # this participant's own space in every family
         self._n = itertools.count(1)                          # its own cells' numbers; shared with nobody
-        self._failed = {}                                     # {ticket: the number of this SARA's claim of it that failed because the RAM was not available}
         # [NO_THREAD_OF_A_SARA_WAITS_ON_ANOTHER_V1] (0.39. John, 12 Dec 2026, of this store's threads waiting on each other:
         # "This should not be happening. That is messaging.") This SARA has threads that each hold a read, and until
         # 0.38 they shared state behind two conditions and two locks, and a thread that wanted to know how far another
@@ -822,7 +821,7 @@ class RibbitClaimStore:
         # it.) One thread at a time, and letting go of a copy that is already gone is nothing.
         # [NO_THREAD_OF_A_SARA_WAITS_ON_ANOTHER_V1] keeping a copy is two stores, each whole by itself; any thread may. Letting
         # old ones go is the granted read's thread's alone (_lets_go), so there is nothing to take turns over.
-        self._mine[("claim", copy["ticket"])] = copy
+        self._mine.setdefault(("claim", copy["ticket"]), copy)        # one copy: the one there first (its "presented" mark is on it)
         self._kept.append((float(copy["exp"]), copy["ticket"]))
 
     def _lets_go(self):
@@ -904,49 +903,69 @@ class RibbitClaimStore:
                 return dict(self._won_ever)
 
     # ---- a claim: a call to the ticket; it takes the first, and any later call fails -----------------------
-    def _claim_answered(self, body, r, after_another):
-        """(TicketClaim, the ticket's state) from the answer to one claim. A claim the ticket took: this SARA's own copy
-        of the ticket is made at once from the answer (the granted tuple, when its read brings it, says the same)."""
+    # [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] (John Fawcett, 12 Dec 2026: "The ticket must be first created and consumed from
+    # the ticket manager. After that it is a property of the claimant. You find out if one exists by querying for it."
+    # And, of what 0.40 did instead: "This is basic OO stuff. Stop doing message passing and locks and contention.")
+    #
+    # A ticket is created in the ticket manager and consumed from it, once, by the ticket's own compare-and-swap
+    # (op=next: the next one; op=claim: the one named). From then on it is this SARA's: the ticket wrote itself into
+    # this SARA's family, (ticketmanager, <this SARA>, <ticket>), and this SARA's copy of it is in _mine, put there by
+    # the call's answer or by its read of its own family, whichever is first. Presenting a ticket (his contract's
+    # `claim`) is then this SARA looking at its own property:
+    #     it is mine and I have not presented it    -> granted, and it is marked presented. No call.
+    #     it is mine and I have presented it        -> "ticket already consumed". No call.
+    #     it is not mine                            -> it is consumed from the ticket manager, by name. The ticket
+    #                                                  answers who has it. Mine: as above. Another's: consumed.
+    # Nothing here knows whether an earlier call was answered. A call that failed because the RAM was not available
+    # and had consumed the ticket left the ticket this SARA's, and that is what the next look finds: in _mine if its
+    # read has brought it, and otherwise in the ticket's answer (its `won` is this SARA).
+    def _my_copy(self, ticket_id, state, n):
+        """this SARA's one copy of a ticket that is its own: the one there already, or this one"""
+        return self._mine.setdefault(("claim", ticket_id), {"ticket": ticket_id, "sha": state["sha"], "exp": state["exp"], "by": state["by"], "bn": state["bn"],
+                                                            "n": n, "at": float(state["at"])})
+
+    def _presents(self, copy, ticket_sha256, now):
+        """(TicketClaim, state) for a ticket that is this SARA's own, presented now: refused in his contract's order
+        (another digest, past its expiry, presented before), else granted, once."""
+        t = copy["ticket"]
+        state = {"sha": copy["sha"], "exp": copy["exp"], "by": copy["by"], "bn": copy["bn"], "won": self.who, "wn": copy["n"], "at": copy["at"]}
+        if copy["sha"] != ticket_sha256:
+            return TicketClaim(False, t, self.REASON["digest"]), state
+        if float(now) > float(copy["exp"]):
+            return TicketClaim(False, t, self.REASON["expired"]), state
+        mark = next(self._n)                                  # this presentation's own number
+        if copy.setdefault("presented", mark) != mark:        # one store into its own copy: whichever thread is first has presented it
+            return TicketClaim(False, t, self.REASON["consumed"]), state
+        return TicketClaim(True, t, "ticket claimed for one-time host execution", float(copy["at"])), state
+
+    def _claim_answered(self, body, r, after_another, now):
+        """(TicketClaim, the ticket's state) from the ticket's answer to being consumed by name"""
         if not r.get("ok"):
             raise RuntimeError("%s refused the claim of %s: %s" % (self.memory.where, body["ticket"], r.get("error", r)))
         state, outcome = r["state"], r["outcome"]
         # [A_TICKET_NOT_THERE_AFTER_A_FAILOVER_IS_NOT_KNOWN_ABSENT_V1] in a memory that replaced the one this SARA was on, a
-        # ticket that is not there is not known to be absent: this claim's first making may have won it there.
+        # ticket that is not there is not known to be absent: it may have been consumed in the memory before.
         if outcome == "absent" and after_another:
             outcome = "unknown"
-        if outcome == "claimed":
-            self._mine[("claim", body["ticket"])] = {"ticket": body["ticket"], "sha": state["sha"], "exp": state["exp"], "by": state["by"], "bn": state["bn"],
-                                                     "n": body["n"], "at": float(state["at"])}
-            return TicketClaim(True, body["ticket"], "ticket claimed for one-time host execution", float(state["at"])), state
+        if outcome == "claimed" or (outcome == "consumed" and state and state.get("won") == self.who):
+            return self._presents(self._my_copy(body["ticket"], state, body["n"] if outcome == "claimed" else state["wn"]), body["sha"], now)[0], state
         return TicketClaim(False, body["ticket"], self.REASON[outcome]), state
 
     def claim_as_it_stands(self, ticket_id, ticket_sha256, now):
-        """(TicketClaim, the ticket's state as it answered this claim)"""
-        n, made, began = self._claim_of(ticket_id), [], time.monotonic()
-        # [A_HELD_CLAIM_AGES_V1] (the acceptance study, long:two-memories, 2026-11-25: a claim held 310 s by a link that
-        # was down was answered "claimed" 10 s after its ticket expired.) `now` is the caller's clock when it called. A
-        # call that is made in the next memory -- the one it was made in went under it -- has been held, and is that
-        # much older: what it says then says so. A call made once is `now`, exactly.
+        """(TicketClaim, the ticket's state as it stands for this claim)"""
+        mine = self._mine.get(("claim", ticket_id))
+        if mine:                                              # this SARA's own: it looks at its own property
+            self.answered_here += 1
+            return self._presents(mine, ticket_sha256, now)
+        n, made, began = next(self._n), [], time.monotonic()
+        # [A_HELD_CLAIM_AGES_V1] a call made again after a pause (the RAM host was slow) is that much older, and says so
         def call(memory):
             made.append(memory)
             body = {"who": self.who, "ticket": ticket_id, "sha": ticket_sha256, "n": n,
                     "at": float(now) + (time.monotonic() - began if len(made) > 1 else 0.0)}
             return self._ticket(memory, "claim", body), body
-        try:
-            r, body = self._in_the_memory(call)
-        except RamNotAvailable:
-            self._failed[ticket_id] = n
-            raise
-        return self._claim_answered(body, r, made[-1].after_another)
-
-    def _claim_of(self, ticket_id):
-        """[A_CLAIM_MADE_AGAIN_IS_THE_SAME_CLAIM_V1] the number of this SARA's claim of a ticket. A claim that failed because
-        the RAM was not available may have reached the ticket and won it: the answer is what did not arrive. The SARA's
-        program makes the claim again, and it is the same claim, with the same number, which the ticket answers as it
-        answered before. (The acceptance study, split:claimant-in-flight, 12 Dec 2026: with a new number each time, 3 of
-        720 tickets were won by a claim whose SARA was then told "already consumed", and nobody had them.) A claim that
-        was answered is over: the next claim of that ticket is another claim."""
-        return self._failed.pop(ticket_id, None) or next(self._n)
+        r, body = self._in_the_memory(call)
+        return self._claim_answered(body, r, made[-1].after_another, now)
 
     REASON = {"absent": "ticket not registered in this ledger", "digest": "ticket digest does not match registered ticket",
               "expired": "ticket expired", "consumed": "ticket already consumed",
@@ -958,25 +977,28 @@ class RibbitClaimStore:
 
     def claim_many(self, claims, at_once=1000):
         """[MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] claims: [(ticket_id, ticket_sha256, now)]. Each is the claim `claim` makes,
-        with the same answer: a call to the ticket, which takes the first and fails any later one. `at_once` of them
-        are in flight together on this SARA's one session; no thread waits on any one.
-        Returns [(TicketClaim, milliseconds it took)] in order."""
+        with the same answer. Those that are this SARA's own are answered from its own copies; the rest are consumed
+        from the ticket manager, `at_once` of them in flight together on this SARA's one session; no thread waits on
+        any one. Returns [(TicketClaim, milliseconds it took)] in order."""
         out = []
-        for some in self.pace.lots(claims):                   # [THE_SENDER_PACES_ITSELF_V1]
-            lot = [(t, sha, float(now), self._claim_of(t)) for t, sha, now in some]
-            made, began = [], time.monotonic()
+        for some in self.pace.lots(list(claims)):             # [THE_SENDER_PACES_ITSELF_V1]
+            own = {t: c for t, _, _ in some for c in [self._mine.get(("claim", t))] if c}       # this SARA's own already
+            lot = [(t, sha, float(now), next(self._n)) for t, sha, now in some if t not in own]
+            made, began, answered = [], time.monotonic(), {}
             def call(memory):
                 made.append(memory)
                 older = time.monotonic() - began if len(made) > 1 else 0.0          # [A_HELD_CLAIM_AGES_V1]
                 bodies = [{"who": self.who, "ticket": t, "sha": sha, "n": n, "at": now + older} for t, sha, now, n in lot]
                 return bodies, memory.call_many("POST", memory.api + "?op=claim", [json.dumps(b) for b in bodies])
-            try:
+            if lot:
                 bodies, answers = self._in_the_memory(call)
-            except RamNotAvailable:
-                self._failed.update((t, n) for t, _, _, n in lot)
-                raise
-            for body, (ms, r) in zip(bodies, answers):
-                out.append((self._claim_answered(body, r, made[-1].after_another)[0], ms))
+                for (t, sha, now, n), body, (ms, r) in zip(lot, bodies, answers):
+                    answered[t] = (self._claim_answered(body, r, made[-1].after_another, now)[0], ms)
+            for t, sha, now in some:
+                if t in answered: out.append(answered[t])
+                else:
+                    self.answered_here += 1
+                    out.append((self._presents(own[t], sha, now)[0], 0.0))
         return out
 
     def status(self, ticket_id):

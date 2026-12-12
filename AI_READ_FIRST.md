@@ -1424,8 +1424,17 @@ the reference of the machine making the requests, not the one running them."
 - `[A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1]` (John, 12 Dec 2026: "If the ram is not available the service fails.
   It does not wait. This is not messaging."): a call made when the memory is gone raises (`RamNotAvailable`) at once.
   Do not put a wait for the memory inside a call, and do not propose standby RAM managers to avoid the failure: he
-  refused both. The program holds a read for the memory to be there and makes its call again; a claim made again
-  carries the same number (`[A_CLAIM_MADE_AGAIN_IS_THE_SAME_CLAIM_V1]`). Slow is still not gone: the rule above stands.
+  refused both. The program holds a read for the memory to be there and makes its call again. Slow is still not
+  gone: the rule above stands.
+- Producer/consumer work is a factory (John, 12 Dec 2026): the Role's RAM manager creates the objects and assigns
+  them on demand; an assigned object is owned by its claimant and nobody else, is found through the tuple families,
+  and stays with its owner's side of a split. `ribbit/docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md` section 6a;
+  `ribbit/examples/worldshepherd/DESIGN.md` "The pattern: a factory".
+- `[A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1]` (John, 12 Dec 2026: "The ticket must be first created and consumed from the
+  ticket manager. After that it is a property of the claimant. You find out if one exists by querying for it."): an
+  object is consumed from its manager once, by its own compare-and-swap, and is then its consumer's property, in the
+  consumer's family. The consumer answers questions about it from its own copy. Keep no record of calls (unanswered,
+  retry numbers): he called that message passing.
 - `[NO_THREAD_OF_A_SARA_WAITS_ON_ANOTHER_V1]`: no condition or lock between a participant's own threads ("That is
   messaging"). One writing thread for each piece of state; how far a read has got is that reader's own cell.
 The home for the window is the session layer (`frogram.cpp`), so every Role has it; it is in WorldShepherd's store
