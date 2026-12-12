@@ -79,6 +79,20 @@ try:
         after = [c["instance"] for c in sara.cells_after("ws.test", "go", marks, wait_s=5)]
         again = {t: direct.claim(ticket_id=t, ticket_sha256="s" + t, now=time.time()) for t in T}   # another SARA claims every ticket after
         stands = {t: direct.status(t) for t in T}
+        # [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] (John's nodes, 12 Dec 2026.) The path stops while this SARA is
+        # registering 6,000 tickets: the call fails, the program holds its read and makes the same call again. No
+        # "duplicate ticket_id"; every ticket is there, created by it; registering one again after that is the duplicate.
+        R = [("R%05d" % i, "s%05d" % i, time.time() + 600) for i in range(6000)]
+        stopper = threading.Timer(0.15, the_path_stops); stopper.start()
+        reg_failed, reg_error = 0, ""
+        while True:
+            try: sara.register_many(R); break
+            except RamNotAvailable: reg_failed += 1; sara.held_until_on_a_memory()
+            except Exception as e: reg_error = "%s: %s" % (type(e).__name__, e); break
+        stopper.cancel()
+        there = sum(1 for t, _, _ in R if (direct.status(t) or {}).get("known"))
+        try: sara.register(ticket_id=R[0][0], ticket_sha256=R[0][1], expires_at=R[0][2]); dup = "accepted"
+        except ValueError as e: dup = str(e)
     text = said.getvalue(); ev = re.findall(r"THE NETWORK EVENT: ([^;]*)", text)
     won = [t for t in T if out.get(t) is not None and out[t].ok]; reasons = sorted({out[t].reason for t in T if out.get(t) is not None and not out[t].ok})
     check(len(out) == len(T) and sara.memories >= 2 and sara.replaced == 0 and host.poll() is None,
@@ -89,6 +103,9 @@ try:
     check(not any(a.ok for t, a in again.items() if t in won) and all(stands[t].get("consumed") for t in won) and len(won) + sum(1 for a in again.values() if a.ok) <= len(T),
           "3 %d tickets it won stand won by it and are refused to another SARA after; %d it did not win were answered %s; no ticket has two winners"
           % (len(won), len(T) - len(won), reasons))
+    check(reg_failed >= 1 and not reg_error and there == len(R) and dup == "duplicate ticket_id",
+          "5 the path stopped while 6,000 tickets were being registered: the call failed %d time(s) and was made again%s; %d of %d tickets are there; registering one of them again after: %s"
+          % (reg_failed, (" and ended with " + reg_error) if reg_error else " with no error", there, len(R), dup))
     check(after == ["new"], "4 a family it was reading is read on from where it was: of 3 cells from before its session ended and 1 written after, it was given %s" % after)
 finally:
     host.terminate()

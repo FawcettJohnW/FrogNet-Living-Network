@@ -239,8 +239,9 @@ by the factory. Once the object is in the world, it is owned by the thing that c
 tuple memory families make it discoverable, and it stays with whatever side of the split owned it.")
 
 - The factory creates the object and lists it in an unassigned family.
-- A consumer holds a read on that family (it says only that there is something), then asks the factory for the
-  next one. The object's own compare-and-swap sets its owner, once. Consumers never pick an object, so there is no
+- The factory says it has some in one tuple of its own, written when it has some after having had none. A
+  consumer with nothing to do holds its read on that tuple and is sent nothing else: never the items. Then it asks
+  the factory for the next one. The object's own compare-and-swap sets its owner, once. Consumers never pick an object, so there is no
   contention, no lock and no losing call.
 - The assigned object writes itself into its owner's family and leaves the unassigned one. From then on it is the
   owner's property; the owner answers questions about it from its own copy.

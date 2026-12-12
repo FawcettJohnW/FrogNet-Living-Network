@@ -1430,6 +1430,11 @@ the reference of the machine making the requests, not the one running them."
   them on demand; an assigned object is owned by its claimant and nobody else, is found through the tuple families,
   and stays with its owner's side of a split. `ribbit/docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md` section 6a;
   `ribbit/examples/worldshepherd/DESIGN.md` "The pattern: a factory".
+- `[TICKETS_AVAILABLE_IS_ONE_TUPLE_V1]` (John, 12 Dec 2026: "The claimants should not be SENT anything. They should
+  REQUEST the next ticket. All the claimants need to know is that there are tickets available. That is a held
+  read." He has had to say this three times.) A consumer's waiting read is on one tuple the factory owns that says
+  only that there is something, `(worldshepherd, available, tickets)`. Never hold a consumer's read on a family
+  that carries the items.
 - `[A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1]` (John, 12 Dec 2026: "The ticket must be first created and consumed from the
   ticket manager. After that it is a property of the claimant. You find out if one exists by querying for it."): an
   object is consumed from its manager once, by its own compare-and-swap, and is then its consumer's property, in the

@@ -597,6 +597,32 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
   claimant looking at its own copy; the ticket manager is called only to consume a ticket that is not yet the
   caller's, and its answer says who has it. No record of calls is kept. **Recognise it:** state named after a call
   ("unanswered", "retry number", "pending") is a message protocol. Ask whose property the thing is, and look there.
+- **What a waiting claimant was sent (to 0.41).** A claimant with nothing to do held its read on the whole
+  `worldshepherd` service, and the read's answer carried every row written since it last looked. John had ruled on
+  2 December that the read only says there is activity, and again on 12 December: "The claimants should not be
+  SENT anything. They should REQUEST the next ticket." "We have done this at least twice before. Why do you keep
+  losing this." Nothing checked what a claimant is sent, so each rewrite drifted back to a read on a wider family.
+  In 0.42 the ticket manager says it has tickets in one tuple and the claimant's read is on that family alone.
+  **Recognise it:** a held read used as a signal must be on a tuple that carries nothing but the signal.
+- **A wrong account of 10 MiB/s (12 December).** Asked what a 1,000,000-ticket run's 10 MiB/s at the RAM host was,
+  the answer given was that every claimant is sent every ticket's row, "measured". The measurement was of the
+  wrong session: 7.7 MB for 20,000 tickets was the creator's read of who its tickets went to. A claimant was sent
+  about 390 bytes for each ticket it was given. Read which session a number belongs to before saying what it is.
+- **Three programs that ended on John's nodes on 0.41 (12 December), all from the change to failing calls.**
+  (1) A controller made its failed `register_many` again and ended with "duplicate ticket_id": the lots already
+  answered were its own; fixed by `[A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1]`. (2) A claimant ended with
+  "the read on where worldshepherd's RAM is served was not taken at the SystemRam": that had been made an error in
+  0.40 to stop a hang seen once in the sandbox, with its cause not found; the platform's wait already names the
+  event for that case (the hosts file being written). (3) A claimant said "the RAM is not available" of a RAM host
+  that had only not answered in time, because the store's test of its session was a read and a read timing out was
+  taken as the session ended. **Recognise it:** when a failure moves from inside a library to its caller, read
+  every path that used to be retried inside and ask what the caller's retry now does to it.
+- **A RAM host that ran a machine out of memory (12 December, Seattle5).** The RAM was moved to Seattle5 while
+  five claimants held 1,524,293 tickets between them, about 1,000,000 from a run already finished. They said them
+  all again; the RAM manager went from 13 MB to 3,979 MB in 80 s, 2.7 KB a ticket, on a machine with 4,465 MB
+  available, and the machine spent the next seven minutes 92 to 96% in disk wait with nothing on it answering.
+  Not fixed in 0.42. What has to change: what a ticket costs in the RAM manager, and how long a finished ticket is
+  kept and said again.
 - **The library edited where it is built to (0.40, before it was delivered).** `lib/ribbit.py` is copied from
   `node/ribbit.py` by the Makefile, and the tarball packs `node/ribbit.py`. `RamNotAvailable` was added to the copy
   in `lib/`; a node would have had a library without it. One test had also been loading the kart example's

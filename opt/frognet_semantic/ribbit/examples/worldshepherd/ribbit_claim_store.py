@@ -77,7 +77,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.41 2026-12-12d [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.42 2026-12-12e [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 
 # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (John, 4 Dec 2026: "ALL client-server communications are from a client
@@ -537,9 +537,15 @@ class RibbitClaimStore:
             if not getattr(m, "known_gone", False) and not self._session_ended(m):
                 return
             if not self.fixed and seen is None:
-                seen = fdf_appram.wait_served(APP, RAM)        # what is served as this begins: read before the RAM is tried, so a
-                if seen == fdf_appram.NOT_HELD:               # the SystemRam did not take the read: said, and this fails. It is not held blind
-                    raise ribbit.RibbitError("%s: the read on where %s's RAM is served was not taken at the SystemRam: this program cannot tell when the RAM is there" % (self.who, APP))
+                # what is served as this begins: read before the RAM is tried, so a change made while it is being tried is
+                # not held for again. (0.40 and 0.41 raised here when the SystemRam did not take the read. John's nodes,
+                # 12 Dec 2026: Seattle5's claimant ended so, as its hosts file was being rewritten by a merge. The
+                # platform's wait already says what the event is then: the hosts file being written, at which it asks
+                # the SystemRam again. fdf_appram.wait_served, NOT_HELD.)
+                seen = fdf_appram.wait_served(APP, RAM)
+                if seen == fdf_appram.NOT_HELD:
+                    print(time.strftime("%H:%M:%S ") + "[WS-ATTACH] %s: the SystemRam did not take the read on where %s's RAM is served; the next event is this machine's hosts file being written" % (self.who, APP), file=sys.stderr, flush=True)
+                    record(self.who, "serving-read-not-taken")
             where = self.fixed or fdf_appram.where(APP, RAM)  # change made while it is being tried is not held for again
             try:
                 host, port = where.rsplit(":", 1)
@@ -570,8 +576,11 @@ class RibbitClaimStore:
         try:
             memory.read(SERVICE, "sara", "-")       # any read: a session that has ended says so
             return False
-        except ribbit.RibbitError:
-            return True
+        except ribbit.RibbitError as e:
+            # [SLOW_IS_NOT_GONE_V1] (John's nodes, 12 Dec 2026: Seattle7 said "the RAM is not available" of a RAM host on a
+            # machine that had run out of memory and answered nothing in time; its socket was up.) A read that is not
+            # answered in its time is a session that is up and slow. Only a session that says it has ended has ended.
+            return "no reply within the timeout" not in str(e)
 
     # ---- a ticket -------------------------------------------------------------------------------------------
     @staticmethod
@@ -582,32 +591,44 @@ class RibbitClaimStore:
             raise RuntimeError("%s refused %s of %s: %s" % (memory.where, op, body.get("ticket", "this SARA's own"), r.get("error", r)))
         return r
 
+    # [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] (John's nodes, 12 Dec 2026: the RAM was moved while a controller was
+    # registering 1,000,000 tickets; its register_many failed, as it must, and made again it ended with "duplicate
+    # ticket_id": the tickets of the lots that had been answered were already its own.) A ticket this SARA sets out to
+    # create is its own from then: its copy is in _mine before anything is sent, with the memory it was first sent to.
+    # "told": its caller has been answered about it. Registering a ticket whose caller was told is the contract's
+    # duplicate. Registering one that is this SARA's own and whose caller was not told -- the call that made it failed
+    # -- is that same registration: the ticket is sent as it was (the same number; "again" in any memory but the one
+    # it was first sent to, where it may have been made and granted), and the ticket answers that it is this SARA's.
+    def _to_create(self, ticket_id, sha, exp):
+        own = self._mine.get(("issue", ticket_id))
+        if own is None:
+            return self._mine.setdefault(("issue", ticket_id), {"who": self.who, "ticket": ticket_id, "sha": sha, "exp": float(exp), "n": next(self._n), "told": False})
+        if own.get("told", True):
+            raise ValueError("duplicate ticket_id")
+        return own
+
     @staticmethod
-    def _made_in(lot):
-        """[A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] (test_the_apphost_moves, 2 Dec 2026: 1 ticket of 6,000
-        won twice. Its registration was in flight when the memory went; the memory that went had made it and granted
-        it; the call, made again in the next memory, made it there as new, and it was granted again.) A registration
-        this SARA already sent to a memory may have made the ticket there, and the ticket may have been won there:
-        sent again to another memory it says so ("again"), and the ticket is made there as one brought from an earlier
-        memory -- nobody new is granted it. Returns call(memory) -> the bodies to send to that memory."""
-        first = []
-        def bodies(memory):
-            if not first:
-                first.append(memory.number)
-            return lot if memory.number == first[0] else [dict(b, again=1) for b in lot]
-        return bodies
+    def _as_sent(own, memory):
+        first = own.setdefault("in", memory.number)
+        b = {k: own[k] for k in ("who", "ticket", "sha", "exp", "n")}
+        if memory.number != first:                            # [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1]
+            b["again"] = 1
+        return b
+
+    def _created(self, own, r):
+        """the ticket's answer to being created: it is this SARA's, or the contract's duplicate"""
+        if not r.get("ok"):
+            raise RuntimeError("%s refused issue of %s: %s" % (self.memory.where, own["ticket"], r.get("error", r)))
+        state = r["state"]
+        if state is None or state["by"] != self.who or state["bn"] != own["n"]:
+            self._mine.pop(("issue", own["ticket"]), None)    # another's, or not created: not this SARA's
+            raise ValueError("duplicate ticket_id")
 
     def register(self, *, ticket_id, ticket_sha256, expires_at):
-        mine = ("issue", ticket_id)
-        if mine in self._mine:
-            raise ValueError("duplicate ticket_id")
-        body = {"who": self.who, "ticket": ticket_id, "sha": ticket_sha256, "exp": float(expires_at), "n": next(self._n)}
+        own = self._to_create(ticket_id, ticket_sha256, expires_at)
         self._creates()
-        sent = self._made_in([body])
-        state = self._in_the_memory(lambda memory: self._ticket(memory, "issue", sent(memory)[0]))["state"]
-        if state is None or state["by"] != self.who or state["bn"] != body["n"]:
-            raise ValueError("duplicate ticket_id")
-        self._mine[mine] = body                               # a ticket I created: so I know a duplicate, and its digest and expiry
+        self._created(own, self._in_the_memory(lambda memory: self._ticket(memory, "issue", self._as_sent(own, memory))))
+        own["told"] = True
 
     def register_many(self, tickets, at_once=1000, said=None):
         """[THE_ISSUER_REGISTERS_IN_LOTS_V1] (John's nodes, 2 Dec 2026: the machine the controller ran on registered 400,000
@@ -617,26 +638,20 @@ class RibbitClaimStore:
         `register` makes, with the same answer; they are sent `at_once` at a time, all of a lot in flight together on
         this SARA's one session, no thread for any, one lot after another. said(n): called after each lot with how many
         are registered."""
-        done = 0
+        tickets = list(tickets)
+        done, mine = 0, []
         self._creates()
         for some in self.pace.lots(tickets):                  # [THE_SENDER_PACES_ITSELF_V1] its window of them at once, not a fixed 1,000
-            lot = []
-            for ticket_id, sha, exp in some:
-                if ("issue", ticket_id) in self._mine:
-                    raise ValueError("duplicate ticket_id")
-                lot.append({"who": self.who, "ticket": ticket_id, "sha": sha, "exp": float(exp), "n": next(self._n)})
-            sent = self._made_in(lot)
+            lot = [self._to_create(t, sha, exp) for t, sha, exp in some]
             def call(memory):
-                return memory.call_many("POST", memory.api + "?op=issue", [json.dumps(b) for b in sent(memory)])
-            for body, (ms, r) in zip(lot, self._in_the_memory(call)):
-                if not r.get("ok"):
-                    raise RuntimeError("%s refused issue of %s: %s" % (self.memory.where, body["ticket"], r.get("error", r)))
-                state = r["state"]
-                if state is None or state["by"] != self.who or state["bn"] != body["n"]:
-                    raise ValueError("duplicate ticket_id")
-                self._mine[("issue", body["ticket"])] = body
+                return memory.call_many("POST", memory.api + "?op=issue", [json.dumps(self._as_sent(own, memory)) for own in lot])
+            for own, (ms, r) in zip(lot, self._in_the_memory(call)):
+                self._created(own, r)
+            mine += lot
             done += len(lot)
             if said: said(done)
+        for own in mine:                                      # the call returns: its caller is told of every one
+            own["told"] = True
 
     def _read_a_family(self, service, variable, take, begins=None):
         """one read held on a family in the memory this SARA is on when it starts: take(memory, again, cells) for each answer --

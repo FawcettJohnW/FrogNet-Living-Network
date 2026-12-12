@@ -366,7 +366,7 @@ It does not now. Nothing in a call waits for a RAM, and the store holds no lock,
 |---|---|---|
 | A call (`register`, `claim`, `status`, `next_tickets`, the `_many` forms; `Job.value`, `Jobs.all`, an adapter's write) made when the memory is gone, or whose session ends under it | the store's | raises `RamNotAvailable` at once |
 | Nothing answers at the address a test gave, or what answers is not this Role's RAM manager | the store's | raises `NoRamManager`: the abort |
-| The memory is there and slow (the session is up, the call was not answered in its time) | the store's | the call is made again after a pause (John's ruling of 3 Dec, `[SLOW_IS_NOT_GONE_V1]`) |
+| The memory is there and slow (the session is up, the call was not answered in its time) | the store's | the call is made again after a pause (John's ruling of 3 Dec, `[SLOW_IS_NOT_GONE_V1]`). The store's test of its session is a read; one not answered in time is slow, not ended (0.42: to 0.41 it was taken as ended) |
 | What to do after `RamNotAvailable` | the program's | it holds a read for the event that says the RAM is there, then makes its call |
 
 The events a program holds a read for:
@@ -391,9 +391,10 @@ split owned it."
 |---|---|
 | The factory | the ticket manager: the Role's RAM manager (`worldshepherd_ram.cpp`), one on the network, on the machine the Role's election names |
 | It creates the objects | `register`: the `Ticket` object is made in the factory and listed in `(worldshepherd, unassigned, <ticket>)` |
+| It says when it has some | one tuple of its own, `(worldshepherd, available, tickets)`, written when a ticket is put and it has not said so since somebody last found it empty. A consumer with nothing to do holds its read on that family and is sent that one small tuple, never a ticket (0.42) |
 | It assigns them on demand | `next_tickets`: a consumer asks for the next one and is given it, first in first out. The ticket's own compare-and-swap sets its owner, once. Nobody picks, so nobody contends |
 | The object in the world has one owner | the ticket leaves `unassigned` and writes itself into its owner's family, `(ticketmanager, <owner>, <ticket>)`. The owner keeps its own copy outside the RAM. Nobody else writes there: the RAM manager refuses it |
-| Discoverable | by address, with no registry and no asking the owner: what an owner has is the family `(ticketmanager, <owner>)`; whether a ticket is unassigned is `(worldshepherd, unassigned, <ticket>)`; a creator sees who each of its tickets went to by holding a read on the service `ticketmanager` (the tuple's variable is the owner, its instance the ticket). Held reads on those families are the notifications |
+| Discoverable | by address, with no registry and no asking the owner: what an owner has is the family `(ticketmanager, <owner>)`; whether a ticket is unassigned is `(worldshepherd, unassigned, <ticket>)`; whether there are any to ask for is `(worldshepherd, available, tickets)`; a creator sees who each of its tickets went to by holding a read on the service `ticketmanager` (the tuple's variable is the owner, its instance the ticket). Held reads on those families are the notifications |
 | It stays with its owner through a split | a memory on one side of a split holds what the owners on that side say again from their own copies. A ticket whose owner is on the other side is not there. An unassigned ticket has no owner and is not brought forward |
 
 The same holds for the job: the factory makes the `Job` from the first thing that names it, and its value is the
@@ -402,6 +403,29 @@ first complete run an adapter said; each adapter owns the tuples it wrote and sa
 Brandon's contract adds one entry point to the factory, `claim` of a ticket by name, for a holder that was handed
 a specific ticket. It is the same assignment (the ticket's one compare-and-swap) asked for by name, and after it
 the ticket is the caller's property in the same way.
+
+## Tickets available is one tuple (0.42, 12 Dec 2026) [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1]
+
+John Fawcett, 12 Dec 2026: "The claimants should not be SENT anything. They should REQUEST the next ticket." "All
+the claimants need to know is that there are tickets available. That is a held read."
+
+- The ticket manager writes `(worldshepherd, available, tickets)` when a ticket is put and it has not said so since
+  a request last found it empty (`Unassigned::put`, `take`, `say` in `worldshepherd_ram.cpp`; one flag, no lock).
+- A claimant told there is none holds its read on the family `(worldshepherd, available)` and on nothing else
+  (`wait_for_something`). To 0.41 that read was on the whole service and its answer carried whatever had been
+  written since.
+- A SARA with something to tell those waiting writes its own tuple there, `(worldshepherd, available, <who>)`
+  (`tells_the_waiting`): the race's controller does, after its last ticket.
+- The when-no-reader policy is on this family (`role.json`): a claimant holding this read is an available claimant.
+  The unassigned family has no policy; it is there to be queried.
+
+## A ticket it creates is its own from the first (0.42) [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1]
+
+A creator's copy of a ticket is in `_mine` before anything is sent, with the memory it was first sent to. Its mark
+"told" says its caller has been answered. Registering a ticket whose caller was told is his contract's duplicate.
+Registering one whose call failed is the same registration, sent as it was (the same number; "again" in any other
+memory). On John's nodes, 12 Dec 2026, a controller whose `register_many` failed when the RAM was moved made the
+call again and ended with "duplicate ticket_id", twice.
 
 ## A consumed ticket is its claimant's (0.41, 12 Dec 2026) [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1]
 

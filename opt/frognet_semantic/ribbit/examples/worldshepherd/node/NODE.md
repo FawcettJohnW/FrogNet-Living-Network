@@ -54,7 +54,7 @@ RAM, or gives it back to the calculation.
 Since `role-admin-2026-12-06-r9` it has four tabs.
 
 - **General**: the configuration, and every machine and its answer.
-- **Channel and RAM**: where the RAM is served and Change RAM host; the protocol, sealing, cipher and a new key; and the tuple families WorldShepherd sets -- `worldshepherd.unassigned`, a ticket nobody has been assigned, and `worldshepherd.job`, a job asked for whose value is not there -- and
+- **Channel and RAM**: where the RAM is served and Change RAM host; the protocol, sealing, cipher and a new key; and the tuple families WorldShepherd sets -- `worldshepherd.available`, the ticket manager saying it has tickets (what waiting claimants hold their read on), and `worldshepherd.job`, a job asked for whose value is not there -- and
   for each what a write does when nobody holds a read on it at that moment: *No action* (a write like any other;
   the default for a family), *Hold for first available* (written and counted as waiting; what tickets are set to),
   *Drop if none available* (not created, and its creator is told so), *Error if none available* (creating it fails).
@@ -114,6 +114,7 @@ again, and makes the call. For example:
     [race] Seattle5-...: its call claim_many failed: the RAM is not available: the memory at ... went under this call (...). It holds a read on its own presence tuple where the RAM is served, and makes the call when it is there
 
 If what answers at the RAM's address is not WorldShepherd's RAM manager the program ends with `NoRamManager`.
+A RAM host that does not answer in time is slow, not gone: the call is made again after a pause (`[WS-SLOW]`).
 
 ## What a claimant says when it is waiting (0.37)
 
