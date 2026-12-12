@@ -322,6 +322,7 @@ class ExecutionEngine:
         peer_ip: str,
         origin_ip: str,
         dest_host: str,
+        remote=None,
         require_reference: bool = False,
         prepared: Optional["Prepared"] = None,
     ) -> Tuple[bytes, int, int, Optional[int], Optional[List[Tuple[str, Any]]], Optional[Dict[str, str]], Optional[str]]:
@@ -345,6 +346,7 @@ class ExecutionEngine:
                 peer_ip=peer_ip,
                 origin_ip=origin_ip,
                 dest_host=(dest_host or "").strip(),
+                remote=remote,
             )
         except Exception as e:
             trace(f"[DAEMON RESOLVE ERROR] opcode={opcode} err={e!r}")
@@ -375,7 +377,9 @@ class ExecutionEngine:
         # this layer has, and it means "currency could not be proven" - a fact
         # about this request. It never meant "the module is missing", and the
         # two must not share a branch.
-        _cached = _cache_intercept(path, body_text)
+        # [THE_FRAME_SAYS_THE_REMOTE_V1] this node's own store answers only what is for this node: a request for a Remote
+        # is another machine's, and is never answered from here
+        _cached = _cache_intercept(path, body_text) if dest.is_local else None
         if _cached is not None:
             try:
                 resp_vals = resp_tpl.extract_dynamic(_cached)
@@ -415,6 +419,7 @@ class ExecutionEngine:
                 body_text=str(body_text or ""),
                 headers=headers,
                 host_header=dest.host_header,
+                dest_ip=dest.dest_ip,
             )
         except Exception as e:
             trace(f"[DAEMON HTTP ERROR] opcode={opcode} err={e!r}")

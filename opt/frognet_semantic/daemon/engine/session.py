@@ -55,6 +55,7 @@ from daemon.daemon_metrics import bump_link_quality
 from daemon.engine.packet import (
     SEM_HDR_V1_LEN,
     extract_origin_dest_and_normalize_packet,
+    remote_of as _remote_of,
 )
 from daemon.engine.execution import ExecutionEngine
 from daemon.util.log import debug, trace
@@ -970,6 +971,7 @@ class EngineSession:
                 peer_ip=self.peer_ip,
                 origin_ip=origin_ip,
                 dest_host=dest_host,
+                remote=_remote_of(sem_req),
                 prepared=prepared,
             )
         except Exception as e:
@@ -1074,6 +1076,9 @@ class EngineSession:
             body = req_data.get("body", "")
             host = req_data.get("host", "127.0.0.1")
             port = req_data.get("port", 8080)
+            remote_ip = req_data.get("remote_ip") or None      # [THE_FRAME_SAYS_THE_REMOTE_V1]
+            if remote_ip:
+                port = int(req_data["remote_port"])
         except Exception as e:
             _debug(f"failed to parse cached REQ_RAW: {e!r}")
             return wrap_req_miss(req_hash)
@@ -1095,6 +1100,7 @@ class EngineSession:
                 body_text=body,
                 headers=headers,
                 host_header=host,
+                dest_ip=remote_ip,
             )
         except Exception as e:
             _debug(f"raw HTTP re-exec failed: {e!r}")
@@ -1185,6 +1191,7 @@ class EngineSession:
                 peer_ip=self.peer_ip,
                 origin_ip=origin_ip,
                 dest_host=dest_host,
+                remote=_remote_of(sem_req),
                 prepared=prepared,
             )
         except Exception as e:
@@ -1354,6 +1361,7 @@ class EngineSession:
                 peer_ip=self.peer_ip,
                 origin_ip=origin_ip,
                 dest_host=dest_host,
+                remote=_remote_of(diff_payload),
                 require_reference=True,     # [INSTANCE_REFERENCES_V1] a difference needs its instance's reference
                 prepared=prepared,
             )
@@ -1560,6 +1568,9 @@ class EngineSession:
             body = req_data.get("body", "")
             host = req_data.get("host", "127.0.0.1")
             port = req_data.get("port", 8080)
+            remote_ip = req_data.get("remote_ip") or None      # [THE_FRAME_SAYS_THE_REMOTE_V1]
+            if remote_ip:
+                port = int(req_data["remote_port"])
         except Exception as e:
             _debug(f"failed to parse REQ_RAW: {e!r}")
             return wrap_req_miss(req_hash)
@@ -1581,6 +1592,7 @@ class EngineSession:
                 body_text=body,
                 headers=headers,
                 host_header=host,
+                dest_ip=remote_ip,
             )
         except Exception as e:
             _debug(f"raw HTTP failed: {e!r}")

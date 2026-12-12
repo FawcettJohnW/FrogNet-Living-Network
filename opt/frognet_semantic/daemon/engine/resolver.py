@@ -35,7 +35,7 @@ from typing import Optional
 
 
 
-BUILD = "no-hosts-lookup-for-a-message-v1-20261129a"
+BUILD = "the-frame-says-the-remote-v1-20261212a"
 print("[DAEMON] %s [WHAT_ARRIVES_HERE_IS_FOR_THIS_NODE_V1] a request that reaches this daemon runs on this node; "
       "/etc/hosts is not read for it" % BUILD, flush=True)
 
@@ -49,9 +49,15 @@ class Destination:
 
 
 class DestinationResolver:
-    def resolve(self, req_tpl, *, peer_ip: str, origin_ip: str, dest_host: str) -> Destination:
-        """The request runs on this node (its store, port 8080), under the name its sender gave."""
+    def resolve(self, req_tpl, *, peer_ip: str, origin_ip: str, dest_host: str, remote=None) -> Destination:
+        """The request runs on this node (its store, port 8080), under the name its sender gave.
+        [THE_FRAME_SAYS_THE_REMOTE_V1] (John Fawcett, 12 Dec 2026: "on the other side, forward to the actual IP instead of the
+        8080 port"; "a Remote IP and Remote Port pair of parameters that, if set, are where we send".) When the
+        message carries a Remote, the request is for an ordinary host on this node's subnet: it is sent there, as it
+        was made, and nothing is looked up. A message with no Remote runs here, as before."""
         host = (dest_host or "").strip()
         if not host:
             raise ValueError("semantic packet missing explicit dest_host (fail closed)")
+        if remote:
+            return Destination(upstream_port=int(remote[1]), host_header=host, dest_ip=str(remote[0]), is_local=False)
         return Destination(upstream_port=8080, host_header=host, dest_ip=None, is_local=True)

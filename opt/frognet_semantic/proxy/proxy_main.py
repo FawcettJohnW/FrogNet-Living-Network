@@ -622,6 +622,7 @@ class FrogNetProxyHandler(BaseHTTPRequestHandler):
         # /etc/hosts: "The only time the proxy or daemon care about hosts AT ALL is when they are updating it."
         try:
             dialed = dialed_destination(self.connection)
+            dialed_port = dialed[1] if dialed is not None else None      # [THE_FRAME_SAYS_THE_REMOTE_V1] the port that was dialed
             if dialed is not None:
                 target_host, target_ip = (host_header.split(":", 1)[0].strip() or dialed[0]), dialed[0]
             else:
@@ -689,6 +690,7 @@ class FrogNetProxyHandler(BaseHTTPRequestHandler):
             "client_ip": client_ip,
             "target_host": target_host,
             "target_ip": target_ip,
+            "dialed_port": dialed_port,
             "run_id": self.headers.get(DEMO_RUN_ID_HEADER, "") or "",
             "origin_local": origin_local,
         }

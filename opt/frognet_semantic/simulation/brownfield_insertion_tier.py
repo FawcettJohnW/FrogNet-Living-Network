@@ -53,8 +53,8 @@ What is checked, and what each check is evidence of:
        - no port-80 packet was forwarded raw by that node (a counting rule in its FORWARD chain stayed at 0);
        - the origin saw the request come from its own site's node, not from the far host.
   4  a POST with a body, and a large answer, each compared by SHA-256.
-  5  a port that is not trapped (8081): reported, not judged. Today it is plain routing: the origin sees the far
-     host's own address.
+  5  any other port (8081, which no Role names): it crosses as port 80 does, in the system's channel, and the far
+     node sends it to the Remote IP and Remote Port the frame carried. The origin sees its own node.
   6  [AN_ATTACHED_SUBNET_V1] a device on the first site's LAN at .35 with 192.143.133.0/24 below it (John's example),
      three ways: routing with a resolver of its own, routing with a resolver that hands what it does not know to
      the node, and hiding its subnet (NAT). The node runs real dnsmasq (DHCP and names) and the device runs its
@@ -80,7 +80,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PY = sys.executable
-OPEN_PORT = 8081                                           # a port the node does not trap (today)
+OPEN_PORT = 8081                                           # a port no Role names
 BLOB = 300000                                              # bytes of the large answer
 
 
@@ -220,6 +220,10 @@ def attach(site, node, hosts_n, tmp):
         r = node.exec(["iptables"] + rule)
         if r.returncode != 0:
             raise RuntimeError("iptables %s on %s: %s" % (" ".join(rule), node.name, r.stderr.strip()))
+    # [A_PORT_NO_ROLE_NAMES_CROSSES_AS_PORT_80_DOES_V1] and every other TCP port of the LAN, by the node's own tool
+    r = node.exec([PY, os.path.join(os.path.dirname(HERE), "core", "role_stream.py"), "divert-lan", lan_dev], env=node.env)
+    if r.returncode != 0 or "NOT diverted" in r.stdout:
+        raise RuntimeError("role_stream.py divert-lan %s on %s: %s" % (lan_dev, node.name, (r.stderr or r.stdout).strip()[-300:]))
     return hosts
 
 
@@ -574,13 +578,24 @@ def main():
                   BLOB, h.name, o.name, r.get("status"), r.get("bytes"), r.get("sha256") == want,
                   "" if r.get("status") == 200 else "; said: %s" % (r.get("error") or "")[:240]))
 
-        # ---- 5. a port that is not trapped: reported
-        r = h.ask(o.ip, port=OPEN_PORT)
-        j = r.get("json") or {}
-        note("port %d is not trapped today, %s -> %s: status %s; the origin saw the request come from %s, which is %s" % (
-            OPEN_PORT, h.name, o.name, r.get("status"), j.get("saw_peer") or r.get("error"),
-            "the far host itself: plain routing through the nodes, not the FrogNet's wire" if j.get("saw_peer") == h.ip else
-            "its own node: carried by the FrogNet" if j.get("saw_peer") == o.node.ip else "neither the far host nor its own node"))
+        # ---- 5. any other port: no Role names it, so it crosses as port 80 does, and the far node sends it to the
+        #         Remote IP and Remote Port the frame carried
+        for h, o in across:
+            r = h.ask(o.ip, port=OPEN_PORT, path="/hello?from=" + h.name)
+            j = r.get("json") or {}
+            check(r.get("status") == 200 and j.get("host") == o.name and j.get("port") == OPEN_PORT and j.get("saw_peer") == o.node.ip,
+                  "port %d (no Role names it), %s -> %s: status %s, answered by %s on port %s in %.2f s; the origin saw the request come from %s "
+                  "(its own node is %s; the far host is %s)%s" % (OPEN_PORT, h.name, o.name, r.get("status"), j.get("host"), j.get("port"), r.get("s", 0),
+                                                              j.get("saw_peer"), o.node.ip, h.ip, "" if r.get("status") == 200 else "; said: %s" % (r.get("error") or "")[:240]))
+        h, o = across[0]
+        want = hashlib.sha256((o.name.encode() * (BLOB // len(o.name) + 1))[:BLOB]).hexdigest()
+        r = h.ask(o.ip, port=OPEN_PORT, path="/blob?n=%d" % BLOB)
+        check(r.get("status") == 200 and r.get("bytes") == BLOB and r.get("sha256") == want,
+              "port %d, an answer of %d bytes, %s -> %s: status %s, %s bytes, SHA-256 as the origin made it (%s)" % (
+                  OPEN_PORT, BLOB, h.name, o.name, r.get("status"), r.get("bytes"), r.get("sha256") == want))
+        for m in sites:                                      # what each node's proxy said of the ports it carried
+            said_ports = [l.split("] ", 1)[-1].strip()[:200] for l in open(m.proxy_log, errors="replace") if "[ROLE-STREAM]" in l and "goes on the framed connection" in l]
+            note("%s's proxy, of the connections it put on the wire (%d; the first): %s" % (m.name, len(said_ports), said_ports[:1]))
 
         # ---- 6. a device on the node's LAN with a subnet below it
         if a.router == "yes":

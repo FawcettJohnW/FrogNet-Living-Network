@@ -2604,17 +2604,20 @@ def _get_worker(host: str, port: int, set_id: int = 0, ram: str = "") -> _Daemon
         return w
 
 
-def _serialize_http_request(method: str, path: str, headers: Dict[str, str], body: str, host: str, port: int) -> bytes:
-    """Serialize HTTP request for REQ_RAW."""
+def _serialize_http_request(method: str, path: str, headers: Dict[str, str], body: str, host: str, port: int, remote=None) -> bytes:
+    """Serialize HTTP request for REQ_RAW. [THE_FRAME_SAYS_THE_REMOTE_V1] with a Remote, it says the Remote IP and Remote Port."""
     trace_enter('transport_semantic._serialize_http_request', method=repr(method), path=repr(path), headers=repr(headers), body=repr(body), host=repr(host), port=repr(port))
-    return json.dumps({
+    d = {
         "method": method,
         "path": path,
         "headers": headers,
         "body": body,
         "host": host,
         "port": port,
-    }, separators=(",", ":")).encode("utf-8")
+    }
+    if remote:
+        d["remote_ip"], d["remote_port"] = str(remote[0]), int(remote[1])
+    return json.dumps(d, separators=(",", ":")).encode("utf-8")
 
 
 def _estimate_http_request_wire(method: str, path: str, headers: Dict[str, str], body: bytes) -> int:
@@ -2817,6 +2820,22 @@ def handle_request(
     store = get_template_store()
     codec = SemanticCodec()
 
+    # [THE_FRAME_SAYS_THE_REMOTE_V1] (John Fawcett, 12 Dec 2026: "We need to look at the target address for the request. If
+    # the target address is within the DNS of the subnet, then we need to do semantic compression and, on the other
+    # side, forward to the actual IP instead of the 8080 port." "To the message going on the wire, we need to add a
+    # Remote IP and Remote Port pair of parameters that, if set, are where we send ... That is set on the fly from the
+    # incoming request.") A request for an address that is not its subnet's node is for an ordinary host of that
+    # subnet. It crosses the wire to that subnet's node (core/subnet_node.py), and the message says the Remote: the
+    # address and port that were dialed. Until now such a request was sent to the host's own port 9009, where
+    # nothing listens (found by simulation/brownfield_insertion_tier.py, 12 Dec 2026: every one answered 503).
+    from core import subnet_node as _sn
+    _node = _sn.node_of(target_ip)
+    if _node != target_ip:
+        ctx["remote"] = (target_ip, int(ctx.get("dialed_port") or 80))
+        ctx["target_host"] = ctx.get("target_host") or target_ip
+        _debug(f"[THE_FRAME_SAYS_THE_REMOTE_V1] {method} {path} for {target_ip}:{ctx['remote'][1]} crosses to its subnet's node {_node}")
+        target_ip = _node
+
     # [THE_SETTING_IS_READ_BY_THE_MEMORYS_NAME_V1] the memory this request is for is the name the request itself gives
     # (its Host), when that memory has a setting tuple of its own. Its session is that memory's, under that setting.
     from core import channel_setting as _cs
@@ -2944,7 +2963,10 @@ def _handle_semantic_request(
     # The reference this request leaves is its own fields, whatever was sent before (core/codec.py builds the same
     # dict), so the request's hash is known here, before the frame is built.
     new_reference = {f: v for f, v in list(url_vals) + list(pairs)}
-    req_hash = _compute_req_hash(target_ip, path, opcode, new_reference)
+    # [THE_FRAME_SAYS_THE_REMOTE_V1] a request for a Remote is named by its Remote: the same request to two hosts behind one
+    # node is two requests
+    _remote = ctx.get("remote")
+    req_hash = _compute_req_hash("%s:%d" % _remote if _remote else target_ip, path, opcode, new_reference)
 
     def _encode(reference):
         return codec.encode_request_diff(opcode=opcode, url_vals=url_vals, json_vals=pairs, type_map=req_tpl.type_map or {},
@@ -2956,7 +2978,11 @@ def _handle_semantic_request(
             is about to leave: read the reference, encode against it, commit. References commit in the order frames
             leave, which is the order the daemon merges them."""
             _take_request_clears(target_ip)
-            reference = None if force_full else _get_request_reference(target_ip, opcode, inst)
+            # [THE_FRAME_SAYS_THE_REMOTE_V1] a request for a Remote is always sent whole. The references on both ends are
+            # kept by the node and not by the host behind it, so a difference against "the last request to this
+            # node" would be against another host's request. Whole requests need no reference; the template still
+            # carries only the values.
+            reference = None if (force_full or _remote) else _get_request_reference(target_ip, opcode, inst)
             sem_req, built_reference, is_identical = _encode(reference)
             if reference is not None and not is_identical and loc_fields:
                 # [INSTANCE_REFERENCES_V1] The location travels with every difference, so the daemon can pick this
@@ -2971,7 +2997,7 @@ def _handle_semantic_request(
                 wire, kind = wrap_req_repeat(req_hash, _order), "REQ_REPEAT"
                 _debug(f"REQ_REPEAT to {target_ip} hash={req_hash.hex()} (identical)")
             else:
-                sem_req = inject_origin_into_semantic_request(sem_req, ctx.get("client_ip", ""), ctx.get("target_host") or target_ip)
+                sem_req = inject_origin_into_semantic_request(sem_req, ctx.get("client_ip", ""), ctx.get("target_host") or target_ip, _remote)
                 if reference is None:
                     wire, kind = wrap_req_full(req_hash, sem_req, _order), "REQ_FULL"
                     _debug(f"REQ_FULL to {target_ip} hash={req_hash.hex()} ({len(sem_req)}B sem)")
@@ -3251,7 +3277,7 @@ def _handle_raw_and_learn(
 
     host = ctx.get("target_host") or target_ip
     body_text = body.decode("utf-8", "replace") if body else ""
-    http_req = _serialize_http_request(method, path, headers, body_text, host, 80)
+    http_req = _serialize_http_request(method, path, headers, body_text, host, 80, ctx.get("remote"))
     http_req_would = _estimate_http_request_wire(method, path, headers, body)
     req_hash = hashlib.sha256(http_req).digest()[:REQ_HASH_LEN]
     next_hop = target_ip

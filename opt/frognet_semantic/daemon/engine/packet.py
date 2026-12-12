@@ -52,6 +52,25 @@ def encode_error_reply(status: int, msg: str) -> bytes:
     return SemanticCodec().encode_error_reply(int(status), str(msg))
 
 
+_TRAILER_VER_REMOTE = 2     # [THE_FRAME_SAYS_THE_REMOTE_V1] proxy/origin.py: the trailer also carries "<Remote IP>:<Remote Port>"
+
+
+def remote_of(packet: bytes):
+    """[THE_FRAME_SAYS_THE_REMOTE_V1] (John Fawcett, 12 Dec 2026: "a Remote IP and Remote Port pair of parameters that, if
+    set, are where we send".) (Remote IP, Remote Port) when the message's trailer carries them, else None."""
+    if not packet or len(packet) < SEM_HDR_V1_LEN + 6 or packet[-2:] != _MAGIC or packet[-3] != _TRAILER_VER_REMOTE:
+        return None
+    rem_len, host_len, orig_len = packet[-4], packet[-5], packet[-6]
+    total = 2 + 4 + orig_len + host_len + rem_len
+    if total > len(packet) or not rem_len:
+        return None
+    rb = packet[len(packet) - 6 - rem_len:len(packet) - 6].decode("ascii", "replace")
+    ip, _, port = rb.rpartition(":")
+    if not ip or not port.isdigit():
+        return None
+    return ip, int(port)
+
+
 def extract_origin_dest_and_normalize_packet(*, packet: bytes, peer_ip: str) -> Tuple[str, str, bytes]:
     """
     Returns:
@@ -77,12 +96,16 @@ def extract_origin_dest_and_normalize_packet(*, packet: bytes, peer_ip: str) -> 
     ver = packet[-3]
     host_len = packet[-4]
     orig_len = packet[-5]
-
-    if ver != _TRAILER_VER:
+    rem_len = 0
+    if ver == _TRAILER_VER_REMOTE:                   # [THE_FRAME_SAYS_THE_REMOTE_V1] one more length, and the Remote after the host
+        if len(packet) < SEM_HDR_V1_LEN + 6:
+            return (origin_ip, dest_host, normalized)
+        rem_len, host_len, orig_len = packet[-4], packet[-5], packet[-6]
+    elif ver != _TRAILER_VER:
         # Unknown trailer version: treat as absent
         return (origin_ip, dest_host, normalized)
 
-    trailer_total = 2 + 3 + orig_len + host_len
+    trailer_total = 2 + (4 if rem_len or ver == _TRAILER_VER_REMOTE else 3) + orig_len + host_len + rem_len
     if trailer_total > len(packet):
         return (origin_ip, dest_host, normalized)
 

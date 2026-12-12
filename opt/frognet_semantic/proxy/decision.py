@@ -277,7 +277,10 @@ def decide_path_for_target(
     refresh_policy_if_changed()
 
     subnet24 = ip_to_24(target_ip)
-    nh = target_ip   # next hop is the destination identity; kernel handles actual routing
+    # [THE_FRAME_SAYS_THE_REMOTE_V1] what is dialed for a host behind a node is that node's daemon (core/subnet_node.py):
+    # that is the hop whose time is measured. For a node, it is itself, as before.
+    from core import subnet_node as _sn
+    nh = _sn.node_of(target_ip)
 
     debug(f"[HOP-DEC] dest={target_ip} subnet={subnet24}")
 
@@ -323,7 +326,7 @@ def decide_path_for_target(
         return (DecisionPath.HAM, "", subnet24, DecisionReason.FORWARD_FAST, None, target_ip)
 
     # 3) Frognet target -> SEMANTIC vs FAST decided by policy + RTT
-    is_sem, _nh2, why = next_hop_is_semantic(target_ip, daemon_port)
+    is_sem, _nh2, why = next_hop_is_semantic(nh, daemon_port)
     if is_sem:
         debug(f"[HOP-DEC] policy semantic: dest={target_ip} why={why}")
         return (DecisionPath.SEMANTIC, "", subnet24, DecisionReason.NEXT_HOP_SEMANTIC, None, target_ip)
