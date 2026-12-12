@@ -67,7 +67,7 @@ import sys
 import threading
 from typing import Dict, Optional, Tuple
 
-BUILD = "role-stream-v5-20261206e"
+BUILD = "role-stream-v6-20261212a"
 MARK = b"ROLESTRM\x01"
 OPEN, DATA, CLOSE = 1, 2, 3
 PIECE = 32 * 1024
@@ -321,17 +321,26 @@ def _open_far(link, role: str, stream: int, cid: bytes, body: bytes) -> None:
     try:
         ask = json.loads(body.decode("utf-8"))
         d = role_of_port(int(ask.get("port") or 0))
-        h = handler_of(d) if d else None
-        if h is None or h.role_on_the_wire(d) != role:    # it crossed under this Role's key: only this Role's port is its
-            raise ValueError("this machine does not have %s on port %s" % ("the Role %r" % role if role else "a Role that uses the system's channel", ask.get("port")))
-        role = d["role"] + ("" if role else " (in the system's channel)")      # from here on, the name it is said by
-        target = h.far_target(ask, d)
-        if target is None:
-            raise ValueError("the Role's handler says it is not handed on")
-        to, port = target
-        s = socket.create_connection((to, port), timeout=10)
-        s.settimeout(None)
-        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        if d is None and not role and ask.get("remote_ip"):
+            # [A_PORT_NO_ROLE_NAMES_CROSSES_AS_PORT_80_DOES_V1] no Role on this machine names the port, it crossed in the
+            # system's channel, and the frame said where it is for: the Remote IP and Remote Port the host dialed
+            to, port = str(ask["remote_ip"]), int(ask["remote_port"])
+            if to.startswith("127.") or to in ("0.0.0.0", "localhost"):
+                raise ValueError("the Remote IP %s is this machine's own loopback: not handed on" % to)
+            role = "no Role names port %d (port 80's channel)" % port
+            s = _marked_connection((to, port))
+        else:
+            h = handler_of(d) if d else None
+            if h is None or h.role_on_the_wire(d) != role:    # it crossed under this Role's key: only this Role's port is its
+                raise ValueError("this machine does not have %s on port %s" % ("the Role %r" % role if role else "a Role that uses the system's channel", ask.get("port")))
+            role = d["role"] + ("" if role else " (in the system's channel)")      # from here on, the name it is said by
+            target = h.far_target(ask, d)
+            if target is None:
+                raise ValueError("the Role's handler says it is not handed on")
+            to, port = target
+            s = socket.create_connection((to, port), timeout=10)
+            s.settimeout(None)
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     except Exception as e:                            # the handler is the Role's own code: whatever it raises is said
         say("%s: a connection from %s for %s was NOT handed on: %s" % (role, link.far[0], body[:120].decode("utf-8", "replace"), e))
         back(CLOSE, cid, ("the far machine did not hand it on: %s" % e).encode("utf-8", "replace")[:400], None)
@@ -395,11 +404,12 @@ class NearEnd:
         from proxy.dialed import dialed_destination
         dialed = dialed_destination(s)
         d = role_of_port(dialed[1]) if dialed else None
-        if d is None:
-            say("a connection from %s:%d %s: closed" % (peer[0], peer[1], "was dialed to port %d, which no Role on this machine names" % dialed[1] if dialed
-                                                         else "was made to this listener itself and not diverted to it"))
+        if dialed is None:
+            say("a connection from %s:%d was made to this listener itself and not diverted to it: closed" % (peer[0], peer[1]))
             s.close()
             return
+        if d is None:
+            return self._no_role(s, peer, dialed)
         role = d["role"]
         try:
             h = handler_of(d)
@@ -437,12 +447,95 @@ class NearEnd:
         c.read()
 
 
+    def _no_role(self, s: socket.socket, peer, dialed) -> None:
+        """[A_PORT_NO_ROLE_NAMES_CROSSES_AS_PORT_80_DOES_V1] (John Fawcett, 12 Dec 2026: "Trap all ports ... forward to the
+        right place on the other side. Over the wire, they're using the proxy and daemon to send, and encrypting on
+        the fly like everything else." "To the message going on the wire, we need to add a Remote IP and Remote Port
+        pair of parameters that, if set, are where we send ... That is set on the fly from the incoming request."
+        "Those go within the sealed frame." "If there is a Role for a specific port, then we use the data in the
+        role ... Without such a specification, we take the same protocols as port 80.")
+        A connection to a port no Role on this machine names, trapped from this node's LAN. It crosses in the
+        system's own channel, the one port 80's traffic crosses in, to the node that serves the dialed address's
+        subnet (core/subnet_node.py). Its OPEN, inside the sealed frame, carries the Remote IP and Remote Port: the
+        address and port the host dialed. The far node connects there."""
+        from core import subnet_node
+        came_from, q, what = "%s:%d" % (peer[0], peer[1]), subnet_node.node_of(dialed[0]), "no Role names port %d (port 80's channel)" % dialed[1]
+        try:
+            if _is_this_machine(q):                   # the dialed address is on this node's own subnet: nothing crosses the wire
+                far = _marked_connection((dialed[0], dialed[1]))
+                say("%s: the connection from %s to %s:%d is on this node's own subnet: handed to it here" % (what, came_from, dialed[0], dialed[1]))
+                _splice(s, far)
+                return
+            carrier = self.carrier_for_role("")
+            link = carrier._link_to((q, self.daemon_port))
+        except Exception as e:
+            say("%s: the connection %s made to %s:%d could not be put on the wire (%s: %s): closed" % (what, came_from, dialed[0], dialed[1], type(e).__name__, e))
+            s.close()
+            return
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        cid = os.urandom(8)
+
+        def send(kind, cid_, piece, sent):
+            link.submit("", _unit(kind, cid_, piece), (lambda _pid: sent()) if sent else None)
+        c = _Conn(cid, what, s, send, "%s to %s:%d through the node at %s" % (came_from, dialed[0], dialed[1], q))
+        _keep(link, c)
+        try:
+            send(OPEN, cid, json.dumps({"port": dialed[1], "from": came_from, "to": q, "remote_ip": dialed[0], "remote_port": dialed[1]}).encode(), None)
+        except ConnectionError as e:
+            c.end("the framed connection to %s ended before it was used (%s)" % (q, e), tell=False)
+            return
+        say("%s: the connection from %s to %s:%d goes on the framed connection to the node at %s, which is told the Remote IP and Remote Port"
+            % (what, came_from, dialed[0], dialed[1], q))
+        c.read()
+
+
+_SO_MARK, _MARK_VALUE = 36, 1
+
+
+def _marked_connection(to) -> socket.socket:
+    """a connection this node itself makes to a host for a trapped connection. It carries the node's own mark, as the
+    daemon's requests do (daemon/upstream/client.py), so the node's firewall does not divert it back to the proxy."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(10)
+    s.setsockopt(socket.SOL_SOCKET, _SO_MARK, _MARK_VALUE)
+    s.connect(to)
+    s.settimeout(None)
+    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    return s
+
+
+WIRE_PORTS = (9009,)                                   # the daemon's own port: the wire itself is never trapped
+
+
+def divert_lan(lan_ifaces) -> list:
+    """[A_PORT_NO_ROLE_NAMES_CROSSES_AS_PORT_80_DOES_V1] every TCP port from each LAN this node is the gateway of, to any
+    FrogNet address that is not this node's own, is diverted to the proxy's Role listener. Port 80 is not: it has
+    its own rule, to the proxy's HTTP listener (etc/setup_iptables), and stays there. The daemon's own port is not:
+    the wire is never trapped. A port a Role names is taken by the same listener, which finds the Role. Each rule is
+    added if it is not there. Returns what was done, in words."""
+    done = []
+    for lan in [i for i in lan_ifaces if i]:
+        rule = ["-t", "nat", "PREROUTING", "-i", lan, "-p", "tcp", "-d", "10.0.0.0/8", "-m", "multiport", "!", "--dports",
+                ",".join(str(p) for p in (80,) + WIRE_PORTS), "-m", "addrtype", "!", "--dst-type", "LOCAL", "-j", "REDIRECT", "--to-ports", str(LISTEN_PORT)]
+        there = subprocess.run(["iptables", "-w"] + rule[:2] + ["-C"] + rule[2:], capture_output=True).returncode == 0
+        if not there:
+            r = subprocess.run(["iptables", "-w"] + rule[:2] + ["-A"] + rule[2:], capture_output=True, text=True)
+            done.append("every TCP port from %s but 80 and %s: %s" % (lan, ", ".join(str(p) for p in WIRE_PORTS),
+                        "diverted to the proxy's Role listener" if r.returncode == 0 else "NOT diverted: " + (r.stderr or "").strip()[:160]))
+    for line in done:
+        say(line)
+    return done
+
+
 if __name__ == "__main__":
     # the Role's install and the node's firewall script: python3 role_stream.py divert [LAN_IFACE ...]
+    #                                                    python3 role_stream.py divert-lan LAN_IFACE [...]   (every port of a LAN)
     #                                                    python3 role_stream.py define ROLE PORT [TARGET_PORT [HANDLER [TARGET_HOST [CHANNEL [SERVICE_HOST]]]]]
     #                                                    python3 role_stream.py ports ROLE [PORT[=SERVICE_HOST] | FROM-TO ...] [--handler NAME] [--system-channel]
     if sys.argv[1:2] == ["divert"]:
         divert(sys.argv[2:])
+    elif sys.argv[1:2] == ["divert-lan"] and len(sys.argv) >= 3:
+        divert_lan(sys.argv[2:])
     elif sys.argv[1:2] == ["define"] and len(sys.argv) >= 4:
         print(define(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else None, *sys.argv[5:8], service_host=(sys.argv[8] if len(sys.argv) > 8 else "")))
     elif sys.argv[1:2] == ["ports"] and len(sys.argv) >= 3:       # ROLE PORT...: exactly these are the Role's ports here
