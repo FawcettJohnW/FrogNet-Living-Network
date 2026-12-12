@@ -105,6 +105,16 @@ verdict is PASS when every holder has every value, all holders read the same val
 and no provider ran a tag twice. `worldshepherd jobs-end` tells the holders and adapters to stop.
 `worldshepherd job-test` runs the job's own checks on this node alone.
 
+## What a program says when the RAM is not available (0.40)
+
+A call made when the RAM is not available fails at once; nothing waits inside a call. A claimant, controller, job
+holder or adapter then prints one line that names the call that failed, holds one read for the RAM to be served
+again, and makes the call. For example:
+
+    [race] Seattle5-...: its call claim_many failed: the RAM is not available: the memory at ... went under this call (...). It holds a read on its own presence tuple where the RAM is served, and makes the call when it is there
+
+If what answers at the RAM's address is not WorldShepherd's RAM manager the program ends with `NoRamManager`.
+
 ## What a claimant says when it is waiting (0.37)
 
 A claimant in a run that makes no progress for 60 s prints every one of its threads' stacks on its terminal by

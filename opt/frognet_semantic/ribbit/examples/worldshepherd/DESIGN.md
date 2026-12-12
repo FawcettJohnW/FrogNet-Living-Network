@@ -356,10 +356,41 @@ lock in the store:
 `holds()` returns what the SARA holds as it stands and waits for nothing. `(sara, <who>, ...)` is written only by
 the session that owns `<who>`; the RAM host refuses anyone else.
 
-One wait is left, and it is not on a thread. A call made while the SARA is on no memory (the one it was on is
-gone, and it is saying its own again where the RAM is served now) waits until it is on one, because there is no
-memory to make the call in and nothing is served before a SARA's own is said again. It prints a `[WS-WAITING]`
-line each 30 s while it lasts.
+## A call fails when the RAM is not available (0.40, 12 Dec 2026) [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1]
+
+John Fawcett, 12 Dec 2026: "If the ram is not available the service fails. It does not wait. This is not
+messaging." Through 0.39 a call made while the SARA was on no memory waited inside the store until it was on one.
+It does not now. Nothing in a call waits for a RAM, and the store holds no lock, condition or event.
+
+| What | Whose it is | How |
+|---|---|---|
+| A call (`register`, `claim`, `status`, `next_tickets`, the `_many` forms; `Job.value`, `Jobs.all`, an adapter's write) made when the memory is gone, or whose session ends under it | the store's | raises `RamNotAvailable` at once |
+| Nothing answers at the address a test gave, or what answers is not this Role's RAM manager | the store's | raises `NoRamManager`: the abort |
+| The memory is there and slow (the session is up, the call was not answered in its time) | the store's | the call is made again after a pause (John's ruling of 3 Dec, `[SLOW_IS_NOT_GONE_V1]`) |
+| What to do after `RamNotAvailable` | the program's | it holds a read for the event that says the RAM is there, then makes its call |
+
+The events a program holds a read for:
+
+- `RibbitClaimStore.held_until_on_a_memory()`: a held read on the SARA's own presence tuple
+  `(worldshepherd, sara, <who>)` where the RAM is served now (found by a held read on the SystemRam's
+  `(fdf-app, serving, worldshepherd.*)`). The SARA writes that tuple first in a new memory and says its own again
+  behind it, so the tuple is there when the SARA is on that memory.
+- `ribbit_job.Ram.held_until_served()`: the held read on where the RAM is served.
+
+Each memory a SARA is on has its own held reads, started when the SARA gets there and ended with that memory. No
+thread of the store outlives its memory or waits for the next one.
+
+**A claim made again is the same claim** `[A_CLAIM_MADE_AGAIN_IS_THE_SAME_CLAIM_V1]`. A claim that failed with
+`RamNotAvailable` may have reached the ticket and won it; the answer is what did not arrive. The store keeps the
+number of that claim (`_failed`, the SARA's own, outside the RAM), and the program's next claim of that ticket
+carries it, so the ticket answers it as it answered before. A claim that was answered is over; the next claim of
+that ticket is another claim. Without this, the acceptance study's `split:claimant-in-flight` lost 3 of 720 tickets:
+each was won by a claim whose SARA was then told "already consumed".
+
+What the programs here do: `harness/race.py` (`GoesOn`, and `run_each` for calls made on its threads),
+`harness/job_run.py` (`goes_on`) and `harness/acceptance_sara.py` say the call failed, hold the one read from their
+main thread, and make the failed calls again. Brandon's SARA does what it chooses: fail the request, or hold the
+read and call again.
 
 ## A ticket's tuple is its last write (0.38) [THE_TUPLE_THAT_SAYS_IT_IS_THERE_IS_WRITTEN_LAST_V1]
 

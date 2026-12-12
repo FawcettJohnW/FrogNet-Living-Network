@@ -169,9 +169,14 @@ accepted. That count comes from the provider's own ledger, which is what the wor
 
 ## When the memory is replaced
 
-The memory can move to another machine, and the new memory starts empty. Each participant then says its own again:
+The memory can move to another machine, and the new memory starts empty. A call made when the RAM is not available
+fails at once with `ribbit.RamNotAvailable` (0.40): `Job.value()`, `Jobs.all()` and an adapter's calls do not wait
+for a RAM. The caller chooses what to do. To go on, it calls `ram.held_until_served()`, which holds a read on where
+the RAM is served and returns when it is served somewhere, and then makes its call again. Each participant then
+says its own again:
 
-- A holder's held read ends. It asks the same job again in the new memory, which writes the job's tuple there.
+- A holder's held read ends with `RamNotAvailable`. It asks the same job again in the new memory, which writes the
+  job's tuple there.
 - The adapter writes the tuples it wrote before, first, from its own copy of them (`ribbit_job.Adapter` does this).
   A job whose run it had already written has its value as soon as a holder asks, and is never listed to be produced.
 - For a job it had not written about, the adapter reads the job's tuple there, looks the tag up at the provider, and

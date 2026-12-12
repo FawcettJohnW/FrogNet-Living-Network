@@ -575,6 +575,27 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
   on the cell. **Recognise it:** a condition variable, or a lock two threads take turns on, inside a participant.
   One thread asking where another has got to is a message, whatever it is made of. Give the state one writer, and
   publish what must be known as a cell.
+- **A call that waited for the RAM (to 0.39).** When a SARA's memory was gone, a call made through its store waited
+  inside the store, on an event, until the SARA was on a memory again, and was then made there. 0.39 removed the
+  waits between the store's threads and kept this one, described as "not on a thread". John, 12 December, on that
+  sentence: "Not possible." The first answer offered was standby RAM managers so that a memory would always be
+  there; he refused it: "No. If the ram is not available the service fails. It does not wait. This is not
+  messaging." In 0.40 (`[A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1]`) the call raises `RamNotAvailable` at once
+  and the store has no lock, condition or event. What happens next belongs to the program: it holds a read for the
+  event (its SARA's presence tuple in the memory served now) and makes its call. **Recognise it:** a call that
+  blocks until a service comes back is a request held in a queue for a server, which is messaging. A memory that is
+  not there is a failure the caller is told about.
+- **A call made again with a new number (0.40, before it was delivered).** Once calls failed instead of waiting,
+  the program made a failed claim again as a new claim. A claim whose answer was lost had already won its ticket,
+  so the new claim was answered "already consumed" and nobody had the ticket: 3 of 720 in the acceptance study's
+  `split:claimant-in-flight`. The store now keeps the number of a claim that failed for want of the RAM, and the
+  claim made again carries it (`[A_CLAIM_MADE_AGAIN_IS_THE_SAME_CLAIM_V1]`). **Recognise it:** when retrying moves
+  from inside a library to its caller, whatever made the retry the same request has to move with it.
+- **The library edited where it is built to (0.40, before it was delivered).** `lib/ribbit.py` is copied from
+  `node/ribbit.py` by the Makefile, and the tarball packs `node/ribbit.py`. `RamNotAvailable` was added to the copy
+  in `lib/`; a node would have had a library without it. One test had also been loading the kart example's
+  `ribbit.py` through its path and passed only while the two files agreed. Edit `node/ribbit.py`; tests load the
+  Role's own library.
 
 ## Not determined
 

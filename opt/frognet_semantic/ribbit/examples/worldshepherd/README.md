@@ -140,7 +140,8 @@ keeps its provider's ledger in `(ws.jobrun, ledger, <who>)`. Every read is held.
 so each job is asked once by each holder, which is a replacement worker asking the same job.
 
 The verdict is PASS when every holder has a value for every job, every holder read the same values, the memory holds
-one value for each job, and no provider ran a tag twice. A memory replaced during the run is followed: each holder
+one value for each job, and no provider ran a tag twice. A memory replaced during the run fails the calls in flight (`RamNotAvailable`, 0.40); each
+program says so, holds a read on where the RAM is served, and goes on: each holder
 asks the jobs it has no value for again, and the adapter's provider answers a tag it has already run with that run.
 
 Where it is run: on one machine with an address (`job_run.py holder HOST:PORT` and so on); with no address in

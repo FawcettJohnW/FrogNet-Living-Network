@@ -243,6 +243,16 @@ A participant is a program that lives in a blocking read, does one thing when wo
   that it alone writes after each update. Anyone who needs to know the participant has caught up — a test,
   an operator, another participant — waits on that cell with a held read. Never expose a private flag or a
   condition variable for it; the applied cell is both the synchronization and the telemetry.
+- A call it makes when the memory is not available fails, at once. Nothing in a call waits for a memory to come
+  back: a call that blocks until the service returns is a request queued for a server, which is messaging. (John
+  Fawcett, 12 Dec 2026: "If the ram is not available the service fails. It does not wait. This is not messaging.")
+  The program that made the call decides what follows. To go on, it holds a read for the event that says the
+  memory is there (where the RAM is served; its own presence tuple there once it has said its own again) and makes
+  the call then. A call that may have been applied before its answer was lost is made again as the same call (the
+  same number), so the object answers it as it did before. Worked example: `ribbit/examples/worldshepherd`
+  (`RamNotAvailable`, `held_until_on_a_memory`, DESIGN.md "A call fails when the RAM is not available").
+- No thread inside a participant waits on another of its threads (no condition, no lock taken in turns). Each
+  piece of its state has one writing thread; what another thread must know is published as a cell.
 - It is 100–250 lines. There is no framework. If it is longer, it is two participants.
 
 Behaviour lives in participants, not in an ever-growing central server. Adding a capability is adding a

@@ -1421,6 +1421,13 @@ the reference of the machine making the requests, not the one running them."
   starts at a quarter second and doubles to 8 s. A call that is not idempotent says it is made again (`"again": 1`)
   and the RAM manager gives it what it gave the first time (`op=next`: `Given` in `worldshepherd_ram.cpp`).
 - What a participant holds is what its tuples say (`RibbitClaimStore.holds`), not what its answers said.
+- `[A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1]` (John, 12 Dec 2026: "If the ram is not available the service fails.
+  It does not wait. This is not messaging."): a call made when the memory is gone raises (`RamNotAvailable`) at once.
+  Do not put a wait for the memory inside a call, and do not propose standby RAM managers to avoid the failure: he
+  refused both. The program holds a read for the memory to be there and makes its call again; a claim made again
+  carries the same number (`[A_CLAIM_MADE_AGAIN_IS_THE_SAME_CLAIM_V1]`). Slow is still not gone: the rule above stands.
+- `[NO_THREAD_OF_A_SARA_WAITS_ON_ANOTHER_V1]`: no condition or lock between a participant's own threads ("That is
+  messaging"). One writing thread for each piece of state; how far a read has got is that reader's own cell.
 The home for the window is the session layer (`frogram.cpp`), so every Role has it; it is in WorldShepherd's store
 first, to be measured on the nodes.
 
