@@ -29,6 +29,7 @@
 #                  the race itself uses (the simulator gives each SARA its own shaped link to the store)
 # --store postgres Brandon's PostgresClaimStore, unmodified: each claimant and the controller connect to the Postgres
 #                  named by their own WS_PG_DSN (never written to the memory). The go still comes through the memory.
+import faulthandler
 import argparse, collections, hashlib, json, os, random, re, secrets, sys, threading, time
 
 import ribbit
@@ -207,6 +208,17 @@ def not_up(cans, machines, every=60):
     return out
 
 
+def progress(who=None, phase=None, **said):
+    """[A_CLAIMANT_WITHOUT_PROGRESS_SHOWS_ITS_THREADS_V1] (John's nodes, 11 Dec 2026: Seattle5's claimant, in a run, never said what
+    it won; nothing said where it was.) Called at each step of a claimant's run: the step is recorded, and if 60 s pass
+    before the next one, every thread's stack is printed on the terminal, by itself, and again each 60 s. Called with
+    nothing when the claimant is in no run (it holds a read on the go, and silence there is nothing)."""
+    faulthandler.cancel_dump_traceback_later()
+    if phase:
+        if said.pop("recorded", True): record(who, "phase", phase=phase, **said)
+        faulthandler.dump_traceback_later(60, repeat=True, file=sys.stderr)
+
+
 def claimant(a):
     p = participant(a, a.name); who = p.who
     p.keep(S, "can", who, {"build": BUILD, "pid": os.getpid(), "machine": this_machine()}, own=True)
@@ -230,6 +242,7 @@ def claimant(a):
                 continue
             done.add(g["run"]); on = p.replaced
             record(who, "go", go=g, cell=go["id"], memory=p.memory.number)
+            progress(who, "go", run=g["run"])
             here = getattr(p, "answered_here", 0)      # [A_TICKET_ALREADY_WON_IS_NOT_CLAIMED_AGAIN_V1] claims answered with no call
             if g["store"] == "memory" and not a.store_ram:
                 store = p                              # this SARA: its tickets and its race cells on its one session
@@ -251,6 +264,7 @@ def claimant(a):
                 record(who, "ready", run=g["run"]); EVERY = 50000; marked = 0
                 answers, t0, t1, told, calls, none, registered, full = [], None, None, [0.0], 0, 0, False, False
                 while True:
+                    progress(who, "asking", recorded=False)
                     since = store.here_now()
                     # after a wait, one call first: woken by something that was not a ticket, it asks once, not a lot
                     given, took = store.next_tickets(lot_n if full else 1)
@@ -272,12 +286,15 @@ def claimant(a):
                         break                                  # every ticket was created before this round, and it found none: all are assigned
                     registered = any(b.get("registered") == g["run"] for b in store.said().values())
                     if not registered:
+                        progress(who, "waiting-for-a-ticket", recorded=False)
                         store.wait_for_something(since)        # the held read: something was written (a ticket, or the controller saying all are created)
                 not_claimed = none
+                progress(who, "told-there-are-none: reading what it holds", run=g["run"], answers=len(answers), calls=calls, none=none, memory=p.memory.number)
                 # what it holds is what its granted tuples say: an answer lost under a session that ended, or one that
                 # came after the call was made again, changes nothing
                 # (a ticket it was answered with is its own; a copy long past its ticket's expiry is no longer kept)
                 held = set(store.holds(tickets))
+                progress(who, "it-holds: writing its result", run=g["run"], holds=len(held), answers=len(answers))
                 answers = answers + [(t, True, "", 0.0) for t in held - {a_[0] for a_ in answers}]
                 dt = (t1 - t0) if t0 else 0.0
                 won, reasons, each = [t for t, ok, _, _ in answers if ok], {}, sorted(d for _, _, _, d in answers) or [0.0]
@@ -288,6 +305,7 @@ def claimant(a):
                 p.keep(S, "result." + g["run"], who, result); record(who, "result", run=g["run"], result=result, memory=p.memory.number)
                 p.say(doing="done: %d call(s) for the next ticket in %.1f s, given %d; a call took p50 %.1f ms, p99 %.1f ms" % (calls, dt, len(won), 1000 * each[len(each) // 2], 1000 * each[min(len(each) - 1, (99 * len(each)) // 100)]),
                       run=g["run"], at=time.time(), claims=calls, won=len(won), claim_p50_ms=round(1000 * each[len(each) // 2], 2), claim_p99_ms=round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2))
+                progress()
                 print("[race] claimant %s: run %s (%s): %d call(s) for the next ticket in %.3f s, given %d, told there was none %d time(s); its window ended at %d at once (grew %d time(s), shrank %d, its slowest lot %.2f s; %d call(s) made again for a slow RAM host)%s"
                       % (who, g["run"], g["store"], calls, dt, len(won), none, store.pace.window, store.pace.grew, store.pace.shrank, store.pace.slowest, store.slow, "; the memory was replaced %d time(s) during it" % (p.replaced - on) if p.replaced > on else ""), flush=True)
                 continue
@@ -315,6 +333,7 @@ def claimant(a):
             p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": len(tickets), "s": dt, "memories": p.replaced - on,
                    "answered_here": getattr(store, "answered_here", 0) - (here if store is p else 0),
                    "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
+            progress()
             print("[race] claimant %s: run %s (%s): %d claims in %.3f s, won %d; %d answered here from the ticket as seen, with no call%s" % (who, g["run"], g["store"], len(tickets), dt, len(won),
                   getattr(store, "answered_here", 0) - (here if store is p else 0),
                   "; the memory was replaced %d time(s) during it" % (p.replaced - on) if p.replaced > on else ""), flush=True)

@@ -77,7 +77,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.36 2026-12-11e [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.37 2026-12-11f [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 
 # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (John, 4 Dec 2026: "ALL client-server communications are from a client
@@ -733,7 +733,9 @@ class RibbitClaimStore:
                 if self._granted_seen[0] == memory.number and self._granted_seen[1] >= newest:
                     there = self._granted_count.get(memory.number, 0)
                     break
-                self._granted_read.wait(ribbit.HOLD_S)
+                if not self._granted_read.wait(ribbit.HOLD_S):
+                    self._waiting("count-what-it-said-again", "its read on (%s, %s) to have read to id %d in memory %d; it has read to id %d in memory %d; it said %d ticket(s) again"
+                                  % (GRANTED, self.who, newest, memory.number, self._granted_seen[1], self._granted_seen[0], said))
         else:
             return
         record(self.who, "reasserted", memory=memory.number, said=said, in_its_family=there, same=there >= said)
@@ -774,7 +776,9 @@ class RibbitClaimStore:
             with self._granted_read:
                 if newest == 0 or (self._granted_seen[0] == memory.number and self._granted_seen[1] >= newest):
                     return [t for t in tickets if ("claim", t) in self._mine]
-                self._granted_read.wait(ribbit.HOLD_S)
+                if not self._granted_read.wait(ribbit.HOLD_S):
+                    self._waiting("holds", "its read on (%s, %s) to have read to id %d in memory %d; it has read to id %d in memory %d; it holds %d ticket(s)"
+                                  % (GRANTED, self.who, newest, memory.number, self._granted_seen[1], self._granted_seen[0], sum(1 for k in self._mine if k[0] == "claim")))
 
     def unassigned(self):
         """the tickets nobody has been assigned, as the family says now: {ticket: {"sha","exp","by","bn"}}. To see
@@ -794,7 +798,14 @@ class RibbitClaimStore:
                 return True
             return bool(m.read(SERVICE, "", "", after=since[1], wait_s=ribbit.HOLD_S))
         while not self._in_the_memory(read):
-            pass
+            self._waiting("wait-for-something", "something written in %s's service after id %d in memory %d" % (SERVICE, since[1], since[0]))
+
+    def _waiting(self, where, what):
+        """[A_WAIT_SAYS_WHAT_IT_WAITS_FOR_V1] (John's nodes, 11 Dec 2026: Seattle5's claimant never said what it won and its
+        terminal said nothing: every wait it could have been in was silent.) A wait that has passed its hold with
+        nothing says where it is and what it waits for, on the terminal and in the record, each time."""
+        record(self.who, "waiting", where=where, what=what, memory=getattr(self.memory, "number", None))
+        print(time.strftime("%H:%M:%S ") + "[WS-WAITING] %s: %s: %.0f s more with nothing; waiting for %s" % (self.who, where, ribbit.HOLD_S, what), file=sys.stderr, flush=True)
 
     def said(self):
         """what each SARA on this memory says of itself now: {who: its presence cell}"""

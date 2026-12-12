@@ -38,6 +38,7 @@ machines in Seattle and New York, each won exactly once (`RESULTS.md`).
 | `sara_ui.py` | SARA's browser page `/ui` for the memory: the tickets as they stand, as a held read |
 | `admin/role.js` | WorldShepherd's panels in the Admin app (Participants, Tickets); the app itself is `opt/fdf/src/role-admin` |
 | `harness/run_his_tests.py` | one command: Brandon's own tests, unmodified, on the memory with both stores |
+| `harness/job_run.py` | the job run across machines: holders on many machines ask the same jobs for their values, an adapter stands for a provider, a controller starts a run and gives the verdict, all through the memory |
 | `harness/race.py` | the load test: one controller registers tickets, claimants on many machines take them, coordinated through the memory |
 | `harness/test_the_apphost_moves.py` | the service: configured, elected, served; the serving machine stops and then its RAM host is killed, with claims in flight |
 | `harness/scenario_from_logs.py`, `harness/replay_scenario.py` | the `[WS-RECORD]` lines of every machine's log into what happened, in order, and into a scenario; the scenario run again on one machine |
@@ -128,6 +129,24 @@ It starts its own `worldshepherd-ram` and prints one line a check and `ALL PASS`
 workbench, unpacked and unmodified; with it, checks 12 and 13 run his mock provider behind an adapter and give the
 provider's ledger to his checker. `--say` prints one job's identity, id and tag and the held read of it before and
 after its value is there.
+
+## Test 6: a job run across machines (0.37) `[A_JOB_RUN_ACROSS_MACHINES_V1]`
+
+`harness/job_run.py` is to jobs what `harness/race.py` is to tickets. A holder asks jobs for their values, an adapter
+stands for a provider that keys on the tag, and a controller starts a run. They find each other through the memory:
+each holder and adapter writes `(ws.jobrun, can, <who>)`, the controller writes `(ws.jobrun, go, <controller>)` naming
+the run, the number of jobs and the holders, each holder writes `(ws.jobrun, result.<run>, <who>)`, and each adapter
+keeps its provider's ledger in `(ws.jobrun, ledger, <who>)`. Every read is held. In a run every holder asks every job,
+so each job is asked once by each holder, which is a replacement worker asking the same job.
+
+The verdict is PASS when every holder has a value for every job, every holder read the same values, the memory holds
+one value for each job, and no provider ran a tag twice. A memory replaced during the run is followed: each holder
+asks the jobs it has no value for again, and the adapter's provider answers a tag it has already run with that run.
+
+Where it is run: on one machine with an address (`job_run.py holder HOST:PORT` and so on); with no address in
+`harness/test_the_apphost_moves.py` steps 9 and 10 (the RAM found where `fdf-app` serves it, and the RAM host killed
+while 3,000 jobs are being asked); over the wire in `simulation/role_port_tier.py` step 4b2; on nodes with
+`worldshepherd job-holder`, `worldshepherd job-adapter` and `worldshepherd jobs --jobs N` (node/NODE.md).
 
 ## The browser page
 

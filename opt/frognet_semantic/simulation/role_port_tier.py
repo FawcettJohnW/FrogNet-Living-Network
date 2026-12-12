@@ -22,6 +22,8 @@ What is checked:
   2  a read held on Seattle5 is fired by a write made on New-York-1 itself (straight to the port: the manager is there)
   3  the Role's Admin seals the Role; the next write crosses sealed under the Role's key, with no reconnect
   4  a program on Seattle3B, which does not have the Role, dials the same address and port and gets nothing
+  4b2 a WorldShepherd job run (harness/job_run.py) with the jobs' RAM, a holder and the adapter on New-York-1 and a
+     holder and the controller on Seattle5
   4b a WorldShepherd race (harness/race.py; SARA=<Sara_pro checkout>) with the ticket manager on New-York-1, the
      controller and two claimants on Seattle5 and one claimant on New-York-1
   5  the manager is killed: the session on Seattle5 ends with a closed socket, with no time limit waited out
@@ -235,6 +237,31 @@ def main():
                   "and one claimant on New-York-1: %s tickets, %s won once, %s twice; registered %s a second, claimed %s a second, in %.0f s (%s)"
                   % (a.tickets, out.get("won_once"), out.get("won_twice"), out.get("register_per_s"), out.get("claims_per_s"), time.time() - t0,
                      out.get("verdict") or (ctl.stdout + ctl.stderr)[-300:]))
+
+        # 4b2 ------------------------------------------------------------------------- a WorldShepherd job run over the wire
+        # [A_JOB_RUN_ACROSS_MACHINES_V1] harness/job_run.py: the jobs' RAM on New-York-1; a holder and the controller on
+        # Seattle5 (over the wire, sealed under the Role's key), a holder and the adapter on New-York-1. Every holder
+        # asks every job; each job has one value; the provider runs no tag twice.
+        jenv = lambda m: dict({k: v for k, v in m.env.items() if k != "RIBBIT_CHANNEL_ROLE"}, WORLDSHEPHERD_LIB=os.path.join(WS, "lib"), FROGNET_RECORDS=os.path.join(m.dir, "records"),
+                              PYTHONPATH=os.pathsep.join([WS, os.path.join(WS, "lib"), os.path.join(WS, "harness"), R.FDF_PY, os.path.join(SEM, "core"), HERE]))
+        jr = os.path.join(WS, "harness", "job_run.py"); at = "%s:%d" % (ny1.ip, PORT); JOBS = 2000
+        there = [m.run([W.PY, jr, role, at, "--name", n], env=jenv(m), stdout=open(os.path.join(m.dir, "jobs-%s.log" % n), "w"), stderr=subprocess.STDOUT)
+                 for m, role, n in ((s5, "holder", "seattle5-h"), (ny1, "holder", "newyork1-h"), (ny1, "adapter", "newyork1-a"))]
+        t0 = time.time()
+        while time.time() - t0 < 30 and not all("holding a read" in open(os.path.join(m.dir, "jobs-%s.log" % n)).read() for m, n in ((s5, "seattle5-h"), (ny1, "newyork1-h"), (ny1, "newyork1-a"))):
+            time.sleep(0.1)
+        t0 = time.time()
+        ctl = s5.exec([W.PY, jr, "controller", at, "--jobs", str(JOBS)], env=jenv(s5))
+        out = next((json.loads(l) for l in reversed(ctl.stdout.splitlines()) if l.startswith("{") and '"verdict"' in l), {})
+        for c in there:
+            c.terminate()
+        check(out.get("verdict") == "PASS" and out.get("valued_by_every_holder") == 2 and out.get("values_in_the_memory") == JOBS and out.get("tags_a_provider_ran_twice") == 0
+              and list(out.get("runs_accepted_by_each_provider", {}).values()) == [JOBS],
+              "4b2. a WorldShepherd job run, the jobs' RAM and the adapter on New-York-1, a holder and the controller on Seattle5 (over the wire, sealed under the Role's key) and a "
+              "holder on New-York-1: %s jobs, each asked by 2 holders; every holder has every value: %s; both read the same values: %s; values in the memory %s; the provider "
+              "accepted %s run(s) and ran no tag twice; %s jobs a second, in %.0f s (%s)"
+              % (JOBS, out.get("valued_by_every_holder") == 2, out.get("holders_read_the_same_values"), out.get("values_in_the_memory"),
+                 list(out.get("runs_accepted_by_each_provider", {}).values()), out.get("jobs_per_s"), time.time() - t0, out.get("verdict") or (ctl.stdout + ctl.stderr)[-300:]))
 
         # 4c, 4d -------------------------------------------------------------------- the Role's own handler
         # [THE_HANDLER_HANDLES_THE_ROLE_V1] two more ports of the Role, whose definitions name the Role's handler. The

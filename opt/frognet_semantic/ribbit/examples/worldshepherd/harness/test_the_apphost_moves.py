@@ -331,6 +331,69 @@ try:
           "granted to nobody %s, the store says consumed %s (%s whose winner was not told). Claims lost because: %s. Each program said the event: %s"
           % (b8, str(o8.get("verdict"))[:60], o8.get("won_once"), o8.get("won_twice"), o8.get("never_won"), o8.get("store_says_consumed"),
              o8.get("consumed_but_its_winner_was_not_told"), o8.get("claims_lost_because"), e8[:1]))
+    # [A_CLAIMANT_THAT_HOLDS_AN_EARLIER_RUNS_TICKETS_V1] (John's nodes, 11 Dec 2026: a 1,000,000-ticket race PASSed; the RAM
+    # host was changed; in the next race, with the same claimants left running, Seattle5 -- which held 784,683 tickets of
+    # the race before -- took 71 s to be on the new memory and never said what it won; the controller waited for it.)
+    # Two races with the same claimants, the RAM moved between them as the second controller starts.
+    def two_races(tag, first, second):
+        cl = [subprocess.Popen([sys.executable, race, "claimant", "--name", "%s%d" % (tag, i)], env=renv, stdout=open(T + "/race-%s-claimant-%d.out" % (tag, i), "w"), stderr=open(T + "/race-%s-claimant-%d.log" % (tag, i), "w"))
+              for i in range(3)]
+        procs.extend(cl); outs = []
+        for k, tickets in enumerate((first, second)):
+            co = subprocess.Popen([sys.executable, race, "controller", "--claimants", "3", "--tickets", str(tickets)], env=renv,
+                                  stdout=subprocess.PIPE, stderr=open(T + "/race-%s-controller-%d.log" % (tag, k), "w"), text=True)
+            procs.append(co); out, moved = None, None
+            import threading as _t
+            killer = _t.Timer(float(os.environ.get("TWO_RACES_LIMIT", "240")), co.kill); killer.start()
+            for line in co.stdout:
+                open(T + "/race-%s-controller-%d.out" % (tag, k), "a").write(line)
+                if k == 1 and "claimant(s) present" in line and moved is None:
+                    moved = move_the_ram()                      # as on his nodes: after the controller saw who is there, before its go
+                if line.startswith("{"): out = json.loads(line)
+            co.wait(); killer.cancel(); outs.append((co.returncode, out or {}, moved))
+        for c in cl: c.terminate()
+        return outs
+    for n in "abc":
+        if n not in members: serve(n)                         # the machines stopped by the steps before serve again
+    wait_for(lambda: answers(hosts().get("worldshepherdHost.frognet", "") + ":" + str(cfg()["ports"]["general"])), 30)
+    N1, N2 = int(os.environ.get("TWO_RACES_FIRST", "40000")), int(os.environ.get("TWO_RACES_SECOND", "20000"))
+    (rcA, oA, _), (rcB, oB, mB) = two_races("t", N1, N2)
+    check(rcA == 0 and oA.get("verdict") == "PASS" and rcB == 0 and str(oB.get("verdict", "")).startswith("PASS") and oB.get("won_twice") == 0 and oB.get("won_once") == N2,
+          "11 two races with the same three claimants, the RAM moved between them (%s) after the second controller saw who was there: the first %s (%s won once); "
+          "the second ends with a verdict: %s; %s of %s won once, twice %s (its controller's exit %s)"
+          % (mB, oA.get("verdict"), oA.get("won_once"), str(oB.get("verdict"))[:80], oB.get("won_once"), N2, oB.get("won_twice"), rcB))
+
+    # [A_JOB_RUN_ACROSS_MACHINES_V1] (11 Dec 2026) The job run as a node runs it: no address, the RAM found where fdf-app
+    # serves it and followed. Then the same run with the RAM host killed while the jobs are being asked.
+    jr = os.path.join(HERE, "harness", "job_run.py")
+    def a_job_run(tag, jobs, break_it):
+        ps = [subprocess.Popen([sys.executable, jr, role, "--name", "%s-%s" % (tag, name)], env=renv, stdout=open(T + "/jobs-%s-%s.log" % (tag, name), "w"), stderr=subprocess.STDOUT)
+              for role, name in (("holder", "h1"), ("holder", "h2"), ("adapter", "a1"))]
+        procs.extend(ps)
+        wait_for(lambda: all("holding a read" in open(T + "/jobs-%s-%s.log" % (tag, n)).read() for n in ("h1", "h2", "a1")), 30)
+        co = subprocess.Popen([sys.executable, jr, "controller", "--jobs", str(jobs)], env=renv, stdout=subprocess.PIPE, stderr=open(T + "/jobs-%s-controller.log" % tag, "w"), text=True)
+        procs.append(co); out, broke = None, None
+        for line in co.stdout:
+            if "go written" in line and broke is None and break_it:
+                time.sleep(0.3); broke = break_it()               # the jobs are being asked
+            if line.startswith("{"): out = json.loads(line)
+        co.wait(180)
+        for q in ps: q.terminate()
+        events = sorted({l.split("THE NETWORK EVENT: ", 1)[1][:90] for n in ("h1", "h2", "a1") for l in open(T + "/jobs-%s-%s.log" % (tag, n)) if "THE NETWORK EVENT" in l})
+        return co.returncode, out or {}, broke, events
+    rc9, o9, _, _ = a_job_run("p", 400, None)
+    check(rc9 == 0 and o9.get("verdict") == "PASS" and o9.get("valued_by_every_holder") == 2 and o9.get("values_in_the_memory") == 400 and o9.get("tags_a_provider_ran_twice") == 0
+          and list(o9.get("runs_accepted_by_each_provider", {}).values()) == [400],
+          "9 a job run as a node runs it (no address; the RAM found where fdf-app serves it): 400 jobs, each asked by 2 holders: %s; both holders read the same values: %s; "
+          "values in the memory %s; the provider accepted %s run(s) and ran no tag twice; %s jobs a second"
+          % (o9.get("verdict"), o9.get("holders_read_the_same_values"), o9.get("values_in_the_memory"), list(o9.get("runs_accepted_by_each_provider", {}).values()), o9.get("jobs_per_s")))
+    rc10, o10, b10, e10 = a_job_run("q", 3000, kill_the_ram_host)
+    check(rc10 == 0 and o10.get("verdict") == "PASS" and o10.get("valued_by_every_holder") == 2 and o10.get("holders_read_the_same_values") is True
+          and o10.get("tags_a_provider_ran_twice") == 0 and o10.get("memory_replaced_during_the_run", 0) >= 1 and list(o10.get("runs_accepted_by_each_provider", {}).values()) == [3000],
+          "10 the job run across a RAM host that is killed while the jobs are being asked (%s): %s; both holders have all 3000 values and read the same ones: %s; the memory was "
+          "replaced %s time(s); the provider accepted %s run(s) for 3000 jobs and ran no tag twice (%s). Each program said the event: %s"
+          % (b10, o10.get("verdict"), o10.get("holders_read_the_same_values"), o10.get("memory_replaced_during_the_run"), list(o10.get("runs_accepted_by_each_provider", {}).values()),
+             o10.get("tags_a_provider_ran_twice"), e10[:1]))
 finally:
     for p in list(members.values()) + procs:
         if p.poll() is None: p.terminate()

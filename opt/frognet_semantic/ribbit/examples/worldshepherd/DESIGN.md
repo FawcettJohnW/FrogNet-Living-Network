@@ -303,6 +303,26 @@ flowchart LR
 
 `harness/test_a_job_is_its_value.py` is its test: 13 checks, two of them with Brandon's offline provider workbench.
 
+## A job run across machines (0.37, 11 Dec 2026) [A_JOB_RUN_ACROSS_MACHINES_V1]
+
+`harness/job_run.py` exercises the job from several machines through the Role's RAM. Nothing in the RAM host was
+changed for it. Its coordination tuples are in service `ws.jobrun`, each written only by its owner:
+
+| tuple | bag | written by |
+|---|---|---|
+| `(ws.jobrun, can, <who>)` | `{"role": "holder" or "adapter", "build", "machine"}` | each holder and adapter; gone with its session |
+| `(ws.jobrun, go, <controller>)` | `{"run", "jobs", "holders": [...]}` or `{"end": true}` | the controller |
+| `(ws.jobrun, result.<run>, <who>)` | `{"jobs", "values", "wrong", "digest", "asked_s", "valued_s", "moved"}` | each holder |
+| `(ws.jobrun, ledger, <who>)` | `{"accepted", "tags", "submitted", "said"}` | each adapter |
+
+A holder holds a read on the go. For a run it asks each of the N jobs (identity `{"run": <run>, "n": k}`), then holds
+one read on `(jobmanager, value)` and takes each cell by its instance, the job's id. An adapter holds the standing
+read on `(worldshepherd, job)` and for each job it reads says what its provider shows under the tag. Its provider is
+a dictionary keyed on the tag that lives in the adapter's process, so it outlives a memory: a tag it has run is
+answered with that run. Each program keeps what it wrote outside the RAM and writes it again in a memory that
+replaces the one it was on (`Mine`). The controller's digest check compares, across holders, the provider id and the
+result hash of every job in id order.
+
 ## Not built
 
 1. SARA's events to ECHO as cells ECHO holds a read on.

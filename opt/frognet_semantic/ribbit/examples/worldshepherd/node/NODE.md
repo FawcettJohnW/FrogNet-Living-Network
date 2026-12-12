@@ -86,6 +86,34 @@ p99. `--store sql` runs Brandon's own `PostgresClaimStore` on the same memory. `
 A SARA of your own on a node: `W python your_program.py`, in which `RibbitClaimStore()` with no address finds the RAM
 and follows it when it moves.
 
+## A job run (0.37)
+
+On each node that is to ask jobs for their values, and leave it running:
+
+    /opt/frognet_semantic/ribbit/examples/worldshepherd/node/worldshepherd job-holder
+
+On each node that is to stand for a provider (one is enough), and leave it running:
+
+    /opt/frognet_semantic/ribbit/examples/worldshepherd/node/worldshepherd job-adapter
+
+On one node, the run. It prints who is there, each holder's result as it comes, and one JSON line with the verdict:
+
+    /opt/frognet_semantic/ribbit/examples/worldshepherd/node/worldshepherd jobs --jobs 10000
+
+Every holder asks every job of the run, so `--jobs 10000` with five holders is 50,000 asks for 10,000 values. The
+verdict is PASS when every holder has every value, all holders read the same values, the memory holds one value a job,
+and no provider ran a tag twice. `worldshepherd jobs-end` tells the holders and adapters to stop.
+`worldshepherd job-test` runs the job's own checks on this node alone.
+
+## What a claimant says when it is waiting (0.37)
+
+A claimant in a run that makes no progress for 60 s prints every one of its threads' stacks on its terminal by
+itself (a line `Timeout (0:01:00)!` and the stacks under it), and again each 60 s until it moves. Each wait that
+passes 30 s with nothing prints a `[WS-WAITING]` line that says which wait it is and what it waits for. Both are in
+its record file as `phase` and `waiting`. These were added after Seattle5's claimant, on 11 Dec 2026, held 784,683
+tickets of the race before, reached a new memory 71 s after the RAM host was changed, took part in the next race and
+never said what it won, with nothing on its terminal saying where it was.
+
 ## Which claimants a run is run with (0.27)
 
 A claimant is a candidate when its machine is up. Each node's fdf-app (r66 or later, from the platform installer)
