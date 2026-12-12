@@ -2,6 +2,10 @@
 
 11 to 12 December 2026. Tree: branch `worldshepherd-ribbit-20261124` at ac3bd7e (ribbit-platform 0.81, WorldShepherd 0.37).
 
+**Read `AUDIT-WORLDSHEPHERD-AGAINST-THE-MODEL-2026-12-11.md` first.** This pass audited the C++ under the memory as a lock-free
+library and did not audit against the model. F3's proposed fix (make the memory tolerate two writers of one cell) is
+withdrawn there: where two threads write one cell the owner is wrong. F1, F2 and F7 stand.
+
 ## What was audited
 
 Read line by line:
