@@ -55,11 +55,16 @@ What is checked, and what each check is evidence of:
   4  a POST with a body, and a large answer, each compared by SHA-256.
   5  a port that is not trapped (8081): reported, not judged. Today it is plain routing: the origin sees the far
      host's own address.
+  6  [AN_ATTACHED_SUBNET_V1] a device on the first site's LAN at .35 with 192.143.133.0/24 below it (John's example),
+     three ways: routing with a resolver of its own, routing with a resolver that hands what it does not know to
+     the node, and hiding its subnet (NAT). The node runs real dnsmasq (DHCP and names) and the device runs its
+     own. The node's tool, core/attached_subnet.py, is run on the node: what it says of the device and of the
+     LAN's ordinary hosts, the route it makes, and whether the hosts below are then reached.
 
 A check that fails is printed with what was seen. Nothing is retried and nothing is excused.
 
 Needs what wire_between_machines_tier needs (root, network namespaces, php, socat, MariaDB, the simulator's
-DB_CONFIG) and iptables.
+DB_CONFIG), iptables, dnsmasq and udhcpc.
 
   python3 simulation/brownfield_insertion_tier.py [--topology topo_pair] [--transport tcp] [--hosts 2] [--keep]
 """
@@ -241,8 +246,207 @@ def tear_down(hosts):
         if dev.startswith(("fnbv", "fnbl")):
             sh(["ip", "link", "del", dev])
     for ns in sh(["ip", "netns", "list"]).stdout.split():
-        if ns.startswith("fnbh"):
+        if ns.startswith(("fnbh", "fnbr")):
+            pids = sh(["ip", "netns", "pids", ns]).stdout.split()
+            if pids:
+                sh(["kill", "-9"] + pids)
             sh(["ip", "netns", "del", ns])
+            shutil.rmtree("/etc/netns/%s" % ns, ignore_errors=True)
+
+
+# ------------------------------------------------------------------------- a subnet behind a device on the node's LAN
+ROUTER_AT, BEHIND = 35, "192.143.133"                      # John's example: the device at .35, 192.143.133.0/24 below it
+ROUTER_MAC = "02:00:00:00:35:01"
+UDHCPC = """#!/bin/sh
+# what a DHCP client does with its lease: its address, its default route, its resolver
+case "$1" in
+  bound|renew)
+    ip addr flush dev "$interface"
+    ip addr add "$ip/${mask:-24}" dev "$interface"
+    [ -n "$router" ] && ip route replace default via "${router%% *}" dev "$interface"
+    : > /etc/resolv.conf
+    for d in $dns; do echo "nameserver $d" >> /etc/resolv.conf; done
+    [ -n "$domain" ] && echo "search $domain" >> /etc/resolv.conf
+    ;;
+esac
+exit 0
+"""
+
+
+def ns_exec(ns, argv, **kw):
+    return subprocess.run(["ip", "netns", "exec", ns] + argv, capture_output=True, text=True, **kw)
+
+
+def new_ns(ns):
+    """A namespace with its own hosts file and resolv.conf (ip netns exec puts /etc/netns/<ns>/* over /etc)."""
+    os.makedirs("/etc/netns/%s" % ns, exist_ok=True)
+    open("/etc/netns/%s/hosts" % ns, "w").write("127.0.0.1 localhost\n")
+    open("/etc/netns/%s/resolv.conf" % ns, "w").write("")
+    sh(["ip", "netns", "add", ns], check=True)
+    ns_exec(ns, ["ip", "link", "set", "lo", "up"])
+
+
+def lease(ns, dev, script, name):
+    r = ns_exec(ns, ["udhcpc", "-i", dev, "-n", "-q", "-f", "-t", "8", "-T", "1", "-s", script, "-x", "hostname:" + name])
+    if r.returncode != 0:
+        raise RuntimeError("%s got no DHCP lease on %s: %s" % (ns, dev, (r.stderr or r.stdout).strip()[-300:]))
+    return ns_exec(ns, ["ip", "-4", "-o", "addr", "show", "dev", dev]).stdout.split("inet ")[1].split("/")[0]
+
+
+def node_dnsmasq(node, tmp):
+    """The node's own dnsmasq on its LAN, with the options a node's has (usr/local/bin/setup_lillypad_v4.bash): its
+    domain, expand-hosts, its DHCP range, itself as the router and the resolver. It reads the node's hosts file, as a
+    node's does. The device of John's example is given .35 by its hardware address."""
+    lan, pre = node.ifaces[0][0], node.ip.rsplit(".", 1)[0]
+    d = os.path.join(tmp, node.name + "-dnsmasq.d")
+    os.makedirs(d, exist_ok=True)
+    conf = os.path.join(tmp, node.name + "-dnsmasq.conf")
+    open(conf, "w").write("\n".join([
+        "interface=%s" % lan, "bind-interfaces", "no-resolv", "user=root", "pid-file=",
+        "domain=%s" % node.name, "local=/%s/" % node.name, "expand-hosts",
+        "dhcp-range=%s.100,%s.200,24h" % (pre, pre), "dhcp-option=option:router,%s" % node.ip, "dhcp-option=option:dns-server,%s" % node.ip,
+        "dhcp-host=%s,%s.%d" % (ROUTER_MAC, pre, ROUTER_AT), "dhcp-leasefile=%s" % os.path.join(tmp, node.name + ".leases"), "conf-dir=%s" % d]) + "\n")
+    log = open(os.path.join(tmp, node.name + "-dnsmasq.log"), "a")
+    return node.run(["dnsmasq", "-k", "--conf-file=" + conf], stdout=log, stderr=subprocess.STDOUT), d
+
+
+def router_site(node, mode, dns, tmp):
+    """The device at .35 on the node's LAN and the subnet below it, as ordinary equipment: a Linux router that takes
+    its address from the node's DHCP, runs dnsmasq for its own subnet (DHCP, and the names of its hosts), and either
+    routes (`routed`) or hides its subnet behind its own address and takes nothing new from above (`nat`). `dns`:
+    `own` (it answers what it knows and nothing else) or `upstream` (what it does not know it asks the node)."""
+    script = os.path.join(tmp, "udhcpc.sh")
+    open(script, "w").write(UDHCPC); os.chmod(script, 0o755)
+    r = "fnbr0"
+    new_ns(r)
+    sh(["ip", "link", "add", "fnbv_rw", "type", "veth", "peer", "name", "wan", "netns", r], check=True)
+    sh(["ip", "link", "set", "fnbv_rw", "master", lan_of(node)], check=True)
+    sh(["ip", "link", "set", "fnbv_rw", "up"], check=True)
+    sh(["ip", "link", "add", "fnblr", "type", "bridge"], check=True)
+    sh(["ip", "link", "set", "fnblr", "up"], check=True)
+    sh(["ip", "link", "add", "fnbv_rl", "type", "veth", "peer", "name", "lan", "netns", r], check=True)
+    sh(["ip", "link", "set", "fnbv_rl", "master", "fnblr"], check=True)
+    sh(["ip", "link", "set", "fnbv_rl", "up"], check=True)
+    for c in (["ip", "link", "set", "wan", "address", ROUTER_MAC], ["ip", "link", "set", "wan", "up"],
+              ["ip", "addr", "add", BEHIND + ".1/24", "dev", "lan"], ["ip", "link", "set", "lan", "up"], ["sysctl", "-qw", "net.ipv4.ip_forward=1"]):
+        x = ns_exec(r, c)
+        if x.returncode != 0:
+            raise RuntimeError("%s on the router: %s" % (" ".join(c), x.stderr.strip()))
+    wan_ip = lease(r, "wan", script, "plant-gw")
+    if mode == "nat":
+        for rule in (["-t", "nat", "-A", "POSTROUTING", "-o", "wan", "-j", "MASQUERADE"],
+                     ["-A", "INPUT", "-i", "wan", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+                     ["-A", "INPUT", "-i", "wan", "-p", "icmp", "-j", "ACCEPT"], ["-A", "INPUT", "-i", "wan", "-j", "DROP"],
+                     ["-A", "FORWARD", "-i", "wan", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+                     ["-A", "FORWARD", "-i", "wan", "-j", "DROP"]):
+            x = ns_exec(r, ["iptables"] + rule)
+            if x.returncode != 0:
+                raise RuntimeError("iptables %s on the router: %s" % (" ".join(rule), x.stderr.strip()))
+    conf = os.path.join(tmp, "router-dnsmasq.conf")
+    open(conf, "w").write("\n".join([
+        "interface=lan", "interface=wan", "no-dhcp-interface=wan", "bind-interfaces", "no-resolv", "user=root", "pid-file=",
+        "domain=plant.example", "local=/plant.example/", "expand-hosts",
+        "dhcp-range=%s.100,%s.150,24h" % (BEHIND, BEHIND), "dhcp-option=option:router,%s.1" % BEHIND, "dhcp-option=option:dns-server,%s.1" % BEHIND,
+        "dhcp-leasefile=%s" % os.path.join(tmp, "router.leases")] + (["server=%s" % node.ip] if dns == "upstream" else [])) + "\n")
+    subprocess.Popen(["ip", "netns", "exec", r, "dnsmasq", "-k", "--conf-file=" + conf],
+                     stdout=open(os.path.join(tmp, "router-dnsmasq.log"), "a"), stderr=subprocess.STDOUT)
+    time.sleep(0.5)
+    behind = []
+    for k in range(2):
+        ns, name = "fnbh9_%d" % k, "plc%d" % (k + 1)
+        new_ns(ns)
+        sh(["ip", "link", "add", "fnbv_b%d" % k, "type", "veth", "peer", "name", "eth0", "netns", ns], check=True)
+        sh(["ip", "link", "set", "fnbv_b%d" % k, "master", "fnblr"], check=True)
+        sh(["ip", "link", "set", "fnbv_b%d" % k, "up"], check=True)
+        ns_exec(ns, ["ip", "link", "set", "eth0", "up"])
+        ip = lease(ns, "eth0", script, name)
+        subprocess.Popen(["ip", "netns", "exec", ns, PY, os.path.abspath(__file__), "--origin", name, "80"],
+                         stdout=open(os.path.join(tmp, name + ".origin.log"), "w"), stderr=subprocess.STDOUT)
+        behind.append({"ns": ns, "name": name, "ip": ip})
+    return {"ns": r, "wan_ip": wan_ip, "behind": behind}
+
+
+def router_gone(node):
+    for ns in ["fnbr0", "fnbh9_0", "fnbh9_1"]:
+        pids = sh(["ip", "netns", "pids", ns]).stdout.split()
+        if pids:
+            sh(["kill", "-9"] + pids)
+        sh(["ip", "netns", "del", ns])
+        shutil.rmtree("/etc/netns/%s" % ns, ignore_errors=True)
+    for dev in ("fnbv_rw", "fnbv_rl", "fnbv_b0", "fnbv_b1", "fnblr"):
+        sh(["ip", "link", "del", dev])
+    node.exec(["ip", "route", "del", BEHIND + ".0/24"])
+    node.exec(["ip", "neigh", "flush", "dev", node.ifaces[0][0]])
+
+
+def router_shape(W, node, lan_hosts, far_host, tmp, check, note):
+    """[AN_ATTACHED_SUBNET_V1] John, 12 Dec 2026: a device on the node's LAN at .35 with a subnet below it. The node's own
+    tool (core/attached_subnet.py) is run on the node; what it says and what it did are checked against what is
+    there."""
+    lan = node.ifaces[0][0]
+    _dm, dm_dir = node_dnsmasq(node, tmp)
+    time.sleep(0.5)
+    for mode, dns in (("routed", "own"), ("routed", "upstream"), ("nat", "upstream")):
+        tag = "a %s device whose resolver is %s" % (mode, "its own" if dns == "own" else "handed what it does not know to the node")
+        site = router_site(node, mode, dns, tmp)
+        try:
+            b0, b1 = site["behind"]
+            names = ns_exec(b0["ns"], ["getent", "hosts", b1["name"] + ".plant.example"]).stdout.split()[:1]
+            check(site["wan_ip"] == "%s.%d" % (node.ip.rsplit(".", 1)[0], ROUTER_AT) and all(b["ip"].startswith(BEHIND + ".1") for b in site["behind"]) and names == [b1["ip"]],
+                  "%s: the node's DHCP gave it %s; its own DHCP gave its hosts %s; %s resolves %s.plant.example through it as %s" % (
+                      tag, site["wan_ip"], ", ".join("%s %s" % (b["name"], b["ip"]) for b in site["behind"]), b0["name"], b1["name"], names))
+            for h in lan_hosts:                              # the LAN's hosts are heard from, as on any LAN in use
+                h.exec(["ping", "-c", "1", "-W", "1", node.ip])
+            before = node.exec(["ping", "-c", "1", "-W", "1", b0["ip"]]).returncode != 0
+            talk = [subprocess.Popen(["ip", "netns", "exec", b["ns"], "ping", "-c", "16", "-i", "0.4", "-W", "1", node.ip],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for b in site["behind"]]
+            r = node.exec([PY, "-m", "core.attached_subnet", lan, "--listen", "4", "--apply", "--dnsmasq-dir", dm_dir], env=dict(node.env, PYTHONPATH=W.SEM))
+            for t in talk:
+                t.wait()
+            said = {}
+            for l in r.stdout.splitlines():
+                if l.startswith("{"):
+                    d = json.loads(l); said[d["device"]] = d
+            dev = said.get(site["wan_ip"], {})
+            others = [said.get(h.ip, {}) for h in lan_hosts]
+            plain = all(o and not o["resolver"] and not o["subnets"] for o in others)
+            conf = open(os.path.join(dm_dir, "attached_subnets.conf")).read()
+            want_net = BEHIND + ".0/24"
+            if mode == "routed":
+                route = node.exec(["ip", "route", "get", b0["ip"]]).stdout.split("\n")[0].strip()
+                check(before and dev.get("resolver") and dev.get("dns") == ("its own" if dns == "own" else "the FrogNet") and dev.get("subnets") == [want_net]
+                      and dev.get("applied") == ["done"] and plain and ("via %s dev %s" % (site["wan_ip"], lan)) in route
+                      and ("server=/133.143.192.in-addr.arpa/" in conf) == (dns == "own") and ("dhcp-option=121,%s,%s" % (want_net, site["wan_ip"])) in conf,
+                      "%s: before, the node had no way to %s (%s). The node's tool said of %s: resolver %s, its names resolved by %s, subnets %s (%s), "
+                      "and ran: %s -> %s. Of the LAN's ordinary hosts it said: %s. The node's route to %s now: %s. dnsmasq lines: %s" % (
+                          tag, b0["ip"], before, site["wan_ip"], dev.get("resolver"), dev.get("dns"), dev.get("subnets"), dev.get("prefix"),
+                          dev.get("routes"), dev.get("applied"), "; ".join("%s: %s" % (o.get("device"), o.get("said")) for o in others), b0["ip"], route,
+                          [l for l in conf.splitlines() if not l.startswith("#")]))
+                ping = node.exec(["ping", "-c", "2", "-i", "0.3", "-W", "2", b0["ip"]]).returncode == 0
+                got = node.exec([PY, os.path.abspath(__file__), "--client", "http://%s:80/hello" % b0["ip"], "GET", "0"]).stdout.strip().splitlines()
+                j = json.loads(got[-1]) if got else {}
+                lanping = lan_hosts[0].exec(["ping", "-c", "2", "-i", "0.3", "-W", "2", b1["ip"]]).returncode == 0
+                far = far_host.exec(["ping", "-c", "2", "-i", "0.3", "-W", "1", b0["ip"]]).returncode == 0
+                note("%s: a host on the OTHER node's subnet, %s, %s %s. The other nodes are told of a node's own /24 and of nothing below it: "
+                     "that is discovery's, and nothing here changes it" % (tag, far_host.name, "reaches" if far else "does not reach", b0["ip"]))
+                check(ping and j.get("status") == 200 and (j.get("json") or {}).get("host") == b0["name"] and lanping,
+                      "%s: with the route, the node reaches %s by ping (%s) and its port 80 (status %s, answered by %s, which saw %s); "
+                      "an ordinary host on the node's LAN, %s, reaches %s through the node (%s)" % (
+                          tag, b0["ip"], ping, j.get("status"), (j.get("json") or {}).get("host"), (j.get("json") or {}).get("saw_peer") or j.get("error"),
+                          lan_hosts[0].name, b1["ip"], lanping))
+            else:
+                out = ns_exec(b0["ns"], [PY, os.path.abspath(__file__), "--client", "http://%s:80/hello" % lan_hosts[0].ip, "GET", "0"]).stdout.strip().splitlines()
+                j = json.loads(out[-1]) if out else {}
+                saw = (j.get("json") or {}).get("saw_peer")
+                check(before and dev and not dev.get("subnets") and not dev.get("routes") and plain and saw == site["wan_ip"]
+                      and node.exec(["ping", "-c", "1", "-W", "1", b0["ip"]]).returncode != 0,
+                      "%s: the node's tool said of %s: resolver %s, subnets %s: %s. No route was made and the node does not reach %s. Its hosts reach "
+                      "out: %s asked port 80 of %s, which saw the request come from %s (the device itself)" % (
+                          tag, site["wan_ip"], dev.get("resolver"), dev.get("subnets"), dev.get("said"), b0["ip"], b0["name"], lan_hosts[0].name, saw or j.get("error")))
+            if not said:
+                note("the node's tool said nothing: %s" % (r.stderr or r.stdout).strip()[-400:])
+        finally:
+            router_gone(node)
 
 
 def main():
@@ -260,6 +464,8 @@ def main():
     ap.add_argument("--sites", default="", help="the two nodes whose served subnets are the sites, as A,B (default: the first and the last)")
     ap.add_argument("--transport", default="tcp", help="every node's transport setting, as wire_between_machines_tier takes it")
     ap.add_argument("--hosts", type=int, default=2, help="ordinary hosts on each subnet")
+    ap.add_argument("--router", default="yes", choices=["yes", "no"],
+                    help="also the device at .35 on the first site's LAN with a subnet below it (routed and NAT), and the node's tool for it")
     ap.add_argument("--keep", action="store_true", help="leave the namespaces and their files up at the end")
     a = ap.parse_args()
     ok, said = True, []
@@ -272,7 +478,7 @@ def main():
     def note(msg):
         print("  [NOTE] %s" % msg, flush=True)
 
-    need = W.missing() + ([] if shutil.which("iptables") else ["iptables"])
+    need = W.missing() + [t for t in ("iptables", "dnsmasq", "udhcpc") if not shutil.which(t)]
     if need:
         print("RESULT FAIL: this tier needs " + "; ".join(need))
         return 1
@@ -375,6 +581,10 @@ def main():
             OPEN_PORT, h.name, o.name, r.get("status"), j.get("saw_peer") or r.get("error"),
             "the far host itself: plain routing through the nodes, not the FrogNet's wire" if j.get("saw_peer") == h.ip else
             "its own node: carried by the FrogNet" if j.get("saw_peer") == o.node.ip else "neither the far host nor its own node"))
+
+        # ---- 6. a device on the node's LAN with a subnet below it
+        if a.router == "yes":
+            router_shape(W, sites[0], per_site[0], per_site[1][0], tmp, check, note)
     finally:
         if a.keep:
             print("kept: %s; node namespaces %s; host namespaces %s" % (tmp, ", ".join(m.ns for m in machines), ", ".join(h.ns for h in hosts)))

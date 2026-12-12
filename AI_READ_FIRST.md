@@ -1640,3 +1640,18 @@ memory's address is two fields of the Role's setting ([THE_MEMORY_MOVES_V1]; `sr
 `opt/frognet_semantic/ribbit/examples/communicator/docs/CHANNEL-DESIGN-AND-IMPLEMENTATION.md` first; the phone's part
 is `opt/fdf/src/frognet-android/docs/COMMUNICATOR-ANDROID-r6.md`. The Android APK was not built or run for this.
 
+
+
+## Brownfield: ordinary subnets behind a node (started 12 Dec 2026)
+
+- `opt/frognet_semantic/simulation/brownfield_insertion_tier.py` is the run: two ordinary TCP subnets, each behind a
+  node, on a real kernel. Its docstring and the simulator's `AI_README.md` say what it builds, what each check is
+  evidence of, and what the first runs showed. Read both before touching it.
+- As of 12 Dec 2026 a node traps its LAN's port-80 traffic to 10.x and cannot deliver it to an ordinary host on
+  another node's subnet: the proxy dials the destination's own port 9009. That is open, and John has not yet said
+  how it is to be built. Do not run a daemon on an ordinary host to make it pass.
+- `opt/frognet_semantic/core/attached_subnet.py` ([AN_ATTACHED_SUBNET_V1]) tells what is behind a device on a node's
+  LAN: whether it is a resolver, whose names it serves, and the networks seen arriving from it, and it makes
+  `ip route replace <subnet> via <device> dev <LAN>`. John's rule: the device attached to the FrogNet is the egress
+  device of its subnet, so it is a resolver; if its resolver depends on the node, the whole subnet resolves through
+  the FrogNet. Nothing on a node calls this tool yet.

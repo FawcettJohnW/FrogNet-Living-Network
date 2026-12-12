@@ -188,3 +188,18 @@ FrogNet." "For now, we will just trap the port 80 traffic, but I will want to ex
   DESTINATION's own port 9009 (`proxy/proxy_main.py`: "next hop is the destination identity"), and an ordinary host
   has no daemon. The tier is not in `run_all.py` until that is decided and built. Do not make the tier pass by
   running a daemon on a host: a host with a daemon is a FrogNet node, and the tier's subject is hosts that are not.
+
+- **`--router yes` (the default): a device on the first site's LAN with a subnet below it** ([AN_ATTACHED_SUBNET_V1]; John,
+  12 Dec 2026: "ip r r 192.143.133.0/24 dev eth0 via 10.101.101.35 is the right thing. Is there some way to tell what,
+  if any, DNS or subnet is on an attached device?" and "The device attached to the FrogNet must be the egress
+  device, which means that it must be a resolver. If it was depending on the upstream for that, then the whole thing
+  goes FrogNet."). The node runs real dnsmasq with a node's options; the device takes .35 from it by DHCP (udhcpc),
+  runs its own dnsmasq for 192.143.133.0/24, and its two hosts take leases from IT. Three ways: routed with its own
+  resolver, routed with a resolver that forwards to the node, and NAT. The node's tool, `core/attached_subnet.py`,
+  is run on the node. Run of 12 Dec 2026: 8 of 8 of these checks pass. Routed: the tool finds the resolver, says
+  whose names it serves, learns 192.143.133.0/24 from packets arriving from the device's hardware address, runs the
+  route, and the node and the LAN's hosts then reach the hosts below. NAT: the device answers no DNS from above and
+  shows no subnet; the tool calls it an ordinary host and makes no route.
+- Measured in that run and not judged: a host on the OTHER node's subnet does not reach the subnet below the device.
+  The other nodes are told of a node's own /24 only. Carrying an attached subnet to them is discovery's work and is
+  not done here. `core/attached_subnet.py` is not called by the node's merge or by its DHCP hook yet: the tier calls it.
