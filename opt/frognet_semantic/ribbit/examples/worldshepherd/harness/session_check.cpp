@@ -58,8 +58,12 @@ int main(int argc, char** argv) {
         else other.fetch_add(1); });
     for (auto& t : th) t.join();
     int once = 0, twice = 0, never = 0; for (auto& w : won) { int x = w.load(); if (x == 1) ++once; else if (x > 1) ++twice; else ++never; }
-    char* err = nullptr; char* cells = kr_read(issuer, "worldshepherd", ("won.issuer-" + run).c_str(), "", -1, 0.0, &err);
-    long says = 0; if (cells) { for (const char* p = cells; (p = strstr(p, "\"won\":\"c")); ++p) ++says; kr_free(cells); }
+    // The cells that name a winner: (ticketmanager, <winner>, <ticket>), written by the ticket when it is won, each saying
+    // its issuer. (Until 11 Dec 2026 this read (worldshepherd, won.<issuer>), a family the ticket has not written since
+    // the ticket manager of 2 Dec, so the count was 0 and the check failed on correct claims.)
+    char* err = nullptr; char* cells = kr_read(issuer, "ticketmanager", "", "", -1, 0.0, &err);
+    const std::string mine = "\"by\":\"issuer-" + run + "\"";
+    long says = 0; if (cells) { for (const char* p = cells; (p = strstr(p, mine.c_str())); ++p) ++says; kr_free(cells); }
     for (void* h : hs) kr_close(h);
     kr_close(issuer);
     const bool ok = once == N && !twice && !never && !other.load() && says >= N;
