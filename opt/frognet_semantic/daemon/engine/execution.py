@@ -356,6 +356,15 @@ class ExecutionEngine:
         # Rebuild HTTP request
         try:
             path = req_tpl.build_url(url_vals)
+            if not dest.is_local:
+                # [THE_FRAME_SAYS_THE_REMOTE_V1] a template's key carries marks of its own (__dyn, __body: which values are
+                # sent and the body's shape). This node's own api.php ignores them. An ordinary host is sent the
+                # request its client made: the marks are taken out. (Found by simulation/brownfield_insertion_tier.py,
+                # 12 Dec 2026: a host was asked for /status?__dyn=unit&unit=1.)
+                from urllib.parse import parse_qsl as _pq, urlencode as _ue
+                _p, _sep, _q = path.partition("?")
+                _kept = [(k, v) for k, v in _pq(_q, keep_blank_values=True) if k not in ("__dyn", "__body")]
+                path = _p + ("?" + _ue(_kept) if _kept else "")
             body_text = req_tpl.rebuild_body(json_vals)
             add_hdrs = req_tpl.build_headers(body_text)
 

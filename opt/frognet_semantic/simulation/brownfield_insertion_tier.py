@@ -578,6 +578,21 @@ def main():
                   BLOB, h.name, o.name, r.get("status"), r.get("bytes"), r.get("sha256") == want,
                   "" if r.get("status") == 200 else "; said: %s" % (r.get("error") or "")[:240]))
 
+        # ---- 4b. the shape is learned at both ends: one way only, a path no other check uses
+        h, o = across[0]
+        def lines(m, what):
+            return sum(1 for l in open(m.proxy_log, errors="replace") if what in l)
+        miss0, full0 = lines(h.node, "TEMPLATE MISMATCH: signaling"), lines(h.node, "REQ_FULL to %s" % o.node.ip)
+        got = [h.ask(x.ip, path="/status?unit=%d" % k) for k, x in enumerate([o, o, o, per_site[1][1], o])]
+        right = all(r.get("status") == 200 and (r.get("json") or {}).get("host") == x.name and (r.get("json") or {}).get("path") == "/status?unit=%d" % k
+                    for k, (r, x) in enumerate(zip(got, [o, o, o, per_site[1][1], o])))
+        miss, full = lines(h.node, "TEMPLATE MISMATCH: signaling") - miss0, lines(h.node, "REQ_FULL to %s" % o.node.ip) - full0
+        check(right and miss == 0 and full >= 4,
+              "the shape of a request is learned at both ends: five requests of one shape with five values, %s -> two hosts behind %s, each answered by the "
+              "right host with its own value (%s); after the first, %d crossed as the template's values (REQ_FULL) and %d were refused for want of the "
+              "template%s" % (h.name, o.node.name, right, full, miss, "" if right else "; the answers: %s" % [
+                  (r.get("status"), (r.get("json") or {}).get("host"), (r.get("json") or {}).get("path"), (r.get("error") or "")[:160]) for r in got]))
+
         # ---- 5. any other port: no Role names it, so it crosses as port 80 does, and the far node sends it to the
         #         Remote IP and Remote Port the frame carried
         for h, o in across:

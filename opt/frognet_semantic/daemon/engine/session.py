@@ -1600,6 +1600,23 @@ class EngineSession:
             resp_body_bytes = f"upstream error: {e!r}".encode("utf-8")
             resp_headers = {"Content-Type": "text/plain"}
 
+        # [BOTH_ENDS_LEARN_A_REMOTES_TEMPLATE_V1] (John Fawcett, 12 Dec 2026: "what I should see is a port 80 FrogNet machine
+        # that learns the shape of everything going through its hosts and templates it"; "It gets semantically
+        # compressed as it passes through the FrogNet and is fully expanded on the subnet.") The near node's proxy
+        # learns a template from this exchange. So does this node, from the same request and the same answer, with
+        # the same code: the next request of this shape arrives as the template's values, and this node can open it.
+        # Until this, only the near node had the template (simulation/brownfield_insertion_tier.py, 12 Dec 2026: each
+        # templated request for a host was answered "no templates for opcode" and sent again whole).
+        if remote_ip and status == 200:
+            try:
+                from proxy.templates import canonical_semantic_key, learn_templates_from_real, get_template_store
+                _body_bytes = (body or "").encode("utf-8", "replace")
+                learn_templates_from_real(method=method, semantic_path=canonical_semantic_key(method, path, _body_bytes), req_headers=headers,
+                                          req_body=_body_bytes, upstream={"status": status, "body": resp_body_bytes, "headers": resp_headers},
+                                          store=get_template_store(), raw_path=path)
+            except Exception as e:
+                print(f"[BOTH_ENDS_LEARN_A_REMOTES_TEMPLATE_V1] the template of {method} {path} for {remote_ip}:{port} was not learned here: {e!r}", flush=True)
+
         new_raw_hash = hashlib.sha256(resp_body_bytes).digest()
         sid = compute_same_id(req_hash, new_raw_hash)
         headers_bytes = _serialize_headers(resp_headers if isinstance(resp_headers, dict) else {})
