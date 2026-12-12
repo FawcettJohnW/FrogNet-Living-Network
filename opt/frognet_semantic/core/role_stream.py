@@ -56,8 +56,18 @@ On the wire, inside the frame: MARK, one byte of kind, eight bytes naming the pr
   OPEN   {"port": the port dialed, "from": "ip:port" of the program's end, "to": the address dialed}
   DATA   the bytes
   CLOSE  why, in words
+  LEARN  [WHAT_COMES_IN_OVER_A_SOCKET_IS_CRACKED_V1] a piece of a shape the far end has not been sent: the template's
+         number, its form (json, xml, binary), its parts, and this piece's values. The far end keeps the template
+         under the number and rebuilds the piece (core/crack.py).
+  VALS   a piece of a shape the far end has: the template's number and this piece's values (json, xml), or the runs
+         where it differs from the template (binary). The far end rebuilds the piece.
+  A piece that fills the read is a slice of something longer, not a message: it goes as DATA. Templates are kept
+  for the framed connection, by each end for what it sends, and are used by every program connection it carries:
+  messages on one framed connection for one Role arrive in the order they were handed to it, so a template is
+  there before the first values that name it.
 """
 import glob
+import itertools
 import json
 import os
 import queue
@@ -67,9 +77,13 @@ import sys
 import threading
 from typing import Dict, Optional, Tuple
 
-BUILD = "role-stream-v6-20261212a"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) if os.path.dirname(os.path.dirname(os.path.abspath(__file__))) not in sys.path else None
+from core import crack as _crack
+
+BUILD = "role-stream-v7-20261212b"
 MARK = b"ROLESTRM\x01"
-OPEN, DATA, CLOSE = 1, 2, 3
+OPEN, DATA, CLOSE, LEARN, VALS = 1, 2, 3, 4, 5
+TEMPLATE_BYTES = 8 * 1024 * 1024                   # of templates one end has sent on one framed connection; past it a new shape goes whole
 PIECE = 32 * 1024
 IN_FLIGHT = 64
 ROLES_DIR = os.environ.get("FROGNET_ROLES_DIR") or "/etc/frognet/roles.d"
@@ -206,8 +220,9 @@ def divert(lan_ifaces=()) -> list:
 
 # ---------------------------------------------------------------- one program connection, at either end
 class _Conn:
-    def __init__(self, cid: bytes, role: str, sock: socket.socket, send, what: str):
-        self.cid, self.role, self.sock, self.send, self.what = cid, role, sock, send, what
+    def __init__(self, cid: bytes, role: str, sock: socket.socket, send, what: str, link=None, port: int = 0):
+        self.cid, self.role, self.sock, self.send, self.what, self.link, self.port = cid, role, sock, send, what, link, port
+        self.n_wire, self.forms = 0, {}               # what this end put on the wire for it, and as what
         self.out = queue.Queue()                      # what the far end sent, for this end's socket, in order
         self.closed = threading.Event()
         self.flight = threading.Semaphore(IN_FLIGHT)
@@ -240,7 +255,13 @@ class _Conn:
                     break
                 self.n_in += len(piece)
                 self.flight.acquire()                 # this Role's own bound for this far machine's connection
-                self.send(DATA, self.cid, piece, self.flight.release)
+                kind, body, form, then = _shaped(self.link, self.port, piece)
+                self.send(kind, self.cid, body, self.flight.release)
+                if then:
+                    then()                            # the template is the far end's from here: after it was handed to the wire
+                self.n_wire += len(body)
+                self.forms[form] = self.forms.get(form, 0) + 1
+                _count(self.port, form, len(piece), len(body))
         except OSError as e:
             why = "this end's socket ended (%s)" % e
         except ConnectionError as e:
@@ -258,7 +279,8 @@ class _Conn:
             except ConnectionError:
                 pass
         self.out.put(None)
-        say("%s: %s: ended (%s); %d bytes this way, %d that way" % (self.role, self.what, why, self.n_in, self.n_out))
+        say("%s: %s: ended (%s); %d bytes this way, %d that way; this way went on the wire as %d bytes (%s)"
+            % (self.role, self.what, why, self.n_in, self.n_out, self.n_wire, ", ".join("%d %s" % (n, f) for f, n in sorted(self.forms.items())) or "nothing"))
 
 
 _lock = threading.Lock()
@@ -288,6 +310,71 @@ def link_ended(link, why: str) -> None:
             c.end("the framed connection to the other machine ended: %s" % why, tell=False)
 
 
+# ---------------------------------------------------------------- [WHAT_COMES_IN_OVER_A_SOCKET_IS_CRACKED_V1]
+_ports: Dict[int, dict] = {}                          # this process: port -> what it has carried, for the site's Admin
+
+
+def _count(port: int, form: str, read: int, wire: int) -> None:
+    p = _ports.setdefault(port, {"pieces": 0, "read": 0, "wire": 0, "forms": {}})
+    p["pieces"] += 1
+    p["read"] += read
+    p["wire"] += wire
+    p["forms"][form] = p["forms"].get(form, 0) + 1
+
+
+def ports_seen() -> dict:
+    """{port: {"pieces", "read", "wire", "forms"}}: what this process has put on the wire, by the port it was for"""
+    return {k: dict(v, forms=dict(v["forms"])) for k, v in list(_ports.items())}
+
+
+def _shaped(link, port: int, piece: bytes):
+    """A piece as it goes on the wire: (the kind, the body, what it went as, what to do once it is handed over)."""
+    if link is None or len(piece) >= PIECE:
+        return DATA, piece, "whole (part of something longer)" if link is not None else "whole", None
+    sent = link.__dict__.setdefault("_rs_sent", {})
+    form, parts, values = _crack.crack(piece)
+    fill = _crack.MODE[form] == _crack.FILL
+    key = (port, form, tuple(parts)) if fill else (port, form, len(piece))
+    have = sent.get(key)
+    if have is not None:
+        if fill:
+            return VALS, _crack.put_n(have[0]) + _crack.put_list(values), _crack.NAME[form] + " values", None
+        the_runs = _crack.runs(have[1], piece)
+        if the_runs is None:
+            return DATA, piece, "whole (binary, unlike its template)", None
+        return VALS, _crack.put_n(have[0]) + the_runs, "binary runs", None
+    size = sum(len(x) for x in parts)
+    if link.__dict__.get("_rs_sent_bytes", 0) + size > TEMPLATE_BYTES:
+        if not link.__dict__.get("_rs_said_full"):
+            link._rs_said_full = True
+            say("the templates sent on the framed connection to %s have reached %d bytes: a shape it has not been sent goes whole from here" % (link.far[0], TEMPLATE_BYTES))
+        return DATA, piece, "whole (no room for its template)", None
+    number = next(link.__dict__.setdefault("_rs_numbers", itertools.count(1)))
+
+    def then():
+        link._rs_sent_bytes = link.__dict__.get("_rs_sent_bytes", 0) + size
+        sent[key] = (number, piece if not fill else None)
+    return LEARN, _crack.put_n(number) + bytes([form]) + _crack.put_list(parts) + _crack.put_list(values), _crack.NAME[form] + " template", then
+
+
+def _rebuilt(link, kind: int, body: bytes) -> bytes:
+    """The piece a LEARN or a VALS stands for."""
+    got = link.__dict__.setdefault("_rs_got", {})
+    number, at = _crack.get_n(body, 0)
+    if kind == LEARN:
+        form = body[at]
+        parts, at = _crack.get_list(body, at + 1)
+        values, at = _crack.get_list(body, at)
+        got[number] = (form, parts)
+        return _crack.fill(parts, values) if _crack.MODE[form] == _crack.FILL else parts[0]
+    have = got.get(number)
+    if have is None:
+        raise ValueError("values for template %d, which this end was not sent" % number)
+    if _crack.MODE[have[0]] == _crack.FILL:
+        return _crack.fill(have[1], _crack.get_list(body, at)[0])
+    return _crack.over(have[1][0], body[at:])
+
+
 def _unit(kind: int, cid: bytes, payload: bytes) -> bytes:
     return MARK + bytes([kind]) + cid + payload
 
@@ -303,6 +390,13 @@ def arrived(link, role: str, stream: int, payload: bytes, server: bool) -> None:
         c = _conns.get((id(link), cid))
     if c is None:
         return                                        # ended here already: what was still on the wire for it is dropped
+    if kind in (LEARN, VALS):
+        try:
+            body, kind = _rebuilt(link, kind, body), DATA
+        except Exception as e:
+            say("%s: %s: what arrived could not be rebuilt (%s: %s)" % (c.role, c.what, type(e).__name__, e))
+            c.end("what arrived from the other end could not be rebuilt (%s)" % e, tell=True)
+            return
     if kind == DATA:
         c.n_out += len(body)                          # counted as it arrives: the ending line is said before the writer is done
         c.out.put(body)
@@ -345,7 +439,7 @@ def _open_far(link, role: str, stream: int, cid: bytes, body: bytes) -> None:
         say("%s: a connection from %s for %s was NOT handed on: %s" % (role, link.far[0], body[:120].decode("utf-8", "replace"), e))
         back(CLOSE, cid, ("the far machine did not hand it on: %s" % e).encode("utf-8", "replace")[:400], None)
         return
-    c = _Conn(cid, role, s, back, "from %s (%s) to %s:%d" % (link.far[0], ask.get("from"), to, port))
+    c = _Conn(cid, role, s, back, "from %s (%s) to %s:%d" % (link.far[0], ask.get("from"), to, port), link, int(ask.get("port") or port))
     _keep(link, c)
     say("%s: a connection from %s (the program at %s) is handed to %s:%d%s" % (role, link.far[0], ask.get("from"), to, port, " on this machine" if to == ask.get("to") else ""))
     threading.Thread(target=c.read, daemon=True, name="role-stream-far-read").start()
@@ -436,7 +530,7 @@ class NearEnd:
 
         def send(kind, cid_, piece, sent):
             link.submit(wire, _unit(kind, cid_, piece), (lambda _pid: sent()) if sent else None)
-        c = _Conn(cid, role, s, send, "%s to the RAM manager at %s (dialed %s:%d)" % (came_from, q, dialed[0], dialed[1]))
+        c = _Conn(cid, role, s, send, "%s to the RAM manager at %s (dialed %s:%d)" % (came_from, q, dialed[0], dialed[1]), link, dialed[1])
         _keep(link, c)
         try:
             send(OPEN, cid, json.dumps({"port": dialed[1], "from": came_from, "to": q}).encode(), None)
@@ -477,7 +571,7 @@ class NearEnd:
 
         def send(kind, cid_, piece, sent):
             link.submit("", _unit(kind, cid_, piece), (lambda _pid: sent()) if sent else None)
-        c = _Conn(cid, what, s, send, "%s to %s:%d through the node at %s" % (came_from, dialed[0], dialed[1], q))
+        c = _Conn(cid, what, s, send, "%s to %s:%d through the node at %s" % (came_from, dialed[0], dialed[1], q), link, dialed[1])
         _keep(link, c)
         try:
             send(OPEN, cid, json.dumps({"port": dialed[1], "from": came_from, "to": q, "remote_ip": dialed[0], "remote_port": dialed[1]}).encode(), None)

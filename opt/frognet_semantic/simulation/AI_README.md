@@ -183,11 +183,19 @@ FrogNet." "For now, we will just trap the port 80 traffic, but I will want to ex
   --dport 80 -j REDIRECT`). `wire_between_machines_tier` adds only the OUTPUT rules; this tier adds the LAN one.
 - "Through the FrogNet" is judged from three things, not from the answer alone: the node's trap counter rose, a
   counting rule in its FORWARD chain saw no port-80 packet, and the origin saw the request come from its own node.
-- FIRST RUN, 12 Dec 2026, topo_pair, tcp: the sites work, the hosts ping each other through the nodes, the trap takes
-  every port-80 connection, and every port-80 request across is answered 503. The ingress node's proxy dials the
-  DESTINATION's own port 9009 (`proxy/proxy_main.py`: "next hop is the destination identity"), and an ordinary host
-  has no daemon. The tier is not in `run_all.py` until that is decided and built. Do not make the tier pass by
-  running a daemon on a host: a host with a daemon is a FrogNet node, and the tier's subject is hosts that are not.
+- FIRST RUN, 12 Dec 2026, topo_pair, tcp: every port-80 request across was answered 503 (the ingress proxy dialed
+  the destination host's own port 9009). Since then the proxy sends to the node of the destination's subnet with the
+  Remote IP and Remote Port in the sealed message, and every other LAN port is trapped too (`AI_READ_FIRST.md`,
+  "Brownfield"). Do not make the tier pass by running a daemon on a host.
+- CURRENT RUN, 12 Dec 2026, topo_pair, tcp: 38 PASS, 0 FAIL. Port 80 across, both ways, every pair, with the origin
+  seeing its own node and no port-80 packet forwarded raw; a 4,096-byte POST and a 300,000-byte answer by SHA-256;
+  the shape of a request learned at both ends (five requests of one shape: the first whole, four as the template's
+  values, none refused); port 8081 (no Role names it) and its 300,000-byte answer; a device's own protocols on
+  5020/5021/5022 (this file's `--device` and `--talk`), 2 connections of 100 messages each, every answer compared
+  byte for byte, with the bytes written and the bytes handed to the framed connection read from each node's own
+  "ended" line: JSON messages 19,499 -> 6,581 (34%), XML 27,289 -> 5,814 (21%), binary record 16,000 -> 3,629 (23%);
+  answers 52%, 48%, 48%. Those sizes are before the frame's own compression and sealing.
+- The tier is not in `run_all.py` yet.
 
 - **`--router yes` (the default): a device on the first site's LAN with a subnet below it** ([AN_ATTACHED_SUBNET_V1]; John,
   12 Dec 2026: "ip r r 192.143.133.0/24 dev eth0 via 10.101.101.35 is the right thing. Is there some way to tell what,

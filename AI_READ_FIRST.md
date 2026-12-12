@@ -1647,9 +1647,38 @@ is `opt/fdf/src/frognet-android/docs/COMMUNICATOR-ANDROID-r6.md`. The Android AP
 - `opt/frognet_semantic/simulation/brownfield_insertion_tier.py` is the run: two ordinary TCP subnets, each behind a
   node, on a real kernel. Its docstring and the simulator's `AI_README.md` say what it builds, what each check is
   evidence of, and what the first runs showed. Read both before touching it.
-- As of 12 Dec 2026 a node traps its LAN's port-80 traffic to 10.x and cannot deliver it to an ordinary host on
-  another node's subnet: the proxy dials the destination's own port 9009. That is open, and John has not yet said
-  how it is to be built. Do not run a daemon on an ordinary host to make it pass.
+- How a host's traffic crosses (John, 12 Dec 2026; the proxy and the daemon were changed with his say). A node
+  serves the /24 of its own .1 (`core/subnet_node.py`, [THE_NODE_OF_A_SUBNET_V1]); traffic a host sends to a host of
+  another node's /24 goes to that node, never to the host's own port 9009.
+  - Port 80: the proxy's semantic engine, as for a node's own traffic. The message carries a **Remote IP and Remote
+    Port**, inside the sealed frame, set from the address the host dialed ([THE_FRAME_SAYS_THE_REMOTE_V1]:
+    `proxy/origin.py` trailer version 2, `daemon/engine/packet.py remote_of`, `remote_ip`/`remote_port` in REQ_RAW).
+    The far node's daemon sends the request there instead of to its own port 8080. The far node learns the template
+    from the same exchange the near node learns it from ([BOTH_ENDS_LEARN_A_REMOTES_TEMPLATE_V1],
+    `daemon/engine/session.py`), and an ordinary host is sent its client's request without the template's own marks
+    (`__dyn`, `__body`).
+  - Every other port: `core/role_stream.py`. If a Role names the port, the Role's definition decides (its channel,
+    protocol, cipher). If none does, it crosses in port 80's channel ([A_PORT_NO_ROLE_NAMES_CROSSES_AS_PORT_80_DOES_V1]),
+    its OPEN carrying the Remote IP and Remote Port. The socket ends at the near node; the far node's daemon opens
+    and holds the real one.
+  - What a program writes to such a socket is cracked ([WHAT_COMES_IN_OVER_A_SOCKET_IS_CRACKED_V1], `core/crack.py`):
+    JSON and XML are a template (everything but the values) and values; anything else is a binary template (the
+    first piece of that length for that port) and the runs where a piece differs. The far end is sent a template
+    once (LEARN) and then values (VALS); it needs no cracking code. Rebuilding is byte-exact by construction.
+    `core/test_crack.py` prints the sizes side by side, with the same binary record as ASCII (hex, base64, and as
+    JSON parts, which John proposed): for a 59-byte record the ASCII forms are larger than the runs on bytes.
+    `crack.as_text` / `from_text` write a binary object as ASCII in parts, for a message that is text.
+  - A request for a Remote is always sent whole or as a template's values; references (REQ_DIFF, REQ_REPEAT) are not
+    kept per Remote. A binary HTTP body on port 80 is still decoded as text by the semantic path: `crack.as_text` is
+    there for it and is not used yet.
+  - A real node does not trap its LAN's other ports unless `role_stream.py divert-lan <LAN>` is run: it is not in
+    `etc/setup_iptables`. The site's Admin tool (ports seen, each port's protocol and cipher, its templates, the
+    remote resolver) is not built; `role_stream.ports_seen()` is what each process has counted.
+- Do not run a daemon on an ordinary host to make the tier pass: a host with a daemon is a FrogNet node.
+- FAILED FIRST, for an AI with no knowledge of this: the first run answered every cross-subnet port-80 request 503,
+  because the proxy dialed the destination host's own port 9009; then the far node refused every templated request
+  ("no templates for opcode") because only the near node had learned the template; then a host was asked for
+  `/status?__dyn=unit&unit=1` because the template's key was sent as the URL.
 - `opt/frognet_semantic/core/attached_subnet.py` ([AN_ATTACHED_SUBNET_V1]) tells what is behind a device on a node's
   LAN: whether it is a resolver, whose names it serves, and the networks seen arriving from it, and it makes
   `ip route replace <subnet> via <device> dev <LAN>`. John's rule: the device attached to the FrogNet is the egress

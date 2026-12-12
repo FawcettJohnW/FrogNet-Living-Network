@@ -72,11 +72,14 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PY = sys.executable
@@ -125,6 +128,88 @@ def origin(name, ports):
         threading.Thread(target=s.serve_forever, daemon=True).start()
     print("origin %s listening on %s" % (name, ports), flush=True)
     servers[0].serve_forever()
+
+
+DEVICE_PORTS = {"json": 5020, "xml": 5021, "binary": 5022}     # a device's own protocols, one port each; no Role names them
+_FIXED = hashlib.sha256(b"a device's record").digest() + hashlib.sha256(b"and the rest of it").digest()
+
+
+def device_message(form, k):
+    """the k-th message a client sends in a device's protocol: one shape, the values change"""
+    temp, state = 20 + (k * 37 % 500) / 100.0, ("run", "idle", "fault")[k % 3]
+    if form == "json":
+        return json.dumps({"unit": k, "temp": temp, "state": state, "ok": k % 2 == 0, "tags": {"line": "A%d" % (k % 4), "seq": 100000 + k}}).encode() + b"\n"
+    if form == "xml":
+        return ('<?xml version="1.0"?>\n<reading unit="%d" line="A%d">\n  <temp scale="C">%.2f</temp>\n  <state>%s</state>\n  <seq>%d</seq>\n</reading>\n'
+                % (k, k % 4, temp, state, 100000 + k)).encode()
+    return struct.pack(">HHIHB", 0xA55A, 1, 100000 + k, k % 7, k % 2) + _FIXED[:21] + struct.pack(">f", temp) + _FIXED[21:61] + struct.pack(">I", zlib.crc32(b"%d" % k))
+
+
+def device_answer(form, name, message):
+    """what a device answers: the same form, made from the message and its own name"""
+    if form == "json":
+        m = json.loads(message)
+        return json.dumps({"ack": True, "host": name, "unit": m["unit"], "seq": m["tags"]["seq"] + 1, "sha": hashlib.sha256(message).hexdigest()[:16]}).encode() + b"\n"
+    if form == "xml":
+        return ('<ack host="%s" sha="%s">\n  <bytes>%d</bytes>\n</ack>\n' % (name, hashlib.sha256(message).hexdigest()[:16], len(message))).encode()
+    return struct.pack(">H", 0xA55B) + message[2:11] + hashlib.sha256(name.encode()).digest()[:12] + struct.pack(">I", zlib.crc32(message))
+
+
+def _whole(form, buf):
+    return buf.endswith(b"\n") if form == "json" else buf.endswith(b"</reading>\n") if form == "xml" else len(buf) >= len(device_message("binary", 0))
+
+
+def device(name):
+    """A device's own TCP protocols, as a controller or a sensor might speak: a message in, an answer out, the
+    connection kept. JSON on one port, XML on another, a binary record on a third."""
+    import socketserver
+    import threading
+
+    def serve(form, port):
+        class H(socketserver.BaseRequestHandler):
+            def handle(self):
+                buf, n = b"", 0
+                while True:
+                    got = self.request.recv(65536)
+                    if not got:
+                        break
+                    buf += got
+                    if _whole(form, buf):
+                        self.request.sendall(device_answer(form, name, buf))
+                        buf, n = b"", n + 1
+                print("%s %s port %d: %d %s messages from %s" % (time.strftime("%H:%M:%S"), name, port, n, form, self.client_address[0]), flush=True)
+        socketserver.ThreadingTCPServer.allow_reuse_address = True
+        socketserver.ThreadingTCPServer.daemon_threads = True
+        socketserver.ThreadingTCPServer(("0.0.0.0", port), H).serve_forever()
+    for form, port in list(DEVICE_PORTS.items())[1:]:
+        threading.Thread(target=serve, args=(form, port), daemon=True).start()
+    print("device %s listening on %s" % (name, DEVICE_PORTS), flush=True)
+    serve(*list(DEVICE_PORTS.items())[0])
+
+
+def talk(ip, form, name, connections, messages):
+    """A client of a device's protocol: on each connection, one message at a time, each answer read and compared."""
+    import socket
+    out = {"right": 0, "wrong": 0, "sent": 0, "got": 0}
+    try:
+        for c in range(connections):
+            s = socket.create_connection((ip, DEVICE_PORTS[form]), timeout=15)
+            for k in range(messages):
+                m = device_message(form, c * messages + k)
+                want, got = device_answer(form, name, m), b""
+                s.sendall(m)
+                while len(got) < len(want):
+                    piece = s.recv(len(want) - len(got))
+                    if not piece:
+                        break
+                    got += piece
+                out["right" if got == want else "wrong"] += 1
+                out["sent"] += len(m)
+                out["got"] += len(got)
+            s.close()
+    except Exception as e:
+        out["error"] = "%s: %s" % (type(e).__name__, e)
+    print(json.dumps(out))
 
 
 def client(url, method, body_bytes):
@@ -211,6 +296,8 @@ def attach(site, node, hosts_n, tmp):
             r = h.exec(c)
             if r.returncode != 0:
                 raise RuntimeError("%s on %s: %s" % (" ".join(c), h.name, r.stderr.strip()))
+        h.device = subprocess.Popen(["ip", "netns", "exec", h.ns, PY, os.path.abspath(__file__), "--device", h.name],
+                                    stdout=open(os.path.join(tmp, h.name + "-device.log"), "w"), stderr=subprocess.STDOUT)
         h.proc = subprocess.Popen(["ip", "netns", "exec", h.ns, PY, os.path.abspath(__file__), "--origin", h.name, "80", str(OPEN_PORT)],
                                   stdout=open(h.log, "w"), stderr=subprocess.STDOUT)
     # the node's trap for its LAN, as etc/setup_iptables writes it, and a rule that only counts: a port-80 packet
@@ -457,6 +544,11 @@ def main():
     if "--origin" in sys.argv:
         i = sys.argv.index("--origin")
         return origin(sys.argv[i + 1], [int(p) for p in sys.argv[i + 2:]])
+    if "--device" in sys.argv:
+        return device(sys.argv[sys.argv.index("--device") + 1])
+    if "--talk" in sys.argv:
+        i = sys.argv.index("--talk")
+        return talk(sys.argv[i + 1], sys.argv[i + 2], sys.argv[i + 3], int(sys.argv[i + 4]), int(sys.argv[i + 5]))
     if "--client" in sys.argv:
         i = sys.argv.index("--client")
         return client(sys.argv[i + 1], sys.argv[i + 2], int(sys.argv[i + 3]))
@@ -611,6 +703,41 @@ def main():
         for m in sites:                                      # what each node's proxy said of the ports it carried
             said_ports = [l.split("] ", 1)[-1].strip()[:200] for l in open(m.proxy_log, errors="replace") if "[ROLE-STREAM]" in l and "goes on the framed connection" in l]
             note("%s's proxy, of the connections it put on the wire (%d; the first): %s" % (m.name, len(said_ports), said_ports[:1]))
+
+        # ---- 5b. what comes in over a socket is cracked: a device's own protocols, JSON, XML and a binary record
+        h, o = across[0]
+        CONNS, MSGS = 2, 100
+
+        def carried(log, port):
+            read = wire = 0
+            forms = {}
+            for l in open(log, errors="replace"):
+                m = re.search(r"to %s:%d\b.*ended \(.*; (\d+) bytes this way, \d+ that way; this way went on the wire as (\d+) bytes \((.*)\)" % (re.escape(o.ip), port), l)
+                if m:
+                    read, wire = read + int(m.group(1)), wire + int(m.group(2))
+                    for n, f in re.findall(r"(\d+) ([^,]+)", m.group(3)):
+                        forms[f.strip()] = forms.get(f.strip(), 0) + int(n)
+            return read, wire, forms
+        note("a device's protocols, %s -> %s: %d connections of %d messages each, one shape, the values change; bytes the programs wrote and bytes "
+             "handed to the framed connection for them (before its own compression and sealing)" % (h.name, o.name, CONNS, MSGS))
+        for form, port in DEVICE_PORTS.items():
+            r = h.exec([PY, os.path.abspath(__file__), "--talk", o.ip, form, o.name, str(CONNS), str(MSGS)])
+            try:
+                got = json.loads(r.stdout.strip().splitlines()[-1])
+            except Exception:
+                got = {"error": (r.stdout + r.stderr)[-300:]}
+            ends = [(0, 0, {}), (0, 0, {})]
+            for _ in range(50):                              # each end says what it carried when the connection ends
+                ends = [carried(h.node.proxy_log, port), carried(o.node.daemon_log, port)]
+                if ends[0][0] == got.get("sent") and ends[1][0] == got.get("got"):
+                    break
+                time.sleep(0.1)
+            (q_read, q_wire, q_forms), (a_read, a_wire, a_forms) = ends
+            check(got.get("right") == CONNS * MSGS and not got.get("wrong") and not got.get("error") and q_read == got.get("sent") and a_read == got.get("got")
+                  and q_wire < q_read and a_wire < a_read,
+                  "%s on port %d: %s of %d answers are the device's own, byte for byte%s; messages %d bytes written, %d on the wire (%.0f%%: %s); answers %d bytes "
+                  "written, %d on the wire (%.0f%%: %s)" % (form, port, got.get("right"), CONNS * MSGS, " (%s)" % got["error"] if got.get("error") else "",
+                                                           q_read, q_wire, 100.0 * q_wire / max(1, q_read), q_forms, a_read, a_wire, 100.0 * a_wire / max(1, a_read), a_forms))
 
         # ---- 6. a device on the node's LAN with a subnet below it
         if a.router == "yes":
