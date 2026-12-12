@@ -169,3 +169,22 @@ it names each thing that is missing before it runs.
 - **PostgreSQL's `max_connections` (100 by default) bounds SARAs x claims at once** for the control, which opens
   a connection per call. 8 x 8 fits. More is a stock failure, and would be reported as one.
 - **PostgreSQL is not left running between commands in this sandbox** (as MariaDB is not): `service postgresql start`.
+
+## `brownfield_insertion_tier.py`: two ordinary subnets behind two nodes (12 Dec 2026)
+
+John, 12 Dec 2026: "a pair of standard TCP subnets whose egresses feed into FrogNet nodes that are bridged to each
+other, and I want to be sure that the hosts on one subnet can route to the hosts on the other subnet through the
+FrogNet." "For now, we will just trap the port 80 traffic, but I will want to extend that to all ports."
+
+- The nodes are `wire_between_machines_tier`'s machines, unchanged (`W.bring_up`, `W.the_merge`, `start_wire`). The
+  sites are the served /24 of two of them. An ordinary host is a namespace with one address, a default route to the
+  node's .1, and no FrogNet code: this file's `--origin` (a plain HTTP server on 80 and 8081) and `--client`.
+- The trap is the node's own rule for its LAN (`etc/setup_iptables`: nat PREROUTING, `-i <LAN> -d 10.0.0.0/8
+  --dport 80 -j REDIRECT`). `wire_between_machines_tier` adds only the OUTPUT rules; this tier adds the LAN one.
+- "Through the FrogNet" is judged from three things, not from the answer alone: the node's trap counter rose, a
+  counting rule in its FORWARD chain saw no port-80 packet, and the origin saw the request come from its own node.
+- FIRST RUN, 12 Dec 2026, topo_pair, tcp: the sites work, the hosts ping each other through the nodes, the trap takes
+  every port-80 connection, and every port-80 request across is answered 503. The ingress node's proxy dials the
+  DESTINATION's own port 9009 (`proxy/proxy_main.py`: "next hop is the destination identity"), and an ordinary host
+  has no daemon. The tier is not in `run_all.py` until that is decided and built. Do not make the tier pass by
+  running a daemon on a host: a host with a daemon is a FrogNet node, and the tier's subject is hosts that are not.
