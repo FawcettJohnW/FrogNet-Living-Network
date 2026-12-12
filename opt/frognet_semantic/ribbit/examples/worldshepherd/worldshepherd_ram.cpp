@@ -378,9 +378,11 @@ private:
         ramm::WritingFor mine(0, ramm::LINGER_STAYS);
         // [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] (John, 2 Dec 2026: "The first one to claim the ticket, done through another
         // call to the API on the RAM manager, wins and gets the held read on his 'Ticket granted' tuple set." "...with a
-        // creator held read on the ticketmanager.<claimantID>.<ticketID> as the tuple".) The manager's own tuple, in the
-        // winner's family, carrying enough to construct the ticket: its winner holds a read on (ticketmanager, <itself>),
-        // its creator on ticketmanager. Nobody else is sent it.
+        // creator held read on the ticketmanager.<claimantID>.<ticketID> as the tuple".) The ticket writes into itself
+        // (John, 12 Dec 2026: "The manager does not write into the ticket memory. The ticket writes into itself. The
+        // manager simply removes the announcement."): this is the ticket's own tuple, in its owner's family, carrying
+        // enough to construct the ticket. Its owner holds a read on (ticketmanager, <itself>). The creator holds no
+        // read on it ([THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1]), and nobody is sent it.
         granted_.store(MEM().write(GRANTED, w.who, id, "{\"ticket\":" + Json::quote(id) + ",\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who)
                     + ",\"bn\":" + std::to_string(is.n) + ",\"claim\":" + std::to_string(w.n) + ",\"at\":" + num(w.at) + "}", now_s()), std::memory_order_release);
     }
