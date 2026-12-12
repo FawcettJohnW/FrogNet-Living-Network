@@ -10,8 +10,8 @@ machine is up, against capability tuples as the SystemRam hands them out. No net
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); WS = os.path.dirname(HERE)
 OPT = os.path.abspath(os.path.join(WS, "..", "..", "..", ".."))
-for d in (WS, HERE, os.path.join(OPT, "fdf", "src", "fdf-source", "fdf", "lib", "python"), os.path.join(OPT, "fdf", "lib", "python"),
-          os.path.join(OPT, "fdf", "src", "fdf-source", "rinab", "kart"), os.path.join(OPT, "frognet_semantic", "core")):
+for d in (WS, os.path.join(WS, "lib"), HERE, os.path.join(OPT, "fdf", "src", "fdf-source", "fdf", "lib", "python"), os.path.join(OPT, "fdf", "lib", "python"),
+          os.path.join(OPT, "frognet_semantic", "core")):
     sys.path.insert(0, d)
 if "--sara" in sys.argv: sys.path.insert(0, sys.argv[sys.argv.index("--sara") + 1])
 elif os.environ.get("SARA"): sys.path.insert(0, os.environ["SARA"])

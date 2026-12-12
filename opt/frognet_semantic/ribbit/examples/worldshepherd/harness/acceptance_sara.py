@@ -53,6 +53,8 @@ def one(store, call):
             ok, reason = bool(known), "consumed" if consumed else ("known" if known else "unknown")
         else:
             err = "no op called %r" % op
+    except ribbit.RamNotAvailable:            # [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] the call failed: this SARA's program makes it
+        raise                                 # again when its SARA is on a memory (main)
     except Exception as e:                    # the store raises by name; the study is told which and counts it
         err = "%s: %s" % (type(e).__name__, str(e)[:240])
     return [op, ticket, ok, reason, round(t0, 4), round(time.time(), 4), err]
@@ -81,14 +83,24 @@ def main():
             calls, threads = g["calls"], max(1, int(g.get("threads", 1)))
             slots = [[] for _ in range(threads)]
 
-            def share(mine, out):
-                for c in mine:
-                    out.append(one(store, c))
-            workers = [threading.Thread(target=share, args=(calls[k::threads], slots[k])) for k in range(threads)]
-            for w in workers: w.start()
-            for w in workers: w.join()
-            rows = [r for s_ in slots for r in s_]
-            memory.write(S, "done." + a.name, do["instance"], {"r": rows, "who": who, "mine": len(getattr(store, "_mine", ()))})
+            rows, failed = [], 0
+            while calls:
+                slots, no_ram = [[] for _ in range(threads)], []
+
+                def share(mine, out):
+                    for c in mine:
+                        try: out.append(one(store, c))
+                        except ribbit.RamNotAvailable: no_ram.append(c)
+                workers = [threading.Thread(target=share, args=(calls[k::threads], slots[k])) for k in range(threads)]
+                for w in workers: w.start()
+                for w in workers: w.join()
+                rows += [r for s_ in slots for r in s_]
+                calls = no_ram
+                if calls:                         # the calls that failed because the RAM was not available: this program holds a read on
+                    failed += len(calls)          # its SARA's presence tuple where the RAM is served, and makes them when it is there
+                    print("[accept] %s: %s: %d call(s) failed because the RAM was not available; made again when this SARA is on a memory" % (a.name, do["instance"], len(calls)), flush=True)
+                    getattr(store, "_sara", store).held_until_on_a_memory()
+            memory.write(S, "done." + a.name, do["instance"], {"r": rows, "who": who, "mine": len(getattr(store, "_mine", ())), "failed_no_ram": failed})
             print("[accept] %s: %s: %d call(s), %d raised, slowest %.3f s" % (a.name, do["instance"], len(rows), sum(1 for r in rows if r[6]),
                                                                               max([r[5] - r[4] for r in rows] + [0])), flush=True)
 

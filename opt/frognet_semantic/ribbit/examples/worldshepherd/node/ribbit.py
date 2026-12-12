@@ -23,6 +23,13 @@ class RibbitError(Exception):
     pass
 
 
+class RamNotAvailable(RibbitError):
+    """[A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] (John Fawcett, 12 Dec 2026: "If the ram is not available the service
+    fails. It does not wait. This is not messaging.") A call made when its RAM is not there -- the session ended, or
+    the RAM is served nowhere now -- fails with this, at once. Nothing in a call waits for a RAM. What the program
+    does next is the program's: it holds a read for the event that says the RAM is there, and makes its call then."""
+
+
 _ELF_MACHINES = {0x3e: "x86_64", 0xb7: "aarch64", 0x28: "arm", 0x03: "i386"}
 def elf_arch(path):
     """[KART_SAYS_THE_ARCH_V1] the machine a Linux binary or library was built for (None if it is not ELF)."""

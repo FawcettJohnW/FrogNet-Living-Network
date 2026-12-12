@@ -143,6 +143,7 @@ class RibbitClaimStore:
         self.fixed = where
         self.who = "%s-%s" % (name, secrets.token_hex(6))     # this participant's own space in every family
         self._n = itertools.count(1)                          # its own cells' numbers; shared with nobody
+        self._failed = {}                                     # {ticket: the number of this SARA's claim of it that failed because the RAM was not available}
         # [NO_THREAD_OF_A_SARA_WAITS_ON_ANOTHER_V1] (0.39. John, 12 Dec 2026, of this store's threads waiting on each other:
         # "This should not be happening. That is messaging.") This SARA has threads that each hold a read, and until
         # 0.38 they shared state behind two conditions and two locks, and a thread that wanted to know how far another
@@ -918,7 +919,7 @@ class RibbitClaimStore:
 
     def claim_as_it_stands(self, ticket_id, ticket_sha256, now):
         """(TicketClaim, the ticket's state as it answered this claim)"""
-        n, made, began = next(self._n), [], time.monotonic()
+        n, made, began = self._claim_of(ticket_id), [], time.monotonic()
         # [A_HELD_CLAIM_AGES_V1] (the acceptance study, long:two-memories, 2026-11-25: a claim held 310 s by a link that
         # was down was answered "claimed" 10 s after its ticket expired.) `now` is the caller's clock when it called. A
         # call that is made in the next memory -- the one it was made in went under it -- has been held, and is that
@@ -928,8 +929,21 @@ class RibbitClaimStore:
             body = {"who": self.who, "ticket": ticket_id, "sha": ticket_sha256, "n": n,
                     "at": float(now) + (time.monotonic() - began if len(made) > 1 else 0.0)}
             return self._ticket(memory, "claim", body), body
-        r, body = self._in_the_memory(call)
+        try:
+            r, body = self._in_the_memory(call)
+        except RamNotAvailable:
+            self._failed[ticket_id] = n
+            raise
         return self._claim_answered(body, r, made[-1].after_another)
+
+    def _claim_of(self, ticket_id):
+        """[A_CLAIM_MADE_AGAIN_IS_THE_SAME_CLAIM_V1] the number of this SARA's claim of a ticket. A claim that failed because
+        the RAM was not available may have reached the ticket and won it: the answer is what did not arrive. The SARA's
+        program makes the claim again, and it is the same claim, with the same number, which the ticket answers as it
+        answered before. (The acceptance study, split:claimant-in-flight, 12 Dec 2026: with a new number each time, 3 of
+        720 tickets were won by a claim whose SARA was then told "already consumed", and nobody had them.) A claim that
+        was answered is over: the next claim of that ticket is another claim."""
+        return self._failed.pop(ticket_id, None) or next(self._n)
 
     REASON = {"absent": "ticket not registered in this ledger", "digest": "ticket digest does not match registered ticket",
               "expired": "ticket expired", "consumed": "ticket already consumed",
@@ -946,14 +960,18 @@ class RibbitClaimStore:
         Returns [(TicketClaim, milliseconds it took)] in order."""
         out = []
         for some in self.pace.lots(claims):                   # [THE_SENDER_PACES_ITSELF_V1]
-            lot = [(t, sha, float(now), next(self._n)) for t, sha, now in some]
+            lot = [(t, sha, float(now), self._claim_of(t)) for t, sha, now in some]
             made, began = [], time.monotonic()
             def call(memory):
                 made.append(memory)
                 older = time.monotonic() - began if len(made) > 1 else 0.0          # [A_HELD_CLAIM_AGES_V1]
                 bodies = [{"who": self.who, "ticket": t, "sha": sha, "n": n, "at": now + older} for t, sha, now, n in lot]
                 return bodies, memory.call_many("POST", memory.api + "?op=claim", [json.dumps(b) for b in bodies])
-            bodies, answers = self._in_the_memory(call)
+            try:
+                bodies, answers = self._in_the_memory(call)
+            except RamNotAvailable:
+                self._failed.update((t, n) for t, _, _, n in lot)
+                raise
             for body, (ms, r) in zip(bodies, answers):
                 out.append((self._claim_answered(body, r, made[-1].after_another)[0], ms))
         return out
