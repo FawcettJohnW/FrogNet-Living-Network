@@ -37,10 +37,12 @@ def sha_of(ticket):
     return hashlib.sha256(ticket.encode()).hexdigest()
 
 
-def one(store, call):
+def one(store, call, first):
+    """one call, as the study reads it. `first`: when each call was first made -- a call that failed because the RAM was
+    not available and is made again is one call to the study, begun when it was first made."""
     op, ticket, sha, exp = (list(call) + [None, None])[:4]
     ok, reason, err = None, "", ""
-    t0 = time.time()
+    t0 = first.setdefault((op, ticket), time.time())
     try:
         if op == "issue":
             store.register(ticket_id=ticket, ticket_sha256=sha, expires_at=exp); ok = True
@@ -83,13 +85,13 @@ def main():
             calls, threads = g["calls"], max(1, int(g.get("threads", 1)))
             slots = [[] for _ in range(threads)]
 
-            rows, failed = [], 0
+            rows, failed, first = [], 0, {}          # first: {(op, ticket): when this instruction's call was first made}
             while calls:
                 slots, no_ram = [[] for _ in range(threads)], []
 
                 def share(mine, out):
                     for c in mine:
-                        try: out.append(one(store, c))
+                        try: out.append(one(store, c, first))
                         except ribbit.RamNotAvailable: no_ram.append(c)
                 workers = [threading.Thread(target=share, args=(calls[k::threads], slots[k])) for k in range(threads)]
                 for w in workers: w.start()

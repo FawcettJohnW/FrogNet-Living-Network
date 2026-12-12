@@ -498,13 +498,16 @@ class RibbitClaimStore:
                 # this and not just drop because the other side is slow. If it's slow but still answering, it's just
                 # slow and we need to back off. If it's not there at all, we need to abort." This replaces
                 # of 2 Dec, which handed a call not answered in time to its caller.)
-                #   the memory is gone (its session ended, or it was replaced): the call waits for this SARA to be on
-                #       a memory again -- the same one on a new session, or the next -- and is made there. No RAM
-                #       manager at all: NoRamManager, the abort.
+                #   the memory is gone (its session ended, or it was replaced): the call fails, RamNotAvailable
+                #       ([A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1], John, 12 Dec 2026). No RAM manager at all, or
+                #       what answers at the address is not this Role's RAM manager: NoRamManager, the abort.
                 #   the session is up and the call was not answered in its time: the RAM host is there and slow. This
                 #       SARA backs off -- a quarter second, then twice that each time, to 8 s -- and makes the call
                 #       again, for as long as the session stays up. Said once each time the pause grows.
                 #   the RAM host answered and refused the call: the caller's to know.
+                if "not this service's API" in str(e):         # (12 Dec 2026: a RAM host started without this Role's API answered every
+                    # call so, ended the session, and a program that held for its SARA and called again did so 75 times a second.)
+                    raise NoRamManager("%s: what answers at %s is not worldshepherd's RAM manager (%s)" % (self.who, memory.where.split("/")[0], str(e).split(": ", 1)[-1][:120]))
                 if "ESTALE" in str(e) or memory is not self.memory or self._session_ended(memory):
                     if getattr(memory, "nothing_there", None):
                         raise NoRamManager("%s: no RAM manager at %s: %s" % (self.who, self.fixed, memory.nothing_there))
