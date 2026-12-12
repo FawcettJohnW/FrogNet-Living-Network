@@ -107,7 +107,7 @@ try:
           "2 not produced: value null, the held read is %s, the adapter's read of the jobs to be produced gives it, and the jobs hold one read on (provider)" % json.dumps(unknown))
 
     adapter.says(tag, "provider-run-1")
-    has_it = m.read("provider", adapter.who)
+    has_it = m.read("provider", adapter.who, "", after=0, wait_s=5)   # the adapter's write is posted: a read held until it is there
     check(job_a.ask() is None and job_a.held(wait_s=0.5) == [] and [(c["instance"], c["bag"]) for c in has_it] == [(tag, {"provider_id": "provider-run-1"})],
           "3 the adapter's own tuple says the provider has the run; the job's value is not there and the held read is still []")
 
@@ -152,7 +152,7 @@ try:
 
     adapter2 = J.Adapter(W, "second")
     adapter2.says(tag, "provider-run-OTHER", RESULT)
-    both = {a.who: c["bag"]["provider_id"] for a in (adapter, adapter2) for c in m.read("provider", a.who, tag)}
+    both = {a.who: c["bag"]["provider_id"] for a in (adapter, adapter2) for c in m.read("provider", a.who, tag, after=0, wait_s=5)}   # posted: held until there
     st = ram.stats(m, lambda b: b.get("jobs_with_their_value", 0) >= 2)
     check(job_b.ask() == value and both == {adapter.who: "provider-run-1", adapter2.who: "provider-run-OTHER"} and st.get("jobs") == 4 and st.get("jobs_with_their_value") == 2,
           "9 a second complete run under the tag (another adapter, another provider id) changes nothing in the job; each adapter's tuple is in the memory for anyone to read: %s" % sorted(both.values()))
