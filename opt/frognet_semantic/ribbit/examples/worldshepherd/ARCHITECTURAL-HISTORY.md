@@ -623,6 +623,25 @@ secrets directory (`FROGNET_CHANNEL_SECRETS`). Without it `fdf-app` writes the s
   available, and the machine spent the next seven minutes 92 to 96% in disk wait with nothing on it answering.
   Not fixed in 0.42. What has to change: what a ticket costs in the RAM manager, and how long a finished ticket is
   kept and said again.
+- **The creator's read and the creator's word (2 to 12 December; removed in 0.43).** A creator held a read on the
+  whole `ticketmanager` service to learn who won each of its tickets, published how far that read had got, said who
+  it had seen win in every new memory (`op=saw`, `(worldshepherd, created.<creator>)`), and the race's verdict
+  waited on that read. On John's nodes on 12 December the last step of a 100,000-ticket run took 0.4 s with no RAM
+  move, 8.5 s and 24.6 s with one, and 99.9 s with three: in each new memory the creator was sent every ticket
+  every claimant asserted, from every run they still held, and kept its own. Asked why, the answer was that the
+  creator is not in the tuple's address; the proposals were to stop claimants asserting tickets their creator had
+  seen ("very very wrong") and to re-address the tuple by creator. John: "The creator does not need shit. Not one
+  thing." "You are doing unnecessary work and you're letting 'rulings' get in the way of engineering. Just because
+  I said something over a week ago does not mean it still applies. You have made this whole thing about 100X as
+  complicated as it needs to be." "Creator creates the tuples. Claimant claims the tuple. On failover, creator does
+  NOTHING unless it needs to create more tickets. On failover, claimants assert their ownership." "There is no race
+  and there are no orphans, save those never claimed. The creator creates them. The ticket manager hands them out.
+  The claimants claim and assert them. The claimants delete them when they are done." 0.43 removed the read, the
+  word, the progress cell and the three acceptance cases that tested the word (356 lines out, 153 in, across the
+  RAM manager, the store, the race and the study), and added `done`. **Recognise it:** a participant that is told
+  things it has no use for. Ask what each participant does with what it is sent; if the answer is "checks", it
+  should not be sent it. And an earlier ruling is evidence of what was wanted then, not a constraint on the design
+  now: when two disagree, build the simpler one and say so.
 - **The library edited where it is built to (0.40, before it was delivered).** `lib/ribbit.py` is copied from
   `node/ribbit.py` by the Makefile, and the tarball packs `node/ribbit.py`. `RamNotAvailable` was added to the copy
   in `lib/`; a node would have had a library without it. One test had also been loading the kart example's

@@ -30,7 +30,7 @@
 # --store postgres Brandon's PostgresClaimStore, unmodified: each claimant and the controller connect to the Postgres
 #                  named by their own WS_PG_DSN (never written to the memory). The go still comes through the memory.
 import faulthandler
-import argparse, collections, hashlib, json, os, random, re, secrets, sys, threading, time
+import argparse, base64, collections, hashlib, json, os, random, re, secrets, sys, threading, time
 
 import ribbit
 from ribbit_claim_store import APP, BUILD, RamNotAvailable, RibbitClaimStore, record
@@ -172,6 +172,17 @@ def make_store(kind, where, who):
     raise RuntimeError("race: no store called %r" % kind)
 
 
+def owned(tickets_in_order, mine):
+    """[THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] (John Fawcett, 12 Dec 2026: "Creator creates the tuples. Claimant claims the
+    tuple." The creator needs nothing after.) What a claimant owns of a run, for its result: one bit for each of the
+    run's tickets, in the run's order, set for those that are its own. The controller puts the claimants' together:
+    a ticket in exactly one is won once, in more than one twice, in none never."""
+    mine = set(mine); bits = bytearray((len(tickets_in_order) + 7) // 8)
+    for i, t in enumerate(tickets_in_order):
+        if t in mine: bits[i >> 3] |= 1 << (i & 7)
+    return base64.b64encode(bytes(bits)).decode()
+
+
 def ticket_ids(run, count):
     """the run's tickets: derived from the run's name by everyone, so the go carries a count and not a list"""
     return ["%s-%04d-%s" % (run, k, hashlib.sha256(("%s:%d" % (run, k)).encode()).hexdigest()[:24]) for k in range(count)]
@@ -293,7 +304,7 @@ def claimant(a):
                 store = p                              # this SARA: its tickets and its race cells on its one session
             else:
                 store = stores.get(g["store"]) or stores.setdefault(g["store"], make_store(g["store"], a.store_ram or a.ram or fdf_where(), who))
-            tickets = ticket_ids(g["run"], g["tickets"]); random.shuffle(tickets)
+            in_order = ticket_ids(g["run"], g["tickets"]); tickets = list(in_order); random.shuffle(tickets)
             if g.get("offered") and store is p:
                 # [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] (John, 2 Dec 2026: "Every claimant gets a held read that says there is
                 # a new ticket. Not the other way around. The ticket exists, therefore the claimant can see it." "Have an
@@ -345,9 +356,10 @@ def claimant(a):
                 won, reasons, each = [t for t, ok, _, _ in answers if ok], {}, sorted(d for _, _, _, d in answers) or [0.0]
                 for _, ok, why, _ in answers:
                     if not ok: reasons[why] = reasons.get(why, 0) + 1
-                result = ({"won": len(won), "lost": reasons, "claims": calls, "s": dt, "memories": p.replaced - on, "answered_here": 0, "answered_none": none, "window": store.pace.window, "window_shrank": store.pace.shrank, "slowest_lot_s": round(store.pace.slowest, 3), "made_again_slow": store.slow,
+                result = ({"won": len(won), "own": owned(in_order, won), "lost": reasons, "claims": calls, "s": dt, "memories": p.replaced - on, "answered_here": 0, "answered_none": none, "window": store.pace.window, "window_shrank": store.pace.shrank, "slowest_lot_s": round(store.pace.slowest, 3), "made_again_slow": store.slow,
                        "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
                 p.keep(S, "result." + g["run"], who, result); record(who, "result", run=g["run"], result=result, memory=p.memory.number)
+                store.done(won)                                # [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] the run is over for it: it is done with what it was given
                 p.say(doing="done: %d call(s) for the next ticket in %.1f s, given %d; a call took p50 %.1f ms, p99 %.1f ms" % (calls, dt, len(won), 1000 * each[len(each) // 2], 1000 * each[min(len(each) - 1, (99 * len(each)) // 100)]),
                       run=g["run"], at=time.time(), claims=calls, won=len(won), claim_p50_ms=round(1000 * each[len(each) // 2], 2), claim_p99_ms=round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2))
                 progress()
@@ -372,10 +384,7 @@ def claimant(a):
             for _, ok, why, _ in answers:
                 if not ok: reasons[why] = reasons.get(why, 0) + 1
             each.sort()
-            if store is not p:                                 # another store: each win is said in a cell of the winner's own
-                for t in won:                                  # (the memory's own store says it itself: (<winner>, claimed, <ticket>))
-                    p.keep(S, "won." + g["run"], t + "|" + who, {"t": t})
-            p.keep(S, "result." + g["run"], who, {"won": len(won), "lost": reasons, "claims": len(tickets), "s": dt, "memories": p.replaced - on,
+            p.keep(S, "result." + g["run"], who, {"won": len(won), "own": owned(in_order, won), "lost": reasons, "claims": len(tickets), "s": dt, "memories": p.replaced - on,
                    "answered_here": getattr(store, "answered_here", 0) - (here if store is p else 0),
                    "p50_ms": round(1000 * each[len(each) // 2], 2), "p99_ms": round(1000 * each[min(len(each) - 1, (99 * len(each)) // 100)], 2)})
             progress()
@@ -632,50 +641,16 @@ def controller(a):
     channel_said("after every result was read")
     chan_done.set()
     print("[race] controller: the Role's channel as run %s ends: %s; %d change(s) during the run" % (run, chan["now"] or "not read", len(chan["changes"])), flush=True)
-    if hasattr(store, "won_of_mine_as_read"):
-        # [THE_ISSUER_READS_WHO_WON_V1] (John, 2 Dec 2026: "Are we doing unnecessary queries for things like verification
-        # when we don't need to?" Each winner wrote a cell for every win, this controller read them all back, then got
-        # every ticket's status: three passes over every ticket.) This controller issued the tickets: its own family,
-        # (worldshepherd, won.<this controller>), says who won each one, once, and it already holds a read on it. Won
-        # once: every ticket is there. Nobody believes it holds a ticket it does not: each claimant's count of wins is
-        # the count of tickets that name it.
-        asked = time.perf_counter()
-        doing("checking: reading who each of %d won ticket(s) was granted to" % min(said_won, len(tickets)))
-        # [THE_VERDICT_IS_WHAT_THE_CREATOR_HAS_READ_V1] every creator's own read says who won its tickets, in every memory
-        # it was on; each waits only for its read to reach the newest granted tuple written when it was asked. Nothing
-        # waits for a count: a win a claimant counted that no creator read is a ticket the verdict says was never won.
-        who_won = {}
-        for iss in (issuers if len(issuers) > 1 else [store]):
-            who_won.update(iss.won_of_mine_as_read())
-        mine = set(tickets)
-        wins = {t: [w] for t, w in who_won.items() if t in mine}
-        named = collections.Counter(w[0] for w in wins.values())
-        twice = {c: r["won"] - named.get(c, 0) for c, r in results.items() if r["won"] != named.get(c, 0)}   # a claimant and the tickets disagree
-        never = [t for t in tickets if t not in wins]
-        says = list(wins)
-        print("[race] controller: its own tickets say %d of %d won, each once; read in %.1f s, with no call for any ticket" % (len(wins), len(tickets), time.perf_counter() - asked), flush=True)
-    else:
-        # every win is its winner's own cell. In the memory this controller is on they are there when the results are; in
-        # a memory it came to after, each winner writes its own again, and this controller reads until every one is there.
-        wins, wmarks = {}, {}
-        while sum(len(w) for w in wins.values()) < said_won:
-            for c in p.cells_after(S, "won." + run, wmarks):
-                if c["bag"]:
-                    t, who = c["instance"].split("|", 1)
-                    if who not in wins.setdefault(t, []): wins[t].append(who)
-        never = [t for t in tickets if t not in wins]; twice = {t: w for t, w in wins.items() if len(w) > 1}
-        says, asked = [], time.perf_counter()                    # every ticket's status asked at once, as it was registered
-        doing("checking: asking how each of %d ticket(s) stands" % len(tickets))
-        def ask(t):
-            if store.status(t).get("consumed"): says.append(t)
-        if hasattr(store, "status_many"):
-            # [THE_ISSUER_REGISTERS_IN_LOTS_V1] the memory's own store: every ticket's status from two reads of its cells by family
-            says = [t for t, st in store.status_many(tickets, each=lambda items, fn: run_each(items, fn, 0, "the controller's asking")).items() if st.get("consumed")]
-            print("[race] the controller's asking: %d ticket(s); %d it had read consumed already and %d asked for" % (len(tickets), len(tickets) - store.asked_for, store.asked_for), flush=True)
-        else:
-            run_each(tickets, ask, 0, "the controller's asking")
-    consumed = len(says)
-    print("[race] controller: the store says %d of %d consumed, asked in %.1f s" % (consumed, len(tickets), time.perf_counter() - asked), flush=True)
+    # [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] the creator reads nothing and asks nothing: each claimant said which of the
+    # run's tickets are its own (owned), and the verdict is those put together.
+    once = twice_bits = 0
+    for c, r in results.items():
+        x = int.from_bytes(base64.b64decode(r.get("own") or ""), "little")
+        twice_bits |= once & x; once |= x
+        if bin(x).count("1") != r["won"]:
+            print("[race] controller: %s says it won %d and names %d of the run's tickets" % (c, r["won"], bin(x).count("1")), flush=True)
+    won_twice = bin(twice_bits).count("1"); won_any = bin(once).count("1"); never_won = len(tickets) - won_any
+    print("[race] controller: the claimants own %d of %d ticket(s): %d owned by one, %d by more than one, %d by nobody" % (won_any, len(tickets), won_any - won_twice, won_twice, never_won), flush=True)
     total = sum(r["claims"] for r in results.values()); slowest = max(r["s"] for r in results.values())
     # [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] a memory replaced during the race: a ticket nobody had won is granted to
     # nobody after (its outcome is unknown there). That is the rule kept, not a ticket lost: the verdict says how many.
@@ -684,31 +659,16 @@ def controller(a):
     lost = {}
     for r in results.values():
         for k, v in (r.get("lost") or {}).items(): lost[k] = lost.get(k, 0) + int(v)
-    # a claim in flight when the memory went may have won there: its claimant was never answered, makes it again in the
-    # next memory and is answered that its outcome is unknown. If its issuer saw that win, the ticket is consumed in
-    # the new memory too and stays its winner's; nobody else is granted it, and its winner, not told, does nothing.
-    untold = consumed - len(wins)
-    for c in silent:
-        if hasattr(store, "won_of_mine_as_read"):
-            print("[race] controller: the tickets say %s was granted %d of them" % (c, named.get(c, 0)), flush=True)
-    # [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] the other side of the same: this creator saw a ticket granted in the memory that
-    # went, and said so in the next one (its own tuple). Its winner, never answered, is named by the ticket for one
-    # more than it counted: a consumption restored, not an execution authorized anew. A claimant that counts MORE wins
-    # than the tickets name it for believes it holds a ticket it does not: that fails, replaced or not.
-    restored = 0
-    if replaced > 0 and isinstance(twice, dict) and all(isinstance(v, int) for v in twice.values()):
-        restored = -sum(v for v in twice.values() if v < 0)
-        twice = {c: v for c, v in twice.items() if v > 0}
-    ok = not twice and untold >= 0 and (replaced > 0 or (untold == 0 and not never))
+    ok = not won_twice and (replaced > 0 or not never_won)
     out = {"label": a.label, "store": a.store, "run": run, "claimants": len(results), "threads": a.threads or "as needed", "tickets": len(tickets),
-           "claims": total, "won_once": len(tickets) - len(never) - len(twice), "won_twice": len(twice),
-           "never_won": len(never), "store_says_consumed": consumed, "memory_replaced_during_the_race": replaced,
-           "claims_answered_outcome_unknown": unknown, "consumed_but_its_winner_was_not_told": untold, "there_and_silent": ({c: named.get(c, 0) for c in silent} if hasattr(store, "won_of_mine_as_read") else silent), "consumptions_restored_by_the_creators_word": restored, "claims_lost_because": lost, "register_per_s": round(len(tickets) / reg_s, 1),
+           "claims": total, "won_once": won_any - won_twice, "won_twice": won_twice,
+           "never_won": never_won, "memory_replaced_during_the_race": replaced,
+           "claims_answered_outcome_unknown": unknown, "not_heard_from": silent, "claims_lost_because": lost, "register_per_s": round(len(tickets) / reg_s, 1),
            "claims_per_s": round(total / slowest, 1), "slowest_claimant_s": round(slowest, 3),
            "claim_ms_p50": sorted(r["p50_ms"] for r in results.values())[len(results) // 2],
            "claim_ms_p99_worst": max(r["p99_ms"] for r in results.values()), "builds": [str(b).split(" [")[0] for b in builds],
            "channel_as_the_run_started": chan["start"], "channel_as_the_run_ended": chan["now"], "channel_changes_during_the_race": chan["changes"],
-           "verdict": ("PASS" if not never else "PASS: no ticket won twice; the memory was replaced during the race and %d ticket(s) nobody had won were granted to nobody after" % len(never)) if ok else "FAIL"}
+           "verdict": ("PASS" if not never_won else "PASS: no ticket won twice; the memory was replaced during the race and %d ticket(s) nobody had won were granted to nobody after" % never_won) if ok else "FAIL"}
     doing("done: %s; %d ticket(s), %d won once, %d a claimant and the tickets disagree on; registered %.0f/s, claimed %.0f/s"
           % (out["verdict"].split(":")[0], len(tickets), out["won_once"], out["won_twice"], out["register_per_s"], out["claims_per_s"]), now_=True)
     record(p.who, "verdict", run=run, out=out, memory=p.memory.number, memories=p.replaced - on)

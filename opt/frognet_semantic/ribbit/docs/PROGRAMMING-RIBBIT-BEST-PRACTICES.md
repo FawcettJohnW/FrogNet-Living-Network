@@ -247,7 +247,9 @@ tuple memory families make it discoverable, and it stays with whatever side of t
   owner's property; the owner answers questions about it from its own copy.
 - Anyone finds it by address: the owner's family, the unassigned family, the creator's family of where its
   objects went.
-- After a split or merge each owner says its own again. Unassigned objects are not brought forward.
+- The producer creates and is done: it holds no read on what became of its objects and says nothing on failover.
+- An owner deletes its object when it is done with it. What is deleted is asserted nowhere after.
+- After a split or merge each owner asserts what it owns. Unassigned objects are not brought forward.
 
 Worked example, measured to 4,000,000 tickets on seven nodes: `ribbit/examples/worldshepherd` (DESIGN.md, "The
 pattern: a factory").

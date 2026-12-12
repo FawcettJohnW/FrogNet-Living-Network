@@ -150,12 +150,12 @@ everyone waits for that authority. In a shared memory each participant is the au
 nothing is restored.
 
 **On memory.** The RAM host keeps no file. Each participant keeps what it owns for as long as it runs: a claimant
-the tickets it holds, a creator who it saw granted each ticket it created. Each holds one read, on the family of
+the tickets it owns. A creator keeps nothing to say. Each holds one read, on the family of
 participants present. When the memory goes away (the serving machine stops, or its RAM host dies) that read ends and
 the network elects another machine, whose memory is empty. Then each participant does three things, in this order:
 
 1. It finds the RAM where it is served now.
-2. It says its own again: a claimant the tickets it holds, a lot at a time, a creator who it saw granted.
+2. A claimant asserts the tickets it owns, a lot at a time. A creator does nothing.
 3. It holds its read again, and its calls proceed. A call that was in flight when the memory went away is made
    again in the new memory. It does not raise. Nobody waits for anybody else.
 

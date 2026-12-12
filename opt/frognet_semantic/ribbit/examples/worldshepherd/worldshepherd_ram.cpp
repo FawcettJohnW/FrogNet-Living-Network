@@ -41,35 +41,20 @@
 // locked into any specific tuple indices. If the ones you have aren't working, use others."):
 //     (worldshepherd, ticket, <ticket>)        {"sha","exp","by","bn"}   when it is issued
 //     (worldshepherd, won.<issuer>, <ticket>)  {"won","wn","at"}         when it is won
-// How a ticket stands is read, not asked: its issue by the ticket's name alone, then its win in the family its issue
-// names -- two reads of one cell each. Its issuer holds one read on won.<itself> and is given each of its tickets as
-// it is won. The answer to a call is made from the record, never read back from a cell.
+// The model (John Fawcett, 12 Dec 2026): "The creator creates them. The ticket manager hands them out. The claimants
+// claim and assert them. The claimants delete them when they are done." This program is the ticket manager: a
+// factory. It creates a ticket (op=issue), says it has some in one tuple, (worldshepherd, available, tickets), hands
+// the next one to whoever asks (op=next), and writes the assigned ticket into its owner's family,
+// (ticketmanager, <owner>, <ticket>). Its owner deletes that tuple when it is done (op=done).
 //
-// After the memory is replaced each SARA brings its own back in one call (op=again): its issues, and the claims it
-// won, as held claims. A held claim made before its ticket's issue is kept on the ticket; the issue, when it is made,
-// takes the first of them that names its digest within its expiry.
+// After the memory is replaced each claimant asserts what it owns in one call (op=again), and the ticket is made here
+// as it was: created by its creator, owned by that claimant. The first to assert a ticket owns it. A creator says
+// nothing. A ticket nobody owned is not in the new memory.
 //
-// [THE_ISSUER_SAYS_WHO_WON_V1] (the acceptance study's one OPEN control, on 0.9, 0.10 and the first 0.11: in a new
-// memory, before the true winner returned, a member that said it held a ticket was taken for it, 4 of 4.) A ticket's
-// cell is in its issuer's own family, and the issuer holds a read on that family: it sees each of its tickets won.
-// When it makes a ticket again in a new memory it says who it saw win it, and the ticket is made consumed by that
-// winner. A member that then says it held the ticket is answered consumed; the true winner, returning, is answered
-// claimed. What is still open is the win the issuer had not yet seen when the memory was lost: for that ticket the
-// first claim that says "held" is taken, as before. SARA's read receipts cannot close it: they are sealed with an
-// unkeyed SHA-256 of their own fields (connector_receipt.py), which anyone who has the ticket can compute.
-//
-// [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] (Brandon Davis, 2026-11-26: "no other claimant may be granted that same
-// ticket while its earlier outcome is unknown ... Expiry does not make the same ticket reusable ... A returning
-// authenticated winner may restore historical consumption". John, 2026-11-30, chose this rule over a roster kept by the
-// host.) A ticket its issuer brings into this memory from an earlier one (op=again) was issued where this memory
-// cannot see: somebody may have won it there. So in this memory it is never granted to a new claim. A claim on it is
-// answered "unknown" while it is in its life and "expired" after, and neither is a grant. What stands on it is only
-// what was so before: the winner its issuer saw, or the claim its winner brings back (a claim that says "held").
-// The rule is this host's, so a SARA that registers after the memory was replaced, a call that was held, and a SARA
-// that waits for nobody are all answered the same. Before this the SARAs each waited up to a ticket's life for the
-// SARAs they had seen before (ribbit_claim_store.py, _learn_the_saras) and the host granted whatever came: a SARA
-// that had seen nobody waited for nobody, and was granted (the acceptance study's OPEN control, and Brandon's
-// cases 4 and 8). That wait is gone. What is still open: a caller that says "held" and did not hold it.
+// [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] A ticket brought into this memory from an earlier one -- asserted by its
+// owner, or registered again by its creator ("again") -- may have been won where this memory cannot see. In this
+// memory it is never granted to a new claim: a claim on it is answered "unknown" while it is in its life and
+// "expired" after.
 //
 //   [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]  <who> belongs to the machine whose session first named it, for the life of
 //       this memory, and while that session is up to that session alone. A call or a presence cell naming <who> from
@@ -96,7 +81,7 @@
 #include <string>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.42 2026-12-12e [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.43 2026-12-12f [THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1] [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -190,7 +175,7 @@ static std::string owns(uint64_t session, const std::string& who) {
 // completed authorizations, refusals and unresolved outcomes"; "distinguish execution authorization from restoration of
 // consumption".) Counted where each is decided; said in the stats cell.
 static std::atomic<uint64_t> g_issue_calls{0}, g_claim_calls{0}, g_authorized{0}, g_said_consumed{0}, g_said_digest{0}, g_said_expired{0}, g_said_absent{0};
-static std::atomic<uint64_t> g_next_calls{0}, g_next_none{0}, g_next_again{0};   // op=next: calls, and those answered that there is none
+static std::atomic<uint64_t> g_next_calls{0}, g_next_none{0}, g_next_again{0}, g_done{0};   // op=next: calls, and those answered that there is none
 static std::atomic<uint64_t> g_dropped{0};            // tickets not created: no claimant held a read on the tickets, and their policy is drop
 static std::atomic<uint64_t> g_issued{0}, g_again{0}, g_consumed{0}, g_unknown{0}, g_calls{0}; static std::atomic<int64_t> g_told{0};
 static std::atomic<uint64_t> g_job_calls{0}, g_jobs{0}, g_job_values{0}, g_jobs_dropped{0};
@@ -334,8 +319,7 @@ public:
         return w->who == who && w->n == n ? "claimed" : "consumed";
     }
 
-    // [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] below, where the kinds of issue are known
-    void its_creator_saw(const std::string& creator, const std::string& sha, double exp, uint64_t bn, const std::string& winner, uint64_t claim, double at);
+
 
     // The ticket is won by this claim if nobody won it first. `winner` is who has it after.
     bool won_by(const Issue& is, const Claim* c, const Claim*& winner) {
@@ -397,8 +381,21 @@ private:
         // creator held read on the ticketmanager.<claimantID>.<ticketID> as the tuple".) The manager's own tuple, in the
         // winner's family, carrying enough to construct the ticket: its winner holds a read on (ticketmanager, <itself>),
         // its creator on ticketmanager. Nobody else is sent it.
-        MEM().write(GRANTED, w.who, id, "{\"ticket\":" + Json::quote(id) + ",\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who)
-                    + ",\"bn\":" + std::to_string(is.n) + ",\"claim\":" + std::to_string(w.n) + ",\"at\":" + num(w.at) + "}", now_s());
+        granted_.store(MEM().write(GRANTED, w.who, id, "{\"ticket\":" + Json::quote(id) + ",\"sha\":" + Json::quote(is.sha) + ",\"exp\":" + num(is.exp) + ",\"by\":" + Json::quote(is.who)
+                    + ",\"bn\":" + std::to_string(is.n) + ",\"claim\":" + std::to_string(w.n) + ",\"at\":" + num(w.at) + "}", now_s()), std::memory_order_release);
+    }
+    std::atomic<uint64_t> granted_{0};                            // its tuple in its owner's family, while its owner has it
+public:
+    // [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] (John Fawcett, 12 Dec 2026: "The creator creates them. The ticket manager
+    // hands them out. The claimants claim and assert them. The claimants delete them when they are done.") Its owner
+    // is done with it: its tuple leaves its owner's family. The ticket stays consumed here: asked for again in this
+    // memory it is refused, and it is in no memory after this one, because nobody owns it to assert it.
+    bool done_by(const std::string& who) {
+        const Claim* w = won_.load(std::memory_order_acquire);
+        if (!w || w->who != who) return false;
+        const uint64_t was = granted_.exchange(0, std::memory_order_acq_rel);
+        if (was) MEM().remove(GRANTED, who, was, true);
+        return was != 0;
     }
 };
 static Table<std::string, Ticket> g_tickets;
@@ -426,34 +423,6 @@ public:
     void made() const override { Issue::made(); g_again.fetch_add(1, std::memory_order_relaxed); }
 };
 
-// [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] (the acceptance study, 2 Dec 2026, on 0.20c: in a new memory, before the winner
-// returned, a member that said it held 4 tickets another SARA had won was given 4 of 4 -- the memory had only a
-// claimant's word. John: "Put that into the JSON that is the value of the tuple.") A ticket's creator holds a read on
-// ticketmanager and so saw whom each of its tickets was granted to. In a memory that replaces the one it was on it
-// writes its own tuple for each, like everything else of its own:
-//     (worldshepherd, created.<creator>, <ticket>)   {"sha","exp","bn","won","claim","at"}
-// The tuple is the creator's (only the session that owns <creator> writes it), and its value says who won. The ticket
-// takes it: not here yet, it is made as brought from an earlier memory, consumed by that winner, so a member that then
-// says it holds the ticket is not given it. Here already on a holder's word, naming this creator, and that holder is
-// not the one the creator saw: the creator's word stands, the ticket is its winner's, and the other's granted tuple is
-// written empty. A ticket issued in this memory knows its own winner and is not changed. Nobody is granted anything
-// new by this: a ticket brought from an earlier memory is consumed, whoever holds it.
-void Ticket::its_creator_saw(const std::string& creator, const std::string& sha, double exp, uint64_t bn, const std::string& winner, uint64_t claim, double at) {
-    const Issue* is = issue_.load(std::memory_order_acquire);
-    if (!is) is = issued_as(new BroughtFromAnEarlierMemory(sha, creator, exp, bn), new Claim{winner, sha, at, claim});
-    if (!dynamic_cast<const BroughtFromAnEarlierMemory*>(is) || is->who != creator || is->sha != sha) return;
-    const Claim* w = won_.load(std::memory_order_acquire);
-    if (w && w->who == winner) return;
-    const Claim* saw = new Claim{winner, sha, at, claim};
-    if (!won_.compare_exchange_strong(w, saw, std::memory_order_acq_rel)) { delete saw; return; }
-    if (!w) g_consumed.fetch_add(1, std::memory_order_relaxed);
-    tell_won(*is, *saw);
-    if (w) {                                                      // the holder whose word it was: its granted tuple says nothing now
-        ramm::WritingFor mine(0, ramm::LINGER_STAYS); ramm::WrittenAsItWas whoever_reads;
-        MEM().write(GRANTED, w->who, id, "{}", now_s());
-        said("the creator " + creator + " saw " + id + " granted to " + winner + "; " + w->who + " had said it held it and does not");
-    }
-}
 
 Ticket* Given::by_claim(const std::string& who, uint64_t claim) {
     const uint64_t top = n.load(std::memory_order_acquire);
@@ -718,14 +687,14 @@ public:
     // replaced went from 0.9's 0.7 s to 10-33 s on a 100 ms link.) op=again is every issue and every won claim of one
     // SARA in one call: a line {"who"}, then a line {"ticket","sha","exp","n"} for each issue and a line
     // {"ticket","sha","at","n"} for each won claim. Its claims are held claims.
-    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "saw" || op == "status" || op == "next" || op == "job"; }
+    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "done" || op == "status" || op == "next" || op == "job"; }
     bool coalesces(const std::string& op) const override { (void)op; return false; }
     bool inline_operation(const std::string& op) const override { return handles(op); }
     static bool says(const Json& b, bool issuing) {
         return b.type == Json::Obj && !b["ticket"].s.empty() && b["sha"].type == Json::Str && !b["sha"].s.empty() && is_number(b["n"]) && is_number(issuing ? b["exp"] : b["at"]);
     }
     ribbit::Reply operation(const std::string& op, const std::string& body) override {
-        const bool issuing = op == "issue", saw = op == "saw", again = op == "again" || saw;
+        const bool issuing = op == "issue", done = op == "done", again = op == "again" || done;   // again, done: a line for the SARA, then a line a ticket
         // again: a line for the SARA, then a line for each issue and each won claim. Lines, not one document with
         // lists in it: the wire keeps a list out of line, in a file on this host's disk.
         // [A_WRITE_BACK_IS_APPLIED_LINE_BY_LINE_V1] (Seattle3B, 2 Dec 2026: 400,000 tickets written back took this
@@ -802,28 +771,12 @@ public:
         if (!no.empty()) { said("refused " + op + " from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no); return ribbit::error_reply(403, no); }
         count();
         Ticket* t = nullptr; const Issue* is = nullptr;
-        if (saw) {
-            // [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] (John's nodes, 4 Dec 2026: the RAM was moved under a controller
-            // that had created 23,000 tickets, and it was 11 s getting onto the new memory; under one that had
-            // created 802,000 it had not got there when John stopped it. It wrote its own tuple for every ticket
-            // it had seen granted, one write a ticket.) The same tuples, [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1],
-            // (worldshepherd, created.<creator>, <ticket>), said many to a call: a line {"who"}, then a line
-            // {"ticket","sha","exp","bn","won","claim","at"} a ticket. Each is taken as that tuple written by its
-            // creator is taken, and is that tuple here.
-            bool all_say = true;
-            auto one = [](const Json& x) { return x.type == Json::Obj && !x["ticket"].s.empty() && x["sha"].type == Json::Str && !x["sha"].s.empty() && is_number(x["exp"])
-                                                  && is_number(x["bn"]) && !x["won"].s.empty() && is_number(x["claim"]) && is_number(x["at"]); };
-            try { each([&](const Json& x) { if (!one(x)) all_say = false; }); }
-            catch (const std::exception&) { return ribbit::error_reply(400, "saw: a line is not JSON"); }
-            if (!all_say) return ribbit::error_reply(400, "saw: a line is a ticket its creator saw granted: \"ticket\", \"sha\", \"exp\", \"bn\", \"won\", \"claim\" and \"at\"");
-            uint64_t n = 0;
-            each([&](const Json& x) {
-                ++n;
-                Ticket::named(x["ticket"].s).its_creator_saw(who, x["sha"].s, x["exp"].n, uint64_t(x["bn"].n), x["won"].s, uint64_t(x["claim"].n), x["at"].n);
-                MEM().write(SVC, "created." + who, x["ticket"].s, "{\"sha\":" + Json::quote(x["sha"].s) + ",\"exp\":" + num(x["exp"].n) + ",\"bn\":" + std::to_string(uint64_t(x["bn"].n))
-                            + ",\"won\":" + Json::quote(x["won"].s) + ",\"claim\":" + std::to_string(uint64_t(x["claim"].n)) + ",\"at\":" + num(x["at"].n) + "}", now_s());
-            });
-            return ribbit::Reply{200, "{\"ok\":true,\"saw\":" + std::to_string(n) + "}"};
+        if (done) {                                           // a line {"who"}, then a line {"ticket"} for each ticket its owner is done with
+            uint64_t n = 0, gone = 0;
+            try { each([&](const Json& x) { ++n; Ticket* d = x["ticket"].s.empty() ? nullptr : Ticket::find(x["ticket"].s); if (d && d->done_by(who)) ++gone; }); }
+            catch (const std::exception&) { return ribbit::error_reply(400, "done: a line is not JSON"); }
+            g_done.fetch_add(gone, std::memory_order_relaxed);
+            return ribbit::Reply{200, "{\"ok\":true,\"done\":" + std::to_string(gone) + "}"};
         }
         if (again) {
             bool all_say = true;
@@ -904,20 +857,9 @@ public:
             return no;
         }
         if (s != SVC) return "";
-        if (v.rfind("created.", 0) == 0) {                        // [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] a creator's own tuple
-            std::string no = owns(session, v.substr(8));
-            if (no.empty()) {
-                Json b; try { b = Json::parse(bag_text); } catch (const std::exception&) { }
-                if (b.type == Json::Obj && b["sha"].type == Json::Str && !b["sha"].s.empty() && is_number(b["exp"]) && is_number(b["bn"]) && !b["won"].s.empty() && is_number(b["claim"]) && is_number(b["at"]))
-                    Ticket::named(i).its_creator_saw(v.substr(8), b["sha"].s, b["exp"].n, uint64_t(b["bn"].n), b["won"].s, uint64_t(b["claim"].n), b["at"].n);
-                else no = "(worldshepherd, " + v + ", " + i + ") says \"sha\", \"exp\", \"bn\", \"won\", \"claim\" and \"at\"";
-            }
-            if (!no.empty()) said("refused (" + v + ", " + i + ") from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no);
-            return no;
-        }
         const std::string no = v == "sara" ? owns(session, i)
                              : v == "available" ? (i == "tickets" ? std::string("(worldshepherd, available, tickets) is the ticket manager's own: it says there that it has tickets") : owns(session, i))
-                             : "(worldshepherd, " + v + ") is written by the ticket or the job; a SARA writes (worldshepherd, sara, <who>), (worldshepherd, available, <who>) and (worldshepherd, created.<who>) and calls issue and claim; a provider's adapter writes (provider, <who>, <tag>)";
+                             : "(worldshepherd, " + v + ") is written by the ticket or the job; a SARA writes (worldshepherd, sara, <who>) and (worldshepherd, available, <who>) and calls issue and claim; a provider's adapter writes (provider, <who>, <tag>)";
         if (!no.empty()) said("refused (" + v + ", " + i + ") from session " + std::to_string(session) + " at " + peer_of(session) + ": " + no);
         return no;
     }

@@ -1,7 +1,25 @@
-# WorldShepherd SARA on the memory: the design (0.39, 12 December 2026)
+# WorldShepherd SARA on the memory: the design (0.43, 12 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
+
+## The model
+
+John Fawcett, 12 December 2026: "There is no race and there are no orphans, save those never claimed. The creator
+creates them. The ticket manager hands them out. The claimants claim and assert them. The claimants delete them
+when they are done."
+
+| Who | Does | On failover |
+|---|---|---|
+| The creator | creates tickets (`register`) | nothing, unless it has more tickets to create |
+| The ticket manager (the Role's RAM manager) | hands the next ticket to whoever asks (`next_tickets`); says it has some in one tuple, `(worldshepherd, available, tickets)` | starts empty on the machine the election names |
+| A claimant | asks for the next ticket and owns it: `(ticketmanager, <owner>, <ticket>)` and its own copy. Deletes it when it is done (`done`) | asserts every ticket it owns (`op=again`) |
+
+A ticket's value carries who created it (`by`) and its owner is its address, so anything that reads a ticket knows
+both. Nobody is sent a ticket it did not ask for. A ticket never claimed is not carried to a new memory. Brandon's
+contract adds `claim` of a ticket by name: the same assignment, asked for by name.
+
+Everything below is how that is built.
 
 ## What was converted
 
@@ -63,9 +81,8 @@ stateDiagram-v2
 | the ticket: digest, expiry, creator, winner | the ticket | one record in `worldshepherd-ram`, found by its id; its creation and its winner are each set once by one compare-and-swap | `op=status` |
 | a ticket nobody has been assigned | the ticket | `(worldshepherd, unassigned, <ticket>)` `{"sha","exp","by","bn"}`, from its creation until it is assigned or its time is past | anyone, to see whether there are any; a waiting claimant's held read on the service is its trigger |
 | which ticket is next | the RAM host | a first-in-first-out list of the tickets created here (`Unassigned`: appended once each, taken once each, lock-free) | `op=next` |
-| a ticket assigned | the ticket | `(ticketmanager, <winner>, <ticket>)` `{"ticket","sha","exp","by","bn","claim","at"}` | its winner (a read on its own family) and its creator (a read on `ticketmanager`) |
-| the tickets I hold | the claimant | in its own process, made from the grant; let go ten minutes after the ticket's expiry | itself, to say them again after a failover |
-| who I saw granted each ticket I created | the creator | in its own process; in a memory that replaces the one it was on, `(worldshepherd, created.<creator>, <ticket>)` | the ticket |
+| a ticket assigned | the ticket | `(ticketmanager, <winner>, <ticket>)` `{"ticket","sha","exp","by","bn","claim","at"}` | its owner (a read on its own family); anyone, by its address |
+| the tickets I own | the claimant | in its own process, made from the grant; dropped when it is done with the ticket (`done`), or ten minutes after the ticket's expiry | itself, to assert them after a failover |
 | that I am here, and what I am doing | each participant | `(worldshepherd, sara, <who>)` | the others; the Admin app's Participants panel |
 
 The operations, each one call on the caller's session:
@@ -116,7 +133,7 @@ Find the current RAM, say your own again, hold your reads again, and proceed. No
 - A participant holds a read on the participants' family. That read ending is the event.
 - A new memory is told from the old one by when its RAM host started, said to the microsecond.
 - **Only a ticket somebody holds is brought forward** (`[ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1]`). Each
-  claimant says the tickets it holds again (`op=again`), and each creator the tickets it saw granted (`op=saw`):
+  claimant asserts the tickets it owns (`op=again`); a creator says nothing:
   1,000 lines to a call, every call launched at once on its one session, and no answer examined
   (`[ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1]`). The one check is a count, after everything is sent: a claimant compares
   how many tickets its own family in the new memory holds with how many it said, from the read it already holds,
@@ -125,17 +142,14 @@ Find the current RAM, say your own again, hold your reads again, and proceed. No
   different kind of ticket (`BroughtFromAnEarlierMemory`) with no way to take a new claim. There is no guard: the
   operation that makes the ticket makes it of its kind. A claim on it is answered `unknown` in its life and `expired`
   after.
-- **The creator says who it saw granted** (`[THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1]`). In the new memory the creator
-  writes its own tuple for each of its tickets, naming the winner it saw. Where a holder's word and the creator's
-  differ, the creator's stands.
 - **A registration made again in another memory is not a new ticket**
   (`[A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1]`). It is marked `"again"` and made as brought from
   an earlier memory.
 - **A call is not first made in a memory known gone** (`[A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1]`). Once a
   participant's own read has told it the memory is gone, its calls wait for the next memory and are first made there. A
   call already on its way when the memory went is one that was sent before.
-- Open: a ticket whose creator did not see it won has only its claimant's word
-  (`ACCEPTANCE.md`, `access:restored-winner(creator-did-not-see)`).
+- The first to assert a ticket owns it in the new memory: the memory has only a claimant's word
+  (`ACCEPTANCE.md`, `access:asserted-by-another`).
 
 ## Each sender paces itself (`[THE_SENDER_PACES_ITSELF_V1]`, `[SLOW_IS_NOT_GONE_V1]`)
 
@@ -173,12 +187,6 @@ upstream. This store uses its lot-at-a-time form.
   from the tickets.
 - **One build.** A claimant on another build stops the run before it starts, named, with what differs.
 
-## The creator's read (`[THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1]`)
-
-A participant that creates tickets holds a read on `ticketmanager` and is told whom each of its tickets was granted
-to. That read begins at what is newest there when it creates its first ticket. In a memory it comes to afterwards it
-reads from that memory's beginning.
-
 ## What the logs record (`[WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1]`)
 
 Every participant writes one `[WS-RECORD]` line of JSON for each thing that happens to it, with its own clock, its
@@ -193,7 +201,6 @@ name, and every number the event stood on. The lines go to the program's own rec
 | `session-ended` | every participant | where, what the session said, what it held, its window |
 | `attach-not-finished`, `nothing-answers`, `slow` | every participant | what was said, after how long, the pause |
 | `window` | every participant | the window before and after, the lot's size and time |
-| `creates` | a creator | where its read of granted tickets begins |
 | `claimant`, `go`, `ready`, `given` (each 50,000), `result`, `sits-out` | a claimant | its machine, the go as read, its progress and rate, its result |
 | `machines`, `not-a-candidate`, `run`, `ready-read`, `racing`, `registered`, `no-longer-waited-for`, `result-read`, `verdict` | the controller | every machine's capability age, the run's arguments and racers, each step, the whole result |
 
@@ -350,8 +357,6 @@ lock in the store:
 |---|---|---|
 | its copy of a ticket it holds, `_mine[("claim", t)]` | whoever was given the ticket, one store into a dictionary | anyone, as it stands |
 | which old copies are let go | the thread that reads its granted tuples, and no other (`_lets_go`) | |
-| the tickets it created and who won them, `_seen`, `_won_ever` | the thread that reads `ticketmanager` for a creator | anyone, as it stands |
-| how far that read has got | that thread, in its own cell in the memory: `(sara, <who>, read.ticketmanager)` `{"memory", "to"}` | whoever needs to know it has caught up holds a read on the cell (`won_of_mine_as_read`) |
 
 `holds()` returns what the SARA holds as it stands and waits for nothing. `(sara, <who>, ...)` is written only by
 the session that owns `<who>`; the RAM host refuses anyone else.
@@ -394,7 +399,7 @@ split owned it."
 | It says when it has some | one tuple of its own, `(worldshepherd, available, tickets)`, written when a ticket is put and it has not said so since somebody last found it empty. A consumer with nothing to do holds its read on that family and is sent that one small tuple, never a ticket (0.42) |
 | It assigns them on demand | `next_tickets`: a consumer asks for the next one and is given it, first in first out. The ticket's own compare-and-swap sets its owner, once. Nobody picks, so nobody contends |
 | The object in the world has one owner | the ticket leaves `unassigned` and writes itself into its owner's family, `(ticketmanager, <owner>, <ticket>)`. The owner keeps its own copy outside the RAM. Nobody else writes there: the RAM manager refuses it |
-| Discoverable | by address, with no registry and no asking the owner: what an owner has is the family `(ticketmanager, <owner>)`; whether a ticket is unassigned is `(worldshepherd, unassigned, <ticket>)`; whether there are any to ask for is `(worldshepherd, available, tickets)`; a creator sees who each of its tickets went to by holding a read on the service `ticketmanager` (the tuple's variable is the owner, its instance the ticket). Held reads on those families are the notifications |
+| Discoverable | by address, with no registry and no asking the owner: what an owner has is the family `(ticketmanager, <owner>)`; whether a ticket is unassigned is `(worldshepherd, unassigned, <ticket>)`; whether there are any to ask for is `(worldshepherd, available, tickets)`; who created a ticket is in its value (`by`). Held reads on those families are the notifications |
 | It stays with its owner through a split | a memory on one side of a split holds what the owners on that side say again from their own copies. A ticket whose owner is on the other side is not there. An unassigned ticket has no owner and is not brought forward |
 
 The same holds for the job: the factory makes the `Job` from the first thing that names it, and its value is the
@@ -484,14 +489,22 @@ result hash of every job in id order.
 3. Relay idempotency (branch `hardening/relay-idempotency-v1`), the same shape as the ticket claim.
 4. Removing an expired ticket's record from the RAM host. A record stays for the life of the memory: the host was at
    3,537 MB after 2,000,000 tickets.
-5. Proof of a restored winner whose creator did not see the win.
+5. Freeing a done ticket's memory in the RAM manager it was done in. Measured, 200,000 tickets: 912 bytes a ticket
+   created, 1,882 owned, and nothing given back when their owner is done with them. A done ticket is in no memory
+   after that one.
 
-## The verdict of a race (0.28 2026-12-05e) [THE_VERDICT_IS_WHAT_THE_CREATOR_HAS_READ_V1]
+## The verdict of a race (0.43) [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1]
 
-The controller's verdict is every win it has read, in every memory it was on (`won_of_mine_as_read`). It waits for one
-event: its read reaching the newest granted tuple written when it asked. It waits for no count. Before this it waited
-until the memory it was then on held as many wins as the claimants had counted, and after a RAM host was reset in the
-middle of a run that count was never reached (155 of 50,000 wins were only in the first memory), so it hung.
+Each claimant's result says which of the run's tickets it owns: one bit a ticket, in the run's order. The controller
+puts them together: a ticket in exactly one is won once, in more than one twice, in none never. The controller reads
+nothing else and asks nothing. When a claimant has written its result it is done with the run's tickets and deletes
+them.
+
+## A claimant deletes its ticket when it is done (0.43) [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1]
+
+`RibbitClaimStore.done(tickets)`: each ticket's tuple leaves its owner's family (`op=done`; only its owner can) and
+the owner's copy is dropped, so it is not asserted in any memory after. In the memory it was done in, the ticket
+stays consumed: asked for again it is refused.
 
 ## A run says the channel it ran under (0.31, 6 Dec 2026) [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1]
 

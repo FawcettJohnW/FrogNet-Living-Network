@@ -1430,6 +1430,12 @@ the reference of the machine making the requests, not the one running them."
   them on demand; an assigned object is owned by its claimant and nobody else, is found through the tuple families,
   and stays with its owner's side of a split. `ribbit/docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md` section 6a;
   `ribbit/examples/worldshepherd/DESIGN.md` "The pattern: a factory".
+- The whole model of a producer/consumer Role, in his words (12 Dec 2026): "There is no race and there are no orphans,
+  save those never claimed. The creator creates them. The ticket manager hands them out. The claimants claim and
+  assert them. The claimants delete them when they are done." On failover the creator does nothing; each claimant
+  asserts what it owns. Build exactly that. Do not add a read, a check or a word for the creator, and do not treat
+  something he said a week ago as a constraint when the simpler design contradicts it: "you're letting 'rulings'
+  get in the way of engineering".
 - `[TICKETS_AVAILABLE_IS_ONE_TUPLE_V1]` (John, 12 Dec 2026: "The claimants should not be SENT anything. They should
   REQUEST the next ticket. All the claimants need to know is that there are tickets available. That is a held
   read." He has had to say this three times.) A consumer's waiting read is on one tuple the factory owns that says
