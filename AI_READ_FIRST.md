@@ -508,6 +508,14 @@ manager's own "up" file, the app's placement file, a 409 ESTALE that says the me
 timer. If you find a sleep, a retry loop or a tick standing in for one of those, it is a defect: name the event that
 should end it.
 
+A wait on a file event opens an inotify instance, and the kernel gives one user 128 of them
+(`fs.inotify.max_user_instances`). A program either keeps one watch for its whole life or closes the watch when the
+wait ends (`fdf_watch.wait_written`, `fdf-app`'s `_hosts_written`). History (`[A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1]`,
+2026-12-14): `fdf-app` r79 and earlier opened a watch on `/etc/hosts` each time its held read on the SystemRam or on
+databasehost-control ended, and never closed it. On New-York-2, where those reads were timing out, three `fdf-app`
+services held 33, 34 and 35 instances, root reached 128, and `systemctl` itself could no longer get one ("Failed to
+allocate directory watch: Too many open files"). r80 closes it.
+
 ---
 
 # THE INVARIANTS

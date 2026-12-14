@@ -100,7 +100,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-07-r79"   # [A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-14-r80"   # [A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -237,6 +237,17 @@ def ctl_ram():
 
 def sys_ram():
     return fdfram.system_ram()           # [ROLES_ON_API_V1] the SystemRam: its api.php, port 80
+
+
+def _hosts_written():
+    """[A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1] block until /etc/hosts' directory is next written, then close the watch.
+    Each of these waits used to leave its inotify instance open; a machine whose held reads on the SystemRam or
+    databasehost-control ended often ran root out of them (fs.inotify.max_user_instances, 128)."""
+    w = fdf_watch.Inotify(os.path.dirname(HOSTS) or ".")
+    try:
+        w.read()
+    finally:
+        w.close()
 
 
 def _quiet(f):
@@ -1042,7 +1053,7 @@ class Server:
         while True:
             now = _quiet(fdfram.system_ram)
             if not now:
-                fdf_watch.Inotify(os.path.dirname(HOSTS) or ".").read(); continue
+                _hosts_written(); continue
             if rm is None or now.host != rm.host:
                 rm, first = now, True
             try:
@@ -1052,7 +1063,7 @@ class Server:
                 first = False
             except fdfram.RamError as e:
                 log("the read on the SystemRam %s ended (%s); held again when /etc/hosts is next written" % (rm.host, e))
-                fdf_watch.Inotify(os.path.dirname(HOSTS) or ".").read(); rm = None
+                _hosts_written(); rm = None
 
     # ---- the AppRams this machine is the AppHost of
     def start(self, app, r, port):
@@ -1206,7 +1217,7 @@ class Server:
         while True:
             now = _quiet(fdfram.control_ram)
             if not now:
-                fdf_watch.Inotify(os.path.dirname(HOSTS) or ".").read(); continue
+                _hosts_written(); continue
             if rm is None or now.host != rm.host:
                 rm, first = now, True
             try:
@@ -1216,7 +1227,7 @@ class Server:
                 first = False
             except fdfram.RamError as e:
                 log("the read on databasehost-control %s ended (%s); held again when /etc/hosts is next written" % (rm.host, e))
-                fdf_watch.Inotify(os.path.dirname(HOSTS) or ".").read(); rm = None
+                _hosts_written(); rm = None
                 self.events.put("again: databasehost-control")
 
     def watch_hosts(self):
