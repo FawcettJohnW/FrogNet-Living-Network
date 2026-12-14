@@ -115,27 +115,39 @@ if [ -d "$ROOT/opt/fdf/src/fdf-source/rinab/kart" ]; then                    # t
     while IFS= read -r _f; do EX+=( "--exclude=opt/fdf/kart/${_f}" ); done < <(cd "$ROOT/opt/fdf/src/fdf-source/rinab/kart" && find . -maxdepth 1 -type f -printf '%P\n')
 fi
 STAGE="$(mktemp -d /tmp/.full_tar.XXXXXX)"; trap 'rm -rf "$STAGE"' EXIT
-tok=()
+# [FULL_TAR_SAYS_WHAT_IT_IS_DOING_V1] (John Fawcett, 14 Dec 2026: "full_tar.bash appears to hang.") It said nothing until
+# it had finished, and on the way it wrote the whole tarball uncompressed, compressed it, and then decompressed it six
+# times to count what was in it: 92 s of silence on a two-core x86 machine for a 925 MB tree, and several times that on
+# a Pi's SD card. Now every step says what it is and when; the tarball is written once, compressed as it is made; a
+# line is said about every 100 MB; and the counts come from the list tar makes while it writes.
+say() { printf '[%4ds] %s\n' "$SECONDS" "$*"; }
+set -o pipefail
+say "full_tar: ${#have[@]} trees and files of $ROOT, ${#EX[@]} exclusions"
+# The tokenized and root copies are staged under tok/ and put at the archive's root by --transform. The node's own
+# config.php and DB_CONFIG.json are excluded by their whole path (--anchored), so the staged copies are not.
+tok=(); TOKEX=()
 for t in "${TOKENIZE[@]}"; do
     [ -f "$ROOT/$t" ] || continue
-    mkdir -p "$STAGE/$(dirname "$t")"
-    sed -E "s/(define\('DB_PASS', *')[^']*(')/\1__FROGNET_DB_PASS__\2/; s/(\"password\" *: *\")[^\"]*(\")/\1__FROGNET_DB_PASS__\2/" "$ROOT/$t" > "$STAGE/$t"
-    grep -q '__FROGNET_DB_PASS__' "$STAGE/$t" || { echo "ERROR: $t: its password field did not match; not shipping a live credential" >&2; exit 1; }
-    EX+=( "--exclude=$t" ); tok+=( "$t" )
+    mkdir -p "$STAGE/tok/$(dirname "$t")"
+    sed -E "s/(define\('DB_PASS', *')[^']*(')/\1__FROGNET_DB_PASS__\2/; s/(\"password\" *: *\")[^\"]*(\")/\1__FROGNET_DB_PASS__\2/" "$ROOT/$t" > "$STAGE/tok/$t"
+    grep -q '__FROGNET_DB_PASS__' "$STAGE/tok/$t" || { echo "ERROR: $t: its password field did not match; not shipping a live credential" >&2; exit 1; }
+    TOKEX+=( "--exclude=$t" ); tok+=( "tok/$t" )
 done
 # [ONE_COPY_V1 - John 2026-11-01] the node's copies become the repository's ONE copy, at its root; the snapshot
 # does not also carry usr/local/share/frognet (the installer lays it from the root copies).
 for l in LICENSE COPYRIGHT README.md CLAIMS.md AI_READ_FIRST.md; do   # the repository's root copies
-    [ -f "$ROOT/usr/local/share/frognet/$l" ] && cp "$ROOT/usr/local/share/frognet/$l" "$STAGE/$l" && tok+=( "$l" )
+    [ -f "$ROOT/usr/local/share/frognet/$l" ] && cp "$ROOT/usr/local/share/frognet/$l" "$STAGE/tok/$l" && tok+=( "tok/$l" )
 done
+say "the database password is replaced in ${#TOKEX[@]} files; ${#tok[@]} staged files in all"
 OUT="$OUTPUT/frognet-source-$(hostname -s 2>/dev/null || echo node)-$(date +%Y%m%d-%H%M).tgz"
-TAR="${OUT%.tgz}.tar"
-tar -cf "$TAR" "${EX[@]}" -C "$ROOT" "${have[@]}"
-[ ${#tok[@]} -eq 0 ] || tar -rf "$TAR" -C "$STAGE" "${tok[@]}"
-gzip -f "$TAR"; mv "$TAR.gz" "$OUT"
-echo "wrote $OUT ($(du -h "$OUT" | cut -f1), $(tar tzf "$OUT" | grep -vc '/$') files)"
+LIST="$STAGE/list"
+say "writing $OUT (archived and compressed in one pass; a line about every 100 MB read)"
+STAGED=(); [ ${#tok[@]} -eq 0 ] || STAGED=( -C "$STAGE" "${tok[@]}" )
+tar -cf - "${EX[@]}" --anchored "${TOKEX[@]}" --no-anchored --transform='s,^tok/,,' --show-transformed-names -v --index-file="$LIST" \
+    --checkpoint=10000 --checkpoint-action=echo='  ... %T' -C "$ROOT" "${have[@]}" "${STAGED[@]}" | gzip -1 > "$OUT"
+say "wrote $OUT ($(du -h "$OUT" | cut -f1), $(grep -vc '/$' "$LIST") files)"
 for p in opt/frognet_semantic opt/fdf usr/local/bin var/www/html etc; do
-    printf '  %6d  %s\n' "$(tar tzf "$OUT" | grep -v '/$' | grep -c "^$p/")" "$p"
+    printf '  %6d  %s\n' "$(grep -v '/$' "$LIST" | grep -c "^$p/")" "$p"
 done
 [ ${#missing[@]} -eq 0 ] || echo "not on this node (left out): ${missing[*]}"
 # [FULL_TAR_SAYS_ITS_RELEASE_V1] the tarball carries THIS node's FrogNet: say which release that is, and say it loudly
