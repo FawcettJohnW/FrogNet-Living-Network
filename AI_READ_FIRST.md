@@ -1142,6 +1142,14 @@ code again." "the item reads the value from sealed memory, but it is its own sea
 
 ### 10c.2 One working branch, one node file per machine type (28 Nov 2026)
 
+**The one working branch is `worldshepherd-ribbit-20261124`** (John, 1 Dec 2026: "This is the branch I want. Merge the
+other threads into this one"). Work is committed there as it is done and is never committed or merged to `main`. On
+15 December 2026 all 36 other branches on GitHub were compared with it: 35 have no commit it lacks, `main` among them
+(428 commits behind). The one that differed, `ribbit-mqtt-v32-20261019`, had a single commit, `bea85d06`, which is the
+same patch as `6aabe247` already in this branch's history (`git patch-id` gives the same id for both). So nothing was
+left to merge, and a thread that finds itself on any other branch is on an old one. The paragraph below is how the
+rule began, on the branch that was the working one at the time.
+
 John: "hand me a set of changes for both this and the invitation inheritence threads. You should have both been
 checking into the same branch." `communicator-keys-20261124` holds the protocol layer, the Communicator and the
 inherited-admission work together. The node's file is the installer `fdf-install-<arch>.run`

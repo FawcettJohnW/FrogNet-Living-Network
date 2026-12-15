@@ -1,4 +1,17 @@
-# Simulator status (last full run 2026-11-28)
+# Simulator status (last full run 2026-12-05)
+
+## 12 to 14 December 2026: the brownfield tier, run by itself
+
+`brownfield_insertion_tier.py` is new: two ordinary TCP subnets, each behind a node, with hosts that run no FrogNet
+code, and a router with its own subnet on one LAN. 38 of 38 checks pass: each site by itself; no reach before the
+nodes merge; ping, port 80, a port no Role names, and a device protocol in JSON, XML and binary, every pair and both
+directions; a 4,096-byte upload and a 300,000-byte download compared by SHA-256; one request shape learned at both
+ends from one exchange; and the router's subnet found and routed in three set-ups. The tier is not a step of
+`run_all.py`.
+
+Rerun after those changes, each passing: `wire_between_machines_tier.py --transport tcp --topology topo_pair`, the
+same with `--topology trial3`, and `role_port_tier.py --tickets 4000`. `run_all.py` as a whole was last run on
+5 December (47 of 47, with the pacing in the core); it has not been run since these changes.
 
 ## 30 November 2026: two steps changed so the gate runs on any checkout
 

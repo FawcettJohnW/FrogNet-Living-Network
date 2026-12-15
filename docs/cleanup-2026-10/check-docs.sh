@@ -27,7 +27,7 @@ ROOT = sys.argv[1]
 os.chdir(ROOT)
 
 DOCS = [
-    "README.md", "AI_READ_FIRST.md", "CLAIMS.md", "docs/OPERATING.md",
+    "README.md", "START-HERE.md", "AI_READ_FIRST.md", "CLAIMS.md", "docs/OPERATING.md",
     "opt/frognet_semantic/README_FIRST.md", "opt/frognet_semantic/docs/ENGINEERING_POSTURE.md",
     "opt/frognet_semantic/FROGNET_NOW.md", "opt/frognet_semantic/FROGNET_NOW_guid_identity.md",
     "opt/frognet_semantic/FROGNET_PRIMER_load_me_first.md",
@@ -51,6 +51,9 @@ WORDS = r"broker|passcode|GROUP_TOKEN|mediahost|165\.232\.153\.144|StreamingFrog
 ALLOW = [
     (r".", r"static-no-broker\.sh", "the name of the static gate script (docs/cleanup-2026-10/static-no-broker.sh)"),
     (r"^CLAIMS\.md$", r"through an earlier broker", "history: the route of the 121 kbit/s call, recorded before the region replaced the broker"),
+    (r"^AI_READ_FIRST\.md$", r"ONE broker on port 1883|of a broker on every node", "the MQTT Role: Mosquitto is an MQTT broker, and this is the rule about where it runs"),
+    (r"^AI_READ_FIRST\.md$", r"`mediahost` is not a Role in the network's sense", "the record of what the Communicator's media host is, by its name in the code"),
+    (r"^START-HERE\.md$", r"sold to data brokers", "the ordinary English phrase, about companies that sell personal data"),
     (r"^docs/OPERATING\.md$", r"old broker keys ignored", "the tunnel daemon's own log line, quoted for the operator (internet_tunnels_v3/config.py)"),
 ]
 
@@ -61,6 +64,9 @@ RUNTIME_PREFIXES = ("/var/log/", "/var/lib/", "/var/tmp/", "/run/", "/tmp/", "/e
                     "/opt/fdf/BUILD", "/opt/frognet_semantic/BUILD", "/var/www/html")
 # (a) ALLOW for references that are not files in the tree, each with its reason
 REF_ALLOW = [   # (document regex, reference regex, reason)
+    (r"^AI_READ_FIRST\.md$", r"^simulation/channel_swap_tier\.py$", "the sentence says this tier is gone and names what replaced it"),
+    (r"^AI_READ_FIRST\.md$", r"^frognet-update-admin-state-on-r56-20261128e\.sh$|^channel-v13-20261129a\.sh$", "update scripts delivered to John's nodes on those days; delivered files are not kept in the tree"),
+    (r"^AI_READ_FIRST\.md$", r"^/etc/frognet/channel_secrets/default$", "a file an operator places on a node, in the directory core/channel_frame.py names (SECRETS)"),
     (r".", r"^~/\.frogsim(/|$)", "the simulator's own directory in the user's home, made by simulation/setup.sh [SIM_SETUP_V1]"),
     (r".", r"^build/comms-app$", "the Communicator's build output (opt/frognet_semantic/ribbit/examples/communicator: ./build.sh writes build/)"),
     (r".", r"member-cli/build/install/fdf-member-kt/bin/fdf-member-kt$", "the Kotlin member's Gradle build output (installDist), not tracked"),
@@ -118,8 +124,21 @@ def exists_from(doc, ref):
                 if glob.glob(c): ok = True; break
             elif os.path.lexists(c.rstrip("/")) or c.rstrip("/") == "":
                 ok = True; break
+        if not ok and py_name(cands): ok = True
         if not ok: return False
     return True
+
+def py_name(cands):
+    """[A_REFERENCE_MAY_NAME_A_PYTHON_NAME_V1] `core/chorus._Conn` names the class _Conn in core/chorus.py, and
+    `core/not_frognet` names the module core/not_frognet.py. Accepted when that file exists and, where a name is
+    given, the file defines it (def, class or an assignment at any indent)."""
+    for c in cands:
+        if os.path.isfile(c + ".py"): return True
+        m, _, name = c.rpartition(".")
+        if m and re.fullmatch(r"[A-Za-z_]\w*", name) and os.path.isfile(m + ".py"):
+            if re.search(r"^\s*(?:def|class)\s+%s\b|^\s*%s\s*[:=]" % (re.escape(name), re.escape(name)),
+                         open(m + ".py", errors="replace").read(), re.M): return True
+    return False
 
 PATHISH = re.compile(r"(?<![\w.:/-])(/?(?:etc|opt|usr|var|docs|site|run)/[\w.@*{},/+-]*[\w*}/])")
 EXT = re.compile(r"\.(md|sh|py|php|html|txt|json|cmd|run|tgz|conf|service|env|js|kt|kts|exe|dll|png|cnf|inc\.php|diff|log|perm|key)$")
