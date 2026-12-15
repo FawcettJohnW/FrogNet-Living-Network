@@ -9,6 +9,13 @@ The 3 December 2026 addition (chapter 3, one entry; chapter 17a, three sections:
 a machine is up while it keeps saying so, each sender paces itself) was checked against the code of that day and
 built with `FROGNET_SRC=../../ribbit/examples/communicator`, as the edition before it was.
 
+The 15 December 2026 addition (chapter 17a, two sections: a site that already exists joins through a node at its
+egress, and the shape of what a socket carries) was checked against `core/role_stream.py`, `core/crack.py` and
+`simulation/brownfield_insertion_tier.py` and built the same way. That build also brought the HTML and the Word file
+up to the generator: the committed outputs had been built without `FROGNET_SRC`, so their rule appendix said it was
+not generated, and they lacked the factory pattern's section that the generator already read from the best-practices
+document.
+
 ## Build
     npm install          # docx 9.10.0, pinned in package.json / package-lock.json
     node build_magnum.js # writes both outputs here
