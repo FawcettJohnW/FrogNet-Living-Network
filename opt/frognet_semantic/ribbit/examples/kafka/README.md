@@ -18,6 +18,7 @@ runs the baseline again before changing anything.
 | `study-groups.md` | the classic consumer group: its states, what each answers, and what the contract needs |
 | `QUESTION-3.md` | the register |
 | `DESIGN.md` | the truth table and the decisions made |
+| `PHASE1-REPORT.md` | phase 1 told from the start for someone new to it: what drove it, the prompts and replies, what was done, and the next step |
 | `PHASE1.md` | the incumbent changed one conversation at a time: what each replaced and how it was checked |
 | `incumbent/` | the Kafka sources phase 1 changes, whole files at their Kafka paths |
 | `java/`, `src/`, `Makefile` | the example's own Java and C++: the Role's RAM host, its client library, and what the changed broker calls |
