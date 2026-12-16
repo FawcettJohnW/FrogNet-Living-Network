@@ -49,7 +49,7 @@ It takes about nine minutes:
 
 The Ribbit-LISP tier also needs lispers.net 0.643, which is Dino Farinacci's and is not in this tree: unpack it in
 `/opt/lispers.net-0.643` (or set `LISPERS_DIR`), run `setup.sh --lisp`, and use a machine with IPv6. Without them the
-tier fails and names each thing missing. `simulation/SIM_STATUS.md` says what each tier exercises and what the last
+tier fails and names each thing missing. [SIM_STATUS.md](opt/frognet_semantic/simulation/SIM_STATUS.md) says what each tier exercises and what the last
 run showed.
 
 **Install it on your own machines.** [docs/OPERATING.md](docs/OPERATING.md):
