@@ -23,6 +23,11 @@ Run 16 Dec 2026 in a two-core, 8 GB x86-64 sandbox. Everything a later number is
 | failed | 0 |
 | in the test table but not run by this command | 7 |
 
+Of those seven, three are marked manual (0190_share_consumer_telemetry, 8000_idle, 8001) and four belong to the
+suite's `noautocreate` scenario, a cluster with topic creation on first use turned off
+(0045_subscribe_update_topic_remove, 0045_subscribe_update_non_exist_and_partchange, 0107_topic_recreate,
+0111_delay_create_topics).
+
 Wall time 1,229 seconds. `KAFKA-SUITE-MAP.md` has every test. Of the tests that need a broker, 62 in the first
 block and 27 in the later blocks passed.
 
@@ -52,5 +57,5 @@ Each of these is a way the suite failed or skipped before the setup had it. A co
 
 ## Still to measure against stock
 
-The side-by-side load harness (the guide's phase 1, step 1) and the suite under the newer group protocol
-(`TEST_CONSUMER_GROUP_PROTOCOL=consumer`) and at full length (without `-Q`).
+The side-by-side load harness (the guide's phase 1, step 1), the `noautocreate` scenario's four tests, and the
+suite under the newer group protocol (`TEST_CONSUMER_GROUP_PROTOCOL=consumer`) and at full length (without `-Q`).
