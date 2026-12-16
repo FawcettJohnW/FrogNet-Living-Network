@@ -14,6 +14,7 @@ baseline again before changing anything.
 | `BASELINE.md` | how stock was stood up and the suite's result against it |
 | `study-request-surface.md` | Kafka's 95 request types and whose each is |
 | `study-where-the-parts-talk.md` | every conversation between the broker's own parts, with file and function |
+| `study-groups.md` | the classic consumer group: its states, what each answers, and what the contract needs |
 | `QUESTION-3.md` | the register |
 | `DESIGN.md` | the proposed truth table and the decisions to make before code |
 | `stock/`, `tools/` | the scripts below |
@@ -40,6 +41,9 @@ python3 tools/suite_map.py /path/to/librdkafka results/suite-stock-quick.log > K
 python3 tools/request_surface.py /path/to/kafka > study-request-surface.md
 stock/cluster.sh stop
 ```
+
+librdkafka's `configure` must find RapidJSON (headers only; `rapidjson-dev`, or the `include/rapidjson` directory
+of `https://github.com/Tencent/rapidjson` copied to `/usr/local/include`). Without it four tests skip.
 
 `stock/get-stock.sh` takes the broker from its released jars. Kafka's own Gradle build needs
 `services.gradle.org` and `plugins.gradle.org`; a sandbox that cannot reach them cannot run it.
