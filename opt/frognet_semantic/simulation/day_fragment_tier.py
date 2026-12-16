@@ -201,7 +201,9 @@ def run(pair, case):
     start = time.monotonic()
     active, following = [], 0
     while following < count or active:
-        while len(active) < window and following < count:
+        # The window slides from the oldest message not yet through, so no more than `window` messages of flow are
+        # ever outstanding; a message that is through does not make room past that.
+        while following < count and (not active or following < active[0].m + window):
             active.append(Message(following, cfg, units, payload))
             following += 1
         rounds += 1
