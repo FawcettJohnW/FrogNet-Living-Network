@@ -42,6 +42,8 @@ is one write. The change to Kafka is one statement in `incumbent/core/.../kafka/
 | suite tests that take a producer id, against the changed brokers: 0090_idempotence, 0094_idempotence_msg_timeout, 0098_consumer_txn, 0103_transactions, 0103_transactions_local | all passed |
 | producer ids given during those tests, from the brokers' logs (`[RIBBIT-PID]`) | 21 across the three brokers, none given twice |
 | blocks the controller allocated (`Replaying ProducerIdsRecord` in the brokers' logs) | 0; in the same tests with stock brokers, 3 |
+| the whole suite against the changed brokers (`tools/run-suite.sh ... changed-quick -Q -p2`) | 179 passed, 13 skipped, 0 failed in 1,243 s; stock was 179, 13, 0 in 1,229 s (`BASELINE.md`) |
+| producer ids given during the whole suite | 29 across the three brokers, none given twice; 0 blocks from the controller |
 
 0090 failed once, on its first run seconds after the cluster started, with "Not coordinator" from a group
 coordinator that was not up yet, and passed when run again. `stock/cluster.sh` now waits for a group coordinator
