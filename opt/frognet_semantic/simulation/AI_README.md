@@ -211,3 +211,23 @@ FrogNet." "For now, we will just trap the port 80 traffic, but I will want to ex
 - Measured in that run and not judged: a host on the OTHER node's subnet does not reach the subnet below the device.
   The other nodes are told of a node's own /24 only. Carrying an attached subnet to them is discovery's work and is
   not done here. `core/attached_subnet.py` is not called by the node's merge or by its DHCP hook yet: the tier calls it.
+
+## `day_fragment_tier.py`: fragmentation and retransmission at a border, for John Day (16 Dec 2026)
+
+An experiment, not a gate: `run_all.py` does not run it. A sender and a receiving handler
+(`day_fragment_handler.py`) are the two ends of one `core.channel_frame.Link` and exchange one Role's messages on
+it. A `configure` message in the stream changes the policy, the numbering and the sizes and starts a new flow.
+Fragments carry real bytes; the handler draws loss per fragment from a seed, files what survives from the wire's
+sequence number alone, trims overlaps, and checks each message against the sender's SHA-256.
+
+- Read `DAY-FRAGMENT-RESULTS.md` for what was asked and what was measured, and `DAY-FRAGMENT-DRIVING-GUIDE.md` for
+  the settings, the plan-file format (named runs and sweeps) and the CSV columns.
+- One plan, one CSV: `day_fragment_runs.json` (the seven first runs), `day_fragment_loss_sweep.json`,
+  `day_fragment_sequence.json`, each with its recorded CSV in `results/`.
+- The loss draw is keyed by seed, message, fragment and attempt. A change to the sender must leave the seven first
+  runs' counts as recorded; rerun them and compare the CSV (every column but `carrier_seconds`).
+- The sender's window slides from the oldest message not yet through. A window that only counts messages in flight
+  lets more flow be outstanding than it says, and the sequence runs then fail for the wrong reason.
+- Loss is the handler's, applied to experimental fragments. The TCP under the channel frame is carriage. The
+  acknowledgement is per fragment, exact and never lost.
+
