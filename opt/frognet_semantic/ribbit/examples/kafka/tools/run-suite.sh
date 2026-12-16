@@ -17,5 +17,5 @@ ln -sfn "$KAFKA/config" "$HERE/stock/home/config"
 ln -sfn "$HERE/stock/libs" "$HERE/stock/home/libs"
 export LD_LIBRARY_PATH=../src:../src-cpp KAFKA_PATH="$HERE/stock/home" TEST_KAFKA_VERSION=4.4.0
 export BROKERS=localhost:9092,localhost:9094,localhost:9096
-export JAVA_TOOL_OPTIONS= _JAVA_OPTIONS=
+unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 ./test-runner "$@" 2>&1 | tee "$HERE/results/suite-$LABEL.log"

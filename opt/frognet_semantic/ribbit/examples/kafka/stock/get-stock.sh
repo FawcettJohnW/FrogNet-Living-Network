@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fetch the released Kafka 4.4.0 broker, its tools and everything they depend on from Maven Central into stock/libs,
-# and the Scala compiler into stock/scalac (for tools/compile-changed.sh). Needs Maven and a JDK (17 or newer).
+# and the Scala compiler into stock/scalac (for tools/compile-java.sh). Needs Maven and a JDK (17 or newer).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"

@@ -1,8 +1,7 @@
-# Kafka on Ribbit: the design (proposed, for review before any code)
+# Kafka on Ribbit: the design
 
 Written 16 Dec 2026, from the study (`study-where-the-parts-talk.md`, `study-request-surface.md`) and the Redis and
-WorldShepherd designs. Nothing here is built. The truth table is the thing to review; the decisions at the end
-are John's to make.
+WorldShepherd designs. The region and the fronts are not built yet; phase 1's changes to the Java broker are in `PHASE1.md`.
 
 ## The contract
 
@@ -56,7 +55,14 @@ How each first-block request is answered:
 - **OffsetCommit, OffsetFetch**: an ask to the group; a read of the group's offset cells.
 - **FindCoordinator**: any front; the answer names the front that was asked.
 
-## Decisions to make before code
+## Decided (John, 16 Dec 2026)
+
+- **A record is one cell**, with key, value, headers and timestamp as fields (decision 1 below, the second way).
+- **Every front names itself** as the leader of every partition in Metadata (decision 3, the first way).
+- **The fronts and the region are C++** on the Ribbit library; the Java broker reaches the memory through the
+  same library during phase 1 (decision 5). It is loaded with JNA, which `cpp/include/ram_client.hpp` names.
+
+## Decisions as they were put
 
 1. **What a record is in the memory.** A Kafka record batch is binary and usually compressed by the producer, and
    a bag in the memory is ASCII. Two ways: (a) store the batch as the client sent it, encoded as text, and return

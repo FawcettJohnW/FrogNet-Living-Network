@@ -1,12 +1,13 @@
 # Kafka on Ribbit
 
 Apache Kafka 4.4.0 converted to FrogNet shared memory by `../../docs/CONVERTING-TO-RIBBIT.md`. Started 16 Dec 2026.
-`VERSION` says where it stands. **Phase 1 is under way: the incumbent is built and baselined and its internal
-conversations are mapped. There is no conversion code yet.**
+`VERSION` says where it stands. Its branch is `kafka-ribbit-20261216`. **Phase 1 is under way: the incumbent is
+built and baselined, its internal conversations are mapped, and they are being replaced in the Java broker one at a
+time (`PHASE1.md`). The region and the fronts of `DESIGN.md` are not built yet.**
 
 A thread picking this up reads, in order: `../../docs/CONVERTING-TO-RIBBIT.md`,
-`../../docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md`, `DESIGN.md`, `QUESTION-3.md`, `BASELINE.md`, then runs the
-baseline again before changing anything.
+`../../docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md`, `DESIGN.md`, `PHASE1.md`, `QUESTION-3.md`, `BASELINE.md`, then
+runs the baseline again before changing anything.
 
 | file | what it holds |
 |---|---|
@@ -16,7 +17,11 @@ baseline again before changing anything.
 | `study-where-the-parts-talk.md` | every conversation between the broker's own parts, with file and function |
 | `study-groups.md` | the classic consumer group: its states, what each answers, and what the contract needs |
 | `QUESTION-3.md` | the register |
-| `DESIGN.md` | the proposed truth table and the decisions to make before code |
+| `DESIGN.md` | the truth table and the decisions made |
+| `PHASE1.md` | the incumbent changed one conversation at a time: what each replaced and how it was checked |
+| `incumbent/` | the Kafka sources phase 1 changes, whole files at their Kafka paths |
+| `java/`, `src/`, `Makefile` | the example's own Java and C++: the Role's RAM host, its client library, and what the changed broker calls |
+| `tests/` | the example's own checks |
 | `stock/`, `tools/` | the scripts below |
 
 ## The incumbent and the oracle
@@ -48,12 +53,13 @@ of `https://github.com/Tencent/rapidjson` copied to `/usr/local/include`). Witho
 `stock/get-stock.sh` takes the broker from its released jars. Kafka's own Gradle build needs
 `services.gradle.org` and `plugins.gradle.org`; a sandbox that cannot reach them cannot run it.
 
-## Changing the incumbent (phase 1, step 4)
+## The changed brokers (phase 1)
 
 ```sh
-tools/compile-changed.sh /path/to/kafka core/src/main/scala/kafka/server/ReplicaFetcherThread.scala
-stock/cluster.sh stop; stock/cluster.sh start
+make                                     # build/ribbit-kafka-host and build/libkafka_ribbit.so (needs lz4 and OpenSSL headers)
+tools/compile-java.sh                    # java/ and incumbent/ into stock/overlay, against the released jars
+tests/test_write_ids_are_unique.sh
+stock/cluster.sh start changed           # the RAM host on 127.0.0.1:8890 and three brokers with the overlay
+tools/run-suite.sh /path/to/librdkafka /path/to/kafka changed-quick -Q -p2
+stock/cluster.sh stop
 ```
-
-A changed broker source is compiled against the released jars into `stock/overlay`, which the cluster puts
-ahead of the jars. Both a Java and a Scala file of the broker have been compiled this way unchanged.
