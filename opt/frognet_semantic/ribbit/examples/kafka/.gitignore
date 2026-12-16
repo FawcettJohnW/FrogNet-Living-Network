@@ -1,7 +1,0 @@
-stock/libs
-stock/scalac
-stock/overlay
-stock/node*
-stock/home
-results/*.log
-results/*.done

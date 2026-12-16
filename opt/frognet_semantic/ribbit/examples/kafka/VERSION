@@ -1,3 +1,0 @@
-kafka-ribbit 0.1 2026-12-16 phase 1: stock baselined (179 passed, 13 skipped, 0 failed), study and proposed design; no conversion code yet
-incumbent: Apache Kafka 4.4.0 (tag 4.4.0, commit 1156b27), Apache License 2.0
-oracle: librdkafka v2.16.0 (commit c6c9973) tests/test-runner
