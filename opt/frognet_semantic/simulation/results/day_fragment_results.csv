@@ -1,8 +1,8 @@
 name,policy,loss,source_mtu,border_mtu,minimum_layer,minimum_size,sequence_bits,payload_bytes,messages,delivered,failed,fragment_attempts,fragment_acks,simulated_wire_bytes,modeled_ack_bytes,rtt_ms,bandwidth_kbps,modeled_seconds,modeled_goodput_kbps,rounds,boundary_changes,sequence_wrap_within_message,carrier_seconds,receiver_drops
-ip-border-0,ip-drop,0.02,1500,576,none,0,32,8192,10,6,4,170,170,86680,2720,100.0,512.0,2.3969,164.054,10,0,False,0.0199,4
-whole-border-0,whole-retry,0.02,1500,576,none,0,32,8192,10,10,0,255,255,130020,4080,100.0,512.0,3.5953,182.282,15,0,False,0.0277,10
-selective-border-0,selective-repair,0.02,1500,576,none,0,32,8192,10,10,0,174,174,89664,2784,100.0,512.0,2.8445,230.396,14,0,False,0.0188,14
-reslice-border-0,reslice-repair,0.02,1500,576,none,0,32,8192,10,10,0,178,178,89792,2848,100.0,512.0,2.8475,230.153,14,4,False,0.0257,18
-selective-border-min550,selective-repair,0.02,1500,576,border,550,32,8192,10,10,0,174,174,98664,2784,100.0,512.0,2.9851,219.542,14,0,False,0.0408,22
-selective-source-min1400,selective-repair,0.02,1500,576,source,1400,32,8192,10,10,0,184,184,95144,2944,100.0,512.0,2.9326,223.472,14,0,False,0.0384,26
-selective-seq64,selective-repair,0.02,1500,576,none,0,64,8192,10,10,0,174,174,90344,3480,100.0,512.0,2.866,228.667,14,0,False,0.0215,30
+ip-border-0,ip-drop,0.02,1500,576,none,0,32,8192,10,6,4,170,170,86680,2720,100.0,512.0,2.3969,164.054,10,0,False,0.0361,4
+whole-border-0,whole-retry,0.02,1500,576,none,0,32,8192,10,10,0,255,255,130020,4080,100.0,512.0,3.5953,182.282,15,0,False,0.0414,6
+selective-border-0,selective-repair,0.02,1500,576,none,0,32,8192,10,10,0,174,174,89664,2784,100.0,512.0,2.8445,230.396,14,0,False,0.0339,4
+reslice-border-0,reslice-repair,0.02,1500,576,none,0,32,8192,10,10,0,178,178,89792,2848,100.0,512.0,2.8475,230.153,14,4,False,0.0375,4
+selective-border-min550,selective-repair,0.02,1500,576,border,550,32,8192,10,10,0,174,174,98664,2784,100.0,512.0,2.9851,219.542,14,0,False,0.0362,4
+selective-source-min1400,selective-repair,0.02,1500,576,source,1400,32,8192,10,10,0,184,184,95144,2944,100.0,512.0,2.9326,223.472,14,0,False,0.0367,4
+selective-seq64,selective-repair,0.02,1500,576,none,0,64,8192,10,10,0,174,174,90344,3480,100.0,512.0,2.866,228.667,14,0,False,0.0335,4

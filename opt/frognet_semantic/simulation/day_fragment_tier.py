@@ -79,6 +79,7 @@ def run(pair, case):
     if min(payload, count, limit) < 1:
         raise ValueError('payload, messages, and retry limit must be positive')
     units = fragments(payload, cfg)
+    before = pair.exchange(encode('status'))   # the handler's counts run across configurations
     failed = sent = acks = rounds = boundary_changes = 0
     wire = 0
     start = time.monotonic()
@@ -142,7 +143,7 @@ def run(pair, case):
                 modeled_goodput_kbps=round(useful * 8 / modeled_ms, 3),
                 rounds=rounds, boundary_changes=boundary_changes,
                 sequence_wrap_within_message=payload >= 1 << cfg.sequence_bits,
-                carrier_seconds=round(elapsed, 4), receiver_drops=status['lost'])
+                carrier_seconds=round(elapsed, 4), receiver_drops=status['lost'] - before['lost'])
 
 
 def main():
