@@ -1,2 +1,0 @@
-FATAL: clearAll not defined
-rc=1
