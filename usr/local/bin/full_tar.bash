@@ -38,13 +38,13 @@ ROOT="${FULL_TAR_ROOT:-/}"                        # / on a node; another tree on
 
 # ---- what FrogNet owns -------------------------------------------------------------------------------------------
 TAKE=(
+    docs
     opt/frognet_semantic
     opt/fdf
     usr/local/bin
     usr/local/sbin
+    usr/local/frognet-ai
     usr/local/lib/frognet
-    usr/local/lib/frognet_log.sh
-    usr/local/lib/frognet_trace.sh
     var/www/html
     etc/apache2/sites-available/000-default.conf
     etc/apache2/sites-available/default-ssl.conf
@@ -62,10 +62,15 @@ TAKE=(
     etc/ssl/frognet-universal.cnf
     etc/sudoers.d/frognet-snapshot
     etc/sysctl.d/90-frognet-forwarding.conf
+    etc/tmpfiles.d/frognet-held.conf
     etc/systemd/system/dnsmasq.service.d
 )
-# every FrogNet unit and its drop-ins, whatever they are called today
-for p in "$ROOT"/etc/systemd/system/frognet*; do [ -e "$p" ] && TAKE+=( "${p#"$ROOT"/}" ); done
+# every FrogNet unit and its drop-ins, whatever they are called today (frognet*, fdf-*, frogtorch*)
+for pat in frognet fdf- frogtorch; do
+    for p in "$ROOT"/etc/systemd/system/${pat}*; do [ -e "$p" ] && TAKE+=( "${p#"$ROOT"/}" ); done
+done
+# every FrogNet library shim in usr/local/lib (frognet_log.sh, frognet_trace.sh, frognet_world_manifest.sh, ...)
+for p in "$ROOT"/usr/local/lib/frognet*.sh; do [ -e "$p" ] && TAKE+=( "${p#"$ROOT"/}" ); done
 
 # ---- what never leaves the node ----------------------------------------------------------------------------------
 LEAVE=(
