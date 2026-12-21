@@ -36,6 +36,7 @@
 // depends on its stack, about 1000); C++ strings that are not UTF-8/WTF-8 at all have no Python form and raise
 // EncodeError where Python would encode.
 #pragma once
+#include <algorithm>
 #include <cstdlib>
 #include <cstdio>
 #include <atomic>
