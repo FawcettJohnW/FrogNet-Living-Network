@@ -1,0 +1,22 @@
+rg python3[2839]: [FDF_IDENTITY] 15:34:43 want for H5 vouched for by H7 (set allow by H1)
+rg python3[2839]: [FDF_IDENTITY] 15:34:43 identity for H5 (node), its own key: edge 10.253.1.2, key 4vivyCYhgSRM
+rg python3[2839]: [FDF_IDENTITY] 15:34:43 want FrogNetHost.H7-20935-6eb22b20 gone; my admitted row removed
+rg python3[2839]: [FDF_IDENTITY] 15:35:06 want for H5 vouched for by H7 (set allow by H1)
+rg python3[2839]: [FDF_IDENTITY] 15:35:06 want for H5 is the key it is already admitted with: the same edge again
+rg python3[2839]: [FDF_IDENTITY] 15:35:06 identity for H5 (node), its own key: edge 10.253.1.2, key 4vivyCYhgSRM
+rg python3[2839]: [FDF_IDENTITY] 15:35:06 want FrogNetHost.H7-21202-55c41455 gone; my admitted row removed
+rg python3[2839]: [FDF_IDENTITY] 15:35:24 want for H3 vouched for by H5 (set allow by H1)
+rg python3[2839]: [FDF_IDENTITY] 15:35:24 identity for H3 (node), its own key: edge 10.253.1.3, key +gTFDgDacozN
+rg python3[2839]: [FDF_IDENTITY] 15:35:24 want FrogNetHost.H5-26832-895ae1de gone; my admitted row removed
+rg python3[2839]: [FDF_IDENTITY] 15:35:59 want for H1 vouched for by H3 (set allow by H1)
+rg python3[2839]: [FDF_IDENTITY] 15:35:59 identity for H1 (node), its own key: edge 10.253.1.4, key HHUJPK2CtrCN
+rg python3[2839]: [FDF_IDENTITY] 15:35:59 want FrogNetHost.H3-24267-dc6f0f2b gone; my admitted row removed
+rg python3[2839]: [FDF_IDENTITY] 15:36:32 want for H6 vouched for by H1 (set allow by H1)
+rg python3[2839]: [FDF_IDENTITY] 15:36:32 identity for H6 (node), its own key: edge 10.253.1.5, key Y8TsabTZQuQU
+rg python3[2839]: [FDF_IDENTITY] 15:36:32 want FrogNetHost.H1-36707-8a3d5d75 gone; my admitted row removed
+rg python3[2839]: [FDF_IDENTITY] 15:36:33 want for H2 vouched for by H1 (set allow by H1)
+rg python3[2839]: [FDF_IDENTITY] 15:36:33 identity for H2 (node), its own key: edge 10.253.1.6, key 51EB3N5PgpYJ
+rg python3[2839]: [FDF_IDENTITY] 15:36:33 want FrogNetHost.H1-36768-483d5dfe gone; my admitted row removed
+rg python3[2839]: [FDF_IDENTITY] 15:37:14 want for H4 vouched for by H2 (set allow by H1)
+rg python3[2839]: [FDF_IDENTITY] 15:37:14 identity for H4 (node), its own key: edge 10.253.1.7, key EF2Xp9N1VgIw
+rg python3[2839]: [FDF_IDENTITY] 15:37:14 want FrogNetHost.H2-34147-29a243e9 gone; my admitted row removed

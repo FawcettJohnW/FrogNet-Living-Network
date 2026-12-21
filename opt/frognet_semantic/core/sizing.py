@@ -94,10 +94,7 @@ def initial_db_concurrency() -> int:
             pass
 
     # [NO_FALLBACK_V1] If the hardware cannot be measured, say so - do not
-    # invent 4. session.py::_default_db_pool raises for exactly this reason;
-    # the two paths size the same quantity and must fail the same way, or a
-    # node that cannot read its own CPU count gets a resizer working from an
-    # invented number while the daemon refuses to start on the real one.
+    # invent 4. (The daemon's own pools no longer have a size: core/adaptive_pool.py, 1 Dec 2026.)
     cpu = os.cpu_count()
     if not cpu:
         raise RuntimeError(

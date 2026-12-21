@@ -231,6 +231,29 @@ patterns that replace them:
   intent, one governing participant publishes the resolved truth, everyone else reads the resolved truth.
   That participant is an application choice, not a FrogNet authority.
 
+## 6a. Producer and consumer: the factory
+
+When producers make things that consumers each take one of (work items, tickets, jobs), build it as a factory in
+the Role's RAM manager. (John Fawcett, 12 Dec 2026: "The tickets are created by the factory and assigned on-demand
+by the factory. Once the object is in the world, it is owned by the thing that claimed it and nobody else. The
+tuple memory families make it discoverable, and it stays with whatever side of the split owned it.")
+
+- The factory creates the object and lists it in an unassigned family.
+- The factory says it has some in one tuple of its own, written when it has some after having had none. A
+  consumer with nothing to do holds its read on that tuple and is sent nothing else: never the items. Then it asks
+  the factory for the next one. The object's own compare-and-swap sets its owner, once. Consumers never pick an object, so there is no
+  contention, no lock and no losing call.
+- The assigned object writes itself into its owner's family and leaves the unassigned one. From then on it is the
+  owner's property; the owner answers questions about it from its own copy.
+- Anyone finds it by address: the owner's family, the unassigned family, the creator's family of where its
+  objects went.
+- The producer creates and is done: it holds no read on what became of its objects and says nothing on failover.
+- An owner deletes its object when it is done with it. What is deleted is asserted nowhere after.
+- After a split or merge each owner asserts what it owns. Unassigned objects are not brought forward.
+
+Worked example, measured to 4,000,000 tickets on seven nodes: `ribbit/examples/worldshepherd` (DESIGN.md, "The
+pattern: a factory").
+
 ## 7. Participants
 
 A participant is a program that lives in a blocking read, does one thing when woken, and writes what it did.
@@ -243,6 +266,18 @@ A participant is a program that lives in a blocking read, does one thing when wo
   that it alone writes after each update. Anyone who needs to know the participant has caught up — a test,
   an operator, another participant — waits on that cell with a held read. Never expose a private flag or a
   condition variable for it; the applied cell is both the synchronization and the telemetry.
+- A call it makes when the memory is not available fails, at once. Nothing in a call waits for a memory to come
+  back: a call that blocks until the service returns is a request queued for a server, which is messaging. (John
+  Fawcett, 12 Dec 2026: "If the ram is not available the service fails. It does not wait. This is not messaging.")
+  The program that made the call decides what follows. To go on, it holds a read for the event that says the
+  memory is there (where the RAM is served; its own presence tuple there once it has said its own again) and makes
+  the call then. What a failed call may have done is not tracked: an object
+  consumed from its manager is its consumer's property (the object wrote itself into the consumer's family), and
+  the consumer finds it by looking at its own. (John, the same day: "You find out if one exists by querying for
+  it.") Worked example: `ribbit/examples/worldshepherd`
+  (`RamNotAvailable`, `held_until_on_a_memory`, DESIGN.md "A call fails when the RAM is not available").
+- No thread inside a participant waits on another of its threads (no condition, no lock taken in turns). Each
+  piece of its state has one writing thread; what another thread must know is published as a cell.
 - It is 100–250 lines. There is no framework. If it is longer, it is two participants.
 
 Behaviour lives in participants, not in an ever-growing central server. Adding a capability is adding a

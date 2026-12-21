@@ -1,0 +1,80 @@
+[SIM_ENV] FROGNET_BIN_ROOT=/home/claude/comms-keys/usr/local/bin FROGNET_BLOB_ROOT=/tmp/frogsim_blob_01zec1wo FROGNET_DB_CONFIG=/root/.frogsim/DB_CONFIG.json
+== roles-exercise-tier-v4-20261121d, links none: Seattle5 10.250.250.1, Seattle3B 10.251.251.1, New-York-1 10.123.123.1
+   the merge (the machines found each other; no election yet): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon and proxy are up, told 'auto'
+   the merge (the election ran): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+   machines told 'auto': no daemon listens on chorus until a framed connection arrives
+  [PASS] Seattle5 wrote its capability tuples into the SystemRam, offering warning, general ({'wrote': 2})
+  [PASS] Seattle3B wrote its capability tuples into the SystemRam, offering assessment, compute, instructor ({'wrote': 3})
+  [PASS] New-York-1 wrote its capability tuples into the SystemRam, offering command, units ({'wrote': 2})
+  [PASS] the application's configuration tuple is in the ControlRam: one application, 'exercise', with 7 memories ({'wrote': True})
+  [PASS] the application election, run on each machine, elected the seven Roles' memories, the same on every machine: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] every site's hosts file names the seven memories where the site table puts them: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] units has a setting, unsealed, before the clients start
+   starts  | [CHANNEL-CHAT] channel-chat-v3-20261126b on New-York-1 (10.123.123.1), the Role 'units'
+   starts  | asked the network for the memory unitsHost.protocolchat on Seattle3B
+   starts  | the memory unitsHost.protocolchat is on Seattle3B
+   starts  |    time      who           said                                round trip  the Role's traffic now
+   starts  |    18:39:34  Seattle5      Seattle5 is here                               tcp      | not sealed               |
+   starts  |    18:39:34  Seattle5      line 2 from Seattle5                57 ms      tcp      | not sealed               |
+   starts  |    18:39:34  Seattle5      line 3 from Seattle5                40 ms      tcp      | not sealed               |
+   starts  |    18:39:35  Seattle5      line 4 from Seattle5                48 ms      tcp      | not sealed               |
+   starts  |    18:39:35  Seattle5      line 5 from Seattle5                43 ms      tcp      | not sealed               |
+   starts  |    18:39:36  Seattle5      line 6 from Seattle5                38 ms      tcp      | not sealed               |
+   starts  |    18:39:36  Seattle5      line 7 from Seattle5                44 ms      tcp      | not sealed               |
+   starts  |    18:39:37  Seattle5      line 8 from Seattle5                51 ms      tcp      | not sealed               |
+   starts  |    18:39:38  Seattle5      line 9 from Seattle5                50 ms      tcp      | not sealed               |
+   starts  |    18:39:38  Seattle5      line 10 from Seattle5               45 ms      tcp      | not sealed               |
+   starts  |    18:39:39  Seattle5      line 11 from Seattle5               56 ms      tcp      | not sealed               |
+   starts  |    18:39:39  Seattle5      line 12 from Seattle5               79 ms      tcp      | not sealed               |
+   starts  |    18:39:40  Seattle5      line 13 from Seattle5               65 ms      tcp      | not sealed               |
+   starts  |    18:39:40  Seattle5      line 14 from Seattle5               117 ms     tcp      | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:41  Seattle5      line 15 from Seattle5               52 ms      tcp      | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:42  Seattle5      line 16 from Seattle5               47 ms      tcp      | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:42  Seattle5      line 17 from Seattle5               53 ms      tcp      | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:43  Seattle5      line 18 from Seattle5               45 ms      tcp      | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:43  Seattle5      line 19 from Seattle5               48 ms      tcp      | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:44  Seattle5      line 20 from Seattle5               416 ms     chorus   | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:45  Seattle5      line 21 from Seattle5               46 ms      chorus   | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:45  Seattle5      line 22 from Seattle5               46 ms      chorus   | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:46  Seattle5      line 23 from Seattle5               48 ms      chorus   | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:46  Seattle5      line 24 from Seattle5               52 ms      chorus   | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:47  Seattle5      line 25 from Seattle5               44 ms      chorus   | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:47  Seattle5      line 26 from Seattle5               62 ms      chorus   | SEALED aes-256-gcm       | key 1baa1a7b
+   starts  |    18:39:48  Seattle5      line 27 from Seattle5               118 ms     chorus   | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:49  Seattle5      line 28 from Seattle5               48 ms      chorus   | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:49  Seattle5      line 29 from Seattle5               49 ms      chorus   | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:50  Seattle5      line 30 from Seattle5               48 ms      chorus   | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:50  Seattle5      line 31 from Seattle5               39 ms      chorus   | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:51  Seattle5      line 32 from Seattle5               60 ms      chorus   | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:52  Seattle5      line 33 from Seattle5               335 ms     openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:52  Seattle5      line 34 from Seattle5               40 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:53  Seattle5      line 35 from Seattle5               48 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:53  Seattle5      line 36 from Seattle5               49 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:54  Seattle5      line 37 from Seattle5               45 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:54  Seattle5      line 38 from Seattle5               43 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:55  Seattle5      line 39 from Seattle5               44 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:55  Seattle5      line 40 from Seattle5               49 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:56  Seattle5      line 41 from Seattle5               50 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:57  Seattle5      line 42 from Seattle5               52 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:57  Seattle5      line 43 from Seattle5               61 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:58  Seattle5      line 44 from Seattle5               51 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  |    18:39:58  Seattle5      line 45 from Seattle5               42 ms      openqasm | SEALED aes-256-gcm       | key 2c8efe9e
+   starts  | 
+   starts  | the memory unitsHost.protocolchat is given back (3 tuples removed)
+   answers | [CHANNEL-CHAT] channel-chat-v3-20261126b on Seattle5 (10.250.250.1), the Role 'units'
+   answers | the memory unitsHost.protocolchat is on Seattle3B
+   answers |    time      who           said                                round trip  the Role's traffic now
+   answers |    18:39:34  New-York-1    line 1 from New-York-1                         tcp      | not sealed               |
+   answers |    18:39:34  New-York-1    line 2 from New-York-1                         tcp      | not sealed               |
+   answers |    18:39:35  New-York-1    line 3 from New-York-1                         tcp      | not sealed               |
+   answers |    18:39:35  New-York-1    line 4 from New-York-1                         tcp      | not sealed               |
+   answers |    18:39:36  New-York-1    line 5 from New-York-1                         tcp      | not sealed               |
+  [PASS] the Role was sealed, moved to chorus, given a new key and moved to openqasm while they talked (--seal: every end holds it (8) and every end that carries units is sending that way (5), 750 ms after the write; --protocol chorus: every end holds it (8) and every end that carries units is sending that way (5), 732 ms after the write; --new-key: every end holds it (8) and every end that carries units is sending that way (5), 607 ms after the write; --protocol openqasm: every end holds it (8) and every end that carries units is sending that way (5), 581 ms after the write)
+  [PASS] the client that started heard an answer to every line: 44 answers, none missed
+  [PASS] its lines show the Role's traffic not sealed and sealed, and on tcp, chorus and openqasm, as the changes were made
+  [PASS] the sending key shown changed with the new key (1baa1a7b, 2c8efe9e)
+  [PASS] the client that answers heard every line, and neither shows anything but the conversation
+  [PASS] the memory was on the third machine, Seattle3B
+  [PASS] the memory is given back when the conversation ends
+RESULT PASS

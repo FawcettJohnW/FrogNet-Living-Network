@@ -1,0 +1,30 @@
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]:   File "/opt/fdf/bin/fdf-app", line 921, in main
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]:     s = Server()
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]:         ^^^^^^^^
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]:   File "/opt/fdf/bin/fdf-app", line 357, in __init__
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]:     self.f = facts()
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]:              ^^^^^^^
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]:   File "/opt/fdf/bin/fdf-app", line 105, in facts
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]:     with open(FACTS) as f:
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]:          ^^^^^^^^^^^
+Nov 29 01:18:07 FrogNetHost.G2 python3[9551]: FileNotFoundError: [Errno 2] No such file or directory: '/opt/fdf/var/facts.json'
+Nov 29 01:18:07 FrogNetHost.G2 systemd[1]: fdf-app.service: Main process exited, code=exited, status=1/FAILURE
+Nov 29 01:18:07 FrogNetHost.G2 systemd[1]: fdf-app.service: Failed with result 'exit-code'.
+Nov 29 01:18:09 FrogNetHost.G2 systemd[1]: fdf-app.service: Scheduled restart job, restart counter is at 202.
+Nov 29 01:18:09 FrogNetHost.G2 systemd[1]: Started fdf-app.service - FD&F apps: announce this machine's capability, serve the AppRams it is the AppHost of.
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]: Traceback (most recent call last):
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:   File "/opt/fdf/bin/fdf-app", line 931, in <module>
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:     sys.exit(main(sys.argv))
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:              ^^^^^^^^^^^^^^
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:   File "/opt/fdf/bin/fdf-app", line 921, in main
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:     s = Server()
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:         ^^^^^^^^
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:   File "/opt/fdf/bin/fdf-app", line 357, in __init__
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:     self.f = facts()
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:              ^^^^^^^
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:   File "/opt/fdf/bin/fdf-app", line 105, in facts
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:     with open(FACTS) as f:
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]:          ^^^^^^^^^^^
+Nov 29 01:18:09 FrogNetHost.G2 python3[9569]: FileNotFoundError: [Errno 2] No such file or directory: '/opt/fdf/var/facts.json'
+Nov 29 01:18:09 FrogNetHost.G2 systemd[1]: fdf-app.service: Main process exited, code=exited, status=1/FAILURE
+Nov 29 01:18:09 FrogNetHost.G2 systemd[1]: fdf-app.service: Failed with result 'exit-code'.

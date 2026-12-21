@@ -110,7 +110,10 @@ rm = fdfram.RoleRam("127.0.0.2")
 MEM = {"a": 2_000_000, "b": 4_000_000, "c": 1_000_000}
 def env(n):
     return dict(os.environ, RINA_RAM=NET, FDF_FACTS=T + "/%s/facts.json" % n, FDF_VAR=T + "/" + n, FDF_APPS=T + "/%s/apps" % n,
-                FDF_BIN=T + "/bin", FDF_PY=os.path.join(F, "lib", "python"), FDF_NAME="Seattle" + n, FDF_HOSTS=HOSTS, FROGNET_CORE=CORE)
+                FDF_BIN=T + "/bin", FDF_PY=os.path.join(F, "lib", "python"), FDF_NAME="Seattle" + n, FDF_HOSTS=HOSTS, FROGNET_CORE=CORE,
+                # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] each machine its own secrets, and its door's helper
+                FROGNET_CHANNEL_SECRETS=T + "/%s/channel_secrets" % n, FROGNET_GUID_FILE=T + "/%s/fnid" % n,
+                FDF_DOOR_SOCKET=T + "/%s/door-ram.sock" % n, FDF_DOOR_GROUP=__import__("grp").getgrgid(os.getgid()).gr_name)
 for i, n in enumerate("abc", start=1):
     d = T + "/" + n; os.makedirs(d + "/apps")
     json.dump({"name": {"a": "Seattle7", "b": "Seattle5", "c": "Vashon1"}[n], "guid": "guid-" + n, "role": "node", "subnet": "127.0.%d.0/24" % i,
@@ -130,7 +133,9 @@ for n in "abc":
         mine = json.load(open(T + "/a/apps/openeoc.json"))
         json.dump({k: mine[k] for k in ("app", "rams", "ports", "partition", "login", "roles", "categories", "users", "select") if k in mine},
                   open(T + "/c/apps/openeoc.json", "w"))
-    procs.append(subprocess.Popen([os.path.join(F, "bin", "fdf-app"), "serve"], env=env(n), stdout=open(T + "/%s/app.log" % n, "w"), stderr=subprocess.STDOUT))
+    open(T + "/%s/fnid" % n, "w").write("fnid-admin-%s\n" % n)
+    if n == "a": procs.append(subprocess.Popen([os.path.join(F, "bin", "fdf-app"), "door-helper"], env=env(n), stdout=open(T + "/a/door-helper.log", "w"), stderr=subprocess.STDOUT))
+    procs.append(subprocess.Popen([os.path.join(F, "bin", "fdf-app"), "serve", "openeoc"], env=env(n), stdout=open(T + "/%s/app.log" % n, "w"), stderr=subprocess.STDOUT))
 # the door, as a node serves it: /dc/ram.php, fdf.env beside www (member a's: its RAM, its app-where.json)
 os.makedirs(T + "/door/www/dc")
 shutil.copy(os.path.join(F, "www", "dc", "ram.php"), T + "/door/www/dc/ram.php")
@@ -138,7 +143,7 @@ json.dump({"apps": []}, open(T + "/door/www/dc/apps.json", "w"))
 open(T + "/door/fdf.env", "w").write("export RINA_RAM=%s FDF_BIN=%s FDF_VAR=%s FDF_HOSTS=%s FDF_FACTS=%s FROGNET_CORE=%s\n" % (NET, T + "/bin", T + "/a", HOSTS, T + "/a/facts.json", CORE))
 DP = free(); DOOR = "127.0.0.1:%d" % DP
 procs.append(subprocess.Popen(["php", "-S", DOOR, "-t", T + "/door/www"], stdout=open(T + "/door.log", "w"), stderr=subprocess.STDOUT,
-                              env=dict(os.environ, PHP_CLI_SERVER_WORKERS="8")))
+                              env=dict(os.environ, PHP_CLI_SERVER_WORKERS="8", FDF_DOOR_SOCKET=T + "/a/door-ram.sock")))
 def door(q, body=None):
     r = Request("http://%s/dc/ram.php?%s" % (DOOR, q), data=json.dumps(body).encode() if body is not None else None,
                 headers={"Content-Type": "application/json"})

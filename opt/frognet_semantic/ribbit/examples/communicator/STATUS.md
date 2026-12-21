@@ -1,3 +1,169 @@
+## 2026-11-27 (22:30): a raised link restores the picture at once here too; a call is joined at this end's own address (comms-app r11, Android r13)
+
+- [THE_PICTURE_COMES_BACK_V1] in the C++ sender (`src/comms/call.cpp`, `Call::set_throttle` and the send loop), as the
+  phone got in r11: when the link is raised the ladder's failures and holds are forgotten and the picture goes to the
+  size the new link affords (the media server's rule). `tests/test_bottom` now times it: 11.1 s before, 0.1 s after
+  (`tests/results-the-picture-comes-back-20261127.txt`), and fails if it takes more than 3 s.
+- [A_CALL_IS_ANSWERED_AT_THIS_ENDS_ADDRESS_V1] (John: "I cannot start a session from the Windows side to Android. If I
+  do that, android hangs.") An offer names the media server as the offerer reaches it. Both the window (`answer()`,
+  and joining a feed) and the phone (r13) now join a call at their OWN address for the Communicator's media server
+  and log the offer's address when it differs. Tested where the two are the same (test_call, the whole cycle, the
+  memory goes and comes back, the phone's seven steps: all pass); a differing offer was not reproduced here.
+- Not changed: the Python window (it still joins at the offer's address and has the step-by-step ladder).
+
+## 2026-11-27 (11:45): an offer carries an address (comms-app r10); the phone's picture comes back, a refused call says why (Android r11)
+
+- [AN_OFFER_CARRIES_AN_ADDRESS_V1] r9 made the window use `databasehost.frognet` by name, and its call offers then
+  said "at databasehost.frognet:8994", which a phone cannot resolve (John's phone: "could not reach the media server
+  databasehost.frognet:8994"). r10 resolves the name once at the start and uses and offers the address; a name that
+  does not resolve ends the start with the reason. Run here with the name in /etc/hosts and without it.
+- Android r11: see opt/fdf/src/frognet-android/docs/ANDROID-HANDOFF.md (the link slider raised; a call the media
+  server would refuse is not made and says why).
+- The desktop window's sender has the same ladder as the phone's had; it was not changed or measured here.
+
+## 2026-11-27 (10:25): the servers are on the SystemRam's node; the shared secret is set in the window (comms-app r9)
+
+John, after the phone joined one node's Communicator and Windows another's (six nodes had been started by hand and the
+phone took the first `where` cell): "The communicator RAM host should be set to the same machine that the databasehost
+is. It is not first-come first-served." and "The Windows UI needs to show the shared secret and offer the user the
+opportunity to set it."
+
+- [COMMS_ARE_ON_THE_SYSTEMRAM_V1] `fdf-comms.sh` r2 (opt/fdf/src/fdf-source/fdf/bin): on a node it runs comms-ram and
+  comms-media only while this node is the SystemRam (`databasehost.frognet` in /etc/hosts is one of its addresses),
+  stops them when it no longer is, and waits otherwise, woken by a change of /etc/hosts (inotify), not a timer. One
+  node writes the pond's `where` cell, so the phone reads one. Tested here with the real servers and a hosts file
+  changed under it: waits, starts, stops. Not run on a node.
+- comms-app: no `--ram`/`--media` means `databasehost.frognet:8800` / `:8994`. Run here with that name in /etc/hosts.
+- [THE_SHARED_SECRET_IS_SET_HERE_V1] Security tab: "Shared secret on this machine: <name>, hash <8>" and "Set the
+  shared secret...": the 32 bytes of SHA-256 of a typed phrase, written as `default`. Unattended: `--security "secret
+  PHRASE"`. Run offscreen: the hash is the one comms-channel says for the same phrase made on Linux.
+- 10:40, after "The Android keeps looking at 170": a node still on the earlier script kept its cell, and the phone
+  took the first. `fdf-comms.sh` r3 writes `at=systemram` in its cell, and the phone (Android r10, member a27,
+  `MemberService.communicator()`) uses only the cell that says it; with none, it uses none and says who else claims
+  one. Typechecked; not run on a phone.
+- Not changed: the Python window. A Role's secret is still placed by hand on a node (the phrase line in WINDOWS.md).
+- r9 has not been built with MSVC (it compiles with MinGW-w64).
+
+## 2026-11-27 (later): the secret by FrogNet QR code; reset for a demonstration (comms-app r8, Android r9)
+
+John: "Import secret kinda sucks. Let's have the Windows app display a QR code for the Android to import from. Either
+the QR code or a file." ... "I also need a way to reset both the Android and Windows machines so I can do a demo" ...
+"The QR code should be a FrogNet QR code".
+
+- **Security tab, "Show the secret as a QR code..."** (`src/comms/secret_qr.cpp`, [A_SECRET_IS_SHOWN_TO_BE_SCANNED_V1]):
+  this machine's secret for the Role as a FrogNet QR code in a dialog, with its hash; it closes itself after 60 s.
+  r8: it is the frog ([FROG_QR_V1], `src/app/frogqr_qt.hpp`: OpenEOC's `frogqr.js` ported to Qt: lily pads, eyes, the
+  logo's frog in the middle, error correction H), and it holds a short FrogNet line, `fdfsec1 NAME STEP SECRET`.
+  Never printed or logged. The module generator is Project Nayuki's (MIT), unmodified, in `third_party/qrcodegen`.
+- **The phone (r8), Security tab:** **Scan secret...** (the back camera, `SecretScanActivity`, ZXing core from Maven
+  Central) keeps what it reads as that machine keeps it (the default, or a Role's own at its step) and says its hash;
+  **Import file...** is what Import secret was; **Reset this phone** erases its secrets and clears the Communicator's
+  settings ([THE_PHONE_IS_RESET_V1]).
+- **Security tab, "Reset the channel (tcp, not sealed)"** ([THE_CHANNEL_IS_RESET_V1]): two writes, the second when the
+  first has been answered. The machine's secret stays.
+- Proof (frognet-android `communicator-test/run_tests.sh` step 6, and step 5 for the reset): the window's dialog for a
+  default secret and for a Role's own at step 7 is pictured and read by the phone's reader, as shown and out of a
+  camera frame (dimmer, noise, a quarter turn); the phone then says the hash the desktop says. `--security "qr FILE;reset"` presses both
+  buttons unattended.
+- Not done: the phone's scanner has not run on a phone (the camera and its preview are not something Robolectric
+  has); r8 has not been built with MSVC (it compiles with MinGW-w64).
+
+## 2026-11-27: first run on Windows and on the phone; r6
+
+John built r5 with Visual Studio (one fault: the frame's DLL import library had the static library's name; fixed in
+`CMakeLists.txt`) and ran it against the phone (Android r7) through `comms-ram` and `comms-media` on Seattle7.
+
+- **Nothing arrived under the frame.** Seattle7's servers were built before 2026-11-24 and do not speak the frame;
+  with both ends not under the frame the call worked. The node's static servers are built by
+  `opt/fdf/src/fdf-source/rinab/tools/build_comms_static.sh`, whose source list did not have the frame: it has now,
+  and it also builds `comms-channel`. Both servers say their build first (`[media] build comms-media-2026-11-27-r6`,
+  `[ram] build comms-ram-2026-11-27-r6`). The aarch64 and x86_64 static servers pass
+  `tests/py/test_the_whole_cycle.py` with the desktop windows (aarch64 under qemu: 18 of 18 changes, 121 ms).
+- **The Windows window ended when the node's comms-ram went away during a call** ("Qt has caught an exception thrown
+  from an event handler"). `comms-app-2026-11-27-r6`: a step that fails in a handler is said on the console and tried
+  again on the next event ([A_FAILED_STEP_DOES_NOT_END_THE_WINDOW_V1]); and the room is joined again when its memory
+  comes back ([THE_ROOM_IS_JOINED_AGAIN_V1], `src/comms/room.cpp`): before, the heartbeat failed for ever and the
+  window was in nobody's room. `tests/py/test_the_memory_goes_and_comes_back.py` (new): servers killed for 8 s during
+  a call, both windows stay up, are back in the room, and call again.
+- **Seattle7's comms-media went away twice during a call** (09:09: Windows saw both planes "forcibly closed by the
+  remote host" seconds after the server began converting its picture to 160x120 for the phone; 07:4x the same, and
+  port 8800 refused after it, which is fdf-comms.sh ending comms-ram when comms-media ends). Why is NOT established:
+  nothing from Seattle7 was seen. Servers r7 say why they ended ([A_SERVER_SAYS_WHY_IT_ENDED_V1], `src/comms/fatal.hpp`):
+  the signal or the uncaught exception, the thread, and the return addresses, which
+  `addr2line -Cfpe build/comms-<arch>/unstripped/comms-media <addresses>` names (the build script keeps that copy).
+- Not done: r6 has not been built on Windows; the new servers have not run on Seattle7; the Python window's room has
+  not been given the same rejoin.
+
+## 2026-11-26: switch it from the call; the overlay shows the channel; the whole cycle, again and again
+
+`comms-app-2026-11-26-r5` (the C++ window). John: "I need to be able to see who is there, to call them, to answer the
+call, stay in the call, and hang up, then do it all over again. While it is running I want to be able to switch
+ciphers, keys, protocols, etc. from the app in real time. The perf overlay should show all."
+
+- [SWITCH_IT_FROM_THE_CALL_V1] Under the picture on the Call tab: Cipher (not sealed, aes-256-gcm, chacha20-poly1305),
+  New key, Protocol (tcp, chorus, openqasm) and Memory (host:port, Move). A pick takes effect as it is picked; it is
+  the same one write the Security tab makes, by the same code, and its answer is shown under the row. Both tabs'
+  pickers follow the setting whoever changed it.
+- [THE_OVERLAY_SHOWS_THE_CHANNEL_V1] The overlay on the picture now carries everything: who the call is with and
+  which call of this run it is; what is received (rung, size, fps, kb/s) and sent (rung, size, kb/s, ceiling); audio,
+  shed, key requests; the link (cap, jitter) and what the media server does for this viewer; then the channel: the
+  Role, protocol, cipher, 8 characters of a hash of the key this end sends under (never the key), where the memory
+  is, kB under the frame each way, the switch calls sent and received, frames sent again and not opened, and the
+  last change taken with its time and how long ago. `Channel::totals()` keeps the counts of planes that have closed,
+  so the numbers span every call of the run.
+- [THE_CALL_ENDS_WHEN_THE_OTHER_LEAVES_V1] A call with one other person ends at this end when that person leaves it.
+  Before, the window stayed in the call waiting for a picture, and "do it all over again" needed both to hang up.
+- [THE_WHOLE_USE_AS_A_SCRIPT_V1] `--script "step;step;..."` and `--auto-answer` (main.cpp `run_script`): wait-for,
+  call, answer, stay, hang, wait-idle, cipher, key, protocol, ram, bandwidth, jitter, shot, quit. Each step says what
+  it measured: pictures received since the step before and the longest time between two.
+- **Found by the new test and fixed** ([A_FAILED_WATCH_OPENS_ITS_SESSION_AGAIN_V1]): after the memory moved a second
+  time, one window's watch of the room failed once a second for ever and that window never saw another call ring.
+  `Room::attach` said "moved" and then ended the watch session's read; when the watcher had already opened its new
+  session in between, the new one was ended. A read that fails now opens its session again (C++ and Python); the
+  phone's `Room.attach` ends the session it names, the old one ([THE_READ_THAT_IS_ENDED_IS_THE_OLD_ONE_V1]).
+- Proof: `python3 tests/py/test_the_whole_cycle.py build 3` -- two windows, two comms-ram, three calls one after
+  another; in each call nine changes from the window (cipher x3, key x2, protocol x3, the memory moved) and the link
+  narrowed to 300 kb/s and opened again. 83 script steps done; 27 of 27 changes answered by every end running them
+  (median 5 ms after the write, longest 60 ms); the other window answered all three calls and ended each by itself;
+  longest time between two pictures across any change 85 ms (the window paints every 40 ms). The earlier tests
+  (test_ring, test_room, test_channel, test_call, test_call_audio, test_the_memory_moves.py) pass unchanged.
+- **The Python window has all of it too** (`comms-app-py-2026-11-26-r5`): the row under the picture, the overlay, the
+  call ending when the other leaves, `--script` and `--auto-answer`. The frame library's C binding gained
+  `cf_key_tag` (8 characters of a hash of a sender's key, for a screen) in the tree's copy and the vendored one.
+  Bringing it level found that the Python room never had the C++ room's r3 rules: it now has `leave_call`
+  ([LEAVE_WITHDRAWS_THE_OFFER_V1]) and `ringing` ([RINGS_ONLY_WHILE_OFFERED_V1]), and the window uses them. Before,
+  a Python caller that hung up was still "on" the call for the other end, and its next call was not answered.
+- Proof, three ways (`test_the_whole_cycle.py build N OUT JOHN,DONNA`): C++ calling C++, 3 calls, 27 of 27 changes;
+  C++ calling Python, 2 calls, 18 of 18, longest time between two pictures 120 ms; Python calling C++, 2 calls, 18 of
+  18, longest 90 ms. The phone's core on the JVM (`communicator-test/run_tests.sh`, steps 1 to 4) passes with its fix.
+- The phone (`comms-android-2026-11-26-r7`, frognet-android `docs/COMMUNICATOR-ANDROID-r7.md`): a **Channel** panel on
+  the call screen (cipher, new key, protocol, the RAM host moved), the Stats show the call, the link and the channel,
+  and a call ends when the other person leaves. Proof: the app's own activity under Robolectric
+  (`communicator-test/run_tests.sh` step 5): Home calls, the phone answers, eight changes from the call each answered
+  by all 3 ends (367 to 750 ms from the tap), Home hangs up and the phone is back in the room, the phone calls again,
+  two more changes, hangs up.
+- Not done: no APK was built (no Android SDK here) and r7 has not run on a phone. Not run on separate machines, on
+  Windows, or with a camera and sound (the desktop test's windows send a file and a drawn picture, without audio).
+
+## 2026-11-25: the Security tab; the memory moves; the phone is under the frame
+
+[THE_MEMORY_MOVES_V1] `comms-app-2026-11-25-r4`, `comms-android-2026-11-25-r6`. Every process holds the read on the
+Role's setting and reports. The setting's `ram_host`/`ram_port` say where the memory is; `comms-channel move` and a
+window's "Change RAM host" move it under a running call (room.cpp `Room::attach`, speed.cpp, ram_at.hpp; the same in
+Python and on the phone). The owner's work moved into the library (channel.cpp `channel_show`, `channel_change`).
+Both desktop windows and the phone have a Security tab. The phone has the frame in Java. Proofs:
+`tests/py/test_the_memory_moves.py`, and frognet-android's `communicator-test/run_tests.sh` steps 3 and 4.
+Not built or run: the Android APK, Windows. `docs/CHANNEL-DESIGN-AND-IMPLEMENTATION.md` is the record.
+
+## 2026-11-24: the call is under the frame; one writer per plane
+
+[THE_CALL_IS_UNDER_THE_FRAME_V1] [ONE_WRITER_PER_PLANE_V1] [THE_FRAME_IS_A_LIBRARY_V1] `docs/CHANNEL.md` is the record:
+the frame library (`ribbit/cpp/src/channel_frame.cpp`, vendored), the frame under both Communicators' planes, the
+channel and its reports, `comms-channel`, and the measurements (a real 720p call, nine switches, no interruption).
+Each plane now has one writer thread and no lock around its socket; `Plane::send` still returns what became of the
+frame. Two fnav changes that are not about the frame: [THE_LENGTH_IS_NEVER_PADDED_V1] (abort padding no longer
+overwrites a unit's length) and [A_BROKEN_PLANE_IS_CLOSED_V1] (a plane whose writer fails closes the connection and says why). Not built or run: Windows, Android. Not run: separate machines.
+
 # The C++ Communicator -- status (2026-10-01)
 
 **Re-verified 2026-10-01, clean rebuild (-Werror), every test run: all PASS.** How each is run:

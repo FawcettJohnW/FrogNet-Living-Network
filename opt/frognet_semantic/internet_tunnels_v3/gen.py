@@ -27,6 +27,9 @@ carry what the graph needs and the daemon applies it. The GEN line names the cha
 Impactful (closed list; the name goes in the GEN line):
     routes_changed, default_changed, topology_hosts_changed, member_came, member_went, service_host_changed,
     hub_channel_changed, maps_changed, autoswitch_changed, iptables_changed.
+    daemon_started ([A_DAEMON_THAT_STARTS_IS_A_NETWORK_EVENT_V1], 29 Nov 2026): this node's frognet-daemon has just
+    started listening. It moves no route and no name; it is the event at which the other nodes hold again the reads
+    that ended when the daemon that was here stopped (poll.py, [A_READ_THAT_ENDED_IS_HELD_AGAIN_AT_THE_NEXT_NETWORK_EVENT_V1]).
 Not impactful: the same facts re-announced, the same hosts re-derived, a capability re-publish, a benchmark.
 
 Files live under /var/lib/frognet, never /etc/sentinels (runMerge wipes that directory at the top of every pass,
@@ -41,7 +44,7 @@ GEN_PATH = os.environ.get("FROGNET_GEN", "/var/lib/frognet/gen")
 WORLD_PATH = os.environ.get("FROGNET_WORLD_GEN", "/var/lib/frognet/world_gen")
 IMPACT = ("routes_changed", "default_changed", "topology_hosts_changed", "member_came", "member_went",
           "service_host_changed", "hub_channel_changed", "maps_changed", "autoswitch_changed", "iptables_changed",
-          "first_run")
+          "first_run", "daemon_started")
 
 
 def _read_json(path: str) -> dict:

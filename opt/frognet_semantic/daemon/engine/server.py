@@ -69,6 +69,9 @@ def _send_frame(conn, payload: bytes) -> None:
 API_LOCAL = os.environ.get("FROGNET_API_LOCAL", "http://127.0.0.1:8080/api.php")
 
 
+THE_SERVER = None                   # this process's DaemonServer, once it runs
+
+
 def _writer_gone(ip: str) -> None:
     """the peer is a FrogNet node, named by its .1: it and every machine attached to its /24 reached this network
     through that socket, so what was written from that /24 belonged to it"""
@@ -98,6 +101,7 @@ class DaemonServer:
         self._pending_sessions = {}
         self._pending_lock = threading.RLock()
         self._live_by_ip = {}         # [WRITER_GONE_V1] return_ip -> live established sessions
+        self._sessions_of = {}        # [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1] a node's .1 -> its established sessions here
 
     def run(self) -> None:
         """[RETURN_ONLY_V1] Non-blocking accept loop.
@@ -107,6 +111,8 @@ class DaemonServer:
         RETURN-dispatch or session creation.  A slow HELLO on one
         connection can no longer stall acceptance of others.
         """
+        global THE_SERVER
+        THE_SERVER = self               # [THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] daemon/engine/session._frame_end
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind((self.host, self.port))
@@ -119,6 +125,30 @@ class DaemonServer:
         # not where load should be bounded.
         srv.listen(4096)
         trace(f"[Daemon] [RETURN_ONLY_V1] listening on {self.host}:{self.port}")
+        # [A_DAEMON_THAT_STARTS_IS_A_NETWORK_EVENT_V1] 29 Nov 2026. A read held on this node from another ended when
+        # the daemon that was here stopped, and nothing told its holder that one is here again: a restart rewrites
+        # nobody's hosts file. John: "It is a network event". This node's generation moves, announced as every
+        # generation is (internet_tunnels_v3/gen.py); every node sees the world generation move and holds again.
+        # This process moves the number in its file; the node's tunnel daemon, which watches that file, announces it
+        # (internet_tunnels_v3/poll.py). The announcing code is the tunnel daemon's and is not loaded here.
+        try:
+            from internet_tunnels_v3 import gen as _gen
+            print("[Daemon] [A_DAEMON_THAT_STARTS_IS_A_NETWORK_EVENT_V1] this daemon listens: the node's generation is now %d"
+                  % _gen.bump("daemon_started", "frognet-daemon", announce=False), flush=True)
+        except Exception as e:
+            print("[Daemon] [A_DAEMON_THAT_STARTS_IS_A_NETWORK_EVENT_V1] the node's generation was NOT moved (%r): reads "
+                  "held on this node from others are held again at the next network event, not at this start" % (e,), flush=True)
+        # [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1] this node's api.php hands its held reads' fires to this daemon,
+        # which puts each on a connection the holder's node opened here (core/held_fire.py)
+        from core import held_fire
+        held_fire.add_sender(self._fire_to)
+        held_fire.start_intake(local_ips)
+        # [AN_END_HOLDS_THE_SETTINGS_FROM_ITS_START_V1] found between machines, 22 Nov 2026: a daemon that had not yet
+        # used the channel held no read on the settings and had written no report, and the Admin's command counted
+        # two ends where there were six. The read is held from here; before the ControlRam is known it says so and
+        # holds again at the hosts event, as it always did.
+        from core import channel_setting
+        channel_setting.start()
 
         while True:
             try:
@@ -142,6 +172,36 @@ class DaemonServer:
         accept loop.
         """
         peer_ip = addr[0]
+        # [ONE_PORT_THE_FRAME_SAYS_THE_PROTOCOL_V1] John, 2026-11-21: "The receivers should be able to examine the
+        # received TCP frame and determine the underlying protocol by itself." The first four bytes of the connection
+        # are looked at (and left in place). A driver's word: the connection is that driver's. Anything else is read
+        # below as the TCP driver's own first frame, a length and then FNW1 HELLO, and refused if it is not that.
+        try:
+            from core import channel_carrier as _carrier
+            _word = _carrier.first_word(conn)
+        except OSError as e:
+            print(f"[DAEMON-SERVER] a connection from {peer_ip}:{addr[1]} said nothing ({e!r}): closed", flush=True)
+            try: conn.close()
+            except Exception: pass
+            return
+        if len(_word) < len(_carrier.WORD):
+            print(f"[DAEMON-SERVER] a connection from {peer_ip}:{addr[1]} closed after {len(_word)} byte(s), before it had said what it is", flush=True)
+            try: conn.close()
+            except Exception: pass
+            return
+        if _word == _carrier.WORD:
+            # [ONE_CONNECTION_PER_DESTINATION_V1] the frame carrier's connection: every Role's traffic from that machine
+            # [THE_FILE_SAYS_WHAT_A_NODE_SENDS_V1] a daemon takes what arrives: with no receiving end for the frame
+            # carrier yet, one is started here (core/homa_transport.frame_end_for), whatever this node's file says
+            if _carrier.SERVER is None:
+                from core import homa_transport as _ht
+                _ht.frame_end_for(self)
+            if _carrier.SERVER is None or not _carrier.SERVER.adopt(conn, addr, _word):
+                print(f"[DAEMON-SERVER] a connection from {peer_ip}:{addr[1]} began {_word!r} (the frame carrier's word) "
+                      f"and this daemon has no receiving end for that carrier (why is said above): closed", flush=True)
+                try: conn.close()
+                except Exception: pass
+            return
         # [NO_FALLBACK_V1] These five setsockopt calls were in one try with
         # `except Exception: pass`, so any of them failing silently produced a
         # connection with no keepalive. Without keepalive the kernel cannot
@@ -176,12 +236,16 @@ class DaemonServer:
             msg = try_parse(frame)
             conn.settimeout(None)
         except Exception as e:
+            print(f"[DAEMON-SERVER] [ONE_PORT_THE_FRAME_SAYS_THE_PROTOCOL_V1] a connection from {peer_ip}:{addr[1]} began "
+                  f"{_word!r}, which is no registered protocol's first frame ({e!r}): closed", flush=True)
             trace(f"[Daemon] HELLO read failed from {peer_ip}: {e!r}")
             try: conn.close()
             except Exception: pass
             return
 
         if msg is None or msg.op != OP_HELLO or not msg.body:
+            print(f"[DAEMON-SERVER] [ONE_PORT_THE_FRAME_SAYS_THE_PROTOCOL_V1] a connection from {peer_ip}:{addr[1]} began "
+                  f"{_word!r}, which is no registered protocol's first frame: closed", flush=True)
             trace(f"[Daemon] expected HELLO from {peer_ip}, "
                   f"got op={msg.op if msg else 'None'}")
             try: conn.close()
@@ -335,7 +399,7 @@ class DaemonServer:
                     # the session read loop's next outcome resolves it.
                     _phase_end = "per_frame_timeout_45s"
                     break
-                pmsg = try_parse(frame)
+                pmsg = None if type(frame) is not bytes else try_parse(frame)      # a sealed unit is a session frame
                 if pmsg is None or pmsg.op != OP_RTT_PING:
                     # First non-ping frame after HELLO is the first
                     # session frame.  Hand it to the session via
@@ -401,6 +465,18 @@ class DaemonServer:
         )
         t.start()
 
+    def _fire_to(self, ip: str, raw: bytes):
+        """[THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1] A held read's fire for a holder on the node `ip`: handed to the
+        writer of a session that node's proxy opened here, to leave on its return channel as a frame that answers no
+        request (its number is held_fire.TCP_FIRE_SEQ). Returns what it was handed to, or None: no session from it."""
+        from core import held_fire
+        with self._pending_lock:
+            live = [x for x in (self._sessions_of.get(ip) or []) if getattr(x, "_alive", False)]
+        if not live:
+            return None
+        live[-1]._reply_q.put((held_fire.TCP_FIRE_SEQ, raw, 0))      # the session's one writer sends it
+        return "the TCP driver's return channel to %s (%d session(s) from it)" % (ip, len(live))
+
     def _run_session(self, session: SemanticSession, return_ip: str) -> None:
         """Run session and clean up pending registration when done.
 
@@ -413,6 +489,7 @@ class DaemonServer:
         def _up():
             with self._pending_lock:
                 self._live_by_ip[peer] = self._live_by_ip.get(peer, 0) + 1
+                self._sessions_of.setdefault(peer, []).append(session)
             print(f"[WRITER_GONE_V1] {peer} joined through this daemon "
                   f"({self._live_by_ip.get(peer)} live session(s))", flush=True)
         session.on_established = _up
@@ -423,6 +500,11 @@ class DaemonServer:
             with self._pending_lock:
                 if self._pending_sessions.get(return_ip) is session:
                     self._pending_sessions.pop(return_ip, None)
+                mine = self._sessions_of.get(peer) or []
+                if session in mine:
+                    mine.remove(session)
+                    if not mine:
+                        self._sessions_of.pop(peer, None)
                 if session.established:
                     n = self._live_by_ip.get(peer, 1) - 1
                     if n > 0:
@@ -431,5 +513,11 @@ class DaemonServer:
                         self._live_by_ip.pop(peer, None)
                         last = True
             if last:
-                threading.Thread(target=_writer_gone, args=(peer,), daemon=True,
-                                 name=f"writer-gone-{peer}").start()
+                from core import homa_transport
+                if homa_transport.on_another_carrier(peer, self):
+                    print(f"[WRITER_GONE_V1] [A_MACHINE_ON_ANOTHER_CARRIER_HAS_NOT_LEFT_V1] {peer}'s last TCP session "
+                          f"ended and it has a session on another carrier of this daemon: it has not left, and its "
+                          f"tuples stay", flush=True)
+                else:
+                    threading.Thread(target=_writer_gone, args=(peer,), daemon=True,
+                                     name=f"writer-gone-{peer}").start()

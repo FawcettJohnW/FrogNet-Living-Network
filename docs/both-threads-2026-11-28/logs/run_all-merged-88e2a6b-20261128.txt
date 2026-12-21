@@ -1,0 +1,63 @@
+   ...done.
+  [   PASS    ] test_sync_on_route_mutation_oracle ALL SYNC-ON-ROUTE-MUTATION ORACLE CHECKPOINTS PASS
+  [   PASS    ] test_transit_from_winners_oracle [ PASS ] test_transit_from_winners_oracle - ALL CHECKPOINTS PASS
+  [   PASS    ] test_tunnel_kernel_immediate_oracle ALL TUNNEL-KERNEL-IMMEDIATE CHECKPOINTS PASS
+  [   PASS    ] test_tunnel_peer_dot2_oracle ALL TUNNEL-PEER-DOT2 ORACLE CHECKPOINTS PASS
+  [   PASS    ] test_upstream_lease_dot1_oracle ALL UPSTREAM-LEASE-DOT1 ORACLE CHECKPOINTS PASS
+  [   PASS    ] test_verify_route_oracle   ALL VERIFY-ROUTE ORACLE CHECKPOINTS PASS
+  [   PASS    ] test_vouch_route_oracle    ALL VOUCH-ROUTE ORACLE CHECKPOINTS PASS
+  [   PASS    ] test_vouch_ts_gate_oracle  ALL VOUCH-TS-GATE CHECKS PASS
+  [   PASS    ] test_walk_pingpong_gate_oracle ALL WALK-PINGPONG-GATE ORACLE CHECKPOINTS PASS
+  [   PASS    ] test_winner_hysteresis_nexthop_oracle RESULT: PASS
+  [   PASS    ] test_winner_via_hysteresis_oracle ALL WINNER-VIA-HYSTERESIS CHECKS PASS
+
+DISCOVERY GATE: FAIL (86 pass, 0 known-fail, 1 regression)
+  REGRESSIONS: test_license_oracle
+  [FAIL] discovery oracle suite (incl. Seattle6 identity-down)  (rc=1, ~0 checks ok)
+        (real LAN/gateway route engine; runMerge ip r as hardware truth)
+
+TIER DAF - discovery by the DAF model (20 topologies + failure scenarios)
+  [PASS] DAF discovery (op=daf, hardware baselines)  (rc=0)
+
+================== SUMMARY ==================
+  PASS  model suite (frognet_sim)
+  PASS  real-engine 23 topologies
+  PASS  failure modes (reroute/black-hole/partition)
+  PASS  regression (learned baselines + scenario replay)
+  PASS  S scale: memory discovery + complete verification plan
+  PASS  topologies: 20 hardware + generated, events, slow links, bearers
+  FAIL  Ribbit-LISP vs lispers.net over slow links (central, edge, slow-edge)
+  PASS  netns provisioning plan (dry-run)
+  PASS  IS-IS loop persistence: tier 4 detector selftest
+  PASS  IS-IS loop persistence: model detector == tier 4 detector
+  PASS  proxy decision/keying/origin
+  PASS  proxy RETURN channel handshake
+  PASS  DB connection lifetime vs thread churn
+  PASS  live store round-trip (skips if unreachable)
+  PASS  transport calibration-capture (loopback mechanism)
+  PASS  codex spec-compliance (round-trip + security)
+  PASS  faithful transport sim (transport_sim_tier, 24 checks)
+  PASS  a door through the semantic path, two template stores (door_semantic_tier)
+  PASS  the door through the Homa driver on chorus (homa_door_tier)
+  PASS  Homa driver: carrier per hop (auto, tcp, homa, chorus)
+  PASS  Homa driver: a peer leaving is learned from its capability tuple and the hosts block
+  PASS  Homa driver between machines, every hardware topology (wire_between_machines_tier --topology all)
+  PASS  the four runs of the Roles exercise between machines (roles_exercise_tier --run all)
+  PASS  the merge's wipe of /run/frognet leaves the held-read sockets (test_held_sockets_survive_the_merge_oracle)
+  PASS  a setting is not written from a node that is behind, and show says each node's step (test_setting_not_written_from_behind_oracle)
+  FAIL  the full test for a real network, between machines, passing and failing (roles_exercise_tier --step test)
+  PASS  the full test for a real network, machines told only auto as John's nodes are (roles_exercise_tier --step test --told auto)
+  PASS  a setting written after a node's daemon and proxy restart, machines told only auto (roles_exercise_tier --step admin-restart --told auto)
+  PASS  the chat between machines, started again and again as John runs it (roles_exercise_tier --step chat-again)
+  PASS  the four runs of the Roles exercise, machines told only auto (roles_exercise_tier --run all --told auto)
+  PASS  transport factory self-test (sim+loopback+netem, 12)
+  PASS  channel_sets UNIT (alloc/registry/threads)
+  PASS  channel_sets INTEGRATION (HOL isolation via sim)
+  PASS  SotF stream mode 0 (sim)
+  PASS  SotF stream mode 1 (loopback real-TCP)
+  FAIL  discovery oracle suite (incl. Seattle6 identity-down)
+  PASS  DAF discovery (op=daf, hardware baselines)
+
+GATE: FAIL (3 tier(s) failed)
+
+[exited with code 0]

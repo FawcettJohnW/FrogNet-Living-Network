@@ -93,3 +93,39 @@ stock video at 1280x720, 23.9 fps; a call between two windows, screenshots of bo
   two 720p encoders, a decoder and the media server on one core. The sender's ladder stepped itself down as designed.
 - Chat typed in the window (the room's chat is tested; the window's text box is not).
 - Windows: not built. The data plane uses Linux socket calls (SIOCOUTQ for the room check); the Windows port is next.
+
+## The call under the frame (2026-11-24)
+
+    build/test_channel                                         # planes and the media server under the frame; about 40 s
+    python3 tests/py/test_call_under_the_frame.py build        # a real call across C++ and Python, nine switches; about 60 s
+    (cd ../../cpp && g++ -std=c++17 -O2 -fPIC -fvisibility=hidden -Iinclude -shared src/channel_frame.cpp src/channel_frame_c.cpp -o bin/libchannel_frame.so -lcrypto \
+       && python3 tests/test_channel_frame_oracle.py)          # the library against core/channel_frame.py; about 60 s
+
+Each prints one PASS or FAIL line per check and `RESULT PASS`. `docs/CHANNEL.md` has what each one showed.
+
+## The memory moves; the Security tab; the phone (2026-11-25)
+
+    python3 tests/py/test_the_memory_moves.py build            # the memory moved twice under a real call; about 50 s
+    python3 tests/py/test_the_memory_goes_and_comes_back.py build     # the servers killed during a call and started again: the windows stay up and rejoin; about 1 minute
+    bash ../../../../fdf/src/frognet-android/communicator-test/run_tests.sh .   # the phone: its core (steps 1 to 4) and its own activity through the whole cycle (step 5, Robolectric); about 6 minutes
+
+The Security tab's buttons, pressed by the window itself against a live call (offscreen, with a screenshot):
+
+    QT_QPA_PLATFORM=offscreen build/comms-app --ram HOST:PORT --media HOST:PORT --name John --no-audio --channel mediahost \
+        --auto-join "Chapel camera" --tab security --security "cipher chacha20-poly1305;key;protocol openqasm;ram OTHERHOST:PORT" \
+        --screenshot security.png --after 14
+    (python/comms_app.py takes the same options)
+
+## The whole cycle, with every switch made from the window (2026-11-26)
+
+    python3 tests/py/test_the_whole_cycle.py build [CALLS] [OUT_DIR]
+
+Two comms-ram, comms-media and two comms-app windows (offscreen). John's window runs a script: it waits for Donna,
+calls her, and during the call changes the cipher, the key, the protocol, where the memory is and the link, then
+hangs up -- CALLS times (default 3). Donna's window answers what rings. It prints PASS or FAIL for each thing it
+checks, the time each kind of change took, and the longest time between two pictures across each. The windows' logs
+and a picture of John's window in each call are left in OUT_DIR.
+
+To watch it instead of testing it, start the two windows without QT_QPA_PLATFORM=offscreen and give one of them
+`--script "wait-for Donna;call Donna;stay 5;cipher chacha20-poly1305;stay 3;key;stay 3;protocol chorus;stay 3;hang"`.
+

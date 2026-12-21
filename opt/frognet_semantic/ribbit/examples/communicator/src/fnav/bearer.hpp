@@ -17,7 +17,7 @@ namespace fnav {
 class Bearer {
 public:
     static constexpr int BAD_READS = 3, FPS_DOWN_READS = 3, SEC_DROPS = 5, CLEAN_SECS = 3, BACKLOG_DIRTY = 8;
-    static constexpr double FPS_DOWN = 10.0, FPS_DOWN_FRAC = 0.75, FULL_RATE_FRAC = 0.98;
+    static constexpr double FPS_DOWN = 10.0, FPS_DOWN_FRAC = 0.75, FULL_RATE_FRAC = 0.98, FULL_RATE_FPS = 20.0;   // John, 29 Nov 2026: "anything over 20 is good"
     static constexpr double HOLD_BASE_S = 15.0, HOLD_MAX_S = 300.0, HOLD_CLEAR_S = 60.0;
 
     Bearer(int ceiling, int floor, double now);

@@ -1033,3 +1033,18 @@ the same world alone, to run a desktop app against.
   phone's Communicator, `frognet-android`) still needs Gradle: it has native parts and Google-hosted dependencies.
 - The kart app still has its own copy of the session code; it moves onto `frognet-ram-java` when next built.
 - Map tiles are OpenStreetMap's, over the Internet; without it the map is plain and everything is still on it.
+
+## How the app reaches OpenEOC's RAMs (6 Dec 2026) [A_ROLES_PORT_RIDES_THE_WIRE_V1]
+
+The app opens plain RAM sessions to the RAMs the door names (`op=rams`). It holds no secret of the Role and seals
+nothing. The device is on a node's network; the node is the gateway and carries the session: to a RAM on that node
+directly, to a RAM on another node over the one framed connection between the two nodes, as OpenEOC's own sequence
+under OpenEOC's protocol, cipher and key (`opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md`). John
+Fawcett, 6 Dec 2026: "Devices attached to the network serving a role do not need special credentials to access the
+role."
+
+From r82 (5 Dec) to 6 Dec the app was given the Role's secret by the door at each connect (`op=channel`) and sealed
+its own sockets with it (`RoleFrame`). That was removed with the rest of the sockets beside the wire
+(`opt/frognet_semantic/ribbit/examples/worldshepherd/ARCHITECTURAL-HISTORY.md`, entry 35). The door now answers
+`op=channel` with no secret and `RoleFrame.named()` is false for every RAM, so the calls left in `AppCore.channel`
+do nothing; they come out at the app's next build.

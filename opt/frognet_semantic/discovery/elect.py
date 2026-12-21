@@ -131,11 +131,15 @@ def elect_now(region_hosts_path="/var/lib/frognet/region_hosts", logger=print, a
     etc = set_control_host(etc)
     role_lines = service_host_lines(dbhost=ctl, logger=logger, etc_hosts=etc, self_ip=self_ip)
     etc = commit_service_lines(etc, role_lines, set(ROLE_HANDLERS), ctl, logger=logger)
-    # [CONFIG_WRITTEN_AGAIN_BY_THE_MERGE_V1] databasehost-control moved: the configuration tuples written into it again
+    # [CONFIG_WRITTEN_AGAIN_BY_THE_MERGE_V1] the configuration tuples written into databasehost-control again, where it holds
+    # none or an older one. [A_CONTROLRAM_BACK_AT_THE_SAME_ADDRESS_IS_GIVEN_THE_CONFIGURATIONS_V1] (John's nodes, 2 Dec 2026:
+    # Seattle3B, the ControlRam, was updated and restarted where it stood. It came back without worldshepherd's
+    # configuration; this was done only when databasehost-control MOVED, so nothing wrote it again, the election had no
+    # worldshepherd to elect for, and six machines offered a RAM that no machine was named for.) Every election, not only a move.
     from core import app_hosts
     try:
         now_ctl = app_hosts.ip_of(etc, CONTROL_NAME)
-        if now_ctl and now_ctl != app_hosts.ip_of([l.rstrip("\n") for l in open(hosts_path)] if os.path.exists(hosts_path) else [], CONTROL_NAME):
+        if now_ctl:
             app_hosts.write_configs_again(now_ctl, logger=logger)
     except Exception as e:
         logger("ELECT: configuration tuples not written again: %s (the next merge does)" % e)

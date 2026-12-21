@@ -61,7 +61,7 @@ plugins { id("com.android.application") }
 android {
     namespace = "net.frognet.openeoc.admin.android"
     compileSdk = 34
-    defaultConfig { applicationId = "net.frognet.openeoc.admin"; minSdk = 29; targetSdk = 34; versionCode = 13; versionName = "openeoc-admin-2026-11-09-r20" }
+    defaultConfig { applicationId = "net.frognet.openeoc.admin"; minSdk = 29; targetSdk = 34; versionCode = 13; versionName = "openeoc-admin-2026-12-05-r21" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildTypes { release { isMinifyEnabled = false } }
 }

@@ -96,6 +96,9 @@ from typing import Any, Dict, List, Tuple, Optional
 from proxy.origin import inject_origin_into_semantic_request
 from proxy.templates import get_template_store, learn_templates_from_real, extract_dynamic_query_vals
 from core import tuple_key as _tuple_key    # [INSTANCE_REFERENCES_V1] the instance location, one definition
+from core import pace as _pace          # [THE_SENDER_PACES_ITSELF_V1]
+from core import held_fire as _held_fire  # [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1]
+from core import template_order as _template_order   # [THE_FRAME_SAYS_ITS_FIELD_ORDER_V1]
 from proxy.proxy_metrics import bump_sem
 from proxy.proxy_metrics import bump_cache
 from proxy.proxy_metrics import bump_coalesce, bump_lru, bump_link, bump_template
@@ -315,30 +318,51 @@ def _client_write(handler, label: str):
 # The template (opcode) is the recognized format; the instance is the location in the message's data
 # (core/tuple_key.py). A message is differenced against the last message for the SAME instance. A template with no
 # location fields has exactly one instance, "" -- every non-tuple call, keyed exactly as before.
+# [ONE_WRITER_OWNS_THE_WIRE_V1] (John, 21 Nov 2026 13:25: "Move everything that depends on wire order into that writer
+# and the reader ... Nothing replaces them.") No lock. A request reference is read and set only by the writer of the
+# session to its target, as it builds the frame it is about to send (the request's build(), below). A response
+# reference is read and set only by that session's reader, as each reply arrives (the request's on_reply()). Any
+# other thread that finds a request reference must go (a failed RPC, a reply the daemon could not use) says so on
+# _request_clears, and the writer takes those before it builds its next frame for that target.
 _request_references: Dict[Tuple[str, int, str], Optional[Dict[str, Any]]] = {}
 _response_references: Dict[Tuple[str, int, str], Optional[Dict[str, Any]]] = {}
-_ref_lock = threading.RLock()
+_request_clears: Dict[str, "collections.deque"] = {}      # target_ip -> instances whose request reference is to go
+BUILD = "semantic-wire-one-writer-v4-20261123g"
+print("[SEM-TRANSPORT] build %s: a session's writer builds each frame and commits its request reference, its reader "
+      "applies each reply; no reference lock, no reply gate" % BUILD, flush=True)
 
 
 def _get_request_reference(target_ip: str, opcode: int, inst: str) -> Optional[Dict[str, Any]]:
     """Return None if never sent, or the last-sent reference dict for this instance."""
     trace_enter('transport_semantic._get_request_reference', target_ip=repr(target_ip), opcode=repr(opcode), inst=repr(inst))
-    with _ref_lock:
-        ref = _request_references.get((target_ip, opcode, inst))
-        return ref.copy() if ref is not None else None
+    ref = _request_references.get((target_ip, opcode, inst))
+    return ref.copy() if ref is not None else None
 
 
 def _set_request_reference(target_ip: str, opcode: int, inst: str, ref: Dict[str, Any]) -> None:
     trace_enter('transport_semantic._set_request_reference', target_ip=repr(target_ip), opcode=repr(opcode), inst=repr(inst), ref=repr(ref))
-    with _ref_lock:
-        _request_references[(target_ip, opcode, inst)] = ref.copy()
+    _request_references[(target_ip, opcode, inst)] = ref.copy()
 
 
 def _clear_request_reference(target_ip: str, opcode: int, inst: str) -> None:
-    """Clear reference on REQ_MISS so next request sends full data."""
+    """Clear reference on REQ_MISS so next request sends full data. Called from any thread: it tells the target's
+    writer, which clears before it builds its next frame (_take_request_clears)."""
     trace_enter('transport_semantic._clear_request_reference', target_ip=repr(target_ip), opcode=repr(opcode), inst=repr(inst))
-    with _ref_lock:
-        _request_references.pop((target_ip, opcode, inst), None)
+    todo = _request_clears.get(target_ip)
+    if todo is None:
+        todo = _request_clears.setdefault(target_ip, collections.deque())
+    todo.append((target_ip, opcode, inst))
+
+
+def _take_request_clears(target_ip: str) -> None:
+    """On the writer of the session to target_ip, before it reads a request reference."""
+    todo = _request_clears.get(target_ip)
+    while todo:
+        try:
+            key = todo.popleft()
+        except IndexError:
+            return
+        _request_references.pop(key, None)
 
 
 
@@ -346,6 +370,7 @@ def _clear_request_reference(target_ip: str, opcode: int, inst: str) -> None:
 # from the reference)", 31 since boot; Seattle5 0) every move of a response reference, on both ends, with the same
 # fingerprint: the instance, the keys, a hash of the values, who moved it and why. The first line where the two ends'
 # hashes for one instance part is the cause.
+import collections
 import sys as _dr_sys, time as _dr_time, hashlib as _dr_hl, threading as _dr_th
 def _diag_ref(side, peer, opcode, inst, action, ref, extra=""):
     try:
@@ -365,21 +390,18 @@ def _diag_ref(side, peer, opcode, inst, action, ref, extra=""):
 
 def _get_response_reference(target_ip: str, opcode: int, inst: str) -> Optional[Dict[str, Any]]:
     trace_enter('transport_semantic._get_response_reference', target_ip=repr(target_ip), opcode=repr(opcode), inst=repr(inst))
-    with _ref_lock:
-        ref = _response_references.get((target_ip, opcode, inst))
-        return ref.copy() if ref is not None else None
+    ref = _response_references.get((target_ip, opcode, inst))
+    return ref.copy() if ref is not None else None
 
 
 def _set_response_reference(target_ip: str, opcode: int, inst: str, ref: Dict[str, Any]) -> None:
     trace_enter('transport_semantic._set_response_reference', target_ip=repr(target_ip), opcode=repr(opcode), inst=repr(inst), ref=repr(ref))
-    with _ref_lock:
-        _response_references[(target_ip, opcode, inst)] = ref.copy()
+    _response_references[(target_ip, opcode, inst)] = ref.copy()
     _diag_ref("proxy", target_ip, opcode, inst, "set", ref)
 
 
 def _clear_response_reference(target_ip: str, opcode: int, inst: str) -> None:
-    with _ref_lock:
-        _response_references.pop((target_ip, opcode, inst), None)
+    _response_references.pop((target_ip, opcode, inst), None)
     _diag_ref("proxy", target_ip, opcode, inst, "clear", None)
 
 
@@ -425,47 +447,133 @@ def _same_lru_put(same_id: bytes, val):
 
 
 # ====================================================================
-# [REFERENCES_MOVE_IN_WIRE_ORDER_V1] John 2026-09-26: references move in WIRE ORDER. The request reference commits
-# as the frame enters the worker's send queue (under _ref_lock, with the encode); the daemon merges it as the frame
-# arrives. The response reference moves as the reply is APPLIED, and replies to one instance are applied in the order
-# the reader received them: the reader stamps each reply with an arrival ticket for its instance, and a caller applies
-# its reply only when every earlier ticket of that instance has been applied. Replies to other instances never wait.
-# Before this, a caller committed its request reference only after its reply, and applied replies on its own thread
-# in whatever order the threads woke: two callers on one instance both encoded against the same old reference, and
-# a RESP_DIFF could be applied against a reference another caller's later reply had already moved. Proven on the real
-# transport by proxy/test_fanout_wire_order_oracle.py: a reader answered another caller's row order, status 200.
+# [REFERENCES_MOVE_IN_WIRE_ORDER_V1] [ONE_WRITER_OWNS_THE_WIRE_V1] References move in wire order, on the two threads
+# that own the wire.
 # ====================================================================
-_gate_lock = threading.Condition()
-_gate_issued: Dict[Tuple[str, int, str], int] = {}    # tickets stamped so far, per instance
-_gate_applied: Dict[Tuple[str, int, str], int] = {}   # tickets applied so far, per instance
+# The request reference for an instance is committed by the session's writer as it builds the frame, so references
+# commit in the order frames leave, which is the order the daemon merges them. The response reference moves on the
+# session's reader as each reply arrives, so replies to one instance are applied in the order the daemon sent them.
+# No caller thread reads or moves a reference, and so there is no lock and no gate: before this (the gate, 12 Nov) a
+# caller encoded under _ref_lock and applied its reply on its own thread when a per-instance ticket said it was its
+# turn. Proven on the real transport by proxy/test_fanout_wire_order_oracle.py.
+#
+# One reply cannot be applied when it arrives: a RESP_SAME naming an answer this proxy no longer holds. The reader
+# asks the daemon for that answer (REQ_SAME_MISS, the request is not run again) and holds every later reply to that
+# instance, in order, until the answer is in; replies to other instances are not held.
+# ====================================================================
+class _ReplyOrder:
+    """What a session's reader does with each reply, in the order replies arrive. Owned by that one thread.
+
+    send_after(packet, after) sends a request of the session's own whose reply comes back here with rpc.after set;
+    finish(rpc, frame) hands a reply to its caller."""
+
+    def __init__(self, send_after, finish):
+        self._send_after, self._finish = send_after, finish
+        self._awaiting: Dict[Any, list] = {}       # instance -> [the reply that named the answer, its fetch, [held (rpc, frame)]]
+
+    def _apply(self, rpc, frame: bytes, second) -> Any:
+        try:
+            return rpc.on_reply(frame, second)
+        except Exception as e:                      # a defect in the reply step; the caller answers its client with it
+            print("[SEM-TRANSPORT] [ONE_WRITER_OWNS_THE_WIRE_V1] applying a reply raised %s: %r" % (type(e).__name__, e), flush=True)
+            return {"msg": None, "raised": e}
+
+    def arrived(self, rpc, frame: bytes) -> None:
+        first = rpc.after
+        if first is not None:                       # the answer a RESP_SAME named
+            waiting = self._awaiting.pop(first.key, None)
+            first.prepared = self._apply(first, first.reply, frame)
+            self._finish(first, first.reply)
+            self._finish(rpc, frame)
+            for r, f in (waiting[2] if waiting else ()):
+                self.arrived(r, f)
+            return
+        if rpc.on_reply is None:
+            self._finish(rpc, frame)
+            return
+        waiting = self._awaiting.get(rpc.key)
+        if waiting is not None:
+            waiting[2].append((rpc, frame))
+            return
+        prepared = self._apply(rpc, frame, None)
+        fetch = prepared.get("fetch") if isinstance(prepared, dict) else None
+        if fetch is None:
+            rpc.prepared = prepared
+            self._finish(rpc, frame)
+            return
+        rpc.reply = frame
+        waiting = [rpc, None, []]
+        self._awaiting[rpc.key] = waiting
+        try:
+            waiting[1] = self._send_after(wrap_req_same_miss(fetch), rpc)
+        except Exception as e:
+            self._gave_up(rpc.key, e)
+
+    def _gave_up(self, key, err) -> None:
+        """The fetch failed: the reply that named the answer fails with it, and the held replies are applied in order."""
+        waiting = self._awaiting.pop(key, None)
+        if waiting is None:
+            return
+        first = waiting[0]
+        first.prepared = {"msg": try_parse(first.reply), "fetch_failed": err}
+        self._finish(first, first.reply)
+        for r, f in waiting[2]:
+            self.arrived(r, f)
+
+    def look(self) -> None:
+        """Each time the reader wakes: a fetch that ended without a reply (the session's own timeout) is given up."""
+        if not self._awaiting:
+            return
+        for key, waiting in list(self._awaiting.items()):
+            m2 = waiting[1]
+            if m2 is not None and m2.err is not None:
+                self._gave_up(key, m2.err)
+
+    def ended(self, err) -> None:
+        """The reader is gone: nothing held can be applied."""
+        waiting, self._awaiting = self._awaiting, {}
+        for first, _m2, held in waiting.values():
+            for r in [first] + [h[0] for h in held]:
+                if r.err is None:
+                    r.err = err
+                r.done.set()
 
 
-def _gate_stamp(gate) -> int:
-    with _gate_lock:
-        n = _gate_issued.get(gate, 0) + 1
-        _gate_issued[gate] = n
-        return n
+class _InLine:
+    """A session with no wire, for the oracles' stand-in workers: what a session's writer and reader do with a
+    request, on the calling thread. answer(packet) -> the daemon's reply frame."""
 
+    def __init__(self, answer=None):
+        if answer is not None:
+            self.answer = answer
+        self._order = _ReplyOrder(self._after, self._done)
 
-def _gate_wait_turn(gate, ticket: int) -> None:
-    """Block until every earlier reply of this instance has been applied."""
-    with _gate_lock:
-        _gate_lock.wait_for(lambda: _gate_applied.get(gate, 0) >= ticket - 1)
+    def _go(self, rpc):
+        if rpc.build is not None:
+            rpc.packet, rpc.build = rpc.build(), None
+        self._order.arrived(rpc, self.answer(rpc.packet))
+        return rpc
 
+    def _after(self, packet, after):
+        rpc = _Rpc(packet, max_attempts=1)
+        rpc.after = after
+        return self._go(rpc)
 
-def _gate_wait_applied(gate, ticket: int) -> None:
-    """Block until the reply with this ticket has been applied (a coalesced caller sharing the owner's reply)."""
-    with _gate_lock:
-        _gate_lock.wait_for(lambda: _gate_applied.get(gate, 0) >= ticket)
+    @staticmethod
+    def _done(rpc, frame):
+        rpc.reply = frame
+        rpc.done.set()
 
+    def submit(self, packet, on_reply=None, key=None):
+        return self._go(_Rpc(packet, max_attempts=1, on_reply=on_reply, key=key))
 
-def _gate_done(gate) -> None:
-    with _gate_lock:
-        _gate_applied[gate] = _gate_applied.get(gate, 0) + 1
-        # The counters stay (two ints per instance, alongside its references): a coalesced caller may still be
-        # waiting on this ticket after the owner applied it, and forgetting the instance here reset its count under
-        # that caller -- it then waited forever (found by the oracle's stack dump).
-        _gate_lock.notify_all()
+    def wait(self, rpc):
+        if rpc.err is not None:
+            raise rpc.err
+        return rpc.reply
+
+    def call(self, packet):
+        return self.wait(self.submit(packet))
 
 
 # ====================================================================
@@ -535,7 +643,25 @@ _inflight: Dict[Tuple[str, bytes], _InflightRPC] = {}
 _inflight_lock = threading.RLock()
 
 
-def _coalesced_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes) -> Tuple[bytes, bool]:
+# [A_RETRY_AFTER_A_MISS_IS_ITS_OWN_FRAME_V1] 2026-11-17. Found by simulation/wire_between_machines_tier.py: about
+# one read in a few thousand answered 503 "REQ_MISS from daemon; exhausted retries", on the TCP driver and on the
+# Homa driver alike, in the first concurrent burst to a peer that did not yet hold the template.
+#
+# The request hash names the ANSWER wanted (target, path, opcode, the merged values), so a REQ_FULL, a REQ_DIFF and
+# a REQ_REPEAT for the same values all have the same hash, and coalescing joins a caller to whatever frame with
+# that hash is in flight. That is right while the frame can be answered. It is wrong for the frame a caller sends
+# BECAUSE the daemon just said REQ_MISS: that frame exists to give the daemon what it lacks (the full values, or
+# the raw request). Joined to another caller's in-flight REQ_DIFF or REQ_REPEAT of the same hash, it is never sent;
+# the caller inherits that frame's REQ_MISS as its own second miss and has no attempts left. The proxy's own log
+# shows it, line after line: "REQ_MISS ... retrying as REQ_FULL (attempt 1)", "REQ_FULL ... hash=b2468d66",
+# "COALESCE: waiting on in-flight RPC ... hash=b2468d66", "REQ_MISS ..., no retries left".
+#
+# So a retry after a miss is sent as its own frame (alone=True): it joins nothing. It does not take the hash's
+# in-flight slot from a frame that holds it, and an entry is released only by the caller that registered it.
+# What opens the window at all (a reference committed as the frame leaves is read by other callers before the
+# daemon has said whether it took it) is left as it is: with this, a miss costs one resend, not a failure.
+
+def _coalesced_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes, alone: bool = False) -> Tuple[bytes, bool]:
     """
     Send wire_req to target via worker, coalescing duplicate in-flight requests.
 
@@ -546,12 +672,15 @@ def _coalesced_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes) -> 
     key = (target_ip, req_hash)
 
     with _inflight_lock:
-        existing = _inflight.get(key)
+        existing = None if alone else _inflight.get(key)
         if existing is not None:
             _debug(f"COALESCE: waiting on in-flight RPC to {target_ip} hash={req_hash.hex()}")
         else:
             entry = _InflightRPC()
-            _inflight[key] = entry
+            if key not in _inflight:           # [A_RETRY_AFTER_A_MISS_IS_ITS_OWN_FRAME_V1] never take a held slot
+                _inflight[key] = entry
+            else:
+                _debug(f"ALONE: a retry after REQ_MISS to {target_ip} hash={req_hash.hex()} is its own frame")
 
     # Second caller - wait for the in-flight RPC
     if existing is not None:
@@ -586,7 +715,8 @@ def _coalesced_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes) -> 
     finally:
         entry.event.set()
         with _inflight_lock:
-            _inflight.pop(key, None)
+            if _inflight.get(key) is entry:
+                _inflight.pop(key, None)
 
 
 class _Dispatch:
@@ -598,42 +728,49 @@ class _Dispatch:
         self.entry, self.rpc, self.sem, self.owner = entry, rpc, sem, owner
 
 
-def _dispatch_begin(target_ip: str, req_hash: bytes, worker, wire_req: bytes, path: str, gate) -> _Dispatch:
-    """[REFERENCES_MOVE_IN_WIRE_ORDER_V1] The enqueue half of _dispatch_rpc: the caller holds _ref_lock across this so
-    its reference commit and its place in the writer's queue are one step. Never blocks on the network."""
+def _dispatch_begin(target_ip: str, req_hash: bytes, worker, wire_req, path: str, on_reply=None, instance=None, alone: bool = False) -> _Dispatch:
+    """[REFERENCES_MOVE_IN_WIRE_ORDER_V1] The enqueue half of _dispatch_rpc. wire_req is the frame or its build()
+    (run by the session's writer); on_reply is run by its reader; instance is (target_ip, opcode, instance), whose
+    replies the reader applies in order. Never blocks on the network."""
     trace_enter('transport_semantic._dispatch_begin', target_ip=repr(target_ip), req_hash=repr(req_hash), path=repr(path))
     if _nf_is_marked(target_ip):
         raise ConnectionError(f"{target_ip} cached non-FrogNet this session")
     sem = _get_target_sem(target_ip)
-    if not sem.acquire(blocking=True, timeout=5.0):
+    entered = sem.enter(5.0)
+    if entered is None:
         raise RuntimeError(
-            f"per-target limit ({_PER_TARGET_MAX}) exceeded for {target_ip}")
+            f"per-target limit ({sem.window}) exceeded for {target_ip}")
     key = (target_ip, req_hash)
     try:
         with _inflight_lock:
-            existing = _inflight.get(key)
+            existing = None if alone else _inflight.get(key)      # [A_RETRY_AFTER_A_MISS_IS_ITS_OWN_FRAME_V1]
             if existing is not None:
                 _debug(f"COALESCE: waiting on in-flight RPC to {target_ip} hash={req_hash.hex()}")
-                return _Dispatch(target_ip, req_hash, worker, existing, existing.rpc, sem, False)
+                return _Dispatch(target_ip, req_hash, worker, existing, existing.rpc, (sem, entered), False)
             entry = _InflightRPC()
-            _inflight[key] = entry
+            if key not in _inflight:
+                _inflight[key] = entry
+            else:
+                _debug(f"ALONE: a retry after REQ_MISS to {target_ip} hash={req_hash.hex()} is its own frame")
         try:
-            entry.rpc = worker.submit(wire_req, gate)
+            entry.rpc = worker.submit(wire_req, on_reply, instance) if on_reply is not None else worker.submit(wire_req)
         except BaseException as e:
             entry.error = e
             entry.event.set()
             with _inflight_lock:
-                _inflight.pop(key, None)
+                if _inflight.get(key) is entry:
+                    _inflight.pop(key, None)
             raise
-        return _Dispatch(target_ip, req_hash, worker, entry, entry.rpc, sem, True)
+        return _Dispatch(target_ip, req_hash, worker, entry, entry.rpc, (sem, entered), True)
     except BaseException as exc:
-        sem.release()
+        sem.leave(entered, False)                             # it never left this proxy: it measured nothing
         _nf_mark_if_definitive(target_ip, exc)
         raise
 
 
 def _dispatch_end(d: _Dispatch) -> Tuple[bytes, bool]:
-    """The wait half: (wire_reply, was_coalesced). Releases the per-target slot."""
+    """The wait half: (wire_reply, was_coalesced). Leaves the peer's window, with how long the request took."""
+    answered = False
     try:
         if not d.owner:
             budget = d.worker._peer_latency.retry_budget()
@@ -651,6 +788,7 @@ def _dispatch_end(d: _Dispatch) -> Tuple[bytes, bool]:
             wire_reply = d.worker.wait(d.rpc)
             d.entry.wire_reply = wire_reply
             _nf_clear_strikes(d.target_ip)
+            answered = True
             return wire_reply, False
         except BaseException as e:
             d.entry.error = e
@@ -659,15 +797,14 @@ def _dispatch_end(d: _Dispatch) -> Tuple[bytes, bool]:
         finally:
             d.entry.event.set()
             with _inflight_lock:
-                _inflight.pop((d.target_ip, d.req_hash), None)
+                if _inflight.get((d.target_ip, d.req_hash)) is d.entry:
+                    _inflight.pop((d.target_ip, d.req_hash), None)
     finally:
-        try:
-            d.sem.release()
-        except ValueError as e:
-            print(f"[SEM-TRANSPORT] SLOT ACCOUNTING BROKEN for {d.target_ip}: "
-                  f"release past bound ({e}) - per-target concurrency cap "
-                  f"({_PER_TARGET_MAX}) is no longer enforced for this target",
-                  flush=True)
+        # the request this caller sent itself is the measure of the peer; one that waited on another's is not
+        if answered or not d.owner:
+            d.sem[0].leave(d.sem[1], d.owner)
+        else:
+            d.sem[0].failed(d.sem[1])
 
 
 # NH semaphore removed: the two-socket architecture keeps send and
@@ -778,14 +915,20 @@ class _Rpc:
     # silently by the reader.
     __slots__ = ("packet", "reply", "err", "done", "submitted_at",
                  "seqs", "sent_at", "attempts", "max_attempts",
-                 "retry_pending", "gate", "ticket")
+                 "retry_pending", "build", "on_reply", "key", "prepared", "info", "after")
 
-    def __init__(self, packet: bytes, max_attempts: int = 3, gate=None):
-        self.packet = packet
-        # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] gate: the instance this request belongs to, (target_ip, opcode,
-        # instance); ticket: this reply's arrival number for that instance, stamped by the reader.
-        self.gate = gate
-        self.ticket = 0
+    def __init__(self, packet, max_attempts: int = 3, on_reply=None, key=None):
+        # [ONE_WRITER_OWNS_THE_WIRE_V1] packet is the frame, or build(): a callable the session's WRITER runs once,
+        # just before the frame leaves, which returns the frame (and reads and commits the request reference there).
+        # on_reply(frame, second): run by the session's READER as the reply arrives; what it returns is `prepared`,
+        # which the caller answers its client from. key: the instance, (target_ip, opcode, instance). info: what
+        # build() says about the frame it made. after: set on the session's own fetch of an answer a RESP_SAME named.
+        self.build = packet if callable(packet) else None
+        self.packet = None if callable(packet) else packet
+        self.on_reply, self.key, self.prepared, self.after = on_reply, key, None, None
+        self.info = getattr(packet, "info", None)
+        if self.info is None:
+            self.info = {}
         self.reply: Optional[bytes] = None
         self.err: Optional[Exception] = None
         self.done = threading.Event()
@@ -817,9 +960,11 @@ class _DaemonWorker:
     The cleanup thread is the sole timeout mechanism.
     """
 
-    def __init__(self, host: str, port: int, set_id: int = 0):
+    def __init__(self, host: str, port: int, set_id: int = 0, ram: str = ""):
         self.host = host
         self.port = port
+        self.ram = ram          # [A_CONNECTION_IS_FOR_A_MEMORY_V1] the memory this session is for, or "" (the machine's own)
+        self._key = _worker_key(host, port, set_id, ram)
         self.q: queue.Queue[_Rpc] = queue.Queue()
         self._send_sock: Optional[socket.socket] = None
         self._recv_sock: Optional[socket.socket] = None
@@ -1095,6 +1240,13 @@ class _DaemonWorker:
               f"{' SLOPE_CLAMPED' if slope_clamped else ''}",
               flush=True)
 
+    def _packed(self, seq: int, packet: bytes) -> bytes:
+        """This end's pack(): the frame as it is. (No driver seals: core/channel_frame.py seals, for every protocol.)"""
+        from core import chorus as _ch                       # [BYTES_ON_THE_CONNECTION_V1]
+        if _ch.WIRE_BYTES:
+            _ch.wire_bytes("tcp", self.ram, "req", 4 + len(packet))
+        return packet
+
     def _mint_session_token(self) -> str:
         """[SESSION_TOKEN_V1] Mint a unique token for one send-sock +
         return-channel pair.  Both the send HELLO and the matching
@@ -1103,7 +1255,9 @@ class _DaemonWorker:
         trace_enter('transport_semantic._DaemonWorker._mint_session_token')
         with self._state_lock:
             self._session_token_seq += 1
-            self._session_token = f"{_get_local_gw()}#{self._session_token_seq}"
+            # [A_CONNECTION_IS_FOR_A_MEMORY_V1] a session for a memory says which, after an "@": the daemon's end reads
+            # that memory's setting for what arrives on it. The part before "#" is still this node's .1.
+            self._session_token = f"{_get_local_gw()}#{self._session_token_seq}" + (f"@{self.ram}" if self.ram else "")
             return self._session_token
 
     def _open_send_sock(self) -> socket.socket:
@@ -1321,8 +1475,39 @@ class _DaemonWorker:
                 rpc.done.set()
             self._pending.clear()
 
+    def frame_pipe(self):
+        """[THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] This session as the frame layer's wire. One for as long as the session's
+        sockets last; when they close it ends, and the next one is made when the frame next has something to send."""
+        from core import channel_carrier as _cc
+        with self._state_lock:
+            p = getattr(self, "_frame_pipe", None)
+            ended_on_a_live_session = p is not None and p.closed and (self._send_sock is not None or self._reader_alive)
+        if ended_on_a_live_session:
+            # [A_FRAME_CONNECTION_THAT_ENDED_ENDS_ITS_SESSION_V1] The frame layer's connection on this session ended at
+            # this end (its requests went unanswered while the far machine could not be reached), and the session's
+            # sockets are still open: TCP outlasts a path that is gone for a few seconds. The daemon at the far end
+            # still has ITS end of that frame connection, with the sequences it had named. A new frame connection on
+            # the same sockets starts its sequences again, the two ends read each other's frames wrongly ("a frame
+            # on sequence 255, which nothing has named"), and every request for the Role ends that way until one of
+            # the two processes is restarted. Found between machines, 28 Nov 2026 (simulation/admin_state_tier.py,
+            # topo_chain_3: B away for ten seconds, then C could not read a Role's memory at A). Gone is gone: the
+            # session ends with the frame connection it carried, the far end's ends with it, and the next thing sent
+            # opens a session on which both ends start new.
+            print("[SEM-TRANSPORT] [A_FRAME_CONNECTION_THAT_ENDED_ENDS_ITS_SESSION_V1] the frame layer's connection on the "
+                  "session to %s:%d had ended and the session's sockets were still open: the session is ended; the next "
+                  "send opens a new one" % (self.host, self.port), flush=True)
+            self._close(err=ConnectionError("the frame layer's connection on this session ended; the session ends with it"))
+        with self._state_lock:
+            p = getattr(self, "_frame_pipe", None)
+            if p is None or p.closed:
+                p = self._frame_pipe = _cc.WirePipe(lambda u: self.q.put(_FrameUnit(u)), "%s:%d" % (self.host, self.port))
+        return p
+
     def _close(self, err: Optional[Exception] = None) -> None:
         trace_enter('transport_semantic._DaemonWorker._close', err=repr(err))
+        _p = getattr(self, "_frame_pipe", None)
+        if _p is not None:
+            _p.close()                    # [THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] gone is gone: what rode it ends with it
         with self._state_lock:
             self._reader_alive = False
             old_send = self._send_sock
@@ -1345,6 +1530,10 @@ class _DaemonWorker:
                     pass
         if old_send is not None or old_recv is not None:
             print(f"[DIAG-WORKER] CLOSE sockets to {self.host}", flush=True)
+            try:                          # [A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1] fires for this node rode that session
+                _held_fire.holds_ended("the wire session to %s ended" % self.host)
+            except Exception as e:
+                print(f"[DIAG-WORKER] the node's holders were not told: {e!r}", flush=True)
         if err:
             self._fail_all_pending(err)
 
@@ -1381,8 +1570,8 @@ class _DaemonWorker:
         # De-register under the registry lock. Idempotent: a worker reaped by
         # channel_sets is already gone from _WORKERS and pop() is a no-op.
         with _WORKERS_LOCK:
-            if _WORKERS.get((self.host, self.port, self._set_id)) is self:
-                _WORKERS.pop((self.host, self.port, self._set_id), None)
+            if _WORKERS.get(self._key) is self:
+                _WORKERS.pop(self._key, None)
 
         if err is None:
             err = RuntimeError(
@@ -1846,10 +2035,33 @@ class _DaemonWorker:
                 except queue.Empty:
                     continue
 
+                if isinstance(rpc, _FrameUnit):
+                    # [THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] a packet of the frame layer's: it goes on this session's
+                    # socket as it is, behind its tag. It takes no request number and waits for no reply.
+                    try:
+                        from core import channel_carrier as _cc
+                        _send_frame(self._get_or_connect(), _cc.WIRE_TAG + rpc.unit)
+                    except Exception as e:
+                        print(f"[DIAG-WRITER] SEND ERROR {e!r} to {self.host} (a frame-layer packet)", flush=True)
+                        self._close(err=e)
+                    continue
+
                 # Parent already resolved (winner arrived, or reaped)?  Skip.
                 if rpc.err is not None or rpc.done.is_set():
                     rpc.retry_pending = False
                     continue
+
+                if rpc.build is not None:
+                    # [ONE_WRITER_OWNS_THE_WIRE_V1] the frame is built here, on the one thread that sends to this
+                    # peer: the request reference is read and committed in the order frames leave.
+                    try:
+                        rpc.packet, rpc.build = rpc.build(), None
+                    except Exception as e:
+                        print(f"[DIAG-WRITER] BUILD ERROR {e!r} for {self.host}; that request fails, the session stays", flush=True)
+                        rpc.err = e
+                        rpc.retry_pending = False
+                        rpc.done.set()
+                        continue
 
                 try:
                     sock = self._get_or_connect()
@@ -1862,7 +2074,7 @@ class _DaemonWorker:
                     rpc.retry_pending = False
                     with self._pending_lock:
                         self._pending[seq] = rpc
-                    _send_frame(sock, rpc.packet)
+                    _send_frame(sock, self._packed(seq, rpc.packet))
                     print(f"[DIAG-WRITER] SENT seq={seq} {len(rpc.packet)}B "
                           f"to {self.host} attempt={rpc.attempts}/"
                           f"{rpc.max_attempts} pending={len(self._pending)}",
@@ -1918,8 +2130,11 @@ class _DaemonWorker:
         _frames = 0
         _nbytes = 0
         _last_seq = -1
+        # [ONE_WRITER_OWNS_THE_WIRE_V1] replies are applied here, in the order they arrive
+        order = _ReplyOrder(self._send_after, self._hand_to_caller)
         try:
             while True:
+                order.look()
                 if self._reader_gen != my_gen:
                     _exit_reason = "rotated_out"
                     print(f"[DIAG-READER] stale gen={my_gen} "
@@ -1935,8 +2150,19 @@ class _DaemonWorker:
                 if len(frame) < 4:
                     raise RuntimeError(f"reply frame too short: {len(frame)}B")
                 seq = struct.unpack("!I", frame[:4])[0]
-                _last_seq = seq
                 reply_data = frame[4:]
+                if seq == 0xFFFFFFFD:                    # core/channel_carrier.WIRE_SEQ
+                    # [THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] not a reply: a packet of the frame layer's, from the daemon
+                    _p = getattr(self, "_frame_pipe", None)
+                    if _p is not None:
+                        _p.feed(bytes(reply_data))
+                    continue
+                if seq == _held_fire.TCP_FIRE_SEQ:
+                    # [THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1] not a reply: a held read's fire, put on this node's own
+                    # connection by the role host's daemon. It goes to the holder's socket on this node.
+                    _held_fire.deliver_here(bytes(reply_data), "from %s on the TCP driver's return channel" % self.host)
+                    continue
+                _last_seq = seq
 
                 with self._pending_lock:
                     rpc = self._pending.pop(seq, None)
@@ -1970,15 +2196,12 @@ class _DaemonWorker:
                 if sent is not None:
                     self._peer_latency.observe(time.time() - sent)
 
-                rpc.reply = reply_data
-                if rpc.gate is not None:
-                    rpc.ticket = _gate_stamp(rpc.gate)    # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] wire order, per instance
                 with self._pending_lock:
                     for sib in rpc.seqs:
                         if sib != seq:
                             self._pending.pop(sib, None)
                             self._recent_reaped.append(sib)
-                rpc.done.set()
+                order.arrived(rpc, reply_data)             # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] applied, then handed up
                 print(f"[DIAG-READER] RECV seq={seq} {len(reply_data)}B "
                       f"from {self.host} attempt={rpc.attempts}/"
                       f"{rpc.max_attempts} ewma={self._peer_latency.current_ewma():.2f}s "
@@ -2025,6 +2248,7 @@ class _DaemonWorker:
         # failures entirely.  A close that raises means the fd was already
         # gone or is in a state we did not expect, which is exactly the kind
         # of thing that precedes a wedged channel.  Name it.
+        order.ended(_exit_exc if _exit_exc is not None else ConnectionError(f"reader for {self.host} ended: {_exit_reason}"))
         try:
             my_sock.close()
         except Exception as ce:
@@ -2056,18 +2280,29 @@ class _DaemonWorker:
     def call(self, packet: bytes) -> bytes:
         return self.wait(self.submit(packet))
 
-    def submit(self, packet: bytes, gate=None) -> "_Rpc":
-        """[REFERENCES_MOVE_IN_WIRE_ORDER_V1] Enqueue only. The caller commits its request reference under _ref_lock
-        around this call, so references commit in the order frames enter the writer's queue -- which is the order
-        they leave, and the order the daemon merges them."""
-        rpc = self._submit_checked(packet, gate)
+    def submit(self, packet, on_reply=None, key=None) -> "_Rpc":
+        """[ONE_WRITER_OWNS_THE_WIRE_V1] Enqueue only. packet is a frame, or build(): the writer runs it as the frame
+        leaves. on_reply(frame, second) is run by the reader as the reply arrives (see _Rpc)."""
+        rpc = self._submit_checked(packet, on_reply, key)
         return rpc
+
+    def _send_after(self, packet: bytes, after: "_Rpc") -> "_Rpc":
+        """The reader's own request (the fetch of an answer a RESP_SAME named); its reply comes back to the reader."""
+        rpc = _Rpc(packet, max_attempts=_TRANSPORT_MAX_ATTEMPTS)
+        rpc.after = after
+        self.q.put(rpc)
+        return rpc
+
+    @staticmethod
+    def _hand_to_caller(rpc: "_Rpc", frame: bytes) -> None:
+        rpc.reply = frame
+        rpc.done.set()
 
     def wait(self, rpc: "_Rpc") -> bytes:
         """Block until cleanup resolves rpc (reply or error)."""
         return self._wait_resolved(rpc)
 
-    def _submit_checked(self, packet: bytes, gate=None) -> "_Rpc":
+    def _submit_checked(self, packet, on_reply=None, key=None) -> "_Rpc":
         """[ADAPTIVE_TIMEOUT_V1] Enqueue and block until cleanup resolves.
 
         Cleanup thread owns the time-based resolution: it will either
@@ -2095,15 +2330,37 @@ class _DaemonWorker:
                 f"retired ({self.stopped_reason()}) "
                 f"{time.time() - self._stopped_at:.0f}s ago - not enqueueing")
 
+        # [A_SESSION_STARTING_IS_NOT_DEAD_V1] John, 2026-11-17: "That is a bug." and "If the machine is in a known
+        # startup state, it's up to the app to decide what to do."
+        # A session is two connections: the send socket, then the daemon's return connection, which registers the
+        # reader. Between the two the reader is not alive YET. This guard read that as dead and refused every
+        # request that arrived in the window (about 0.4 s between machines in the simulator) with "reader dead",
+        # its own trace saying sock_age_s=0 ever_had_reader=False. The request that opened the session was not
+        # refused, only the ones behind it, so the caller saw 503s on a healthy peer. Found by
+        # simulation/wire_between_machines_tier.py: tcp 2 of 5 runs on topo_pair, auto 5 of 8 on
+        # topo_pond_with_workers (ribbit/examples/homa/EXPLORATION-LOG.md, 17 Nov 14:09 to 15:35).
+        # The cleanup thread already knows this state and how long it may last ([FIRST_CONNECT_GRACE_V1]:
+        # _RPC_TIMEOUT_SEC for a peer that has never called back, 5 s for one that has); past that it closes the
+        # session and fails what is pending. So a request that arrives while the session is STARTING is enqueued
+        # like the one that opened it, under the same clock, and the caller's own wait decides. It is refused here
+        # only when the session is past the grace the cleanup thread gives it: that is a dead reader.
         if not self._reader_alive and self._send_sock_at > 0:
-            _rpc_trace("reader_dead_refuse", host=self.host,
-                       send_sock_at=f"{self._send_sock_at:.0f}",
-                       sock_age_s=f"{time.time() - self._send_sock_at:.0f}",
+            sock_age = time.time() - self._send_sock_at
+            dead_thresh = 5.0 if self._ever_had_reader else _RPC_TIMEOUT_SEC
+            if sock_age > dead_thresh:
+                _rpc_trace("reader_dead_refuse", host=self.host,
+                           send_sock_at=f"{self._send_sock_at:.0f}",
+                           sock_age_s=f"{sock_age:.0f}",
+                           dead_thresh_s=f"{dead_thresh:.0f}",
+                           ever_had_reader=self._ever_had_reader)
+                raise RuntimeError(
+                    f"peer {self.host}: reader dead")
+            _rpc_trace("session_starting_enqueue", host=self.host,
+                       sock_age_s=f"{sock_age:.2f}",
+                       dead_thresh_s=f"{dead_thresh:.0f}",
                        ever_had_reader=self._ever_had_reader)
-            raise RuntimeError(
-                f"peer {self.host}: reader dead")
 
-        rpc = _Rpc(packet, max_attempts=_TRANSPORT_MAX_ATTEMPTS, gate=gate)
+        rpc = _Rpc(packet, max_attempts=_TRANSPORT_MAX_ATTEMPTS, on_reply=on_reply, key=key)
         self.q.put(rpc)
         return rpc
 
@@ -2155,14 +2412,28 @@ class _DaemonWorker:
 # PROXY CALLBACK LISTENER (port 9010) - accepts daemon return connections
 # ====================================================================
 
-_WORKERS: Dict[Tuple[str, int, int], _DaemonWorker] = {}  # (host, port, set_id)
+_WORKERS: Dict[Tuple, _DaemonWorker] = {}  # (host, port, set_id), or (host, port, set_id, memory) for a named memory
+
+
+def _worker_key(host: str, port: int, set_id: int = 0, ram: str = "") -> Tuple:
+    """[A_CONNECTION_IS_FOR_A_MEMORY_V1] A session is the connection for one memory. John, 2026-11-21: "The setting in
+    a tuple": a memory's setting is (channel, setting, <its name>), so a request for a memory that has one goes on that
+    memory's own session, opened under that setting, whichever machine the memory is on and whatever else is there.
+    A request that names no such memory is on its machine's session, keyed as it always was."""
+    return (host, port, set_id, ram) if ram else (host, port, set_id)
 _WORKERS_LOCK = threading.RLock()
 
 # Fix 3: per-target concurrency cap - one dead daemon cannot consume
 # all 256 _ACTIVE slots.  32 is enough for legitimate coalesced bursts
 # but prevents a single unreachable target from starving everything else.
-_PER_TARGET_MAX = int(os.environ.get("FROGNET_PER_TARGET_MAX", "32"))
-_per_target_sems: Dict[str, threading.BoundedSemaphore] = {}
+_PER_TARGET_MAX = int(os.environ.get("FROGNET_PER_TARGET_MAX", "32"))     # what a peer's window begins at
+# [THE_SENDER_PACES_ITSELF_V1] the most and the least a peer's window becomes. The most stays under half of this proxy's
+# own request slots (proxy_main's 256), so one fast peer cannot take them all; the least keeps a slow peer served.
+_PER_TARGET_MOST = int(os.environ.get("FROGNET_PER_TARGET_MOST", "128"))
+_PER_TARGET_LEAST = int(os.environ.get("FROGNET_PER_TARGET_LEAST", "4"))
+print(f"[PACE] {_pace.BUILD} [THE_SENDER_PACES_ITSELF_V1] the proxy's window to each peer's daemon begins at {_PER_TARGET_MAX}, "
+      f"at most {_PER_TARGET_MOST}, at least {_PER_TARGET_LEAST}; halves on a request over {_pace.SLOW_S} s, doubles on a full window's worth under {_pace.FAST_S} s", flush=True)
+_per_target_sems: Dict[str, "_pace.Window"] = {}
 _per_target_sems_lock = threading.Lock()
 
 # [RETURN_ONLY_V1] _proxy_listener_started/lock removed.
@@ -2199,7 +2470,29 @@ def _is_frognet_ip(ip: str) -> bool:
 # [RETURN_ONLY_V1] _ensure_proxy_listener removed - proxy no longer accepts daemon callbacks.
 
 
-def _get_worker(host: str, port: int, set_id: int = 0) -> _DaemonWorker:
+from core.homa_transport import carrier_for, worker_idle   # [HOMA_TRANSPORT_V1] [CARRIER_PER_HOP_V1]
+
+
+_DRAINING: list = []       # [CHANNEL_SETTING_IS_A_TUPLE_V1] (key, session) taken out of use with work outstanding; under _WORKERS_LOCK
+
+
+class _FrameUnit:
+    """[THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] One packet of core/channel_frame.py's, handed to a wire session's writer."""
+    __slots__ = ("unit",)
+
+    def __init__(self, unit: bytes):
+        self.unit = unit
+
+
+def frame_pipe_to(far):
+    """[THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] The wire session to the daemon at `far`, as the frame layer's wire: its
+    packets go out on that session's socket and come back on its return channel. None when this process's session to
+    that daemon is not the TCP driver's."""
+    w = _get_worker(far[0], far[1])
+    return w.frame_pipe() if isinstance(w, _DaemonWorker) else None
+
+
+def _get_worker(host: str, port: int, set_id: int = 0, ram: str = "") -> _DaemonWorker:
 
     trace_enter('transport_semantic._get_worker', host=repr(host), port=repr(port))
     if not _is_frognet_ip(host):
@@ -2225,7 +2518,7 @@ def _get_worker(host: str, port: int, set_id: int = 0) -> _DaemonWorker:
             f"{host} cached non-FrogNet this session; no worker built")
 
     with _WORKERS_LOCK:
-        key = (host, port, set_id)
+        key = _worker_key(host, port, set_id, ram)
         w = _WORKERS.get(key)
         if w is not None and w.is_stopped():
             # [WORKER_EXIT_REASON_V1] This is the Tier 0 wedge. _WORKERS was a
@@ -2245,23 +2538,86 @@ def _get_worker(host: str, port: int, set_id: int = 0) -> _DaemonWorker:
                   f"registered - replacing", flush=True)
             _WORKERS.pop(key, None)
             w = None
+        # [HOMA_TRANSPORT_V1] [CARRIER_PER_HOP_V1] the one seam: which carrier's worker stands under the engine for
+        # this peer (core/homa_transport.py). The engine's calls on it are the same. A session is never moved: one
+        # whose carrier is no longer the choice is retired when a request finds it with nothing outstanding.
+        kind = carrier_for(host, ram)
+        # [CHANNEL_SETTING_IS_A_TUPLE_V1] sessions the channel's tuple took out of use end here, at a request (an
+        # event), once nothing is outstanding on them. Nothing outstanding is failed and nothing waits on a timer.
+        for dk, dw in list(_DRAINING):
+            nw = _WORKERS.get(dk)
+            # the session that replaced it is up first: the far daemon never sees this machine with no session at all
+            up = nw is not None and (getattr(nw, "n_replies", 0) > 0 if hasattr(nw, "n_replies")
+                                     else getattr(nw, "_recv_sock", None) is not None and getattr(nw, "_send_sock", None) is not None)
+            if dw.is_stopped() or (worker_idle(dw) and up):
+                _DRAINING.remove((dk, dw))
+                if not dw.is_stopped():
+                    dw.stop()
+                print(f"[CHANNEL-SETTING] {time.time():.6f} the session to {dk[0]}:{dk[1]} set={dk[2]} on "
+                      f"{getattr(dw, 'word', getattr(dw, 'carrier', 'tcp'))} has nothing outstanding: ended", flush=True)
+        from core import channel_setting as _cs
+        word = _cs.driver(host, ram) or ("chorus" if kind == "homa" else "tcp")
+        # [ONE_CONNECTION_PER_DESTINATION_V1] a change of protocol between tcp, chorus and openqasm does not move a
+        # session: it is on the one connection to its destination, and the frame switches the protocol in the stream.
+        if w is not None and getattr(w, "carrier", "tcp") != kind and _cs.driver(host, ram) is not None:
+            # the channel's tuple changed the driver: new requests open a new session now, and this one finishes
+            # what it has and ends once the new one is up.
+            print(f"[CHANNEL-SETTING] {time.time():.6f} {host}:{port} set={set_id}{' for ' + ram if ram else ''}: the channel's tuple says {kind}; the "
+                  f"session on {getattr(w, 'carrier', 'tcp')} finishes what is outstanding on it and takes nothing new",
+                  flush=True)
+            _DRAINING.append((key, w))
+            _WORKERS.pop(key, None)
+            w = None
+        if w is not None and getattr(w, "carrier", "tcp") != kind and worker_idle(w):
+            print(f"[SEM-TRANSPORT] [CARRIER_PER_HOP_V1] {host}:{port} set={set_id}: its session on "
+                  f"{getattr(w, 'carrier', 'tcp')} has nothing outstanding and the choice is {kind}: it ends once the "
+                  f"session on {kind} is up", flush=True)
+            # [THE_NEW_SESSION_IS_UP_BEFORE_THE_OLD_ONE_ENDS_V1] found between machines, 22 Nov 2026: this stopped the
+            # session at once and opened the next one after. For that moment the far daemon had no session from this
+            # node, which is the node leaving ([WRITER_GONE_V1]): it removed the node's tuples and its HOLDS, and the
+            # node's holders then waited for fires that had nothing to fire. It is drained as a session the channel's
+            # tuple took out of use is: ended above, at a request, once its replacement has answered.
+            _DRAINING.append((key, w))
+            _WORKERS.pop(key, None)
+            w = None
         if w is None:
-            w = _DaemonWorker(host, port, set_id)
+            # [THE_NEW_SESSION_IS_UP_BEFORE_THE_OLD_ONE_ENDS_V1] the choice came back to a carrier whose session to this
+            # destination is still finishing: that session is the one, again. A second session of the same set on the
+            # same carrier is never opened beside it (the far daemon knows a session by this node and its set).
+            for dk, dw in list(_DRAINING):
+                if dk == key and getattr(dw, "carrier", "tcp") == kind and not dw.is_stopped():
+                    _DRAINING.remove((dk, dw))
+                    w = _WORKERS[key] = dw
+                    print(f"[SEM-TRANSPORT] [CARRIER_PER_HOP_V1] {host}:{port} set={set_id}: the choice is {kind} again and "
+                          f"its session on {kind} had not ended: it is the session", flush=True)
+                    break
+        if w is None:
+            if kind == "homa":
+                from proxy.transport_homa import _MsgWorker
+                w = _MsgWorker(host, port, set_id, ram, word) if (ram or word != "chorus") else _MsgWorker(host, port, set_id)
+            else:
+                w = _DaemonWorker(host, port, set_id, ram) if ram else _DaemonWorker(host, port, set_id)
             _WORKERS[key] = w
+            if ram:
+                print(f"[SEM-TRANSPORT] [A_CONNECTION_IS_FOR_A_MEMORY_V1] {time.time():.6f} the session to {host}:{port} for "
+                      f"{ram} opened on {word}", flush=True)
         return w
 
 
-def _serialize_http_request(method: str, path: str, headers: Dict[str, str], body: str, host: str, port: int) -> bytes:
-    """Serialize HTTP request for REQ_RAW."""
+def _serialize_http_request(method: str, path: str, headers: Dict[str, str], body: str, host: str, port: int, remote=None) -> bytes:
+    """Serialize HTTP request for REQ_RAW. [THE_FRAME_SAYS_THE_REMOTE_V1] with a Remote, it says the Remote IP and Remote Port."""
     trace_enter('transport_semantic._serialize_http_request', method=repr(method), path=repr(path), headers=repr(headers), body=repr(body), host=repr(host), port=repr(port))
-    return json.dumps({
+    d = {
         "method": method,
         "path": path,
         "headers": headers,
         "body": body,
         "host": host,
         "port": port,
-    }, separators=(",", ":")).encode("utf-8")
+    }
+    if remote:
+        d["remote_ip"], d["remote_port"] = str(remote[0]), int(remote[1])
+    return json.dumps(d, separators=(",", ":")).encode("utf-8")
 
 
 def _estimate_http_request_wire(method: str, path: str, headers: Dict[str, str], body: bytes) -> int:
@@ -2349,18 +2705,24 @@ def _deserialize_headers(data: bytes) -> Dict[str, str]:
 # RPC DISPATCH - coalesce or direct based on path
 # ====================================================================
 
-def _get_target_sem(target_ip: str) -> threading.BoundedSemaphore:
-    """Get or create per-target semaphore."""
+def _get_target_sem(target_ip: str) -> "_pace.Window":
+    """[THE_SENDER_PACES_ITSELF_V1] (John, 4 Dec 2026: the proxy and the daemon do the adaptive rate limiting.) How many
+    requests this proxy may have in flight to one peer's daemon. Until 4 Dec 2026 that was a fixed number
+    (_PER_TARGET_MAX, 32) for every peer, fast or slow. It is core/pace.py's Window now: it begins at _PER_TARGET_MAX,
+    halves when a request to that peer takes longer than the slow mark, and doubles when a window's worth in a row
+    come back within the fast mark while this proxy wanted more. Timed here, with this machine's clock. So a peer
+    that is slow holds fewer of this proxy's request slots, not a fixed 32, and a peer that is fast is given more.
+    What a request does when the window stays full is unchanged ([PER_TARGET_CAP_RESTORED_V1])."""
     trace_enter('transport_semantic._get_target_sem', target_ip=repr(target_ip))
     with _per_target_sems_lock:
         sem = _per_target_sems.get(target_ip)
         if sem is None:
-            sem = threading.BoundedSemaphore(_PER_TARGET_MAX)
+            sem = _pace.Window("proxy", target_ip, begins=_PER_TARGET_MAX, most=_PER_TARGET_MOST, least=_PER_TARGET_LEAST)
             _per_target_sems[target_ip] = sem
         return sem
 
 
-def _dispatch_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes, path: str) -> Tuple[bytes, bool]:
+def _dispatch_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes, path: str, alone: bool = False) -> Tuple[bytes, bool]:
     """
     All RPCs go through coalescing.  Duplicate in-flight requests to the
     same (target_ip, req_hash) wait on the first caller's result.  This
@@ -2390,11 +2752,14 @@ def _dispatch_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes, path
         # fast-fail, no socket, no slot, no budget burned - cleared at next merge
         raise ConnectionError(f"{target_ip} cached non-FrogNet this session")
     sem = _get_target_sem(target_ip)
-    if not sem.acquire(blocking=True, timeout=5.0):
+    entered = sem.enter(5.0)
+    if entered is None:
         raise RuntimeError(
-            f"per-target limit ({_PER_TARGET_MAX}) exceeded for {target_ip}")
+            f"per-target limit ({sem.window}) exceeded for {target_ip}")
+    measured = True
     try:
-        _r = _coalesced_rpc(target_ip, req_hash, worker, wire_req)
+        _r = _coalesced_rpc(target_ip, req_hash, worker, wire_req, alone=alone)
+        measured = not _r[1]                                  # a request that waited on another caller's is not a measure
         # [THREE_STRIKES_V1] A completed RPC is the strongest evidence there is
         # that this host is fine. Reset the streak here as well as on connect --
         # a peer that connects but whose RPCs fail, or one that answers this
@@ -2406,26 +2771,34 @@ def _dispatch_rpc(target_ip: str, req_hash: bytes, worker, wire_req: bytes, path
         # resets do not. [THREE_STRIKES_V1] and three CONSECUTIVE strikes are
         # needed before the mark lands.
         _nf_mark_if_definitive(target_ip, exc)
+        sem.failed(entered); entered = None
         raise
     finally:
-        # [NO_FALLBACK_V1] A BoundedSemaphore raises ValueError only on release
-        # past its initial value - i.e. this target's slot accounting is already
-        # wrong. Swallowing it guarantees _PER_TARGET_MAX drifts undetected,
-        # which ends as either a phantom "per-target limit exceeded" on a
-        # healthy peer or an unbounded slot count on a sick one. Neither is
-        # diagnosable after the fact if the first symptom is never logged.
-        try:
-            sem.release()
-        except ValueError as e:
-            print(f"[SEM-TRANSPORT] SLOT ACCOUNTING BROKEN for {target_ip}: "
-                  f"release past bound ({e}) - per-target concurrency cap "
-                  f"({_PER_TARGET_MAX}) is no longer enforced for this target",
-                  flush=True)
+        if entered is not None:
+            sem.leave(entered, measured)
 
 
 # ====================================================================
 # MAIN ENTRY POINT
 # ====================================================================
+
+def _a_refusal_states_the_number(ctx: Dict[str, Any], error_msg: str) -> None:
+    """[AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] A daemon refused a request this proxy carried outside the frame,
+    because the Role it is for is sealed, and said the Role's number ([A_REFUSAL_STATES_THE_NUMBER_V1]). This proxy is
+    the carrier: it takes the number here, as the refusal passes, so the next request for that Role goes in the frame,
+    whoever on this node made this one. Until 28 Nov 2026 only this proxy's own held read learned it; the node's
+    daemon, which holds the Role's setting already, was refused through a proxy that did not yet, parked its held
+    read and its report "until the next event", and no event came (the Roles exercise, machines told auto)."""
+    import re as _re
+    told = _re.search(r"\[SEALED_AT_NUMBER (\d+)\]", error_msg or "")
+    if not told:
+        return
+    from core import channel_setting as _cs
+    try:
+        _cs.learned(_cs.role_of(ctx.get("memory") or ""), int(told.group(1)))
+    except Exception as e:
+        _debug(f"a refusal's number was not taken: {e!r}")
+
 
 def handle_request(
     handler,
@@ -2446,6 +2819,32 @@ def handle_request(
 
     store = get_template_store()
     codec = SemanticCodec()
+
+    # [THE_FRAME_SAYS_THE_REMOTE_V1] (John Fawcett, 12 Dec 2026: "We need to look at the target address for the request. If
+    # the target address is within the DNS of the subnet, then we need to do semantic compression and, on the other
+    # side, forward to the actual IP instead of the 8080 port." "To the message going on the wire, we need to add a
+    # Remote IP and Remote Port pair of parameters that, if set, are where we send ... That is set on the fly from the
+    # incoming request.") A request for an address that is not its subnet's node is for an ordinary host of that
+    # subnet. It crosses the wire to that subnet's node (core/subnet_node.py), and the message says the Remote: the
+    # address and port that were dialed. Until now such a request was sent to the host's own port 9009, where
+    # nothing listens (found by simulation/brownfield_insertion_tier.py, 12 Dec 2026: every one answered 503).
+    from core import subnet_node as _sn
+    _node = _sn.node_of(target_ip)
+    if _node != target_ip:
+        ctx["remote"] = (target_ip, int(ctx.get("dialed_port") or 80))
+        ctx["target_host"] = ctx.get("target_host") or target_ip
+        _debug(f"[THE_FRAME_SAYS_THE_REMOTE_V1] {method} {path} for {target_ip}:{ctx['remote'][1]} crosses to its subnet's node {_node}")
+        target_ip = _node
+
+    # [THE_SETTING_IS_READ_BY_THE_MEMORYS_NAME_V1] the memory this request is for is the name the request itself gives
+    # (its Host), when that memory has a setting tuple of its own. Its session is that memory's, under that setting.
+    from core import channel_setting as _cs
+    ctx["ram"] = _cs.ram_of((headers or {}).get("Host") or (headers or {}).get("host"))
+    ctx["memory"] = (headers or {}).get("Host") or (headers or {}).get("host") or ""    # for _a_refusal_states_the_number
+    if ctx["ram"] and target_ip == _get_local_gw():
+        ctx["ram"] = ""         # the memory is on this machine: the request is where it is going, and crosses no channel
+    # [OPENQASM_CODEX_V1] the circuit codex acts on a channel whose setting names the driver openqasm, and on no other
+    codec.qasm = _cs.driver(target_ip, ctx["ram"]) == "openqasm"
 
     semantic_path = ctx.get("semantic_path", path)
     req_row, resp_row = store.lookup_by_path(method, semantic_path)
@@ -2545,7 +2944,8 @@ def _handle_semantic_request(
     url_vals = extract_dynamic_query_vals(path, url_keys) if url_keys else []
 
     next_hop = target_ip
-    worker = _get_worker(next_hop, _DAEMON_PORT)
+    # (the Role is said only when there is one: a request for no Role asks for its worker exactly as it always did)
+    worker = _get_worker(next_hop, _DAEMON_PORT, ram=ctx["ram"]) if ctx.get("ram") else _get_worker(next_hop, _DAEMON_PORT)
     # [RETRY_BUDGET_IS_ONE_SETTING_V1] This was a hard-coded local 2, shadowing
     # the module's configurable _TRANSPORT_MAX_ATTEMPTS. The proxy banner
     # reported "switch=on max_attempts=3" from the env while this loop silently
@@ -2558,80 +2958,128 @@ def _handle_semantic_request(
     loc_fields = _tuple_key.location_fields(method, req_tpl.url_static, url_keys,
                                             (req_tpl.fragment or {}).get("field_order") or [])
     inst = _tuple_key.instance(loc_fields, dict(list(url_vals) + list(pairs)))
-    gate = (target_ip, opcode, inst)
-    force_full = False
-    dispatch = None
-    for attempt in range(_MAX_ATTEMPTS):
-        # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] Read the reference, encode, enqueue and commit as ONE step under
-        # _ref_lock: the reference commits in the order frames enter the writer's queue, which is the order the
-        # daemon merges them. Nothing under the lock touches the network.
-        with _ref_lock:
-            reference = None if force_full else _get_request_reference(target_ip, opcode, inst)
-            sem_req, new_reference, is_identical = codec.encode_request_diff(
-                opcode=opcode,
-                url_vals=url_vals,
-                json_vals=pairs,
-                type_map=req_tpl.type_map or {},
-                reference=reference,
-                tokens=TokenStore(req_tpl.tokens),
-                compress=True,
-            )
+    key = (target_ip, opcode, inst)
+    _order = _template_order.trailer(req_tpl, resp_tpl)   # [THE_FRAME_SAYS_ITS_FIELD_ORDER_V1]
+    # The reference this request leaves is its own fields, whatever was sent before (core/codec.py builds the same
+    # dict), so the request's hash is known here, before the frame is built.
+    new_reference = {f: v for f, v in list(url_vals) + list(pairs)}
+    # [THE_FRAME_SAYS_THE_REMOTE_V1] a request for a Remote is named by its Remote: the same request to two hosts behind one
+    # node is two requests
+    _remote = ctx.get("remote")
+    req_hash = _compute_req_hash("%s:%d" % _remote if _remote else target_ip, path, opcode, new_reference)
+
+    def _encode(reference):
+        return codec.encode_request_diff(opcode=opcode, url_vals=url_vals, json_vals=pairs, type_map=req_tpl.type_map or {},
+                                         reference=reference, tokens=TokenStore(req_tpl.tokens), compress=True)
+
+    def _build_for(force_full: bool, info: Dict[str, Any]):
+        def build() -> bytes:
+            """[ONE_WRITER_OWNS_THE_WIRE_V1] [REFERENCES_MOVE_IN_WIRE_ORDER_V1] On the session's WRITER, as this frame
+            is about to leave: read the reference, encode against it, commit. References commit in the order frames
+            leave, which is the order the daemon merges them."""
+            _take_request_clears(target_ip)
+            # [THE_FRAME_SAYS_THE_REMOTE_V1] a request for a Remote is always sent whole. The references on both ends are
+            # kept by the node and not by the host behind it, so a difference against "the last request to this
+            # node" would be against another host's request. Whole requests need no reference; the template still
+            # carries only the values.
+            reference = None if (force_full or _remote) else _get_request_reference(target_ip, opcode, inst)
+            sem_req, built_reference, is_identical = _encode(reference)
             if reference is not None and not is_identical and loc_fields:
                 # [INSTANCE_REFERENCES_V1] The location travels with every difference, so the daemon can pick this
                 # instance from its own local cache before applying it: encode against the reference WITHOUT the
-                # location fields, so they are always present. The reference kept is unchanged (new_reference above).
-                sem_req, _nr, _ident = codec.encode_request_diff(
-                    opcode=opcode,
-                    url_vals=url_vals,
-                    json_vals=pairs,
-                    type_map=req_tpl.type_map or {},
-                    reference={k: v for k, v in reference.items() if k not in loc_fields},
-                    tokens=TokenStore(req_tpl.tokens),
-                    compress=True,
-                )
-            req_hash = _compute_req_hash(target_ip, path, opcode, new_reference)
-            # [SAME_IS_BACK_V1] Not on a REPEAT: it carries no fields to inject into,
-            # and the daemon serves it from the reference it already holds.
-            if not is_identical:
-                sem_req = inject_origin_into_semantic_request(
-                    sem_req,
-                    ctx.get("client_ip", ""),
-                    ctx.get("target_host") or target_ip,
-                )
+                # location fields, so they are always present. The reference kept is unchanged (built_reference).
+                sem_req, _nr, _ident = _encode({k: v for k, v in reference.items() if k not in loc_fields})
             # ---- Three-way request type decision ---- ([SAME_IS_BACK_V1]: is_identical is the FIRST branch; a
             # static endpoint's reference never changes and REQ_REPEAT is the only op that can produce RESP_SAME)
             if is_identical:
-                wire_req = wrap_req_repeat(req_hash)
-                req_type = "REQ_REPEAT"
+                # [SAME_IS_BACK_V1] No origin on a REPEAT: it carries no fields to inject into, and the daemon
+                # serves it from the reference it already holds.
+                wire, kind = wrap_req_repeat(req_hash, _order), "REQ_REPEAT"
                 _debug(f"REQ_REPEAT to {target_ip} hash={req_hash.hex()} (identical)")
-            elif reference is None:
-                wire_req = wrap_req_full(req_hash, sem_req)
-                req_type = "REQ_FULL"
-                _debug(f"REQ_FULL to {target_ip} hash={req_hash.hex()} ({len(sem_req)}B sem)")
             else:
-                wire_req = wrap_req_diff(req_hash, sem_req)
-                req_type = "REQ_DIFF"
-                _debug(f"REQ_DIFF to {target_ip} hash={req_hash.hex()} ({len(sem_req)}B diff)")
-            t0 = time.time()
-            try:
-                dispatch = _dispatch_begin(target_ip, req_hash, worker, wire_req, path, gate)
-            except Exception as e:
-                dispatch = None
-                dispatch_exc = e
-            if dispatch is not None and dispatch.owner:
-                _set_request_reference(target_ip, opcode, inst, new_reference)   # committed as it leaves
-        if dispatch is None:
-            e = dispatch_exc
-            _debug(f"RPC failed to {target_ip}: {e!r}")
-            _fail_rtt_ms = (time.time() - t0) * 1000.0
-            bump_link_quality(
-                peer_ip=target_ip, rtt_ms=_fail_rtt_ms,
-                bytes_out=len(wire_req), bytes_in=0, status="fail")
-            return send_error_reply(handler, 503, f"Semantic RPC failed: {e!r}", ctx=ctx, where="sem_rpc_exc", extras={"exc": repr(e), "target_ip": target_ip, "attempt": attempt, "req_type": req_type, "wire_req_len": len(wire_req), "path": path})
+                sem_req = inject_origin_into_semantic_request(sem_req, ctx.get("client_ip", ""), ctx.get("target_host") or target_ip, _remote)
+                if reference is None:
+                    wire, kind = wrap_req_full(req_hash, sem_req, _order), "REQ_FULL"
+                    _debug(f"REQ_FULL to {target_ip} hash={req_hash.hex()} ({len(sem_req)}B sem)")
+                else:
+                    wire, kind = wrap_req_diff(req_hash, sem_req, _order), "REQ_DIFF"
+                    _debug(f"REQ_DIFF to {target_ip} hash={req_hash.hex()} ({len(sem_req)}B diff)")
+            _set_request_reference(target_ip, opcode, inst, built_reference)   # committed as it leaves
+            info["wire_req"], info["req_type"] = wire, kind
+            return wire
+        build.info = info
+        return build
+
+    def on_reply(frame: bytes, second: Optional[bytes] = None) -> Dict[str, Any]:
+        """[ONE_WRITER_OWNS_THE_WIRE_V1] [REFERENCES_MOVE_IN_WIRE_ORDER_V1] On the session's READER, as this reply
+        arrives: every move of this instance's response reference, in the order the daemon sent the replies. Returns
+        what the caller answers its client from. `second` is the answer a RESP_SAME named, when the reader had to
+        fetch it."""
+        msg = try_parse(frame)
+        if second is not None:
+            # [SAME_MISS_FROM_CACHE_V1] the daemon's answer to REQ_SAME_MISS: for a semantic answer, RESP_DIFF
+            # against no reference. The response reference was cleared when the miss was found and every later reply
+            # to this instance has been held since, so the decode moves it exactly as a SAME hit would have.
+            m2 = try_parse(second)
+            if m2 is not None and m2.op == OP_RESP_DIFF:
+                return {"msg": msg, "m2": m2,
+                        "diff": _handle_resp_diff(codec, resp_tpl, m2.same_id, m2.payload, target_ip, opcode, inst)}
+            if m2 is None or m2.op != OP_RESP_RAW:
+                _clear_request_reference(target_ip, opcode, inst)
+            return {"msg": msg, "m2": m2}
+        if msg is None or msg.op in (OP_REQ_MISS, OP_ERROR):
+            # the request reference was committed as the frame left; a reply the daemon could not decode or execute
+            # clears it, so the next request goes FULL and the daemon's reference is cleared too
+            _clear_request_reference(target_ip, opcode, inst)
+            return {"msg": msg}
+        if msg.op == OP_RESP_SAME:
+            if not msg.same_id or len(msg.same_id) != 16:
+                return {"msg": msg, "error": (503, "Invalid same_id in RESP_SAME")}
+            hit = _same_lru_get(msg.same_id)
+            if hit is None:
+                # [SAME_MISS_FROM_CACHE_V1] (was [SAME_MISS_AUTORETRY_V1], which ran the request again over the raw
+                # path) Ask the daemon for the answer it named; nothing runs twice. The proxy's own response
+                # reference is cleared first and the fetched answer's decode moves it, which is the move a SAME hit
+                # makes (the daemon set its reference to this answer when it said SAME).
+                _debug(f"SAME cache miss - REQ_SAME_MISS to {target_ip} same_id={msg.same_id.hex()}")
+                _clear_response_reference(target_ip, opcode, inst)
+                return {"msg": msg, "fetch": msg.same_id}
+            # [SAME_MOVES_REFERENCE_V1] The daemon, answering RESP_SAME, sets its response
+            # reference for (peer, opcode) to the fields of the answer the SAME names
+            # (daemon/engine/session.py: new_ref = dyn_vals). The proxy must move its own the
+            # same way, from the same template, or the next RESP_DIFF is applied to a
+            # reference it was not encoded against -- fields the daemon omitted as unchanged
+            # get filled from a different answer (proven: test_resp_same_reference_oracle).
+            cached_body = hit[0]
+            _same_text = cached_body.decode("utf-8", "replace") if isinstance(cached_body, bytes) else str(cached_body)
+            _same_vals = resp_tpl.extract_dynamic(_same_text)
+            if _same_vals is None:
+                # The daemon extracted this answer to decide SAME; if the proxy cannot, the two
+                # references can no longer be made equal. Say so and resync: drop both proxy
+                # references so the next request is REQ_FULL, which clears the daemon's too.
+                print(f"[SAME_MOVES_REFERENCE_V1] RESP_SAME body not extractable by opcode={opcode} "
+                      f"reply template; resync with REQ_FULL target={target_ip}", flush=True)
+                _clear_request_reference(target_ip, opcode, inst)
+                _clear_response_reference(target_ip, opcode, inst)
+            else:
+                _set_response_reference(target_ip, opcode, inst, {k: v for k, v in _same_vals})
+            return {"msg": msg, "same": hit}
+        if msg.op == OP_RESP_DIFF:
+            return {"msg": msg, "diff": _handle_resp_diff(codec, resp_tpl, msg.same_id, msg.payload, target_ip, opcode, inst)}
+        return {"msg": msg}
+
+    force_full = False
+    dispatch = None
+    for attempt in range(_MAX_ATTEMPTS):
+        info: Dict[str, Any] = {}
+        wire_req, req_type = b"", "REQ_NOT_BUILT"
+        t0 = time.time()
         try:
+            dispatch = _dispatch_begin(target_ip, req_hash, worker, _build_for(force_full, info), path, on_reply, key, alone=force_full)
             wire_reply, was_coalesced = _dispatch_end(dispatch)
         except Exception as e:
             _debug(f"RPC failed to {target_ip}: {e!r}")
+            wire_req, req_type = info.get("wire_req", b""), info.get("req_type", "REQ_NOT_BUILT")
             # [PEER_LINK_QUALITY_V1 2026-05-25] Record the failure as a link-quality sample.
             _fail_rtt_ms = (time.time() - t0) * 1000.0
             bump_link_quality(
@@ -2639,6 +3087,11 @@ def _handle_semantic_request(
                 bytes_out=len(wire_req), bytes_in=0, status="fail")
             _clear_request_reference(target_ip, opcode, inst)   # nothing reached the daemon in a known state
             return send_error_reply(handler, 503, f"Semantic RPC failed: {e!r}", ctx=ctx, where="sem_rpc_exc", extras={"exc": repr(e), "target_ip": target_ip, "attempt": attempt, "req_type": req_type, "wire_req_len": len(wire_req), "path": path})
+        # The request object is the owner's, read from the entry now that its reply is in: a caller that joined
+        # between the owner taking the entry and the owner's submit was handed no request object of its own.
+        the_rpc = dispatch.entry.rpc
+        info = the_rpc.info if the_rpc is not None else {}
+        wire_req, req_type = info.get("wire_req", b""), info.get("req_type", "REQ_NOT_BUILT")
         rtt_ms = (time.time() - t0) * 1000.0
         bump_sem(peer_ip=target_ip, wire_req=len(wire_req), wire_resp=len(wire_reply))
         bump_link(next_hop=next_hop, wire_out=len(wire_req), wire_in=len(wire_reply))
@@ -2647,21 +3100,14 @@ def _handle_semantic_request(
             peer_ip=target_ip, rtt_ms=rtt_ms,
             bytes_out=len(wire_req), bytes_in=len(wire_reply),
             status="ok")
-        # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] apply this reply only after every earlier reply of this instance
         gate_owner = dispatch.owner
-        gate_ticket = dispatch.rpc.ticket if dispatch.rpc is not None else 0
-        if gate_ticket:
-            if gate_owner:
-                _gate_wait_turn(gate, gate_ticket)
-            else:
-                _gate_wait_applied(gate, gate_ticket)
-        msg = try_parse(wire_reply)
+        prepared = the_rpc.prepared if the_rpc is not None else None      # what the session's reader made of this reply, in its turn
+        if not isinstance(prepared, dict):
+            return send_error_reply(handler, 503, "the session handed up a reply its reader did not apply", ctx=ctx, where="sem_reply_not_applied", extras={"target_ip": target_ip, "path": path})
+        msg = prepared.get("msg")
 
-        # ---- REQ_MISS: clear reference and retry as REQ_FULL ----
+        # ---- REQ_MISS: the reader cleared the reference; retry as REQ_FULL ----
         if msg is not None and msg.op == OP_REQ_MISS:
-            if gate_ticket and gate_owner:
-                _gate_done(gate)
-            _clear_request_reference(target_ip, opcode, inst)
             bump_cache(
                 peer_ip=target_ip, req_type=req_type, resp_type="REQ_MISS",
                 endpoint=path,
@@ -2698,28 +3144,27 @@ def _handle_semantic_request(
         return result
     finally:
         entry.applied.set()
-        if gate_ticket:
-            _gate_done(gate)
 
 
 def _apply_semantic_reply(*, handler, ctx, store, codec, target_ip, method, path, body, req_row, resp_row, req_headers,
-                          http_req_would, req_tpl, resp_tpl, opcode, inst, gate, msg, wire_req, wire_reply, rtt_ms,
+                          http_req_would, req_tpl, resp_tpl, opcode, inst, msg, prepared, wire_req, wire_reply, rtt_ms,
                           req_type, new_reference, req_hash, **_ignored):
-    """The reply half of _handle_semantic_request, applied in wire order for its instance (the caller holds its turn).
-    [REFERENCES_MOVE_IN_WIRE_ORDER_V1]"""
+    """The caller's half of a reply: answer the client from what the session's reader prepared. Every reference move
+    this reply makes was made by the reader as the reply arrived (on_reply in _handle_semantic_request).
+    [REFERENCES_MOVE_IN_WIRE_ORDER_V1] [ONE_WRITER_OWNS_THE_WIRE_V1]"""
     from proxy.proxy_main import send_error_reply
-    # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] the request reference was committed as the frame left; a reply the daemon
-    # could not decode or execute clears it, so the next request goes FULL and the daemon's reference is cleared too
+
+    if prepared.get("raised") is not None:
+        _clear_request_reference(target_ip, opcode, inst)
+        return send_error_reply(handler, 502, f"applying the reply failed: {prepared['raised']!r}", ctx=ctx, where="sem_reply_raised", extras={"target_ip": target_ip, "path": path})
 
     # Legacy daemon (no FNW1 header) - should not happen with current nodes
     if msg is None:
-        _clear_request_reference(target_ip, opcode, inst)
         _debug(f"non-FNW1 response from {target_ip}, {len(wire_reply)} bytes - rejecting")
         return send_error_reply(handler, 502, "Non-FNW1 response from daemon", ctx=ctx, where="sem_non_fnw1", extras={"target_ip": target_ip, "wire_reply_len": len(wire_reply), "wire_reply_prefix": wire_reply[:32].hex()})
 
     # ---- OP_ERROR: daemon processing error ----
     if msg.op == OP_ERROR:
-        _clear_request_reference(target_ip, opcode, inst)
         error_msg = msg.payload.decode("utf-8", "replace") if msg.payload else ""
         error_status = msg.status or 503
         _debug(f"OP_ERROR from {target_ip}: status={error_status} msg={error_msg}")
@@ -2739,77 +3184,50 @@ def _apply_semantic_reply(*, handler, ctx, store, codec, target_ip, method, path
             bytes_actual=len(wire_req) + len(wire_reply),
             rtt_ms=rtt_ms,
         )
+        _a_refusal_states_the_number(ctx, error_msg)
         return send_error_reply(handler, error_status, f"Daemon: {error_msg}", ctx=ctx, where="sem_op_error", extras={"target_ip": target_ip, "error_status": error_status, "error_msg": error_msg, "opcode": opcode, "req_type": req_type})
 
     resp_type = op_name(msg.op)
     _debug(f"received {resp_type} from {target_ip}")
 
     # ---- RESP_SAME ----
-    # [NO_CACHES_V1] A RESP_SAME names a body the proxy is expected to have kept.
-    # Nothing is kept, so nothing can resolve it. A peer still sending one is
-    # running pre-[NO_CACHES_V1] code; say so rather than invent a body.
     if msg.op == OP_RESP_SAME:
-        cached_body = _serve_from_same(handler, msg.same_id, target_ip, is_raw=False)
-        if cached_body is None:
-            # [SAME_MISS_FROM_CACHE_V1] (was [SAME_MISS_AUTORETRY_V1], which ran the request again over the raw path)
-            # Ask the daemon for the answer it named; nothing runs twice. A semantic answer comes back as RESP_DIFF
-            # against no reference: the proxy's own response reference is cleared first and the decode moves it, which
-            # is the move a SAME hit makes (the daemon set its reference to this answer when it said SAME).
-            _debug(f"SAME cache miss - REQ_SAME_MISS to {target_ip} same_id={msg.same_id.hex()}")
-            _clear_response_reference(target_ip, opcode, inst)
-            try:
-                m2 = _same_miss_fetch(_ignored["worker"], msg.same_id)
-            except Exception as e:
-                _clear_request_reference(target_ip, opcode, inst)
-                return send_error_reply(handler, 503, f"REQ_SAME_MISS RPC failed: {e!r}", ctx=ctx, where="sem_same_miss_rpc",
-                                        extras={"target_ip": target_ip, "same_id": msg.same_id.hex()})
-            if m2 is not None and m2.op == OP_RESP_DIFF:
-                reconstructed_size = _handle_resp_diff(handler, codec, resp_tpl, m2.same_id, m2.payload, req_hash, target_ip, opcode, inst)
-                bump_cache(peer_ip=target_ip, req_type=req_type, resp_type="RESP_SAME_MISS", endpoint=path,
-                           bytes_would=http_req_would + _estimate_http_response_wire(reconstructed_size),
-                           bytes_actual=len(wire_req) + len(wire_reply) + SAME_ID_LEN + 5 + len(m2.payload or b""), rtt_ms=rtt_ms)
-                return
-            if m2 is not None and m2.op == OP_RESP_RAW:
-                return _handle_resp_raw_and_learn(
-                    handler, ctx, store, m2.same_id, m2.status, m2.headers, m2.body,
-                    req_hash, target_ip, method, path, headers={}, req_body=b"",
-                )
+        if prepared.get("error") is not None:
+            return send_error_reply(handler, prepared["error"][0], prepared["error"][1])
+        if prepared.get("same") is not None:
+            cached_body = _write_same(handler, msg.same_id, prepared["same"])
+            bump_cache(
+                peer_ip=target_ip, req_type=req_type, resp_type="RESP_SAME",
+                endpoint=path,
+                bytes_would=http_req_would + _estimate_http_response_wire(len(cached_body)),
+                bytes_actual=len(wire_req) + len(wire_reply),
+                rtt_ms=rtt_ms,
+            )
+            return
+        # [SAME_MISS_FROM_CACHE_V1] this proxy no longer held the answer the daemon named; the reader fetched it
+        if prepared.get("fetch_failed") is not None:
             _clear_request_reference(target_ip, opcode, inst)
-            why = (m2.payload.decode("utf-8", "replace") if (m2 is not None and m2.payload) else "no FNW1 reply")
-            return send_error_reply(handler, (m2.status if (m2 is not None and m2.status) else 502), f"Daemon: {why}", ctx=ctx,
-                                    where="sem_same_miss", extras={"target_ip": target_ip, "same_id": msg.same_id.hex()})
-        # [SAME_MOVES_REFERENCE_V1] The daemon, answering RESP_SAME, sets its response
-        # reference for (peer, opcode) to the fields of the answer the SAME names
-        # (daemon/engine/session.py: new_ref = dyn_vals). The proxy must move its own the
-        # same way, from the same template, or the next RESP_DIFF is applied to a
-        # reference it was not encoded against -- fields the daemon omitted as unchanged
-        # get filled from a different answer (proven: test_resp_same_reference_oracle).
-        _same_text = cached_body.decode("utf-8", "replace") if isinstance(cached_body, bytes) else str(cached_body)
-        _same_vals = resp_tpl.extract_dynamic(_same_text)
-        if _same_vals is None:
-            # The daemon extracted this answer to decide SAME; if the proxy cannot, the two
-            # references can no longer be made equal. Say so and resync: drop both proxy
-            # references so the next request is REQ_FULL, which clears the daemon's too.
-            print(f"[SAME_MOVES_REFERENCE_V1] RESP_SAME body not extractable by opcode={opcode} "
-                  f"reply template; resync with REQ_FULL target={target_ip}", flush=True)
-            _clear_request_reference(target_ip, opcode, inst)
-            _clear_response_reference(target_ip, opcode, inst)
-        else:
-            _set_response_reference(target_ip, opcode, inst, {k: v for k, v in _same_vals})
-        cached_resp_size = len(cached_body)
-        http_resp_would = _estimate_http_response_wire(cached_resp_size)
-        bump_cache(
-            peer_ip=target_ip, req_type=req_type, resp_type="RESP_SAME",
-            endpoint=path,
-            bytes_would=http_req_would + http_resp_would,
-            bytes_actual=len(wire_req) + len(wire_reply),
-            rtt_ms=rtt_ms,
-        )
-        return
+            return send_error_reply(handler, 503, f"REQ_SAME_MISS RPC failed: {prepared['fetch_failed']!r}", ctx=ctx, where="sem_same_miss_rpc",
+                                    extras={"target_ip": target_ip, "same_id": msg.same_id.hex()})
+        m2 = prepared.get("m2")
+        if m2 is not None and m2.op == OP_RESP_DIFF:
+            reconstructed_size = _write_diff(handler, prepared["diff"])
+            bump_cache(peer_ip=target_ip, req_type=req_type, resp_type="RESP_SAME_MISS", endpoint=path,
+                       bytes_would=http_req_would + _estimate_http_response_wire(reconstructed_size),
+                       bytes_actual=len(wire_req) + len(wire_reply) + SAME_ID_LEN + 5 + len(m2.payload or b""), rtt_ms=rtt_ms)
+            return
+        if m2 is not None and m2.op == OP_RESP_RAW:
+            return _handle_resp_raw_and_learn(
+                handler, ctx, store, m2.same_id, m2.status, m2.headers, m2.body,
+                req_hash, target_ip, method, path, headers={}, req_body=b"",
+            )
+        why = (m2.payload.decode("utf-8", "replace") if (m2 is not None and m2.payload) else "no FNW1 reply")
+        return send_error_reply(handler, (m2.status if (m2 is not None and m2.status) else 502), f"Daemon: {why}", ctx=ctx,
+                                where="sem_same_miss", extras={"target_ip": target_ip, "same_id": msg.same_id.hex()})
 
     # ---- RESP_DIFF ----
     if msg.op == OP_RESP_DIFF:
-        reconstructed_size = _handle_resp_diff(handler, codec, resp_tpl, msg.same_id, msg.payload, req_hash, target_ip, opcode, inst)
+        reconstructed_size = _write_diff(handler, prepared["diff"])
         http_resp_would = _estimate_http_response_wire(reconstructed_size)
         bump_cache(
             peer_ip=target_ip, req_type=req_type, resp_type="RESP_DIFF",
@@ -2859,11 +3277,12 @@ def _handle_raw_and_learn(
 
     host = ctx.get("target_host") or target_ip
     body_text = body.decode("utf-8", "replace") if body else ""
-    http_req = _serialize_http_request(method, path, headers, body_text, host, 80)
+    http_req = _serialize_http_request(method, path, headers, body_text, host, 80, ctx.get("remote"))
     http_req_would = _estimate_http_request_wire(method, path, headers, body)
     req_hash = hashlib.sha256(http_req).digest()[:REQ_HASH_LEN]
     next_hop = target_ip
-    worker = _get_worker(next_hop, _DAEMON_PORT)
+    # (the Role is said only when there is one: a request for no Role asks for its worker exactly as it always did)
+    worker = _get_worker(next_hop, _DAEMON_PORT, ram=ctx["ram"]) if ctx.get("ram") else _get_worker(next_hop, _DAEMON_PORT)
 
     # [SAME_IS_BACK_V1] REQ_REPEAT restored. It asks the daemon to re-execute a
     # request it has SEEN BEFORE, identified by hash alone -- the wire carries 16
@@ -2888,8 +3307,11 @@ def _handle_raw_and_learn(
     # peer had never received, then 503. It is now re-read per attempt, which
     # is what makes "retrying as REQ_RAW" true rather than merely logged.
 
+    after_miss = False
     for attempt in range(_MAX_ATTEMPTS):
-        use_repeat = semcache_db.is_req_seen(target_ip, req_hash)
+        # [A_RETRY_AFTER_A_MISS_IS_ITS_OWN_FRAME_V1] after a miss the retry is the raw request itself, whatever another
+        # caller has marked seen in the meantime, and it joins no frame in flight.
+        use_repeat = (not after_miss) and semcache_db.is_req_seen(target_ip, req_hash)
         if use_repeat:
             wire_req = wrap_req_repeat(req_hash)
             req_type = "REQ_REPEAT"
@@ -2901,7 +3323,7 @@ def _handle_raw_and_learn(
 
         t0 = time.time()
         try:
-            wire_reply, was_coalesced = _dispatch_rpc(target_ip, req_hash, worker, wire_req, path)
+            wire_reply, was_coalesced = _dispatch_rpc(target_ip, req_hash, worker, wire_req, path, alone=after_miss)
         except Exception as e:
             _debug(f"BOOTSTRAP: RPC failed to {target_ip}: {e!r}")
             # [PEER_LINK_QUALITY_V1 2026-05-25] Same shape as the
@@ -2952,6 +3374,7 @@ def _handle_raw_and_learn(
                 # REQ_MISS)") and what the REQ_REPEAT path at the other miss
                 # branch already does.
                 semcache_db.clear_req_seen(target_ip, req_hash)
+                after_miss = True
                 _debug(f"BOOTSTRAP: REQ_MISS from {target_ip}, cleared seen, retrying as REQ_RAW (attempt {attempt+1})")
                 continue
             else:
@@ -2976,6 +3399,7 @@ def _handle_raw_and_learn(
             bytes_actual=len(wire_req) + len(wire_reply),
             rtt_ms=rtt_ms,
         )
+        _a_refusal_states_the_number(ctx, error_msg)
         return send_error_reply(handler, error_status, f"Daemon: {error_msg}", ctx=ctx, where="bootstrap_op_error", extras={"target_ip": target_ip, "error_status": error_status, "error_msg": error_msg, "req_type": req_type})
 
     if msg.op == OP_RESP_SAME:
@@ -3254,7 +3678,12 @@ def _serve_from_same(handler, same_id: bytes, target_ip: str, is_raw: bool) -> b
         _same_lru_put(same_id, (body, ctype, cached_is_raw, status, hdrs_bytes))
         _debug(f"SAME MySQL hit -> LRU, {len(body)}B same_id={same_id.hex()}")
 
-    # Serve response
+    return _write_same(handler, same_id, (body, ctype, cached_is_raw, status, hdrs_bytes))
+
+
+def _write_same(handler, same_id: bytes, hit) -> bytes:
+    """Answer the client with the body a RESP_SAME named. Returns the body (for telemetry sizing)."""
+    body, ctype, cached_is_raw, status, hdrs_bytes = hit
     with _client_write(handler, f"SAME same_id={same_id.hex()}"):
         if cached_is_raw:
             resp_headers = _deserialize_headers(hdrs_bytes) if hdrs_bytes else {}
@@ -3278,17 +3707,16 @@ def _serve_from_same(handler, same_id: bytes, target_ip: str, is_raw: bool) -> b
     return body
 
 
-def _handle_resp_diff(handler, codec, resp_tpl, same_id: bytes, sem_blob: bytes, req_hash: bytes, target_ip: str, opcode: int, inst: str) -> int:
-    """Handle RESP_DIFF. Returns reconstructed body size (0 on error)."""
-    trace_enter('transport_semantic._handle_resp_diff', handler=repr(handler), codec=repr(codec), resp_tpl=repr(resp_tpl), same_id=repr(same_id), sem_blob=repr(sem_blob), req_hash=repr(req_hash))
-    from proxy.proxy_main import send_error_reply
+def _handle_resp_diff(codec, resp_tpl, same_id: bytes, sem_blob: bytes, target_ip: str, opcode: int, inst: str) -> Dict[str, Any]:
+    """Handle RESP_DIFF, on the session's READER as the reply arrives ([ONE_WRITER_OWNS_THE_WIRE_V1]): decode against
+    this instance's response reference, move the reference, rebuild the body and keep it under its same_id. Returns
+    {"data", "ctype"} or {"error": (status, text)}; the caller writes it to its client (_write_diff)."""
+    trace_enter('transport_semantic._handle_resp_diff', codec=repr(codec), resp_tpl=repr(resp_tpl), same_id=repr(same_id), sem_blob=repr(sem_blob))
 
     if not same_id or len(same_id) != 16:
-        send_error_reply(handler, 503, "Invalid same_id in RESP_DIFF")
-        return 0
+        return {"error": (503, "Invalid same_id in RESP_DIFF")}
     if not sem_blob:
-        send_error_reply(handler, 503, "Empty sem_blob in RESP_DIFF")
-        return 0
+        return {"error": (503, "Empty sem_blob in RESP_DIFF")}
 
     reference = None
     try:
@@ -3320,7 +3748,22 @@ def _handle_resp_diff(handler, codec, resp_tpl, same_id: bytes, sem_blob: bytes,
         # [SAME_CACHE_IS_MEMORY_ONLY_V1] LRU only; see the raw path.
         _same_lru_put(same_id, (data, ctype, False, 200, b""))
         _debug(f"DIFF: {len(data)}B reconstructed and cached")
+        return {"data": data, "ctype": ctype}
+    except Exception as e:
+        _diag_ref("proxy", target_ip, opcode, inst, "DECODE-FAILED", reference,
+                  "same_id=%s blob=%dB blob_hex=%s tpl_fields=%r err=%r" % (same_id.hex(), len(sem_blob), sem_blob[:96].hex(),
+                  getattr(resp_tpl, "fields", None) or getattr(resp_tpl, "field_names", None), e))
+        return {"error": (502, f"DIFF decode failed: {e!r}")}
 
+
+def _write_diff(handler, diff: Dict[str, Any]) -> int:
+    """The caller's half of a RESP_DIFF: write what the reader rebuilt. Returns the body size (0 on error)."""
+    from proxy.proxy_main import send_error_reply
+    if diff.get("error") is not None:
+        send_error_reply(handler, diff["error"][0], diff["error"][1])
+        return 0
+    data, ctype = diff["data"], diff["ctype"]
+    try:
         with _client_write(handler, "DIFF"):
             handler.send_response(200)
             handler.send_header("Content-Type", ctype)
@@ -3329,17 +3772,9 @@ def _handle_resp_diff(handler, codec, resp_tpl, same_id: bytes, sem_blob: bytes,
             handler.send_header("Connection", "close")
             handler.end_headers()
             handler.wfile.write(data)
-
         return len(data)
-
     except BrokenPipeError:
         _debug("BrokenPipe in DIFF path (client closed)")
-        return 0
-    except Exception as e:
-        _diag_ref("proxy", target_ip, opcode, inst, "DECODE-FAILED", reference,
-                  "same_id=%s blob=%dB blob_hex=%s tpl_fields=%r err=%r" % (same_id.hex(), len(sem_blob), sem_blob[:96].hex(),
-                  getattr(resp_tpl, "fields", None) or getattr(resp_tpl, "field_names", None), e))
-        send_error_reply(handler, 502, f"DIFF decode failed: {e!r}")
         return 0
 
 

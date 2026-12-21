@@ -16,6 +16,9 @@
 #  See COPYRIGHT and LICENSE at the root of this tree.         #
 ################################################################
 # frogtorch-ram -- FrogTorch's RAM on this machine ([ALL_IN_THE_REGION_V1], 2026-11-11).
+# From 7 Dec 2026 FrogTorch is a Role (opt/frognet_semantic/ribbit/examples/pytorch): its Role's service runs the RAM
+# on the SystemRam's machine and the Role's install stops and disables this service. It is here for a machine that
+# does not have the Role.
 # Every rank on this machine writes its tensors and control cells here, and every other rank reads them here. It
 # writes its capability tuple (frogtorch / can / <ip>:<port>) in the SystemRam, so ranks find it with no
 # configuration. The port is this machine's, picked at random once by frognet-ai's install.sh and kept in the env

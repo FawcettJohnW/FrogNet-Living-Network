@@ -49,7 +49,7 @@
 // the network, typed by nobody. A device this node gave no lease has none here, and is told so.
 header('Content-Type: application/json');
 // [DOOR_SAYS_ITS_BUILD_V1] every answer says which door answered: the header, and "door" in the admin and roles answers
-const DOOR_BUILD = 'dc-door-2026-11-15-sensorshosts1';   // [ROLE_ADMIN_V1]   // [COMMAND_CENTER_V1] the EOC is the Command Center in what it says   // [ROLES_ON_API_V1] [EOC_LEADS_V1] [TEAM_ON_SYSTEMRAM_V1]
+const DOOR_BUILD = 'dc-door-2026-12-05-helper2';   // [THE_DOOR_ASKS_A_ROOT_HELPER_V1]   // [ROLE_ADMIN_V1]   // [COMMAND_CENTER_V1] the EOC is the Command Center in what it says   // [ROLES_ON_API_V1] [EOC_LEADS_V1] [TEAM_ON_SYSTEMRAM_V1]
 // [SENSORS_BY_THE_DOOR_V1] the sensor store (api.php on databasehost.frognet) by the address this node's /etc/hosts gives
 // it: an app through the tunnel has no .frognet names (the phone's DNS is its carrier's), the address routes
 // [DOOR_SENSORS_FROM_HOSTS_V1] host_ip() reads the election's hosts file (FDF_HOSTS), the one source; the resolver is not
@@ -71,7 +71,44 @@ foreach ($apps['apps'] as $a) foreach ($a['services'] as $s) {
 
 function fail($code, $why, $out = '') { http_response_code($code); echo json_encode(['ok' => false, 'why' => $why, 'output' => $out, 'door' => DOOR_BUILD]); exit; }
 function name_ok($x) { return is_string($x) && $x !== '' && strlen($x) <= 120 && !preg_match('/[\x00-\x1f]/', $x); }
+// [THE_DOOR_ASKS_A_ROOT_HELPER_V1] (John, 5 Dec 2026) An app's RAM is under its Role's channel: sealed, with a secret only
+// root reads. The door does not run `ram` for an app's RAM itself. It asks the helper (fdf-app door-helper, root) over
+// a socket only root and www-data can open; the helper names each RAM's Role and runs /opt/fdf/bin/ram with these
+// arguments. $rams: [[app, "host:port"], ...], the app's RAMs this call is for. Returns [rc, stdout, stderr].
+$door_rams = [];                                             // set by for_service: the app RAM(s) the next ram() is for
+function door_helper($rams, $ram, $args) {
+    $path = getenv('FDF_DOOR_SOCKET') ?: '/run/fdf/door-ram.sock';
+    $c = @stream_socket_client('unix://' . $path, $en, $es, 5);
+    if (!$c) fail(502, "the door's helper is not running on this node (" . $path . ': ' . $es . "): an app's RAM is reached through it");
+    fwrite($c, json_encode(['rams' => $rams, 'ram' => $ram, 'args' => array_map('strval', $args)], JSON_UNESCAPED_SLASHES) . "\n");
+    $head = fgets($c);
+    $h = json_decode((string)$head, true);
+    if (!is_array($h)) { fclose($c); fail(502, "the door's helper did not answer"); }
+    $body = ''; $want = intval($h['out'] ?? 0) + intval($h['err'] ?? 0);
+    while (strlen($body) < $want && !feof($c)) { $d = fread($c, $want - strlen($body)); if ($d === false || $d === '') break; $body .= $d; }
+    fclose($c);
+    return [intval($h['rc'] ?? 1), substr($body, 0, intval($h['out'] ?? 0)), substr($body, intval($h['out'] ?? 0))];
+}
+// [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] one question to the helper whose answer is one line of JSON
+function door_helper_ask($q) {
+    $path = getenv('FDF_DOOR_SOCKET') ?: '/run/fdf/door-ram.sock';
+    $c = @stream_socket_client('unix://' . $path, $en, $es, 5);
+    if (!$c) fail(502, "the door's helper is not running on this node (" . $path . ': ' . $es . ')');
+    fwrite($c, json_encode($q, JSON_UNESCAPED_SLASHES) . "\n");
+    stream_set_timeout($c, 30);
+    $a = json_decode((string)fgets($c), true);
+    fclose($c);
+    if (!is_array($a)) fail(502, "the door's helper did not answer");
+    return $a;
+}
 function ram($env, $args) {
+    global $door_rams, $where;
+    if ($door_rams !== []) {
+        [$rc, $text, $err] = door_helper($door_rams, $where, $args);
+        if ($err !== '') error_log('dc ram.php: ram ' . $args[0] . ': ' . trim($err));
+        if ($rc !== 0) fail(502, 'ram ' . $args[0] . ' failed', trim($err . "\n" . $text));
+        return $text;
+    }
     $cmd = $env; foreach ($args as $a) $cmd .= escapeshellarg((string)$a) . ' ';
     // the answer is stdout; stderr (the CLI's diagnostics) goes to the server's log, and into the reply only on failure
     $p = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
@@ -194,7 +231,8 @@ function station_of($ip) {                                      // [STATION_IS_H
     return '';
 }
 function for_service($s, $team = null, $soft = false) {         // [APP_DROPLET_V1] the RAM this service is in, now
-    global $in_ram, $where, $env, $fdf_var;
+    global $in_ram, $where, $env, $fdf_var, $door_rams;
+    $door_rams = [];
     if (!isset($in_ram[$s])) return;
     $key = $in_ram[$s];
     if (substr($key, -5) === '.team') {                         // [TEAM_RAM_V1]
@@ -205,10 +243,12 @@ function for_service($s, $team = null, $soft = false) {         // [APP_DROPLET_
     $at = served_at($app, $ram);
     if ($soft && ($at === '' || !preg_match('/^[0-9.]+:[0-9]+$/', $at))) { $where = '-'; return; }   // op=watch: held until placed
     if ($at === '' || !preg_match('/^[0-9.]+:[0-9]+$/', $at)) fail(503, "the app's RAM " . $key . ' is not served yet: nothing works until it is');
-    $where = $at;
+    $where = $at; $door_rams = [[$app, $at]];
     $env = '. ' . escapeshellarg(dirname(__DIR__, 2) . '/fdf.env') . ' && RINA_RAM=' . escapeshellarg($at) . ' exec "$FDF_BIN"/ram ';
 }
 function ram_try($env, $args) {                                // ram(), with its failure the caller's: [rc, stdout+stderr]
+    global $door_rams, $where;
+    if ($door_rams !== []) { [$rc, $text, $err] = door_helper($door_rams, $where, $args); return [$rc, $text . $err]; }
     $cmd = $env; foreach ($args as $a) $cmd .= escapeshellarg((string)$a) . ' ';
     $p = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     if (!is_resource($p)) fail(502, 'could not run ram');
@@ -410,7 +450,7 @@ if ($op === 'read') {
     $w = json_decode((string)($_GET['w'] ?? ''), true);
     if (!is_array($w) || count($w) < 1 || count($w) > 16) fail(400, 'w: 1 to 16 families');
     $wait = max(0, min(25, intval($_GET['wait'] ?? 8)));
-    $where0 = $where; $env0 = $env; $got = []; $args = ['watch', $wait]; $at = [];
+    $where0 = $where; $env0 = $env; $got = []; $args = ['watch', $wait]; $at = []; $pairs = [];
     foreach (array_values($w) as $k => $f) {
         $s = $f['s'] ?? ''; $v = $f['v'] ?? '';
         if (!isset($allowed[$s])) fail(403, "service '$s' is not an installed add-in's");
@@ -418,14 +458,18 @@ if ($op === 'read') {
         $where = $where0; $env = $env0; for_service($s, $f['team'] ?? null, true);   // '-': the app's RAM is not placed yet
         if (isset($f['ram']) && $f['ram'] !== '' && $where !== '-' && $f['ram'] !== $where) { $got[] = ['k' => $k, 'rows' => [], 'ram' => $where]; continue; }
         $at[count($at)] = ['k' => $k, 'ram' => $where];
+        if ($door_rams !== [] && !in_array($door_rams[0], $pairs)) $pairs[] = $door_rams[0];   // an app's RAM: its Role is named by the helper
         array_push($args, $where, $s, $v, intval($f['after'] ?? 0));
     }
     if ($got === [] && $at !== []) {
         $cmd = '. ' . escapeshellarg(dirname(__DIR__, 2) . '/fdf.env') . ' && exec "$FDF_BIN"/ram ';
         foreach ($args as $a) $cmd .= escapeshellarg((string)$a) . ' ';
-        $p = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        if (!is_resource($p)) fail(502, 'could not run ram');
-        $text = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]); proc_close($p);
+        if ($pairs !== []) { [$rc0, $text, $err] = door_helper($pairs, '', $args); }   // [THE_DOOR_ASKS_A_ROOT_HELPER_V1]
+        else {
+            $p = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            if (!is_resource($p)) fail(502, 'could not run ram');
+            $text = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]); proc_close($p);
+        }
         $j = json_decode($text, true);
         if (!is_array($j)) fail(502, 'ram watch failed', trim($err . "\n" . $text));
         if (empty($j['ok'])) {                                  // [NOT_THIS_MEMORY_V1] a follow that ended: read it again in full
@@ -502,10 +546,25 @@ if ($op === 'read') {
     $last = role_sig($rows);
     // one row per installed machine (its capability tuples), each showing the one configuration; its answer in applied
     $pub = $best; unset($pub['_bag']); $machines = [];
+    // [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] each machine writes its capability tuples again every minute, as they
+    // are. A machine's age is its newest capability tuple's, against the newest capability tuple in this memory (the
+    // SystemRam's own clock): a machine three writes behind the newest is not up.
+    $every = floatval(getenv('FDF_CAPABILITY_S') ?: 60); $wrote = []; $newest = 0;
+    foreach ($all as $c) {
+        if (($c['variable'] ?? '') !== 'can' || !is_array($c['bag'] ?? null)) continue;
+        $g = (string)($c['bag']['guid'] ?? ''); if ($g === '') continue;
+        $wrote[$g] = max($wrote[$g] ?? 0, intval($c['updated'] ?? 0)); $newest = max($newest, $wrote[$g]);
+    }
     foreach ($all as $c) {
         if (($c['variable'] ?? '') !== 'can' || strpos($c['instance'] ?? '', $app . '.') !== 0 || !is_array($c['bag'] ?? null)) continue;
         $g = (string)($c['bag']['guid'] ?? ''); if ($g === '' || isset($machines[$g])) continue;
-        $machines[$g] = $pub + ['guid' => $g, 'member' => (string)($c['bag']['member'] ?? $g), 'addr' => (string)($c['bag']['addr'] ?? '')];
+        // 'node': what the machine says of itself in its capability tuple (cores, memory, disk, load ...), as it wrote it
+        // last: each machine writes its own on its own schedule
+        $node = array_filter($c['bag'], function ($v, $k) { return is_scalar($v) && !in_array($k, ['guid', 'member', 'addr', 'placed_here'], true); }, ARRAY_FILTER_USE_BOTH);
+        $machines[$g] = $pub + ['guid' => $g, 'member' => (string)($c['bag']['member'] ?? $g), 'addr' => (string)($c['bag']['addr'] ?? ''),
+                                'node' => (object)($node + ['written' => intval($c['updated'] ?? 0)])];
+        $machines[$g]['node']->written = $wrote[$g]; $machines[$g]['node']->age_s = $newest - $wrote[$g];
+        $machines[$g]['node']->up = ($newest - $wrote[$g]) <= 3 * $every ? 1 : 0;
     }
     $applied = [];
     foreach ($all as $c) if (($c['variable'] ?? '') === 'applied' && strpos($c['instance'] ?? '', $app . '.') === 0 && is_array($c['bag'] ?? null)) $applied[] = $c['bag'];
@@ -696,6 +755,18 @@ if ($op === 'read') {
     }
     echo json_encode(['ok' => true, 'user' => (string)$in['user'], 'role' => $role, 'lead' => !empty($u['lead']),
                       'invite' => region_identity(ident_name([$app, (string)$in['user']])), 'door' => DOOR_BUILD], JSON_UNESCAPED_SLASHES);
+} elseif ($op === 'channel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    // [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] (John 2026-12-05) a device's app opens its own sessions to the app's RAM,
+    // and every session to a Role's RAM is under the Role's channel: the device is given the Role's secret here, where it
+    // is given its role. The door never reads a secret: root's helper (fdf-app door-helper) makes login's own check (the
+    // user and password, or no user when the app does not require login) and seals the secret to the P-256 key the device
+    // made for this connect ("key"); what passes through here is the seal, which only that device opens.
+    $in = json_decode(file_get_contents('php://input'), true);
+    $app = $_GET['app'] ?? '';
+    if (!is_array($in) || !preg_match('/^[A-Za-z0-9_-]{1,40}$/', $app)) fail(400, 'app and a JSON body needed');
+    $a = door_helper_ask(['channel' => ['app' => $app, 'user' => (string)($in['user'] ?? ''), 'password' => (string)($in['password'] ?? ''), 'key' => (string)($in['key'] ?? '')]]);
+    if (empty($a['ok'])) fail(403, (string)($a['why'] ?? 'the channel was not given'));
+    echo json_encode(['ok' => true, 'channel' => $a['channel'], 'door' => DOOR_BUILD], JSON_UNESCAPED_SLASHES);
 } elseif ($op === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // [APP_ACCESS_V1] login is a read, here at the device's own edge: the app's access definition is in its configuration
     // tuple in databasehost-control (the Admin's one), and the password is checked against the verifier there. No
@@ -765,6 +836,7 @@ if ($op === 'read') {
     $bag = ['dev' => $dev, 'station' => preg_replace('/[^a-z0-9-]/', '', strtolower((string)($in['station'] ?? ''))), 'role' => (string)($in['role'] ?? ''), 'user' => (string)($in['user'] ?? ''), 'at' => time()];
     $at = served_at($app, 'general');
     if ($at === '') fail(503, "the app's general AppRam has no AppHost yet (" . svc_host($app, 'general') . "): nothing works until it has");
+    $where = $at; $door_rams = [[$app, $at]];                   // [THE_DOOR_ASKS_A_ROOT_HELPER_V1] the app's RAM: through the helper
     echo ram('. ' . escapeshellarg(dirname(__DIR__, 2) . '/fdf.env') . ' && RINA_RAM=' . escapeshellarg($at) . ' exec "$FDF_BIN"/ram ', ['write', 'fdf-app', 'device', $app . '.' . $dev, json_encode($bag, JSON_UNESCAPED_SLASHES)]);
 } else {
     fail(400, 'op is read, write, watch, announce, rams, roles, admin, whoami, login, device, enroll, identity, place, lead, leads, team, teamwrite or teamdel');

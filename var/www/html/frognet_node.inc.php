@@ -292,6 +292,70 @@ function fn_hub($mode, &$errors) {
 }
 
 // The whole snapshot [ONE_MONITOR_TRUTH_V1]. One read of each source.
+// [THE_DASHBOARD_SHOWS_ROLES_V1] (John, 28 Nov 2026: "Add roles supported as something for each node, and show a * or
+// something for nodes there that role is hosting ram.") One more thing in the one snapshot, read from where the system
+// itself keeps it:
+//
+//   roles    which Roles each node can host, and which node hosts each Role's RAM now.
+//            hosting:  <role>.frognet in /etc/hosts (the elections' result; the same rows as `elections`), and each
+//                      Team memory named there.
+//            supports: region mode: the election's own input ([ELECTION_FROM_FACTS_V1], core/region_capability.py):
+//                      every alive member whose role is node and whose facts carry a capability is a candidate for
+//                      every elected Role. Read from the forward pond's RAM manager (op world), as the elector's
+//                      snapshot is. LAN-only: the candidates are <role>/capability tuples in the control store; they
+//                      are not read here, and `source` says so.
+//
+// [A_VIEWER_IS_NOT_TOLD_HOW_A_CONNECTION_IS_PROTECTED_V1] (John, the same night, of the first version, which also read
+// each Role's channel setting from the ControlRam and showed its protocol, algorithm and key tag on every link: "A
+// viewer should not be able to tell that a connection is encrypted or what the parameters are.") The snapshot reads
+// nothing from the ControlRam and says nothing of any Role's protocol, whether it is sealed, its algorithm or its key:
+// not here, and so not on the dashboard or the monitors that draw from it.
+// The application or Team a memory's name says (core/app_hosts.py: an application's memory is <app>Host.frognet and a
+// Team's is <team>Host.<app>): the name before "Host."; '' for the SystemRam, the ControlRam and anything else.
+function fn_role_of($name) {
+    $n = strtolower(trim((string)$name));
+    $i = strpos($n, 'host.');
+    if ($i === false || $i === 0) return '';
+    $head = substr($n, 0, $i);
+    if (strpos($head, '.') !== false || $head === 'database' || $head === 'frognet' || strpos($n, 'databasehost') === 0) return '';
+    return $head;
+}
+
+function fn_roles($mode, $elections, &$errors) {
+    // hosting: every elected name (<role>.frognet, keyed without the suffix, as `elections` is) and every Team memory
+    // (<team>Host.<app>, keyed by its whole name), with the node each is at now
+    $hosting = is_array($elections) ? $elections : [];
+    $t = (string)@file_get_contents(fn_path('/etc/hosts'));
+    foreach (preg_split('/\r?\n/', $t) as $ln) {
+        $f = preg_split('/\s+/', trim(explode('#', $ln, 2)[0]));
+        if (count($f) < 2 || strpos($f[0], '10.') !== 0) continue;
+        foreach (array_slice($f, 1) as $n) {
+            if (substr(strtolower($n), -8) === '.frognet' || fn_role_of($n) === '') continue;
+            if (!isset($hosting[$n])) $hosting[$n] = $f[0];
+        }
+    }
+    ksort($hosting);
+    $app = [];                                              // an application's or a Team's memory (placed by that application)
+    foreach ($hosting as $n => $ip) $app[$n] = fn_role_of(isset($elections[$n]) ? $n . '.frognet' : $n) !== '';
+    $out = ['hosting' => $hosting ? $hosting : (object)[], 'supports' => (object)[]];
+    if ($mode['mode'] !== 'region') { $out['source'] = 'hosting: /etc/hosts; supports: not read in LAN-only mode (the candidates are <role>/capability tuples in the control store)'; return $out; }
+    $out['source'] = 'hosting: /etc/hosts; supports: the forward pond\'s members whose facts carry a capability (the elections\' input). An application\'s or a Team\'s memory is placed by that application\'s own capability tuples, which are not read here: it is shown only where it is hosted.';
+    $w = fn_ram_call($mode['ram'], 'POST', '?op=rina', ['op' => 'world']);
+    if (!$w || empty($w['ok'])) { $out['error'] = 'the forward pond\'s RAM manager at ' . $mode['ram'] . ' did not answer'; $errors[] = 'roles: ' . $out['error']; return $out; }
+    $roles = [];
+    foreach ($hosting as $n => $ip) if (!$app[$n]) $roles[] = $n;               // the Roles the capability election places
+    $sup = [];
+    foreach (($w['participants'] ?? []) as $q) {
+        $f = is_array($q['facts'] ?? null) ? $q['facts'] : [];
+        if (empty($q['alive']) || ($f['role'] ?? '') !== 'node' || !is_array($f['capability'] ?? null)) continue;
+        $ip = fn_member_ip($f);
+        if ($ip !== '') $sup[$ip] = $roles;
+    }
+    ksort($sup);
+    if ($sup) $out['supports'] = $sup;
+    return $out;
+}
+
 function fn_snapshot() {
     $errors = [];
     $mode = fn_mode();
@@ -322,7 +386,8 @@ function fn_snapshot() {
         'ponds'     => fn_ponds($mode, $guid, $errors),
         'hub'       => fn_hub($mode, $errors),
         'members'   => $members,
-        'elections' => fn_elections($errors),
+        'elections' => ($elections = fn_elections($errors)),
+        'roles'     => fn_roles($mode, is_array($elections) ? $elections : [], $errors),
         'sources'   => $mode['mode'] === 'region'
             ? ['members' => '/var/lib/frognet/region_hosts.json (the daemon\'s applied plan; alive = the member\'s region session this event)',
                'node' => '/opt/fdf/var/facts.json', 'ponds' => '/opt/fdf/var (ponds/, forward, join.env, facts.json pond) + each pond\'s RAM manager',

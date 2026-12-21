@@ -21,6 +21,8 @@
 #pragma once
 #include <functional>
 #include <memory>
+#include <cctype>
+#include <cstdlib>
 #include <string>
 #include "frogram.hpp"
 
@@ -103,9 +105,32 @@ public:
     // [NET_CONFIG_IS_THE_RAM_MANAGERS_V1] A write the network may not make (a tuple only the host itself writes): why, or
     // "" to allow it. Asked of every write that arrives on the network API, in any form. Default: every write allowed.
     virtual std::string refuse_write(const std::string& s, const std::string& v, const std::string& i) const { (void)s; (void)v; (void)i; return ""; }
+    // [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] (John, 2026-11-25: who may write a cell "is an app problem and the ram host
+    // for the app should enforce it"; "every ram server is derived from the system, but they are not bound by it".) A host
+    // with rules about WHO writes a cell and WHAT it says answers true to rules_on_cells(); refuse_cell is then asked of
+    // every write that arrives on the network API, in any form, once its coordinates and its bag are known: the session
+    // it arrived on (0: a plain-HTTP write, which has none), its three coordinates and its bag as JSON text. Why it is
+    // refused, or "" to take it. Default: no such rules, and nothing is asked (the bag's text is not made).
+    virtual bool rules_on_cells() const { return false; }
+    virtual std::string refuse_cell(uint64_t session, const std::string& s, const std::string& v, const std::string& i, const std::string& bag) const { (void)session; (void)s; (void)v; (void)i; (void)bag; return ""; }
     // [HOST_ANNOUNCES_ITSELF_V1] The host is listening at `bound` (HOST:PORT, the port the system gave when 0 was asked),
     // before the first session is served: a region restores what it keeps and publishes what it owns here. Default: nothing.
     virtual void listening(const std::string& bound) { (void)bound; }
+    // [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] (John, 30 Nov 2026: a configuration and control app "that includes whatever
+    // stats you got".) Every host keeps one cell in its own memory, (<region_service>, stats, <the address it listens
+    // at>): its build and the platform's, when it started, its sessions now and ever, the operations and writes it has
+    // taken and the writes it refused. It is the host's own truth at its own place: whoever shows it holds a read on
+    // it, and nothing asks the host. It is written when a number in it changed, at most once a second.
+    // A host adds its own numbers by overriding this: the members of a JSON object, with no braces
+    // ("\"issued\":3,\"consumed\":2"), or nothing. Called on any thread.
+    virtual std::string stats() const { return ""; }
+    // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] The Role this host's connections are under ("": none, and
+    // they are read and written as they are). A host that names one takes no connection that is not under the frame
+    // and does not answer plain HTTP. Its program links the sealed stream and says where the secrets are
+    // (sealed_stream::host).
+    // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (4 Dec 2026) every RAM host: the Role named in RIBBIT_CHANNEL_ROLE by
+    // whoever started it (fdf-app names the Role it serves). A program that links role_channel.cpp is then under it.
+    virtual std::string channel_role() const { const char* e = std::getenv("RIBBIT_CHANNEL_ROLE"); std::string r = e ? e : ""; for (auto& ch : r) ch = char(std::tolower(static_cast<unsigned char>(ch))); return r; }
 
     // ---- the platform -------------------------------------------------------------------------------------------
     // Parses --listen HOST:PORT, --version and --help; serves until SIGTERM or SIGINT. A vendor's main() calls this.

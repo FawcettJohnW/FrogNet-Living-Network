@@ -1,0 +1,24 @@
+topo_asym_chain_wg_star            RESULT PASS  pass 124 fail 0  pairs 84  mean of pair medians 22.3 ms  148s
+topo_asym_lan2_wg_lan3             RESULT PASS  pass 74 fail 0  pairs 40  mean of pair medians 23.9 ms  81s
+topo_asym_ring_wg_lan              RESULT PASS  pass 124 fail 0  pairs 84  mean of pair medians 22.5 ms  149s
+topo_asym_three_sites              RESULT PASS  pass 155 fail 0  pairs 112  mean of pair medians 21.7 ms  189s
+topo_chain_3                       RESULT PASS  pass 40 fail 0  pairs 12  mean of pair medians 23.3 ms  34s
+topo_chain_5                       RESULT PASS  pass 74 fail 0  pairs 40  mean of pair medians 22.4 ms  79s
+topo_dual_wg_transit_bridge        RESULT PASS  pass 213 fail 0  pairs 164  mean of pair medians 22.0 ms  276s
+topo_lan_only_chain                RESULT PASS  pass 40 fail 0  pairs 12  mean of pair medians 23.6 ms  33s
+topo_mixed                         RESULT PASS  pass 40 fail 0  pairs 12  mean of pair medians 24.7 ms  35s
+topo_mixed_iface_no_router         RESULT PASS  pass 40 fail 0  pairs 12  mean of pair medians 23.0 ms  33s
+topo_multilan_shared_wg_transit    RESULT FAIL (no result:    ~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+TypeError: not all arguments converted during string formatting)  pass 145 fail 1  pairs 110  mean of pair medians 22.6 ms  241s
+      [FAIL] (c) D_gw -> A_gw: frames of 1,000 to 3,000,000 characters each way, contents recomputed and hashed at the far end [1000: reply exact 71 ms, request exact 10 ms; 100000: reply exact 27 ms, request exact 16 ms; 300000: reply exact 56 ms, request exact 40 ms; 1000000: reply exact 229 ms, request exact 159 ms; 3000000: reply exact 605 ms, request WRONG (500 dispatch failed: InterfaceError: 2013
+topo_pair                          RESULT PASS  pass 25 fail 0  pairs 4  mean of pair medians 22.2 ms  18s
+topo_pond_full_mesh                RESULT PASS  pass 40 fail 0  pairs 12  mean of pair medians 21.2 ms  32s
+topo_pond_hub_spoke                RESULT PASS  pass 40 fail 0  pairs 12  mean of pair medians 22.3 ms  33s
+topo_pond_with_workers             RESULT PASS  pass 40 fail 0  pairs 12  mean of pair medians 22.1 ms  32s
+topo_ring_4                        RESULT PASS  pass 55 fail 0  pairs 24  mean of pair medians 22.3 ms  55s
+topo_snowflake                     RESULT PASS  pass 106 fail 0  pairs 66  mean of pair medians 24.1 ms  139s
+topo_solo_wlan0_ap                 RESULT PASS  pass 5 fail 0  pairs 0  mean of pair medians -1.0 ms  4s
+topo_star                          RESULT PASS  pass 74 fail 0  pairs 40  mean of pair medians 24.7 ms  86s
+topo_two_aps_ham_radio             RESULT PASS  pass 25 fail 0  pairs 4  mean of pair medians 25.2 ms  19s
+TOPOLOGIES 19 of 20 PASS on chorus, links none (1718s)
+RESULT FAIL

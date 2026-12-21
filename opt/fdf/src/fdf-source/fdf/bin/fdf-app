@@ -41,10 +41,15 @@ Where things are [APP_SERVICES_V1]:
 
   fdf-app config APP RAM[,RAM...] [--partition relocate|fail] [--login] [--category NAME]... [--role NAME[:default][@CATEGORY]]...
                  [--user USER:PASSWORD=ROLE[+lead]]... [--join TEAMS_PASSWORD] [--serve RAM[,RAM]] [--select RAM=KEY[,-KEY]...]... [--need RAM=KEY[,KEY]...]...
-                 [--admin USER:PASSWORD]
+                 [--host RAM=PROGRAM]... [--admin USER:PASSWORD]
         the app's first installation by its Admin: this machine's copy (FDF_APPS/<app>.json, the admin key kept there
         only) and the app's one configuration tuple, signed, written into databasehost-control (a port picked for every
         RAM). --serve: the RAMs this machine offers (default all); --select/--need: the app's selection (fdf_select.py).
+        --host RAM=PROGRAM [THE_APPS_OWN_RAM_HOST_V1] (John, 2026-11-25: who may write a cell "is an app problem and the
+        ram host for the app should enforce it"; "every ram server is derived from the system, but they are not bound
+        by it"): that RAM is served by the app's own RAM host, FDF_BIN/PROGRAM (the platform's host with the app's
+        rules), in place of fdf-ram. It is part of the app's one configuration ("hosts"). A machine elected to serve
+        the RAM that does not have the program serves nothing and says so; it is not served by fdf-ram instead.
   fdf-app rename OLD NEW --admin USER:PASSWORD
         [APP_RENAMED_V1] (RangerTrak -> OpenEOC, John 2026-11-08) the app installed here as OLD is the app NEW: this
         machine's copy carried over (its RAMs, ports, roles, categories, users' and the teams-join verifiers, what it
@@ -55,23 +60,53 @@ Where things are [APP_SERVICES_V1]:
         [APP_INSTALL_V1] the one command on a machine's console: the app's one configuration tuple, read from
         databasehost-control, shown and adopted as it is (changes are the admin app's); none there: the first install
         (the arguments, or the questions). None named at all (no databasehost_control.frognet): nothing installed.
+        [A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1] (John, 30 Nov 2026) A Role that says what it is
+        (FDF_ROLES/<role>/role.json, lib/python/fdf_role.py) is installed with this one command on every machine and
+        no arguments but --admin: its API is placed in /var/www/html, its handler modules and programs placed, its own
+        install step run (once for each build of the Role), and then it is installed as above. Its first install on a
+        network asks for the admin's name and password and nothing else: its RAMs, their RAM hosts and every default
+        are the Role's own. A machine whose apps still share the one service from before r56 is asked, then separated.
+  fdf-app status APP
+        this machine's builds, APP's service, where each of its RAMs is served and what each RAM host says (its stats)
+  fdf-app pack DIR ARCH [--out DIR]
+        the tarball of the Role whose files are in DIR (its role.json), for aarch64 or x86_64, as paths from /
+  fdf-app place APP RAM MACHINE|- --admin USER:PASSWORD
+        [A_COMMAND_NAMES_THE_RAM_HOST_V1] the Admin app's Change RAM host, from a console: MACHINE (its name, its .1
+        address or its guid) serves APP's RAM from now on; "-" gives the RAM back to the calculation. A machine that
+        does not offer the RAM is not named, and the ones that do are listed.
   fdf-app where APP RAM
         host:port of APP's AppRam RAM now: its AppHost (/etc/hosts) and its port (the configuration tuple), or nothing
-  fdf-app serve
-        on each installed machine: hold this machine's capability tuple for every AppRam it offers in the SystemRam;
+  fdf-app serve APP
+        [EACH_APP_ITS_OWN_SERVICE_V1] (John, 2026-11-25: "Separate them. They should never have been the same.") APP's
+        own service on this machine, fdf-app@APP.service, and nothing of any other app's: it reads APP's configuration
+        only, announces and withdraws APP's tuples only, serves APP's AppRams only, and is restarted without any
+        other app's RAM being touched. `fdf-app config` and `fdf-app install` write the unit (fdf-app@.service) when
+        it is not there, and enable and restart APP's.
+        Until r56 one fdf-app.service served every app on the machine: restarting it for one app replaced every
+        app's RAM there, and it withdrew any capability tuple of this machine that it did not itself offer, so a
+        second service could not stand beside it.
+        For APP: hold this machine's capability tuple for every AppRam it offers in the SystemRam;
         hold a read on the configuration tuples and adopt a newer one (its mac checked against the admin key), answering
         in (fdf-app, applied); serve each AppRam whose AppHost /etc/hosts names this machine, on its port.
+        [SERVING_SAID_V1] It says what it serves in the SystemRam, (fdf-app, serving, <app>.<ram>.<guid>) = {at: host:port, pid}:
+        a program on another machine that finds nothing listening at the AppHost's address holds a read on that.
+  fdf-app serve
+        the unit from before r56 (fdf-app.service) starting on this build: it separates the apps installed here --
+        each gets its own fdf-app@APP.service, enabled and started -- disables itself and ends. It serves nothing.
+        This happens once on a machine, the first time the old unit starts after the update; the RAMs this machine
+        was serving are served again by their own services, with empty memories that their programs write into again.
 
 Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.php's address, for a test), FDF_FACTS, FDF_APPS (/opt/fdf/apps), FDF_VAR (/opt/fdf/var), FDF_BIN (/opt/fdf/bin).
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-11-09-r53"   # [ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1]
+BUILD_TAG = "fdf-app-2026-12-14-r80"   # [A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
 import fdf_select  # noqa: E402  [APP_SELECTION_V1]
 import fdf_watch  # noqa: E402  [EVENTS_NOT_TIMERS_V1]
+import fdf_role  # noqa: E402  [A_ROLE_SAYS_WHAT_IT_IS_V1]
 
 VAR = os.environ.get("FDF_VAR", "/opt/fdf/var")
 APPS = os.environ.get("FDF_APPS", "/opt/fdf/apps")
@@ -86,12 +121,133 @@ def log(m):
     print("[fdf-app] " + m, flush=True)
 
 
+def record(what, **said):
+    """[WHY_A_RAM_MOVED_IS_SAID_V1] (John, 4 Dec 2026: "You should be able to recreate any scenario from the log files and it
+    doesn't look like it." A Role's RAM had moved three times in three minutes and nothing said why.) One line of
+    JSON after [FDF-RECORD] for each thing this service is told or does: when by this machine's clock, what, and
+    what it stood on."""
+    print("[FDF-RECORD] " + json.dumps(dict({"t": round(time.time(), 3), "what": what, "build": BUILD_TAG}, **said), sort_keys=True, default=str), flush=True)
+
+
+def names_in_hosts(text):
+    """{name: address} for every name the hosts file gives"""
+    out = {}
+    for line in text.splitlines():
+        p = line.split("#", 1)[0].split()
+        for n in p[1:]:
+            out.setdefault(n, p[0])
+    return out
+
+
+CHANNEL_SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
+
+
+def channel_secret_here(app, key=None):
+    """[A_ROLES_SECRET_IS_A_PHRASE_V1] (John Fawcett, 6 Dec 2026: "The role's secret needs to be something a human can
+    remember"; of anything computed from it kept where every machine reads it: "Why are you putting it in open
+    memory?") Whether this machine holds a secret for the Role, in words, with no byte of it. Nothing is made here.
+    From 4 to 6 Dec the secret was made on each machine from the admin key ([A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_
+    MACHINES_ALREADY_HOLD_V1]): the Role's secret then stood or fell with the admin's password, whose check value is
+    in the ControlRam. It is now the Role's own phrase: typed on the machine (fdf-app install ROLE --secret-phrase,
+    or core/channel_admin.py phrase ROLE) or taken from another machine's FrogNet secret line or QR code
+    (channel_admin.py take). A secret a machine already holds, however it was made, is kept."""
+    role = app.lower()
+    if os.path.exists(os.path.join(CHANNEL_SECRETS, role)):
+        return "it holds a secret for %s" % role
+    return ("it holds NO secret for %s, so it can carry none of the Role's sealed traffic: on this machine, type the Role's phrase "
+            "(%s phrase %s) or take it from another machine's FrogNet secret line (%s take)" % (role, " ".join(CHANNEL_ADMIN), role, " ".join(CHANNEL_ADMIN)))
+
+
+def take_phrase(app, phrase):
+    """the Role's secret on this machine from its phrase, by the core's own command; (ok, what it said). The phrase goes
+    to the command on its standard input: it is in no argument, no file and no log."""
+    try:
+        r = subprocess.run(CHANNEL_ADMIN + ["phrase", app.lower()], input=phrase + "\n", capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, "%s could not be run (%s)" % (" ".join(CHANNEL_ADMIN), e)
+    said = [l for l in (r.stdout or "").strip().splitlines() if not l.startswith("[")]
+    return r.returncode == 0, (said or [(r.stderr or "").strip()[-200:]])[-1]
+
+
+def under_channel(prog_path):
+    """[EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] whether this RAM host program puts its connections under its
+    Role's frame: it says so itself, by carrying the platform's Role channel (ribbit/cpp role_channel.cpp), whose
+    build tag is in the binary. A host program built without it is started as before, and this log says so."""
+    try:
+        with open(prog_path, "rb") as f:
+            return b"role-channel-v" in f.read()
+    except OSError:
+        return False
+
+
+def channel_made_so(role, want, last_key, seq=0):
+    """[THE_ADMIN_APP_SETS_THE_CHANNEL_V1] (John, 4 Dec 2026: "The UIs need to have the ability to change protocols and
+    ciphers, and to switch keys, added to them.") The Role's Admin app set its channel in the Role's configuration:
+    WANT is {protocol, sealed, cipher, new_key}. This makes it so with the core's own command (core/channel_admin.py:
+    one write of the Role's setting in the Role's own memory, by a node that holds the Role's secret), one change at a
+    time: the protocol, then the sealing and its cipher, then a new key when new_key is not LAST_KEY (the number
+    this machine last made a key for). A protocol and an encryption are never changed in one write.
+    Returns (it is so, [what was done or why not]). What is said carries no number, key or check."""
+    said = []
+
+    def run(*args):
+        try:
+            r = subprocess.run(CHANNEL_ADMIN + list(args), capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return 1, "%s could not be run: %s" % (" ".join(CHANNEL_ADMIN), e)
+        lines = [l for l in (r.stdout or "").splitlines() if l.strip() and not l.startswith("[CHANNEL-ADMIN] channel-admin")]
+        return r.returncode, "\n".join(lines) or (r.stderr or "").strip()[-300:]
+
+    rc, text = run("state", role)
+    now = None
+    for l in text.splitlines():
+        if l.startswith("{"):
+            try:
+                now = json.loads(l).get("state")
+            except ValueError:
+                pass
+    if now is None:
+        return False, ["the Role's channel could not be read on this machine: %s" % (text.strip().splitlines() or ["nothing was said"])[-1][:240]]
+    steps = []
+    if want["protocol"] != now["protocol"]:
+        steps.append(("the protocol to %s" % want["protocol"], ["--protocol", want["protocol"]]))
+    if want["sealed"] and not now["sealed"]:
+        steps.append(("sealed with %s" % (want["cipher"] or "aes-256-gcm"), ["--seal"] + (["--algorithm", want["cipher"]] if want["cipher"] else [])))
+    elif want["sealed"] and want["cipher"] and want["cipher"] != now["cipher"]:
+        steps.append(("the cipher to %s" % want["cipher"], ["--algorithm", want["cipher"]]))
+    elif not want["sealed"] and now["sealed"]:
+        steps.append(("unsealed", ["--unseal"]))
+    elif want["sealed"] and want["new_key"] != last_key:
+        steps.append(("a new key", ["--new-key"]))
+    for what, args in steps:
+        rc, text = run("set", role, *args)
+        record("channel", role=role, change=what, ok=rc == 0, seq=seq)
+        if rc != 0:
+            # what the command said, without the setting's own text (its number and check stay where they are)
+            why = next((l for l in text.splitlines() if not l.lstrip().startswith(role + ": {")), text)[:300]
+            said.append("%s: NOT done: %s" % (what, why))
+            return False, said
+        said.append("%s: done" % what)
+    return True, said
+
+
 def ctl_ram():
     return fdfram.control_ram()          # [ROLES_ON_API_V1] the ControlRam: its api.php, port 80
 
 
 def sys_ram():
     return fdfram.system_ram()           # [ROLES_ON_API_V1] the SystemRam: its api.php, port 80
+
+
+def _hosts_written():
+    """[A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1] block until /etc/hosts' directory is next written, then close the watch.
+    Each of these waits used to leave its inotify instance open; a machine whose held reads on the SystemRam or
+    databasehost-control ended often ran root out of them (fs.inotify.max_user_instances, 128)."""
+    w = fdf_watch.Inotify(os.path.dirname(HOSTS) or ".")
+    try:
+        w.read()
+    finally:
+        w.close()
 
 
 def _quiet(f):
@@ -236,6 +392,266 @@ def pick_port(used):
             return p
 
 
+ONLY = None       # [EACH_APP_ITS_OWN_SERVICE_V1] the one app `fdf-app serve APP` is the service of
+
+
+def served():
+    """{app: this machine's copy of its configuration} for the one app this service is"""
+    c = installed().get(ONLY)
+    return {ONLY: c} if c else {}
+
+
+def of_this_service(instance, me):
+    """is the tuple <app>.<ram>.<guid> this service's own: its app, this machine"""
+    return instance.endswith("." + me) and instance.split(".", 1)[0] == ONLY
+
+
+UNIT = "/etc/systemd/system/fdf-app@.service"
+UNIT_TEXT = """# [EACH_APP_ITS_OWN_SERVICE_V1] one app installed on this machine (/opt/fdf/apps/%i.json), and only that app:
+# adopts its one configuration tuple, announces this machine's capability tuples for it in the SystemRam
+# [CAPABILITY_ANNOUNCED_V1], serves its AppRams when /etc/hosts names this machine for them. Each app has its own
+# instance of this unit (fdf-app@APP.service): one is restarted, stopped or updated without another being touched.
+# Written by fdf-app (config, install) when it is not there. This text is fdf-app's (UNIT_TEXT).
+[Unit]
+Description=FD&F app %i: announce this machine's capability for it, serve its AppRams when it is their AppHost
+After=network-online.target fdf-client.service
+
+[Service]
+Environment=FDF_FACTS=/opt/fdf/var/facts.json
+ExecStart=/usr/bin/python3 /opt/fdf/bin/fdf-app serve %i
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+# [THE_DOOR_ASKS_A_ROOT_HELPER_V1] (John, 5 Dec 2026, asked how the web door reaches a sealed RAM: "Root helper".)
+# The door (www/dc/ram.php, www-data) reaches an app's RAM by running the `ram` tool. A sealed RAM needs the Role's
+# secret, which only root reads. So the door asks this helper, over a socket only root and www-data can open, to run
+# `ram` for it. The helper names the Role of each RAM in the request that is an app's RAM this machine holds the
+# secret for, runs /opt/fdf/bin/ram with the door's arguments and nothing else, and hands back what it printed.
+# www-data never reads a secret. One helper on a machine, for every Role on it: the door's one watch spans Roles.
+DOOR_SOCKET = os.environ.get("FDF_DOOR_SOCKET", "/run/fdf/door-ram.sock")
+DOOR_UNIT = "/etc/systemd/system/fdf-door-ram.service"
+DOOR_UNIT_TEXT = """# [THE_DOOR_ASKS_A_ROOT_HELPER_V1] runs /opt/fdf/bin/ram for the web door (www-data), under each Role's channel:
+# www-data never reads a Role's secret. Written by fdf-app (config, install) when it is not there (DOOR_UNIT_TEXT).
+[Unit]
+Description=FD&F: the web door's helper for RAMs under a Role's channel
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/fdf/bin/fdf-app door-helper
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def door_unit_written():
+    """fdf-door-ram.service is there, is this build's text, and runs (written, enabled and started when it is not)"""
+    if os.environ.get("FDF_VAR"):                       # a test's machine: its rig starts the helper itself
+        return
+    try:
+        if open(DOOR_UNIT).read() == DOOR_UNIT_TEXT:
+            return
+    except OSError:
+        pass
+    try:
+        with open(DOOR_UNIT + ".tmp", "w") as f:
+            f.write(DOOR_UNIT_TEXT)
+        os.replace(DOOR_UNIT + ".tmp", DOOR_UNIT)
+    except OSError as e:
+        print("fdf-app: %s could NOT be written (%s): the web door cannot reach a RAM under a Role's channel on this machine" % (DOOR_UNIT, e)); return
+    systemctl("daemon-reload"); systemctl("enable", "--now", "fdf-door-ram.service"); systemctl("restart", "fdf-door-ram.service")
+    print("fdf-app: %s written and started (the web door's helper for RAMs under a Role's channel)" % DOOR_UNIT)
+
+
+def _verified(v, pw):
+    try:
+        return (isinstance(v, dict) and isinstance(pw, str)
+                and hmac.compare_digest(str(v.get("hash") or ""), hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(str(v.get("salt") or "")), int(v.get("n") or 1)).hex()))
+    except ValueError:
+        return False
+
+
+def door_channel(q):
+    """[A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] (John, 5 Dec 2026: "there is a secret, and ... the secret is deployed
+    by QR code, or entered manually"; "Look at the OpenEOC credential propogation to understand how that should work".)
+    A device's app opens its own sessions to its Role's RAM, and every such session is under the Role's channel, so
+    the device needs the Role's secret. It gets it where it gets its role: at the door, with the same check the
+    door's login makes (the app's configuration in the ControlRam: a user by its password, a lead the Command Center
+    added by its own, a joined team's lead by the teams password; a view that needs no user, unless the app requires
+    login). The door is www-data and never reads a secret, so the check and the hand-over are here, in root's helper:
+    the device sends a P-256 key it made for this one connect, the secret is sealed to it (enrollseal: the
+    enrolment's seal), and the door passes on bytes it cannot open. The device keeps the secret in memory only.
+    q: {"app", "user", "password", "key"}. The answer: {"ok": true, "channel": the seal} or {"ok": false, "why"}."""
+    import re
+    app, user, pw, key = (str(q.get(k) or "") for k in ("app", "user", "password", "key"))
+    if not re.match(r"^[A-Za-z0-9_-]{1,40}$", app):
+        return {"ok": False, "why": "app needed"}
+    # [A_ROLES_PORT_RIDES_THE_WIRE_V1] (John, 6 Dec 2026: "Devices attached to the network serving a role do not need
+    # special credentials to access the role.") A device's app connects to the Role's RAM manager plainly; the node it
+    # is attached to is its gateway, traps the connection and carries it on the wire under the Role's key. No secret
+    # is handed to a device here. (5 to 6 Dec this sealed the Role's secret to the device's key and handed it over,
+    # so the device could seal a socket of its own to the manager.) A device whose gateway does not serve the Role
+    # is given the secret by QR code or by hand, not by a door.
+    return {"ok": True, "channel": None}
+    role = app.lower()
+    rm = ctl_ram()
+    bag = newest_config(rm, app)
+    cfg = parse_text((bag or {}).get("config")) if bag else None
+    if not isinstance(cfg, dict):
+        return {"ok": False, "why": "no configuration of %s in the ControlRam yet: its first install writes it" % app}
+    users = cfg.get("users") or {}
+
+    def newest(variable):                       # (fdf-app, VARIABLE, <app>.<name>): the newest of each name stands
+        o = {}
+        for c in reversed(rm.read(SVC, variable)):          # oldest first, as the door reads them
+            i, b = str(c.get("instance") or ""), c.get("bag")
+            if not isinstance(b, dict) or not b or not i.startswith(app + "."): continue
+            if b.get("removed"): o.pop(i[len(app) + 1:], None)
+            else: o[i[len(app) + 1:]] = b
+        return o
+    if user:
+        ok = False
+        if user in users:
+            ok = _verified((users[user] or {}).get("verifier"), pw)
+        else:
+            ld = newest("lead").get(user)
+            if isinstance(ld, dict): ok = _verified(ld.get("verifier"), pw)
+            elif user in newest("child"): ok = _verified(cfg.get("join"), pw)
+        if not ok:
+            log("door helper: %s's channel was NOT given to user %r: that user and password are not this app's" % (role, user))
+            return {"ok": False, "why": "that user and password are not this app's"}
+    elif cfg.get("login"):
+        return {"ok": False, "why": "this app requires login"}
+    import base64, roleframe, enrollseal
+    try:
+        from core import channel_frame as F
+        secret, step = F.read_secret(role, CHANNEL_SECRETS)[:2]
+    except Exception as e:
+        # this machine holds no secret for the Role (the app was installed with no admin): fdf-app starts the app's
+        # RAM host with no Role named by the same test (start), so the device's sessions name none either
+        log("door helper: this machine holds no secret for %s (%s): the device is told the Role has none here" % (role, type(e).__name__))
+        return {"ok": True, "channel": None}
+    try:
+        seal = enrollseal.seal_to(key, app, {"role": role, "step": int(step),
+                                             "secret": base64.urlsafe_b64encode(secret).rstrip(b"=").decode()})
+    except ValueError as e:
+        return {"ok": False, "why": "key: %s (a P-256 key the device made for this connect)" % e}
+    log("door helper: %s's channel given to %s, sealed to the key the device made (%s)"
+        % (role, ("user " + user) if user else "a device with no user (the app does not require login)", hashlib.sha256(key.encode()).hexdigest()[:8]))
+    return {"ok": True, "channel": seal}
+
+
+def door_helper():
+    """the helper's service: one request a connection. A request is one line of JSON,
+        {"rams": [[app, "host:port"], ...], "ram": "host:port" or "", "args": [the ram tool's arguments]}
+    and the answer is one line of JSON, {"rc": n, "out": n bytes, "err": n bytes}, then those bytes."""
+    import grp, re, socket as so
+    os.makedirs(os.path.dirname(DOOR_SOCKET), exist_ok=True)
+    try: os.unlink(DOOR_SOCKET)
+    except OSError: pass
+    ls = so.socket(so.AF_UNIX, so.SOCK_STREAM)
+    ls.bind(DOOR_SOCKET)
+    try:
+        os.chown(DOOR_SOCKET, 0, grp.getgrnam(os.environ.get("FDF_DOOR_GROUP", "www-data")).gr_gid); os.chmod(DOOR_SOCKET, 0o660)
+    except (KeyError, OSError) as e:
+        os.chmod(DOOR_SOCKET, 0o600)
+        log("door helper: the socket is root's alone (%s): the web door cannot open it" % e)
+    ls.listen(64)
+    log("door helper %s: at %s; runs %s for the web door, each app's RAM under its Role's channel where this machine holds the Role's secret" % (BUILD_TAG, DOOR_SOCKET, os.path.join(BIN, "ram")))
+    addr = re.compile(r"^[0-9.]+:[0-9]+$"); name = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$")
+
+    def one(c):
+        proc = None
+        try:
+            buf = b""
+            while b"\n" not in buf and len(buf) < (1 << 20):
+                d = c.recv(65536)
+                if not d: return
+                buf += d
+            q = json.loads(buf.split(b"\n", 1)[0])
+            if isinstance(q.get("channel"), dict):      # a device's Role secret, sealed to the device's key
+                try: a = door_channel(q["channel"])
+                except (fdfram.RamError, OSError, RuntimeError) as e: a = {"ok": False, "why": "the helper could not check: %s" % e}
+                c.sendall(json.dumps(a).encode() + b"\n"); return
+            args = [str(x) for x in q.get("args") or []]
+            rams = [(str(a), str(w)) for a, w in (q.get("rams") or [])]
+            if not args or any(not name.match(a) or not addr.match(w) for a, w in rams) or (q.get("ram") and not addr.match(q["ram"])):
+                c.sendall(json.dumps({"rc": 2, "out": 0, "err": 0, "why": "not a request this helper runs"}).encode() + b"\n"); return
+            env = dict(os.environ)
+            roles = ["%s=%s" % (w, a.lower()) for a, w in rams if os.path.exists(os.path.join(CHANNEL_SECRETS, a.lower()))]
+            if roles: env["RIBBIT_CHANNEL_ROLES"] = ",".join(roles)
+            if q.get("ram"): env["RINA_RAM"] = q["ram"]
+            proc = subprocess.Popen([os.path.join(BIN, "ram")] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+            gone = threading.Event()
+
+            def watch_the_door():                       # the door went away (its page closed): the tool is ended
+                try:
+                    while c.recv(1): pass
+                except OSError: pass
+                if not gone.is_set() and proc.poll() is None: proc.kill()
+            threading.Thread(target=watch_the_door, daemon=True).start()
+            out, err = proc.communicate()
+            gone.set()
+            c.sendall(json.dumps({"rc": proc.returncode, "out": len(out), "err": len(err)}).encode() + b"\n" + out + err)
+        except (OSError, ValueError) as e:
+            log("door helper: a request ended (%s)" % e)
+        finally:
+            if proc is not None and proc.poll() is None: proc.kill()
+            try: c.close()
+            except OSError: pass
+
+    while True:
+        c, _ = ls.accept()
+        threading.Thread(target=one, args=(c,), daemon=True).start()
+
+
+def systemctl(*a):
+    return subprocess.run(["systemctl"] + list(a), capture_output=True, text=True)
+
+
+def unit_written():
+    """fdf-app@.service is there and is this build's text (written, and systemd told, when it is not)"""
+    door_unit_written()
+    try:
+        if open(UNIT).read() == UNIT_TEXT:
+            return
+    except OSError:
+        pass
+    with open(UNIT + ".tmp", "w") as f:
+        f.write(UNIT_TEXT)
+    os.replace(UNIT + ".tmp", UNIT)
+    systemctl("daemon-reload")
+    print("fdf-app: %s written (each app its own service)" % UNIT)
+
+
+def separate():
+    """[EACH_APP_ITS_OWN_SERVICE_V1] the unit from before r56 has started on this build: every app installed here gets its
+    own service; that unit is disabled and stopped (which ends this process)."""
+    apps = sorted(installed())
+    log("build %s started by the unit from before r56 (fdf-app.service), which served every app at once. Separating: %s"
+        % (BUILD_TAG, ", ".join("fdf-app@%s.service" % a for a in apps) or "no app is installed here"))
+    unit_written()
+    for a in apps:
+        r = systemctl("enable", "--now", "fdf-app@%s.service" % a)
+        log("fdf-app@%s.service %s" % (a, "enabled and started" if r.returncode == 0 else "NOT started (systemctl %d: %s)" % (r.returncode, r.stderr.strip()[:200])))
+    log("fdf-app.service disabled, its unit removed, and stopped: it serves nothing from here on")
+    systemctl("disable", "fdf-app.service")
+    try:
+        os.remove("/etc/systemd/system/fdf-app.service")
+    except OSError:
+        pass
+    systemctl("daemon-reload")
+    systemctl("--no-block", "stop", "fdf-app.service")
+    return 0
+
+
 def installed():
     """{app: this machine's copy of its configuration} for every app installed here"""
     out = {}
@@ -249,6 +665,35 @@ def installed():
     return out
 
 
+def families_of(app, r, cfg):
+    """[WHEN_NO_READER_V1] (John, 2 Dec 2026: "It kind of makes sense for the Role to, as part of its definition, identify the
+    tuple families it sets, and those can be designated by the admin as 'Hold for first available', 'Drop if none
+    available', and 'Error if none available'.") The file the Role's RAM host reads its families from (RIBBIT_FAMILIES):
+    a line for each family the Role's definition names -- service, variable, the policy its Admin chose for it (the
+    configuration's own setting "families": {"SERVICE.VARIABLE": policy}) or the definition's, and what the family is.
+    Returns (the file, True when what it says changed)."""
+    path = os.path.join(VAR, "app-%s-%s.families" % (app, r))
+    try:
+        role = fdf_role.Role.found(app)
+        fams = role.families if role else []
+    except (fdf_role.RoleError, OSError, ValueError) as e:
+        log("%s: its families are not read from its definition (%s): no action on any family" % (app, e)); fams = []
+    chosen = ((cfg or {}).get("role") or {}).get("families")
+    chosen = chosen if isinstance(chosen, dict) else {}
+    text = "".join("%s\t%s\t%s\t%s\n" % (f["service"], f["variable"], chosen.get("%s.%s" % (f["service"], f["variable"])) if chosen.get("%s.%s" % (f["service"], f["variable"])) in ("none", "hold", "drop", "error")
+                                         else f["when_no_reader"], f["sets"]) for f in fams)
+    try:
+        with open(path) as f:
+            was = f.read()
+    except OSError:
+        was = None
+    if text != was:
+        with open(path + ".new", "w") as f:
+            f.write(text)
+        os.replace(path + ".new", path)
+    return path, text != was
+
+
 def save_installed(app, cfg):
     """this machine's own copy of APP's configuration, FDF_APPS/<app>.json (0600: it holds the admin key); the copy the
     merge writes again into a new databasehost-control (its "signed" tuple, its "places_signed")"""
@@ -258,10 +703,21 @@ def save_installed(app, cfg):
         json.dump(cfg, f)
     os.chmod(p + ".tmp", 0o600)
     os.replace(p + ".tmp", p)
+    # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1] a machine that holds the Role's admin key holds the
+    # Role's channel secret from that moment: its programs' sessions to the Role's RAM are under the Role's channel.
+    key = (cfg.get("admin") or {}).get("key")
+    if key and not os.path.exists(os.path.join(CHANNEL_SECRETS, app.lower())):
+        try:
+            log("%s: its channel's secret on this machine: %s" % (app, channel_secret_here(app, bytes.fromhex(key))))
+        except (OSError, ValueError) as e:
+            log("%s: whether this machine holds its secret could not be read (%s)" % (app, e))
 
 
 # ---------------------------------------------------------------- the one configuration tuple
 TEXT_KEYS = ("rams", "ports", "partition", "login", "roles", "categories", "users", "join", "select")
+ROLE_STREAM = os.path.join(os.environ.get("FROGNET_CORE") or "/opt/frognet_semantic/core", "role_stream.py")   # [A_ROLES_PORT_RIDES_THE_WIRE_V1]
+CHANNEL_ADMIN = [os.environ.get("FROGNET_PYTHON") or "/opt/frognet_semantic/venv/bin/python3",
+                 os.path.join(os.environ.get("FROGNET_CORE") or "/opt/frognet_semantic/core", "channel_admin.py")]
 
 
 def parse_text(text):
@@ -274,7 +730,7 @@ def parse_text(text):
 
 def sign(app, c, seq):
     """the app's one configuration tuple, as its Admin writes it: the text, its seq, the HMAC under the admin key"""
-    text = json.dumps({k: c.get(k) for k in TEXT_KEYS}, sort_keys=True)
+    text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ()) + (("role",) if c.get("role") else ()) + (("placed",) if c.get("placed") else ()) + (("channel",) if c.get("channel") else ())}, sort_keys=True)   # [A_ROLE_SAYS_WHAT_IT_IS_V1] "role": the Role's own settings   # an app with none: its text as before
     a = c.get("admin") or {}
     key = bytes.fromhex(a.get("key") or "")
     mac = hmac.new(key, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest() if key else ""
@@ -304,8 +760,10 @@ def checked(app, bag, mine):
         ports = n.get("ports") or {}
         for r in rams:
             p = ports.get(r)
-            if not isinstance(p, int) or not PORT_LO <= p <= PORT_HI:
-                raise ValueError("RAM %s has no port (%s..%s) in the configuration" % (r, PORT_LO, PORT_HI))
+            # [A_ROLE_NAMES_ITS_PORTS_V1] a picked port is PORT_LO..PORT_HI; a port a Role names itself (the Communicator's
+            # 8800) may be any port a program that is not root's can listen on
+            if not isinstance(p, int) or not 1024 <= p <= PORT_HI:
+                raise ValueError("RAM %s has no port (1024..%s) in the configuration" % (r, PORT_HI))
         if len({ports[r] for r in rams}) != len(rams):
             raise ValueError("two RAMs have one port")
         roles, cats = categorize(n.get("roles"), n.get("categories"))
@@ -319,10 +777,43 @@ def checked(app, bag, mine):
         if part not in ("relocate", "fail"):
             raise ValueError("partition relocate or fail")
         sel = fdf_select.check(n.get("select") or {})
+        hosts = hosts_ok(n.get("hosts") or {}, rams)
+        own = n.get("role") or {}                     # [A_ROLE_SAYS_WHAT_IT_IS_V1] the Role's own settings: read only by the Role
+        if not isinstance(own, dict):
+            raise ValueError("role is the Role's own settings: NAME: VALUE")
+        placed = n.get("placed") or {}                # [THE_ADMIN_CHANGES_THE_RAM_HOST_V1] {RAM: the machine's guid}
+        if not isinstance(placed, dict) or not all(r in rams and isinstance(g, str) and g for r, g in placed.items()):
+            raise ValueError("placed is RAM: the guid of the machine its Admin named")
+        # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] the Role's channel as its Admin set it: the protocol its traffic is sent in,
+        # whether it is sealed and with which cipher, and a number its Admin changes to change the key.
+        ch = n.get("channel") or {}
+        if ch:
+            if not isinstance(ch, dict) or set(ch) - {"protocol", "sealed", "cipher", "new_key"}:
+                raise ValueError("channel is protocol, sealed, cipher and new_key")
+            if not isinstance(ch.get("protocol", "tcp"), str) or not ch.get("protocol", "tcp").isalnum():
+                raise ValueError("channel's protocol is a name")
+            if not isinstance(ch.get("cipher", ""), str) or not all(c.isalnum() or c == "-" for c in ch.get("cipher", "")):
+                raise ValueError("channel's cipher is a name")
+            if not isinstance(ch.get("new_key", 0), int):
+                raise ValueError("channel's new_key is a number")
+            ch = {"protocol": ch.get("protocol", "tcp"), "sealed": bool(ch.get("sealed")), "cipher": ch.get("cipher", ""), "new_key": int(ch.get("new_key", 0))}
     except (ValueError, TypeError, AttributeError) as e:
         return None, "not adopted: %s" % e
-    return {"rams": rams, "ports": {r: ports[r] for r in rams}, "partition": part, "login": bool(n.get("login")),
-            "roles": roles, "categories": cats, "users": users, "select": sel}, ""
+    return {**({"channel": ch} if ch else {}), "rams": rams, "ports": {r: ports[r] for r in rams}, "partition": part, "login": bool(n.get("login")),
+            "roles": roles, "categories": cats, "users": users, "select": sel, **({"hosts": hosts} if hosts else {}), **({"role": own} if own else {}), **({"placed": placed} if placed else {})}, ""
+
+
+def hosts_ok(hosts, rams):
+    """[THE_APPS_OWN_RAM_HOST_V1] {ram: program} as the configuration may say it: a RAM the app has, and a program name
+    (no path: it is found in FDF_BIN and nowhere else)"""
+    if not isinstance(hosts, dict):
+        raise ValueError("hosts is RAM: PROGRAM")
+    for r, prog in hosts.items():
+        if r not in rams:
+            raise ValueError("hosts names a RAM the app does not have: %s" % r)
+        if not isinstance(prog, str) or not prog or not all(ch.isalnum() or ch in "_-" for ch in prog):
+            raise ValueError("RAM %s's host is a program name: letters, digits, _ and -" % r)
+    return dict(hosts)
 
 
 def adopted(app, mine, cfg, bag):
@@ -358,6 +849,9 @@ class Server:
         self.me = self.f.get("guid")
         self.addr = os.environ.get("FDF_APP_LISTEN") or dot1(self.f)
         self.procs = {}                      # (app, ram) -> (Popen, port)
+        self.secret_said = set()
+        self.ports_said = {}                        # [A_ROLES_PORT_RIDES_THE_WIRE_V1] app -> the ports last defined and diverted
+        self.channel_lock, self.keys_asked = threading.Lock(), {}   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
         self.socks = {}                      # (app, ram) -> its listening socket, kept while served here
         self.events = queue.Queue()
         self.answered = {}                   # app -> the configuration seq this machine has answered
@@ -376,26 +870,51 @@ class Server:
         seq, the Admin's (its mac), adopted into this machine's copy; this machine's answer in the SystemRam"""
         rm, changed = ctl_ram(), False
         cells = {c.get("instance", ""): c["bag"] for c in rm.read(SVC, "config") if not c.get("gone") and isinstance(c.get("bag"), dict) and c["bag"]}
-        for a, mine in installed().items():
+        for a, mine in served().items():
             bag = cells.get(a)
             if bag:
                 seq = int(bag.get("seq") or 0)
-                if seq > int(mine.get("seq") or 0) and seq != self.answered.get(a):
+                # [A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1] (John's nodes, 2026-11-30: BABox had refused a configuration, was given
+                # the admin's password with `fdf-app install`, adopted it there -- and the Admin app went on showing its
+                # refusal, because the install's adoption was never said.) This service's first answer says what the
+                # machine holds now, the configuration it already has included.
+                if seq >= int(mine.get("seq") or 0) and seq != self.answered.get(a):
                     self.answered[a] = seq
                     cfg, why = checked(a, bag, mine)
-                    if cfg is not None:
+                    if cfg is not None and seq == int(mine.get("seq") or 0):
+                        pass                              # held already (adopted by the install): only said, below
+                    elif cfg is not None:
                         mine = adopted(a, mine, cfg, bag)
                         save_installed(a, mine)
                         changed = True
+                        # [WHEN_NO_READER_V1] its Admin may have chosen another policy for a family: a RAM host this machine
+                        # serves is told to read its families again (SIGHUP). Its memory stays as it is.
+                        for (pa, pr), (proc, _) in list(self.procs.items()):
+                            if pa == a and proc.poll() is None and families_of(a, pr, mine)[1]:
+                                proc.send_signal(signal.SIGHUP)
+                                log("%s's AppRam %s: its families' policies changed; its RAM host (pid %d) reads them again" % (a, pr, proc.pid))
                         log("%s: the Admin's configuration %d adopted (RAMs %s; ports %s; %d users)" % (a, seq, ",".join(cfg["rams"]),
                             ",".join("%s=%d" % kv for kv in sorted(cfg["ports"].items())), len(cfg["users"])))
                     else:
                         log("%s: the Admin's configuration %d %s" % (a, seq, why))
+                    answer = {"seq": seq, "ok": not why, "why": why, "guid": self.me, "member": self.f.get("name") or "", "at": int(time.time())}
                     try:
-                        sys_ram().write(SVC, "applied", "%s.%s" % (a, self.me), {"seq": seq, "ok": not why, "why": why, "guid": self.me,
-                                                                              "member": self.f.get("name") or "", "at": int(time.time())})
+                        sys_ram().write(SVC, "applied", "%s.%s" % (a, self.me), answer)
                     except fdfram.RamError as e:
                         log("%s: the answer to configuration %d not written in the SystemRam (%s)" % (a, seq, e))
+                    if cfg is not None and (cfg.get("channel") or {}).get("sealed"):
+                        # every machine that has the Role says whether it holds the Role's secret when the Role is sealed
+                        try:
+                            log("%s: its Admin sealed its channel in configuration %d: %s" % (a, seq, channel_secret_here(a, bytes.fromhex(((mine.get("admin") or {}).get("key")) or ""))))
+                        except (OSError, ValueError) as e:
+                            log("%s: whether this machine holds its secret could not be read (%s)" % (a, e))
+                    if cfg is not None and cfg.get("channel") and (a, "general") in self.procs:
+                        # the machine serving the Role's memory applies its channel: on a thread, this one goes on
+                        threading.Thread(target=self.apply_channel, args=(a, dict(cfg["channel"]), answer), daemon=True).start()
+                    elif cfg is not None and cfg.get("channel"):
+                        # a machine that does not serve the Role's memory keeps the number its Admin last asked a key
+                        # with: should it serve the memory later, it does not take that old asking for a new one
+                        self.keys_asked[a] = cfg["channel"]["new_key"]; self.keep_key(a, cfg["channel"]["new_key"])
             # [GROUP_PLACE_V1] a Team's own configuration tuple, its lead's: where its AppRam lives
             places, signed = dict(mine.get("places") or {}), dict(mine.get("places_signed") or {})
             for r in mine.get("rams") or []:
@@ -414,8 +933,49 @@ class Server:
                 changed = True
         return changed
 
+    def apply_channel(self, app, want, answer):
+        """the machine serving the Role's memory makes the Role's channel what its Admin app set (channel_made_so), and
+        puts what came of it in its own answer to the configuration, under "channel". No number, key or secret is
+        written there or in this log."""
+        with self.channel_lock:
+            ok, said = channel_made_so(app.lower(), want, self.keys_asked.get(app, self.kept_key(app)), seq=answer["seq"])
+            if ok:
+                self.keys_asked[app] = want["new_key"]; self.keep_key(app, want["new_key"])
+            log("%s: its channel as its Admin set it in configuration %d: %s" % (app, answer["seq"], "; ".join(said) or "it is so already"))
+            try:
+                sys_ram().write(SVC, "applied", "%s.%s" % (app, self.me), dict(answer, channel={"ok": ok, "why": "; ".join(said) or "it is so already", "at": int(time.time())}))
+            except fdfram.RamError as e:
+                log("%s: the channel's answer to configuration %d not written in the SystemRam (%s)" % (app, answer["seq"], e))
+
+    def kept_key(self, app):
+        """the Admin's new_key number this machine last made a key for (kept on this machine: a restart does not make a key)"""
+        try:
+            with open(os.path.join(VAR, "app-%s-channel.json" % app)) as f:
+                return int(json.load(f).get("new_key", 0))
+        except (OSError, ValueError):
+            return 0
+
+    def keep_key(self, app, n):
+        with open(os.path.join(VAR, "app-%s-channel.json" % app), "w") as f:
+            json.dump({"new_key": int(n)}, f)
+
+    # ---- which machines are up, said to the RAM hosts this machine runs
+    def reassert_capability(self):
+        """[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] (John, 3 Dec 2026: "Its system status should be out of date. Its
+        capability tuple or whatever the base heartbeat in the system ram is. That's how you tell if the other machine
+        is up and should be included as a candidate." and: "It needs to reassert the capability tuple once a minute.
+        That should be a REQ_SAME and RESP_SAME almost every time.") BABox had locked up: its programs had stopped and
+        its kernel still held its permanent socket, so its capability tuple stood, written once at start.
+        Every fdfram.CAPABILITY_S this machine writes its capability tuples again, as they are. The write is the same
+        request and gets the same answer; the SystemRam renews the tuple's written time, and no held read is woken
+        (what the tuple holds has not changed). A machine whose programs have stopped does not write, and every reader
+        sees that from the tuple's age (fdfram.machines_now). Nothing is asked of the machine."""
+        while True:
+            time.sleep(fdfram.CAPABILITY_S)
+            self.hold_capability(again=True)
+
     # ---- this machine's capability, announced
-    def hold_capability(self):
+    def hold_capability(self, again=False):
         """[CAPABILITY_ANNOUNCED_V1 - John 2026-11-07] (fdf-app, can, <app>.<ram>.<guid>) in the SystemRam for every AppRam
         this machine offers: this machine's own tuples, plain writes to the SystemRam's api.php. They are this machine's
         for as long as it is on the network: when it leaves, the SystemRam removes what it wrote ([WRITER_GONE_V1]: its
@@ -426,17 +986,35 @@ class Server:
         if not rm:
             return
         cap = {k: v for k, v in (self.f.get("capability") or {}).items() if isinstance(v, (int, float, str, bool))}
+        # [A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1] (John, 27 Nov 2026: "The communicator RAM host should be set to the same
+        # machine that the databasehost is. It is not first-come first-served.") A machine says in its own capability
+        # tuple that it is the SystemRam's (its hosts file names its own address as databasehost.frognet), so a Role's
+        # selection can need it ("select": {"*": {"need": ["systemram"]}}): the Role's RAM is then where the SystemRam
+        # is, and moves with it.
+        # (FDF_SYSTEMRAM_ADDR: a test rig whose SystemRam is on an address that is none of its machines' names one of them)
+        if (os.environ.get("FDF_SYSTEMRAM_ADDR") or host_of("databasehost.frognet")) == self.addr:
+            cap["systemram"] = 1
+        else:
+            cap.pop("systemram", None)
         want = {}
-        for a, c in installed().items():
+        for a, c in served().items():
             for r in c.get("rams") or []:
                 if c.get("serve") and r not in c["serve"]:
                     continue
                 want["%s.%s.%s" % (a, r, self.me)] = dict(cap, guid=self.me, addr=self.addr, member=self.f.get("name") or "", serve=[r])
+                # [THE_ADMIN_CHANGES_THE_RAM_HOST_V1] (John, 30 Nov 2026: the admin should have "change ram host".) The Admin
+                # names a machine for a RAM in the Role's configuration ("placed"); that machine says so in its own
+                # capability tuple, and the Admin's selection ranks it first. The election is what it was: it reads
+                # the tuples and the selection. The named machine gone, the rest of the selection decides.
+                if (c.get("placed") or {}).get(r) == self.me:
+                    want["%s.%s.%s" % (a, r, self.me)]["placed_here"] = 1
         try:
-            have = {c["instance"]: c for c in rm.read(SVC, "can") if c["instance"].endswith("." + self.me)}
+            have = {c["instance"]: c for c in rm.read(SVC, "can") if of_this_service(c["instance"], self.me)}   # another app's are its own service's
             for inst, bag in want.items():
-                if (have.get(inst) or {}).get("bag") != bag:
+                same = (have.get(inst) or {}).get("bag") == bag
+                if not same or again:                         # again: said as it is, once a minute; its written time is what readers judge
                     rm.write(SVC, "can", inst, bag)
+                if not same:
                     log("%s's capability for %s announced in the SystemRam %s" % (inst.split(".")[0], inst.split(".")[1], rm.host))
             for inst, c in have.items():
                 if inst not in want:
@@ -445,6 +1023,29 @@ class Server:
         except fdfram.RamError as e:
             log("the capability tuples not announced in the SystemRam (%s); announced again on the next event" % e)
 
+    def say_serving(self):
+        """[SERVING_SAID_V1] (fdf-app, serving, <app>.<ram>.<guid>) in the SystemRam for every AppRam this machine serves
+        now: where its listening socket is, and the pid of the fdf-ram behind it. This machine's own tuples, written when
+        they are not what is so and removed by it when it serves the RAM no longer. A program on another machine that
+        found nothing listening at the AppHost's address holds a read on this family: /etc/hosts names the AppHost on
+        every machine at its own moment, and this says the RAM is there."""
+        rm = _quiet(fdfram.system_ram)
+        if not rm:
+            return
+        want = {"%s.%s.%s" % (a, r, self.me): {"at": "%s:%d" % (self.addr, port), "guid": self.me, "pid": proc.pid}
+                for (a, r), (proc, port) in self.procs.items() if proc.poll() is None}
+        try:
+            have = {c["instance"]: c for c in rm.read(SVC, "serving") if of_this_service(c["instance"], self.me)}
+            for inst, bag in want.items():
+                if (have.get(inst) or {}).get("bag") != bag:
+                    rm.write(SVC, "serving", inst, bag)
+                    log("%s's AppRam %s said to be served at %s (pid %d) in the SystemRam %s" % (inst.split(".")[0], inst.split(".")[1], bag["at"], bag["pid"], rm.host))
+            for inst, c in have.items():
+                if inst not in want:
+                    rm.remove(c)
+        except fdfram.RamError as e:
+            log("what this machine serves not said in the SystemRam (%s); said again on the next event" % e)
+
     def watch_capability(self):
         """[CAPABILITY_ANNOUNCED_V1] a held read on this machine's own capability tuples in the SystemRam: a change (one
         removed while this machine is still here, a new SystemRam) is the event to announce them again"""
@@ -452,7 +1053,7 @@ class Server:
         while True:
             now = _quiet(fdfram.system_ram)
             if not now:
-                fdf_watch.Inotify(os.path.dirname(HOSTS) or ".").read(); continue
+                _hosts_written(); continue
             if rm is None or now.host != rm.host:
                 rm, first = now, True
             try:
@@ -462,7 +1063,7 @@ class Server:
                 first = False
             except fdfram.RamError as e:
                 log("the read on the SystemRam %s ended (%s); held again when /etc/hosts is next written" % (rm.host, e))
-                fdf_watch.Inotify(os.path.dirname(HOSTS) or ".").read(); rm = None
+                _hosts_written(); rm = None
 
     # ---- the AppRams this machine is the AppHost of
     def start(self, app, r, port):
@@ -483,12 +1084,42 @@ class Server:
             return
         self.socks[(app, r)] = ls
         env["RIBBIT_LISTEN_FD"] = str(ls.fileno())
-        proc = subprocess.Popen([os.path.join(BIN, "fdf-ram"), "--listen", "%s:%d" % (self.addr, port), "--api", fdfram.API],
-                                env=env, stdout=subprocess.DEVNULL, pass_fds=(ls.fileno(),), stderr=open(os.path.join(VAR, "app-%s-%s.log" % (app, r)), "a"))
+        env["RIBBIT_FAMILIES"] = families_of(app, r, installed().get(app))[0]      # [WHEN_NO_READER_V1]
+        prog = ((installed().get(app) or {}).get("hosts") or {}).get(r) or "fdf-ram"   # [THE_APPS_OWN_RAM_HOST_V1]
+        if not os.access(os.path.join(BIN, prog), os.X_OK):
+            ls.close(); self.socks.pop((app, r), None)
+            log("%s's AppRam %s is served by %s, which is not on this machine (%s); nothing is served; the next event tries again"
+                % (app, r, prog, os.path.join(BIN, prog)))
+            return
+        # [A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1] (John's nodes, 2026-12-01: one claimant's session was closed by the far end, and
+        # the RAM host's own line for it -- "session down", with the socket's retransmits and losses -- had gone to
+        # /dev/null: only its stderr was kept.) Everything a RAM host says, stdout and stderr, is in its one log.
+        hostlog = open(os.path.join(VAR, "app-%s-%s.log" % (app, r)), "a")
+        # [A_ROLES_PORT_RIDES_THE_WIRE_V1] (John, 6 Dec 2026: "Each RAM client is a library on the client machines. Its job
+        # is to make the connection to the RAM manager it is using. That happens on both sides of the wire, but the wire
+        # itself is set up between the proxy and daemon.") A Role's RAM manager takes plain connections on its port,
+        # and only this machine reaches that port: a program here connects to it; a program on another machine dials
+        # the same address and port, its node diverts that to its proxy, and it crosses on the one framed connection
+        # under the Role's protocol, cipher and key (core/role_stream.py, core/channel_frame.py), where this machine's
+        # daemon hands it to the manager. From 4 to 6 Dec the manager was started with the Role named and sealed its
+        # own sockets, which other machines dialed themselves: a second frame, a second way of giving it the Role's
+        # setting, socket time limits and a list of machines to end them were built for those sockets. They are gone
+        # (opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md).
+        for k in ("RIBBIT_CHANNEL_ROLE", "RIBBIT_CHANNEL_ROLES", "RIBBIT_CHANNEL_SETTING_FILE", "RIBBIT_MACHINES_UP_FILE"):
+            env.pop(k, None)
+        proc = subprocess.Popen([os.path.join(BIN, prog), "--listen", "%s:%d" % (self.addr, port), "--api", fdfram.API],
+                                env=env, stdout=hostlog, pass_fds=(ls.fileno(),), stderr=hostlog)
         self.procs[(app, r)] = (proc, port)
-        log("serving %s's AppRam %s (%s) on %s:%d (pid %d)" % (app, r, host_name(app, r), self.addr, port, proc.pid))
+        log("serving %s's AppRam %s (%s) on %s:%d (%s, pid %d)" % (app, r, host_name(app, r), self.addr, port, prog, proc.pid))
         def exited():                              # [EVENTS_NOT_TIMERS_V1] its exit is the event it is started again on
             proc.wait()
+            # [A_RAM_HOST_THAT_ENDED_IS_SAID_V1] (John's nodes, 2026-11-30: a claimant's session was closed by the far end in a
+            # 400,000-ticket race, and nothing on the serving machine said whether its RAM host had ended, or how.)
+            if self.procs.get((app, r), (None,))[0] is proc:        # not one this service stopped itself
+                rc = proc.returncode
+                record("ram-host-ended", app=app, ram=r, pid=proc.pid, rc=rc)
+                log("%s's AppRam %s ENDED by itself (pid %d, %s); its memory is gone; started again now, empty"
+                    % (app, r, proc.pid, "killed by signal %d%s" % (-rc, " (SIGKILL: the kernel's out-of-memory killer does this; dmesg says)" if rc == -9 else "") if rc < 0 else "exit status %d" % rc))
             self.events.put("again: %s's AppRam %s exited (rc %s)" % (app, r, proc.returncode))
         threading.Thread(target=exited, daemon=True).start()
 
@@ -507,15 +1138,21 @@ class Server:
 
     def serve(self, why):
         want = {}
-        for a, c in installed().items():
+        for a, c in served().items():
             for r in c.get("rams") or []:
                 port = (c.get("ports") or {}).get(r)
                 if port and self.addr and host_of(host_name(a, r)) == self.addr:
                     want[(a, r)] = int(port)
         for k in list(self.procs):
             if k not in want:
+                named = host_of(host_name(*k))
+                record("stops-serving", app=k[0], ram=k[1], event=why, host_name=host_name(*k), names_now=named, this_machine=self.addr)
+                log("%s's AppRam %s is no longer this machine's to serve (%s): %s names %s for %s, and this machine is %s"
+                    % (k[0], k[1], why, HOSTS, named or "nobody", host_name(*k), self.addr))
                 self.stop(*k)
         for (a, r), port in sorted(want.items()):
+            if (a, r) not in self.procs:
+                record("starts-serving", app=a, ram=r, event=why, host_name=host_name(a, r), this_machine=self.addr, port=port)
             self.start(a, r, port)
 
     def decide(self, why):
@@ -523,8 +1160,54 @@ class Server:
             self.adopt()
         except fdfram.RamError as e:
             log("%s: databasehost-control did not answer (%s); adopted again when it is up or another one is named" % (why, e))
+        for a, c in installed().items():           # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1]
+            if a not in self.secret_said and (c.get("admin") or {}).get("key"):
+                self.secret_said.add(a)
+                try:
+                    log("%s: its channel's secret on this machine: %s" % (a, channel_secret_here(a, bytes.fromhex(c["admin"]["key"]))))
+                except (OSError, ValueError) as e:
+                    log("%s: whether this machine holds its secret could not be read (%s)" % (a, e))
         self.hold_capability()
+        self.roles_ports()
         self.serve(why)
+        self.say_serving()
+
+    def roles_ports(self):
+        """[A_ROLES_PORT_RIDES_THE_WIRE_V1] every machine that has a Role knows the ports of the Role's own RAM managers
+        and diverts a connection made to one of them at another machine to its proxy (core/role_stream.py: the
+        definitions under /etc/frognet/roles.d and the firewall's nat rules). Said when it changes."""
+        for a, c in sorted(served().items()):
+            # [THE_HANDLER_HANDLES_THE_ROLE_V1] the Role's description names its handler ("handler": one of its
+            # "handlers", placed in FDF_HANDLERS by its install); a Role that names none is handled by the base class
+            try:
+                role = fdf_role.Role.found(a)
+            except (fdf_role.RoleError, OSError, ValueError):
+                role = None
+            handler = str((role.d.get("handler") if role else "") or "")
+            # [A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1] (John, 6 Dec 2026: "The ram runs where the ram runs and it listens on
+            # whatever port it listens on. The only change was that the definition of a role can include that it shares
+            # a ram host transport with another service.") Only a Role whose description says "transport": "shared" has
+            # its ports put on the node's connection to its service host; any other Role's RAM is reached on its own
+            # port, as it always was. Each port names its RAM's service host (<app>Host.frognet, <team>Host.<app>):
+            # [THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1] the Role's handler looks that name up in this machine's hosts file.
+            shared = bool(role) and role.d.get("transport") == "shared"
+            ports = sorted("%d=%s" % (int(p), host_name(a, r)) for r, p in (c.get("ports") or {}).items() if p) if shared else []
+            # [A_ROLE_NAMES_ITS_PORTS_V1] a port the Role's description names that is no RAM's ("ports": {"media": 8994}) is
+            # another program of the Role's, run beside its first RAM on that RAM's machine: it shares the transport too
+            if shared:
+                rams = list(c.get("rams") or [])
+                ports += sorted("%d=%s" % (int(p), host_name(a, rams[0])) for n, p in (role.d.get("ports") or {}).items() if n not in rams and p and rams)
+            if self.ports_said.get(a) == (ports, handler):
+                continue
+            try:
+                r = subprocess.run([sys.executable, ROLE_STREAM, "ports", a.lower()] + ports + (["--handler", handler] if handler else []),
+                                   capture_output=True, text=True, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                log("%s: its ports could NOT be put on the wire (%s could not be run: %s); tried again at the next event" % (a, ROLE_STREAM, e))
+                continue
+            if r.returncode == 0:
+                self.ports_said[a] = (ports, handler)
+            log("%s: %s" % (a, ((r.stdout or "").strip().splitlines() or [(r.stderr or "").strip()[-300:]])[-1]))
 
     # ---- the events
     def watch_config(self):
@@ -534,7 +1217,7 @@ class Server:
         while True:
             now = _quiet(fdfram.control_ram)
             if not now:
-                fdf_watch.Inotify(os.path.dirname(HOSTS) or ".").read(); continue
+                _hosts_written(); continue
             if rm is None or now.host != rm.host:
                 rm, first = now, True
             try:
@@ -544,7 +1227,7 @@ class Server:
                 first = False
             except fdfram.RamError as e:
                 log("the read on databasehost-control %s ended (%s); held again when /etc/hosts is next written" % (rm.host, e))
-                fdf_watch.Inotify(os.path.dirname(HOSTS) or ".").read(); rm = None
+                _hosts_written(); rm = None
                 self.events.put("again: databasehost-control")
 
     def watch_hosts(self):
@@ -558,16 +1241,28 @@ class Server:
                 now = ""
             if now != seen:
                 if seen is not None:
+                    # [WHY_A_RAM_MOVED_IS_SAID_V1] what changed in the hosts file: every name that came, went or was
+                    # given another address. A Role's RAM is served where its host name points; this is the cause.
+                    was, are = names_in_hosts(seen), names_in_hosts(now)
+                    came = {n: are[n] for n in are if n not in was}
+                    went = {n: was[n] for n in was if n not in are}
+                    moved = {n: [was[n], are[n]] for n in are if n in was and was[n] != are[n]}
+                    record("hosts-written", came=came, went=went, moved=moved, names=len(are))
+                    log("%s was written: %d name(s) came%s, %d went%s, %d moved%s"
+                        % (HOSTS, len(came), " (%s)" % ", ".join("%s %s" % (n, a) for n, a in sorted(came.items())[:8]) if came else "",
+                           len(went), " (%s)" % ", ".join("%s %s" % (n, a) for n, a in sorted(went.items())[:8]) if went else "",
+                           len(moved), " (%s)" % ", ".join("%s %s -> %s" % (n, a[0], a[1]) for n, a in sorted(moved.items())[:8]) if moved else ""))
                     self.events.put("hosts")
                 seen = now
             w.read()
 
     def run(self):
-        log("build %s; machine %s at %s; apps here: %s; databasehost-control %s, the SystemRam %s"
-            % (BUILD_TAG, self.me, self.addr, ", ".join(installed()) or "none", _quiet(lambda: fdfram.control_ram().host), _quiet(lambda: fdfram.system_ram().host)))
+        log("build %s; the service of the app %s%s; machine %s at %s; databasehost-control %s, the SystemRam %s"
+            % (BUILD_TAG, ONLY, "" if served() else " (NOT installed on this machine: nothing to serve until it is)", self.me, self.addr, _quiet(lambda: fdfram.control_ram().host), _quiet(lambda: fdfram.system_ram().host)))
         threading.Thread(target=self.watch_hosts, daemon=True).start()
         threading.Thread(target=self.watch_config, daemon=True).start()
         threading.Thread(target=self.watch_capability, daemon=True).start()
+        threading.Thread(target=self.reassert_capability, daemon=True).start()
         self.decide("again: start")
         while True:
             why = self.events.get()
@@ -581,8 +1276,8 @@ class Server:
         rm = _quiet(fdfram.system_ram)               # the owner withdraws its own capability: this service is stopping
         if rm:
             try:
-                for c in rm.read(SVC, "can"):
-                    if c["instance"].endswith("." + self.me):
+                for c in rm.read(SVC, "can") + rm.read(SVC, "serving"):
+                    if of_this_service(c["instance"], self.me):
                         rm.remove(c)
             except fdfram.RamError as e:
                 log("the capability tuples not withdrawn at stop (%s)" % e)
@@ -611,6 +1306,8 @@ def _yes(q, default=True):
             return default
         if a in ("y", "yes", "n", "no"):
             return a[0] == "y"
+        # (BAMacBook, 2026-11-30: a command pasted while a question waited was read as its answer, and counted as no.)
+        print("  that is not an answer (%r): y or n" % a[:40])
 
 
 def _new_password(q):
@@ -691,11 +1388,141 @@ def _questions(app, c):
 
 
 
-def restart_service():
-    r = subprocess.run((os.environ.get("FDF_APP_RESTART") or "systemctl restart fdf-app").split())
-    print("fdf-app: fdf-app.service %s" % ("restarted: it announces this machine's capability in the SystemRam and serves what the election gives it"
-                                         if r.returncode == 0 else "did NOT restart (systemctl %d): journalctl -u fdf-app" % r.returncode))
-    return 0 if r.returncode == 0 else 1
+def restart_service(app):
+    """[EACH_APP_ITS_OWN_SERVICE_V1] APP's own service, enabled and restarted; no other app's is touched"""
+    unit = "fdf-app@%s.service" % app
+    if os.environ.get("FDF_APP_RESTART"):               # a test names its own command; APP is its last argument
+        rc = subprocess.run(os.environ["FDF_APP_RESTART"].split() + [app]).returncode
+    else:
+        unit_written()
+        systemctl("enable", unit)
+        rc = systemctl("restart", unit).returncode
+    print("fdf-app: %s %s" % (unit, "restarted: it announces this machine's capability for %s in the SystemRam and serves what the election gives it" % app
+                              if rc == 0 else "did NOT restart (systemctl %d): journalctl -u %s" % (rc, unit)))
+    return 0 if rc == 0 else 1
+
+
+def shared_service_separated(app):
+    """[EACH_APP_ITS_OWN_SERVICE_V1] a machine whose apps still share the one service from before r56 is asked, and then
+    separated here (John, 2026-10-27: "Don't make the users do unnecessary shit. Ask them first"). True when each app
+    has its own service; False when the answer was no, and then nothing is installed."""
+    if os.environ.get("FDF_APP_RESTART") or not os.path.exists("/etc/systemd/system/fdf-app.service"):
+        return True
+    print("The apps on this machine are served by ONE service, fdf-app.service. From fdf-app r56 each has its own\n"
+          "(fdf-app@APP.service), so one is installed, restarted or updated without another being touched. Separating\n"
+          "them restarts that one service once: the RAMs this machine serves at this moment are replaced with empty\n"
+          "ones, and their programs write their own data into them again. Installed here: %s" % (", ".join(sorted(installed())) or "none"))
+    if not sys.stdin.isatty() or not _yes("Separate them now?", False):
+        print("fdf-app: not separated: %s is not installed on this machine until they are" % app)
+        return False
+    systemctl("restart", "fdf-app.service")
+    return True
+
+
+def first_install_of_a_role(app, role, given_admin, rm, tty):
+    """[INSTALL_CUSTOMIZE_RUN_V1] a Role's first install on a network: its one configuration from what the Role says of
+    itself. The base asks for the admin's name and password and for nothing else; the Role's own questions, if it has
+    any, are asked after. Everything else is changed afterward by its Admin."""
+    if given_admin:
+        user, _, pw = given_admin.partition(":")
+        if not user or not pw:
+            print("fdf-app: --admin USER:PASSWORD"); return 2
+    elif tty:
+        print("fdf-app: %s is not set up anywhere on this network yet: this is its first install." % role.name)
+        user = _ask("%s's administrator" % role.name, "admin")
+        pw = _new_password("%s's password" % user)
+    else:
+        print("fdf-app: %s: its first install, and no terminal to ask in: give --admin USER:PASSWORD" % app); return 2
+    answers = {}
+    for q in role.questions:
+        if tty:
+            answers[q["key"]] = _ask(q["ask"], str(q.get("default", "")))
+        elif "default" in q:
+            answers[q["key"]] = q["default"]
+        else:
+            print("fdf-app: %s asks \"%s\" and there is no terminal to ask in" % (role.name, q["ask"])); return 2
+    k = admin_key(app, user, pw)
+    c = role.first_configuration(answers)
+    c["admin"] = {"user": user, "salt": admin_salt(app, user).hex(), "n": ADMIN_N, "key": k.hex(), "check": admin_check(k)}
+    try:
+        c["roles"], c["categories"] = categorize(c.get("roles") or {}, c.get("categories") or [])
+        c["select"] = fdf_select.check(c.get("select") or {})
+        c["hosts"] = hosts_ok(c.get("hosts") or {}, c["rams"])
+    except ValueError as e:
+        print("fdf-app: %s: %s: nothing installed" % (role.path, e)); return 2
+    if not c["hosts"]:
+        c.pop("hosts")
+    rc = first_install(app, c, rm)
+    return rc or restart_service(app)
+
+
+def status(app):
+    """[A_ROLE_SAYS_WHAT_IT_IS_V1] `fdf-app status APP`: this machine's builds, the app's service, where each of its RAMs
+    is served, and what each RAM host says of itself (its stats cell)"""
+    role = fdf_role.Role.found(app)
+    mine = installed().get(app)
+    print("%s; %s%s; %s" % (BUILD_TAG, fdf_role.BUILD_TAG, "; %s %s" % (role.name, role.version) if role else "", os.uname().machine))
+    if not mine:
+        print("%s is not installed on this machine%s" % (app, " (its files are here: fdf-app install %s)" % app if role else "")); return 1
+    print("configuration seq %s, admin %s; RAMs %s" % (mine.get("seq"), (mine.get("admin") or {}).get("user") or "none",
+          ", ".join("%s on port %s%s" % (r, (mine.get("ports") or {}).get(r), " (%s)" % mine["hosts"][r] if r in (mine.get("hosts") or {}) else "") for r in mine.get("rams") or [])))
+    if not os.environ.get("FDF_APP_RESTART"):
+        r = systemctl("is-active", "fdf-app@%s.service" % app)
+        print("fdf-app@%s.service: %s" % (app, r.stdout.strip() or r.stderr.strip()))
+    for r in mine.get("rams") or []:
+        at = where(app, r)
+        print("%s is served at: %s" % (r, at or "nowhere yet (no machine is named for it)"))
+        if not at:
+            # [NOWHERE_YET_SAYS_WHY_V1] (John's nodes, 1 Dec 2026, after a node was restarted: "general is served at:
+            # nowhere yet (no machine is named for it)", twice, and nothing said what was missing.) A RAM is served
+            # where the election names a machine: each machine that offers it holds a capability tuple in the
+            # SystemRam, the tunnel daemon's election reads them, and the merge writes the AppHost's line in the
+            # hosts file. Said here: which of those is there.
+            name = host_name(app, r)
+            print("  %s has no line for %s (the merge writes it from the election)" % (HOSTS, name))
+            try:
+                rm = fdfram.system_ram()
+                cans = sorted(c["instance"] for c in rm.read(SVC, "can") if not c.get("gone") and c["instance"].startswith("%s.%s." % (app, r)))
+                print("  the SystemRam at %s: %d machine(s) say they can serve it%s" % (rm.host, len(cans), ": " + ", ".join(x.rsplit(".", 1)[-1][:8] for x in cans) if cans else
+                      " -- so there is nobody for the election to name; fdf-app@%s.service on each machine announces it" % app))
+                if cans:
+                    print("  machines offer it and none is named: the election has not run, or its result has not been written here (the tunnel daemon and the merge on this machine)")
+            except Exception as e:
+                print("  the SystemRam was not read (%s): this machine cannot see who offers it" % e)
+        if at:
+            try:
+                for c in fdfram.Ram(at).read(app, "stats"):
+                    if not c.get("gone") and isinstance(c.get("bag"), dict):
+                        print("  " + json.dumps(c["bag"], sort_keys=True))
+            except Exception as e:   # the RAM host did not answer: said, and the rest is still shown
+                print("  its stats were not read (%s)" % e)
+    return 0
+
+
+def pack(argv):
+    """[ONE_TARBALL_FOR_EACH_MACHINE_TYPE_V1] `fdf-app pack DIR ARCH [--out DIR]`: the tarball of the Role whose own
+    files are in DIR (its role.json there), for one machine type"""
+    import tempfile
+    d, arch = os.path.abspath(argv[2]), argv[3]
+    out = ([argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--out"] or [os.path.join(d, "dist")])[-1]
+    if arch not in ("aarch64", "x86_64"):
+        print("fdf-app pack DIR aarch64|x86_64 [--out DIR]"); return 2
+    src = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))   # .../fdf-source
+    stage = tempfile.mkdtemp(prefix="fdf-pack-")
+    try:
+        role = fdf_role.Role.at(os.path.join(d, "role.json"))
+        role.home = d
+        word = "%s-%s" % ((role.build.split() + ["", ""])[1] or "0", BUILD_TAG.replace("fdf-app-", ""))
+        word += (role.d.get("pack") or {}).get("rev", "")
+        o = fdf_role.Pack(role, d, src).make(arch, out, stage, word)
+        n = subprocess.run("tar tzf '%s' | grep -vc '/$'" % o, shell=True, capture_output=True, text=True).stdout.strip()
+        print("TARBALL OK: %s (%d KB, %s files) for %s nodes" % (o, os.path.getsize(o) // 1024, n, arch))
+        return 0
+    except (fdf_role.RoleError, OSError, ValueError) as e:
+        print("fdf-app pack: %s" % e); return 1
+    finally:
+        import shutil
+        shutil.rmtree(stage, ignore_errors=True)
 
 
 def first_install(app, c, rm, old=None):
@@ -703,8 +1530,15 @@ def first_install(app, c, rm, old=None):
     one configuration tuple signed and written into databasehost-control, this machine's copy saved"""
     used = used_ports(rm) - {int(p) for p in ((old or {}).get("ports") or {}).values()}
     ports = {}
+    # [A_ROLE_NAMES_ITS_PORTS_V1] a Role whose programs are found on ports people already use says them in its
+    # description ("ports": {RAM: PORT}); any other RAM's port is picked
+    try:
+        said = fdf_role.Role.found(app)               # None: an app that says nothing of itself
+        named = (said.d.get("ports") or {}) if said else {}
+    except (fdf_role.RoleError, OSError, ValueError):
+        named = {}
     for r in c["rams"]:
-        p = ((old or {}).get("ports") or {}).get(r)
+        p = ((old or {}).get("ports") or {}).get(r) or named.get(r)
         ports[r] = int(p) if p else pick_port(used)
     c = dict(c, ports=ports)
     seq = int(time.time() * 1000)
@@ -749,11 +1583,13 @@ def rename(old, new, given, prog="fdf-app"):
     if not hmac.compare_digest(admin_key(old, who, pw).hex(), ma["key"]):   # the password is the admin's: it opens OLD's key
         print("fdf-app: that is not %s's admin password: nothing renamed" % old); return 2
     k = admin_key(new, who, pw)
-    copy = {kk: mine[kk] for kk in ("rams", "ports", "partition", "login", "roles", "categories", "users", "join", "select", "serve") if kk in mine}
+    copy = {kk: mine[kk] for kk in ("rams", "ports", "partition", "login", "roles", "categories", "users", "join", "select", "serve", "hosts") if kk in mine}
     copy.update(app=new, admin={"user": who, "salt": admin_salt(new, who).hex(), "n": ADMIN_N, "key": k.hex(), "check": admin_check(k)})
     save_installed(new, copy)                         # a copy with no signed tuple: install writes NEW's tuple from it, or adopts NEW's
     src, dst = os.path.join(APPS, old + ".json"), os.path.join(VAR, "retired-%s.json" % old)
-    os.makedirs(VAR, exist_ok=True); os.replace(src, dst)  # out of FDF_APPS before the restart: the service never serves both
+    os.makedirs(VAR, exist_ok=True); os.replace(src, dst)  # out of FDF_APPS: OLD's service has nothing to serve
+    if not os.environ.get("FDF_APP_RESTART"):              # [EACH_APP_ITS_OWN_SERVICE_V1] and OLD's own service is no more
+        systemctl("disable", "--now", "fdf-app@%s.service" % old)
     rc = install([prog, "install", new, "--admin", given])
     if installed().get(new, {}).get("signed"):
         print("fdf-app: %s is %s on this machine; %s's copy is %s" % (old, new, old, dst)); return rc
@@ -763,6 +1599,32 @@ def rename(old, new, given, prog="fdf-app"):
 
 
 def install(argv):
+    """[A_ROLES_SECRET_IS_A_PHRASE_V1] the install, then the Role's secret on this machine when it holds none: from
+    --secret-phrase PHRASE, or asked for at a terminal (Enter: not now). The phrase is not kept and is in no tuple."""
+    argv = list(argv)
+    phrase = None
+    if "--secret-phrase" in argv[3:]:
+        i = argv.index("--secret-phrase")
+        if i + 1 >= len(argv):
+            print("fdf-app: --secret-phrase PHRASE"); return 2
+        phrase = argv[i + 1]; del argv[i:i + 2]
+    rc = _install(argv)
+    app = argv[2]
+    if rc == 0 and not os.path.exists(os.path.join(CHANNEL_SECRETS, app.lower())):
+        if phrase is None and sys.stdin.isatty():
+            import getpass
+            phrase = getpass.getpass("%s's secret phrase, the same on every machine that has it (Enter: not now): " % app) or None
+        if phrase:
+            ok, said = take_phrase(app, phrase)
+            print("fdf-app: %s: %s" % (app, said))
+            if not ok:
+                return 2
+        else:
+            print("fdf-app: %s: %s" % (app, channel_secret_here(app)))
+    return rc
+
+
+def _install(argv):
     app = argv[2]
     if not (app and all(ch.isalnum() or ch in "_-" for ch in app)):
         print("fdf-app: APP: letters, digits, _ and -"); return 2
@@ -770,6 +1632,23 @@ def install(argv):
     given_admin = ([args[i + 1] for i, a in enumerate(args[:-1]) if a == "--admin"] or [None])[-1]
     rest = args
     mine0 = installed().get(app)
+    # [A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1] a Role that says what it is (FDF_ROLES/<role>/role.json): its
+    # files are placed and its own install step run before anything of it is written anywhere; then it is installed as
+    # any app is, and its first install asks for its admin and for nothing else
+    try:
+        role = fdf_role.Role.found(app)
+        if role is not None:
+            new_build = not role.is_on_this_machine(VAR)
+            if not shared_service_separated(app):
+                return 1
+            rc = role.put_on_this_machine(VAR, BIN, lambda m: print("fdf-app: " + m))
+            if rc:
+                return rc
+            if new_build and mine0 and mine0.get("signed") and not rest:
+                print("fdf-app: %s %s is on this machine now; its service is restarted on it" % (role.name, role.version))
+                return restart_service(app)
+    except (fdf_role.RoleError, OSError) as e:
+        print("fdf-app: %s: nothing installed" % e); return 1
     if mine0 and mine0.get("signed") and not rest:
         print("fdf-app: %s is installed on this machine already (%s); its configuration is changed in the admin app"
               % (app, os.path.join(APPS, app + ".json"))); return 0
@@ -788,9 +1667,9 @@ def install(argv):
         # with the admin key it keeps
         if bag is None:
             print("fdf-app: %s: this machine's configuration from before r47 becomes the app's one configuration tuple" % app)
-            c = {k: mine0[k] for k in ("rams", "partition", "login", "roles", "categories", "users", "join", "admin", "select", "serve", "places") if k in mine0}
+            c = {k: mine0[k] for k in ("rams", "partition", "login", "roles", "categories", "users", "join", "admin", "select", "serve", "places", "hosts", "role", "placed") if k in mine0}
             c["app"] = app
-            return first_install(app, c, rm, mine0) or restart_service()   # its ports kept
+            return first_install(app, c, rm, mine0) or restart_service(app)   # its ports kept
         pub = bag.get("admin") or {}
         if given_admin and pub.get("user"):          # [ADMIN_REKEY_V1] the admin's key replaces the one kept here
             a = _admin_for(app, pub, given_admin)
@@ -802,12 +1681,14 @@ def install(argv):
             print("fdf-app: the configuration in databasehost-control %s: nothing changed" % why); return 2
         save_installed(app, adopted(app, mine0, cfg, bag))
         print("fdf-app: %s: the one configuration tuple (seq %s) adopted with this machine's admin key" % (app, bag.get("seq")))
-        return restart_service()
+        return restart_service(app)
+    if bag is None and role is not None:
+        return first_install_of_a_role(app, role, given_admin, rm, tty)
     if bag is None:
         if rest and not rest[0].startswith("--"):
             print("fdf-app: %s: its first install, from the arguments" % app)
             rc = main([argv[0], "config", app] + rest)
-            return rc or restart_service()
+            return rc or restart_service(app)
         if not tty:
             print("fdf-app: %s: its first install, and no terminal to ask in: give the arguments (fdf-app config's)" % app); return 2
         print("fdf-app: %s is not set up anywhere on this network yet: this is its first install." % app)
@@ -817,10 +1698,45 @@ def install(argv):
         c.update({"app": app, "admin": {"user": user, "salt": admin_salt(app, user).hex(), "n": ADMIN_N, "key": k.hex(), "check": admin_check(k)},
                   "select": {}})
         rc = first_install(app, c, rm)
-        return rc or restart_service()
+        return rc or restart_service(app)
     cfg0 = parse_text(bag.get("config")) or {}
     print("fdf-app: %s is set up on this network (its configuration, seq %s, in databasehost-control %s):" % (app, bag.get("seq"), rm.hostport))
     _show(app, dict(cfg0, admin=bag.get("admin") or {}))    # the admin is the tuple's (its salt and check value), not the text's
+    # [A_NAME_ALREADY_ON_THE_NETWORK_V1] (John's nodes, 7 Dec 2026: the network already had a configuration named
+    # communicator, made on 8 Nov with eight RAMs and none of the Role's programs; the Communicator Role's install
+    # showed it, refused the admin name given and installed nothing, with no word on why or what to do.) A Role that
+    # names its RAM hosts, on a network whose configuration of that name runs none of them: that configuration is not
+    # this Role's. It is said so, and replaced only when asked (--replace) by the admin that configuration names.
+    if role is not None and role.hosts and not any((cfg0.get("hosts") or {}).get(r) == h for r, h in role.hosts.items()):
+        pub = bag.get("admin") or {}
+        made = time.strftime("%d %b %Y", time.localtime(int(bag.get("seq") or 0) / 1000.0))
+        if "--replace" not in rest:
+            print("fdf-app: the configuration above, made %s, is not %s's: it runs none of this Role's programs (%s)."
+                  % (made, role.name, ", ".join(sorted(set(role.hosts.values())))))
+            print("fdf-app: nothing installed. To replace it on this network with %s's:  fdf-app install %s --replace"
+                  % (role.name, app))
+            if pub.get("user"):
+                print("fdf-app: that asks for the password of its admin (%s); every machine that has %s adopts the new configuration." % (pub["user"], app))
+            return 2
+        admin_given = given_admin
+        if pub.get("user"):
+            if not admin_given and not tty:
+                print("fdf-app: %s has an admin (%s) and there is no terminal to ask in: nothing replaced" % (app, pub["user"])); return 2
+            a = _admin_for(app, pub, admin_given)
+            if a is None:
+                print("fdf-app: nothing replaced"); return 2
+            c = role.first_configuration({q["key"]: q["default"] for q in role.questions if "default" in q})
+            c["admin"] = a
+            try:
+                c["roles"], c["categories"] = categorize(c.get("roles") or {}, c.get("categories") or [])
+                c["select"] = fdf_select.check(c.get("select") or {})
+                c["hosts"] = hosts_ok(c.get("hosts") or {}, c["rams"])
+            except ValueError as e:
+                print("fdf-app: %s: %s: nothing replaced" % (role.path, e)); return 2
+            print("fdf-app: replacing the configuration made %s with %s's; its admin stays %s" % (made, role.name, a["user"]))
+            rc = first_install(app, c, rm)
+            return rc or restart_service(app)
+        print("fdf-app: that configuration has no admin, so nothing can sign its replacement: nothing replaced"); return 2
     # [ADMIN_REKEY_V1] installed already and run again with --admin: the key is replaced, what this machine serves and its
     # Teams' places are kept
     mine = {k: mine0[k] for k in ("serve", "places", "places_signed") if k in (mine0 or {})}
@@ -841,10 +1757,87 @@ def install(argv):
     save_installed(app, adopted(app, mine, cfg, bag))
     print("fdf-app: %s installed on this machine (%s); its RAMs %s" % (app, os.path.join(APPS, app + ".json"),
           ", ".join("%s on port %d" % (r, cfg["ports"][r]) for r in cfg["rams"])))
-    return restart_service()
+    return restart_service(app)
+
+
+def place(app, ram, machine, given_admin):
+    """[THE_ADMIN_CHANGES_THE_RAM_HOST_V1] [A_COMMAND_NAMES_THE_RAM_HOST_V1] (John, 1 Dec 2026: "I want to move the RAM
+    host to the 170 machine ... What is the command?") The Admin app's Change RAM host, from a console: the machine
+    that serves APP's RAM is named in the app's one configuration ("placed": its guid) and the selection ranks a named
+    machine first ("placed_here"); MACHINE "-" gives the RAM back to the calculation. The configuration is the one in
+    databasehost-control, changed in this and nothing else, signed with the admin's key and written there: every
+    machine's service adopts it from its held read, as it adopts the Admin app's."""
+    try:
+        rm = ctl_ram()
+        bag = newest_config(rm, app)
+    except fdfram.RamError as e:
+        print("fdf-app: databasehost-control did not answer (%s): nothing changed" % e); return 1
+    if bag is None:
+        print("fdf-app: %s is not set up on this network: nothing changed" % app); return 1
+    pub = bag.get("admin") or {}
+    if not pub.get("user"):
+        print("fdf-app: %s has no admin: its configuration cannot be changed" % app); return 2
+    a = _admin_for(app, pub, given_admin)
+    if a is None:
+        print("fdf-app: nothing changed"); return 2
+    cfg, why = checked(app, bag, {"admin": a})
+    if cfg is None:
+        print("fdf-app: the configuration in databasehost-control %s: nothing changed" % why); return 2
+    if ram not in cfg["rams"]:
+        print("fdf-app: %s has no RAM %s (it has %s): nothing changed" % (app, ram, ", ".join(cfg["rams"]))); return 2
+    placed = dict(cfg.get("placed") or {})
+    guid = said = ""
+    if machine != "-":
+        try:
+            offers = [c["bag"] for c in sys_ram().read(SVC, "can") if not c.get("gone") and isinstance(c.get("bag"), dict)
+                      and str(c.get("instance", "")).startswith("%s.%s." % (app, ram)) and c["bag"].get("guid")]
+        except fdfram.RamError as e:
+            print("fdf-app: the SystemRam did not answer (%s), so the machines that offer %s's RAM %s are not known: nothing changed" % (e, app, ram)); return 1
+        hit = [b for b in offers if machine in (b.get("guid"), b.get("addr")) or machine.lower() == str(b.get("member") or "").lower()]
+        if len(hit) != 1:
+            print("fdf-app: %s %s that offers %s's RAM %s; nothing changed. The machines that offer it:" % ("no machine is" if not hit else "more than one machine is", machine, app, ram))
+            for b in sorted(offers, key=lambda b: str(b.get("member") or "")):
+                print("  %-16s %-15s %s%s" % (b.get("member") or "?", b.get("addr") or "?", b.get("guid"), "   (named now)" if placed.get(ram) == b.get("guid") else ""))
+            return 2
+        guid, said = hit[0]["guid"], "%s (%s, %s)" % (hit[0].get("member") or "?", hit[0].get("addr") or "?", hit[0]["guid"])
+    sel = {r: dict(v) for r, v in (cfg.get("select") or {}).items()}
+    spec = fdf_select.spec(sel, ram)
+    rank = [k for k in spec.get("rank") or [] if k != "placed_here"]
+    if guid:
+        if placed.get(ram) == guid and (spec.get("rank") or [None])[0] == "placed_here":
+            print("fdf-app: %s's RAM %s is already named for %s: nothing changed" % (app, ram, said)); return 0
+        placed[ram] = guid
+        sel[ram] = {"need": list(spec.get("need") or []), "rank": ["placed_here"] + rank}
+    else:
+        if ram not in placed:
+            print("fdf-app: no machine is named for %s's RAM %s: the calculation decides already; nothing changed" % (app, ram)); return 0
+        placed.pop(ram)
+        sel[ram] = {"need": list(spec.get("need") or []), "rank": rank}
+    c = dict(cfg, app=app, admin=a, select=sel)
+    c.pop("placed", None)
+    if placed:
+        c["placed"] = placed
+    seq = max(int(time.time() * 1000), int(bag.get("seq") or 0) + 1)
+    new = sign(app, c, seq)
+    back, why = checked(app, new, {"admin": a})          # what every machine will check before it adopts it
+    if back is None:
+        print("fdf-app: the changed configuration would be %s: nothing written" % why); return 2
+    try:
+        rm.write(SVC, "config", app, new)
+    except fdfram.RamError as e:
+        print("fdf-app: the configuration was not written into databasehost-control (%s): nothing changed" % e); return 1
+    print("fdf-app: %s's RAM %s: %s. The configuration (seq %d) is in databasehost-control %s; every machine's service adopts it, and "
+          "`fdf-app where %s %s` says where the RAM is served. It is a new, empty memory there."
+          % (app, ram, ("named for %s" % said) if guid else "given back to the calculation", seq, rm.hostport, app, ram))
+    return 0
 
 
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "door-helper":
+        return door_helper()
+    if len(argv) >= 5 and argv[1] == "place":
+        given = [argv[i + 1] for i, x in enumerate(argv[:-1]) if x == "--admin"]
+        return place(argv[2], argv[3], argv[4], given[0] if given else "")
     if len(argv) >= 3 and argv[1] == "config":
         rams = [r for r in argv[3].split(",") if r] if len(argv) > 3 else []
         opt = lambda k: [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == k]
@@ -896,6 +1889,10 @@ def main(argv):
         serve = [r for t in opt("--serve") for r in t.split(",") if r]
         if any(r not in rams for r in serve):
             print("fdf-app: --serve names a RAM the app does not have"); return 2
+        try:                                          # [THE_APPS_OWN_RAM_HOST_V1] --host RAM=PROGRAM
+            hosts = hosts_ok(dict(t.partition("=")[::2] for t in opt("--host")), rams)
+        except ValueError as e:
+            print("fdf-app: --host RAM=PROGRAM: %s" % e); return 2
         admin = old.get("admin") or {}
         for u in opt("--admin")[-1:]:                 # [ADMIN_APP_V1] USER:PASSWORD
             who, _, pw = u.partition(":")
@@ -909,15 +1906,32 @@ def main(argv):
             print("fdf-app: databasehost-control's api.php is not reachable from here (%s): nothing installed. "
                   "Install the app on a node of a network whose /etc/hosts names databasehost_control.frognet" % e); return 1
         c = {"app": argv[2], "rams": rams, "partition": part, "login": "--login" in argv, "roles": roles, "categories": cats,
-             "users": users, "admin": admin, "select": sel, **({"serve": serve} if serve else {}), **({"join": join} if join else {})}   # no --serve: every RAM, those the admin adds too
+             "users": users, "admin": admin, "select": sel, **({"serve": serve} if serve else {}), **({"join": join} if join else {}), **({"hosts": hosts} if hosts else {})}   # no --serve: every RAM, those the admin adds too
         return first_install(argv[2], c, rm, old)
     if len(argv) >= 3 and argv[1] == "install":
         return install(argv)
     if len(argv) == 6 and argv[1] == "rename" and argv[4] == "--admin":
         return rename(argv[2], argv[3], argv[5], argv[0])
+    if len(argv) == 3 and argv[1] == "status":
+        return status(argv[2])
+    if len(argv) >= 4 and argv[1] == "pack":
+        return pack(argv)
+    if len(argv) == 5 and argv[1] == "apply-channel":
+        # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] what the service does when it adopts a configuration with a channel, as a
+        # command: fdf-app apply-channel ROLE '{"protocol","sealed","cipher","new_key"}' LAST_KEY. One line of JSON.
+        w = json.loads(argv[3])
+        ok, said = channel_made_so(argv[2].lower(), {"protocol": w.get("protocol", "tcp"), "sealed": bool(w.get("sealed")), "cipher": w.get("cipher", ""),
+                                                     "new_key": int(w.get("new_key", 0))}, int(argv[4]))
+        print(json.dumps({"ok": ok, "said": said})); return 0 if ok else 1
     if len(argv) == 4 and argv[1] == "where":
         print(where(argv[2], argv[3])); return 0
-    if len(argv) == 2 and argv[1] == "serve":
+    if len(argv) == 2 and argv[1] == "serve":      # the unit from before r56: it separates the apps and ends
+        return separate()
+    if len(argv) == 3 and argv[1] == "serve":
+        global ONLY
+        ONLY = argv[2]
+        if not ONLY or not all(ch.isalnum() or ch in "_-" for ch in ONLY):
+            print("fdf-app: serve APP: letters, digits, _ and -"); return 2
         s = Server()
         signal.signal(signal.SIGTERM, s.shutdown)
         signal.signal(signal.SIGINT, s.shutdown)

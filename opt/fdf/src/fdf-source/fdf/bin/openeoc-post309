@@ -128,7 +128,7 @@ def main():
             log("the app's general RAM is not served yet (%s); read again when it is written" % WHERE)
             fdf_watch.wait_written(WHERE, t); continue
         try:
-            rm = fdfram.Ram(now)
+            rm = fdfram.Ram(now, role=fdfram.role_of_ram("openeoc"))   # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1]
             if now != at:                               # another RAM: read everything there
                 cells = rm.read("openeoc-log")
                 n = files.add(cells)

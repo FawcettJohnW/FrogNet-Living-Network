@@ -93,8 +93,8 @@ with shared memory: determine your truth, write your truth, read the other
 truths, go. A participant writes the facts it owns; others read them, query
 them, or hold a read until they change. Ribbit does not route packets and does
 not decide how its memory is reached. Its platform, default API, documents and
-examples (chat, the Communicator, lispers.net as Ribbit-LISP, Redis, MQTT, PyTorch, OpenEOC, and FrogTastic-RAM
-for Meshtastic nodes, a work in progress not yet ready for others to test) are in
+examples (chat, the Communicator, lispers.net as Ribbit-LISP, Redis, MQTT, PyTorch, OpenEOC, WorldShepherd's ticket
+factory, and FrogTastic-RAM for Meshtastic nodes, a work in progress not yet ready for others to test) are in
 `opt/frognet_semantic/ribbit/`.
 
 **FrogNet is a transport and operating environment.** Nodes on connected LANs
@@ -120,6 +120,28 @@ installers are in `opt/fdf/`.
 A Ribbit program that behaves the same over FrogNet and over FD&F shows that the
 programming model is not tied to one network.
 
+## Roles, their channels, and existing sites
+
+**A Role is a service with its own memory.** It has its own RAM, its own API, and its own channel: the protocol, the
+cipher and the key its traffic crosses the wire under. The Role's owner changes any of the three while the Role is in
+use, and no key is exchanged: every machine that holds the Role's secret works out the next key itself. The channel
+is `opt/frognet_semantic/core/channel_setting.py` and `core/channel_frame.py`; the test that switches all three under
+a running exercise is `opt/frognet_semantic/simulation/roles_exercise_tier.py`. A Role's own port rides the same wire
+(`core/role_stream.py`, `simulation/role_port_tier.py`).
+
+**An existing site joins without being changed (brownfield insertion).** A node placed at the egress of an ordinary
+TCP subnet takes every connection its hosts make to a host at another site, on every port. It ends the connection
+locally, carries the content to the other site's node inside the framed channel, and that node opens the real
+connection to the address and port the host dialed. The hosts run no FrogNet software. While it carries the traffic
+the node learns its shape (web requests, JSON, XML, fixed binary records) and sends a template once and then only the
+values that change. A port with a Role defined for it uses that Role's channel; any other port uses the channel of
+the node's own port 80. The run is `opt/frognet_semantic/simulation/brownfield_insertion_tier.py`, 38 of 38 checks;
+the design, with what failed first, is the section "Brownfield" in [AI_READ_FIRST.md](AI_READ_FIRST.md).
+
+**The whole of it in one document:** [docs/CroakOS-End-to-End-Architecture-2026-12-04r.md](docs/CroakOS-End-to-End-Architecture-2026-12-04r.md),
+from a physical device to the security model, with every point an owner can customize (Appendix A) and how a
+brownfield site is brought in (Appendix B).
+
 ## Where to start
 
 | | |
@@ -128,6 +150,7 @@ programming model is not tied to one network.
 | [docs/how-to-think-like-a-frog.md](docs/how-to-think-like-a-frog.md) | the argument in plain English, with the family scenario and what it costs; the Word edition beside it |
 | [docs/OPERATING.md](docs/OPERATING.md) | install, run, upgrade, remove; what the logs say |
 | `opt/frognet_semantic/docs/magnum_croakus/Magnum Croakus.html` | the book: the three specifications (Part 0 is normative), every mechanism, and what broke along the way. Part "Connecting Across the Internet" (chapters 19–22) and the "From Clean to the Communicator" walkthrough describe the internet path as it was before October 2026; a region (FD&F) replaces it |
+| [docs/CroakOS-End-to-End-Architecture-2026-12-04r.md](docs/CroakOS-End-to-End-Architecture-2026-12-04r.md) | the network, the operating system and the security model in one document |
 | [CLAIMS.md](CLAIMS.md) | each claim with the test or log that shows it, or marked not shown |
 | [AI_READ_FIRST.md](AI_READ_FIRST.md) | read before letting an AI work in this tree |
 | `docs/cleanup-2026-10/` | the October 2026 cleanup: what each tranche removed and changed, its gates and their logs |
@@ -228,7 +251,9 @@ carries the GPL too.
 
 ## Status
 
-The current build is fdf-2026-11-15-r54. Every result is listed with its report in
+The current build is fdf-2026-12-07-r73 (`opt/fdf/src/fdf-source/rinab/src/fdf_version.hpp`). The current code is on
+the branch `worldshepherd-ribbit-20261124`: on 15 December 2026 every other branch of this repository was checked
+against it and holds nothing it lacks. Every result is listed with its report in
 [`CLAIMS.md`](CLAIMS.md), and the simulator's last run is in
 [`SIM_STATUS.md`](opt/frognet_semantic/simulation/SIM_STATUS.md).
 

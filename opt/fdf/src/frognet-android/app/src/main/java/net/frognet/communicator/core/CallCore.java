@@ -26,7 +26,10 @@ public final class CallCore {
 
     public static final class Stats {                            // cumulative; each reader diffs
         public volatile long vSent, vDropped, vBytes, keysSent, keyreqs, vRecv, vRxBytes, aSent, aShed, aBytes, aRecv,
-                aRxBytes, aRefused, decodeErrors;
+                aRxBytes, aRefused, decodeErrors,
+                // [DIAG-CALL] 29 Nov 2026: the paths that were not counted before
+                vBadFrames, vOtherKinds, vSegs, vSegWholes, vBadVideo, vThrottled, vAbortedIn, vTimeouts,
+                aBadFrames, aOtherKinds, aNotOpus, aAbortedIn, aTimeouts, ticks, encodedIn, encodedKeys, encodedBytes;
         public volatile int rung, sendW, sendH, ceiling;
         public volatile String reason = "";
     }
@@ -69,7 +72,12 @@ public final class CallCore {
     }
 
     private Plane open(String host, int port, byte kind, String tag) throws Plane.Closed {
+        long c0 = System.nanoTime();
         Plane p = Plane.connect(host, port, 8000);                // [A_HANG_IS_THE_WORST_REPORT_V1]
+        p.label = (kind == Fnav.PLANE_VIDEO ? "video" : "audio") + "->" + host + ":" + port;
+        say("[DIAG-CALL] " + p.label + " connected in " + (System.nanoTime() - c0) / 1000000L + " ms");
+        Channel ch = Channel.ofProcess();                         // [THE_CALL_IS_UNDER_THE_FRAME_V1] this end opened the connection
+        if (ch != null) p.setChannel(ch.codec(host + ":" + port + " " + (kind == Fnav.PLANE_VIDEO ? "video" : "audio")), ch.role);
         byte[] tg = tag.getBytes(StandardCharsets.US_ASCII), s = session.getBytes(StandardCharsets.UTF_8);
         byte[] pl = new byte[1 + tg.length + s.length];
         pl[0] = kind;
@@ -88,10 +96,53 @@ public final class CallCore {
         arx = new Thread(new Runnable() { public void run() { audioRx(); } }, "call-audio-rx");
         vrx.setDaemon(true); arx.setDaemon(true);
         vrx.start(); arx.start();
+        // [DIAG-CALL] once a second, for as long as the call is up: each plane's counters and the call's own
+        Thread d = new Thread(new Runnable() { public void run() {
+            while (!stop) {
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+                say("[DIAG-CALL] " + vplane.diag());
+                say("[DIAG-CALL] " + aplane.diag());
+                say("[DIAG-CALL] " + diag());
+            }
+            say("[DIAG-CALL] LAST " + vplane.diag());
+            say("[DIAG-CALL] LAST " + aplane.diag());
+            say("[DIAG-CALL] LAST " + diag());
+        } }, "call-diag");
+        d.setDaemon(true);
+        d.start();
+    }
+
+    private static void say(String line) { Channel.Logger l = Plane.diagLog; if (l != null) l.log(line); }
+
+    /** [DIAG-CALL] why a plane's read loop saw "closed": the far end, or this end's own writer giving up. */
+    private static String closedWhy(Plane p, String which) {
+        String mine = p.whyBroken();
+        return mine != null ? "THIS PHONE's own " + which + " sender gave up and closed the connection (" + mine + ")"
+                            : "the media server closed the " + which + " connection";
+    }
+
+    /** [DIAG-CALL] one line: the call's counters and the state of the ladder that chooses the size sent. */
+    public synchronized String diag() {
+        Stats t = stats;
+        Bearer b = bearer;
+        return "call " + session + " as " + name + ": video sent=" + t.vSent + " dropped=" + t.vDropped + " throttled=" + t.vThrottled + " bytes=" + t.vBytes
+            + " keys=" + t.keysSent + " keyreqs_in=" + t.keyreqs + " encoded_in=" + t.encodedIn + " encoded_keys=" + t.encodedKeys + " encoded_bytes=" + t.encodedBytes
+            + " ticks=" + t.ticks + " | video recv=" + t.vRecv + " bytes=" + t.vRxBytes + " segs=" + t.vSegs + " seg_wholes=" + t.vSegWholes + " bad_frames=" + t.vBadFrames
+            + " bad_video=" + t.vBadVideo + " other_kinds=" + t.vOtherKinds + " aborted_in=" + t.vAbortedIn + " timeouts=" + t.vTimeouts + " decode_errors=" + t.decodeErrors
+            + " | audio sent=" + t.aSent + " shed=" + t.aShed + " bytes=" + t.aBytes + " recv=" + t.aRecv + " rx_bytes=" + t.aRxBytes + " refused_by_server=" + t.aRefused
+            + " bad_frames=" + t.aBadFrames + " not_opus=" + t.aNotOpus + " other_kinds=" + t.aOtherKinds + " aborted_in=" + t.aAbortedIn + " timeouts=" + t.aTimeouts
+            + " | ladder: size_index=" + size + " sending=" + t.sendW + "x" + t.sendH + " rung=" + t.rung + " ceiling=" + t.ceiling
+            + (b == null ? " (no video started)" : " bearer idx=" + b.idx + " floor=" + b.floor + " bad_reads=" + b.badReads + " slow_reads=" + b.slowReads
+                + " sec_drops=" + b.secDrops + " clean_secs=" + b.cleanSecs + " reason=\"" + b.reason + "\"")
+            + " in_bottom=" + inBottom + " bottom=" + bottom + " bottom_ok=" + bottomOk + " shed_to_audio=" + shed + " win_refused=" + winRefused
+            + " pending_dropped=" + pendingDropped + " pending_audio_shed=" + pendingAudioShed + " frames_sent_last_second=" + sentTimes.size()
+            + " rung_frames=" + rungFrames + " want_key=" + wantKey + " link_bps=" + throttleBps + " bucket=" + (long) bucket + " src=" + srcW + "x" + srcH + " fps=" + fps
+            + " stop=" + stop;
     }
 
     public void stop() {
         if (stop) return;
+        say("[DIAG-CALL] stop() called: this app is ending the call's two connections || " + vplane.diag() + " || " + aplane.diag());
         stop = true;
         vplane.shutdown(); aplane.shutdown();
         try { if (vrx != null) vrx.join(2000); if (arx != null) arx.join(2000); } catch (InterruptedException ignored) { }
@@ -101,7 +152,30 @@ public final class CallCore {
     public boolean stopped() { return stop; }
 
     /** DEMO / the link: caps the uplink to bps (0 = unlimited); frames over budget are shed and the bearer walks down. */
-    public void setThrottle(long bps) { throttleBps = Math.max(0, bps); }
+    /** The link slider: this end's link, both directions. [THE_PICTURE_COMES_BACK_V1] (John, 27 Nov 2026: "When I increase
+     *  the bitrate after using the slider to lower it, the phone never leaves greyscale mode.") When the link is RAISED,
+     *  what the ladder learned under the smaller link says nothing about the larger one: its failures and their holds
+     *  are forgotten and the picture goes at once to the size the new link affords, by the media server's own rule
+     *  (Server::target_for_cap: the largest size whose bitrate plus audio fits), no larger than the source. A path that
+     *  cannot carry it is found by the ladder as always. Lowering the link is unchanged: the ladder finds the size. */
+    public synchronized void setThrottle(long bps) {
+        long was = throttleBps;
+        throttleBps = Math.max(0, bps);
+        if (bearer == null || was == 0 || (throttleBps != 0 && throttleBps <= was)) return;
+        int i = 0;
+        if (throttleBps > 0) { i = Ladder.SIZES.length; for (int k = 0; k < Ladder.SIZES.length; k++) if (Ladder.SIZES[k].bitrate + AUDIO_BPS <= throttleBps) { i = k; break; } }
+        if (i >= Ladder.SIZES.length) return;                     // not even the floor fits: the ladder stays where it is
+        double t = now();
+        int ceiling = bearer.ceiling;
+        bearer = new Bearer(ceiling, 0, t);                       // no failures, no holds
+        shed = false; bottomOk = 0; winRefused = 0; pendingDropped = 0; bottomAt = t; winT0 = t;
+        if (i <= BOTTOM_FIRST) { inBottom = false; bottom = 0; bearer.resumeAt(Math.min(ceiling, 8 - i), t); }
+        else { inBottom = true; bottom = i - BOTTOM_FIRST; bearer.resumeAt(5, t); }
+        bearer.reason = "the link was raised: at the size it affords";
+        bucket = throttleBps / 8.0; bucketT = t;
+        sentTimes.clear(); rungFrames = 0; rungT0 = t;
+    }
+    static final long AUDIO_BPS = 32000;                           // the media server's (src/media/server.hpp)
 
     public boolean takeWantKey() { boolean k = wantKey; wantKey = false; return k; }
 
@@ -112,28 +186,34 @@ public final class CallCore {
         try {
             while (!stop) {
                 int st = vplane.recv(200);
-                if (st == Plane.CLOSED) { why = "the media server closed the video plane"; break; }
+                if (st == Plane.CLOSED) { why = closedWhy(vplane, "video"); break; }
+                if (st == Plane.TIMEOUT) { stats.vTimeouts++; continue; }
+                if (st == Plane.ABORTED_IN) { stats.vAbortedIn++; continue; }
                 if (st != Plane.FRAME) continue;
                 Fnav.Typed t;
-                try { t = Fnav.unpackTyped(vplane.body()); } catch (Fnav.FrameError e) { continue; }
+                try { t = Fnav.unpackTyped(vplane.body()); } catch (Fnav.FrameError e) { stats.vBadFrames++; say("[DIAG-CALL] video: a body did not parse: " + e.getMessage()); continue; }
                 if (t.kind == Fnav.KIND_KEYREQ) { wantKey = true; stats.keyreqs++; l.onKeyRequest(); continue; }
                 byte[] payload; int off, len;
                 if (t.kind == Fnav.KIND_VIDEO) { payload = t.body; off = t.off; len = t.len; }
                 else if (t.kind == Fnav.KIND_VSEG) {
+                    stats.vSegs++;
                     payload = reasm.feed(t.src, t.body, t.off, t.len);
                     if (payload == null) continue;
+                    stats.vSegWholes++;
                     off = 0; len = payload.length;
-                } else continue;
+                } else { stats.vOtherKinds++; continue; }
                 Fnav.Video v;
-                try { v = Fnav.unpackVideo(payload, off, len); } catch (Fnav.FrameError e) { continue; }
+                try { v = Fnav.unpackVideo(payload, off, len); } catch (Fnav.FrameError e) { stats.vBadVideo++; say("[DIAG-CALL] video: a picture did not parse: " + e.getMessage()); continue; }
                 stats.vRecv++; stats.vRxBytes += len;               // [RX_IS_PER_SOURCE_V1] counted before decoding
                 try { l.onVideo(t.src, v); } catch (RuntimeException e) { stats.decodeErrors++; }   // one frame's problem
             }
         } catch (Plane.Closed e) {
-            why = e.getMessage();
+            String mine = vplane.whyBroken();
+            why = e.getMessage() + (mine != null && !mine.equals(e.getMessage()) ? " (this phone's own video sender had given up: " + mine + ")" : "");
         } catch (java.nio.channels.ClosedSelectorException e) {
             why = "hung up";
         }
+        say("[DIAG-CALL] the video read loop ends: " + why + " (stop=" + stop + ") || " + vplane.diag());
         if (!stop) l.onPlaneEnded("video", why);
     }
 
@@ -142,23 +222,27 @@ public final class CallCore {
         try {
             while (!stop) {
                 int st = aplane.recv(200);
-                if (st == Plane.CLOSED) { why = "the media server closed the audio plane"; break; }
+                if (st == Plane.CLOSED) { why = closedWhy(aplane, "audio"); break; }
+                if (st == Plane.TIMEOUT) { stats.aTimeouts++; continue; }
+                if (st == Plane.ABORTED_IN) { stats.aAbortedIn++; continue; }
                 if (st != Plane.FRAME) continue;
                 Fnav.Typed t;
-                try { t = Fnav.unpackTyped(aplane.body()); } catch (Fnav.FrameError e) { continue; }
+                try { t = Fnav.unpackTyped(aplane.body()); } catch (Fnav.FrameError e) { stats.aBadFrames++; say("[DIAG-CALL] audio: a body did not parse: " + e.getMessage()); continue; }
                 if (t.kind == Fnav.KIND_AUDIO_BACKPRESSURE) { stats.aRefused++; continue; }
-                if (t.kind != Fnav.KIND_AUDIO || t.len < 1) continue;
+                if (t.kind != Fnav.KIND_AUDIO || t.len < 1) { stats.aOtherKinds++; continue; }
                 stats.aRecv++; stats.aRxBytes += t.len;             // [RECEIVE_IS_MEASURED_V1] before the mixer
-                if ((t.body[t.off] & 0xFF) != Fnav.FMT_OPUS) continue;   // [AUDIO_IS_OPUS_V1] refused, not guessed
+                if ((t.body[t.off] & 0xFF) != Fnav.FMT_OPUS) { stats.aNotOpus++; continue; }   // [AUDIO_IS_OPUS_V1] refused, not guessed
                 byte[] pkt = new byte[t.len - 1];
                 System.arraycopy(t.body, t.off + 1, pkt, 0, pkt.length);
                 try { l.onAudio(t.src, pkt); } catch (RuntimeException e) { stats.decodeErrors++; }
             }
         } catch (Plane.Closed e) {
-            why = e.getMessage();
+            String mine = aplane.whyBroken();
+            why = e.getMessage() + (mine != null && !mine.equals(e.getMessage()) ? " (this phone's own audio sender had given up: " + mine + ")" : "");
         } catch (java.nio.channels.ClosedSelectorException e) {
             why = "hung up";
         }
+        say("[DIAG-CALL] the audio read loop ends: " + why + " (stop=" + stop + ") || " + aplane.diag());
         if (!stop) l.onPlaneEnded("audio", why);
     }
 
@@ -186,12 +270,13 @@ public final class CallCore {
     /** One encoded packet of the size tick() chose. Returns true if it went whole. */
     public boolean sendEncoded(byte[] packet, boolean key, Ladder.Size s) throws Plane.Closed {
         byte[] vp = Fnav.packVideo(s.level, packet, Fnav.CODEC_VP8, key);
+        stats.encodedIn++; stats.encodedBytes += packet.length; if (key) stats.encodedKeys++;
         long bps = throttleBps;
         if (bps > 0) {                                            // DEMO: a smaller wire -- frames over budget are shed
             synchronized (this) {
                 double t = now();
                 bucket = Math.min(bps / 8.0, bucket + (t - bucketT) * bps / 8.0); bucketT = t;
-                if (vp.length > bucket && !key) { pendingDropped++; stats.vDropped++; return false; }
+                if (vp.length > bucket && !key) { pendingDropped++; stats.vDropped++; stats.vThrottled++; return false; }
                 bucket -= vp.length;
             }
         }
@@ -210,8 +295,10 @@ public final class CallCore {
      *  or -1 for audio only. */
     public synchronized int tick() {
         if (bearer == null) return -1;
+        stats.ticks++;
         double t = now();
         int dropped = pendingDropped; pendingDropped = 0;
+        final int sizeWas = size; final boolean shedWas = shed, bottomWas = inBottom; final int bottomN = bottom;
         while (!sentTimes.isEmpty() && t - sentTimes.peekFirst() > 1.0) sentTimes.pollFirst();
         Double fpsSent = (size >= 0 && rungFrames >= WARMUP_FRAMES && t - rungT0 >= WARMUP_S) ? Double.valueOf(sentTimes.size()) : null;
         winRefused += dropped;
@@ -244,6 +331,11 @@ public final class CallCore {
         stats.reason = bearer.reason;
         if (size >= 0) { stats.sendW = Ladder.SIZES[size].w; stats.sendH = Ladder.SIZES[size].h; }
         else { stats.sendW = 0; stats.sendH = 0; }
+        if (size != sizeWas || shed != shedWas || inBottom != bottomWas || bottom != bottomN || bearer.idx != before)
+            say("[DIAG-CALL] the ladder moved: size_index " + sizeWas + " -> " + size + " (" + stats.sendW + "x" + stats.sendH + "), bearer " + before + " -> " + bearer.idx
+                + ", in_bottom " + bottomWas + " -> " + inBottom + ", bottom " + bottomN + " -> " + bottom + ", audio_only " + shedWas + " -> " + shed
+                + "; this tick: dropped=" + dropped + " audio_shed=" + ashed + " frames_sent_last_second=" + (fpsSent == null ? "not measured yet" : String.valueOf(fpsSent))
+                + " reason=\"" + bearer.reason + "\"");
         return size;
     }
 

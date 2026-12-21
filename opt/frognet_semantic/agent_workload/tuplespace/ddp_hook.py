@@ -91,9 +91,12 @@ import torch.distributed as dist
 
 from . import frogtorch_ram_client as T  # [ONE_RAM_V1] the control cells: the one RAM on databasehost.frognet; the September code, otherwise unchanged
 
-from .tensor_plane import (READ_CURRENT, AdaptivePool, StreamSubscription,
-                           TensorClient, TensorServer, plane_view,
+from .tensor_plane import (READ_CURRENT, AdaptivePool, plane_view,
                            writable_bytes)
+# [THE_TENSORS_ARE_IN_THE_RAM_V1 - John 2026-11-17] the hook's buckets are
+# cells in the FrogTorch RAM and no rank listens: see ram_plane.py. The three
+# classes have the calls TensorServer, StreamSubscription and TensorClient had.
+from .ram_plane import RamPlane, RamStream, RamTensorClient
 
 #: [HOOK_ON_THE_FAMILY_LINK_V1 - John 2026-11-12 "I need them both"] The hook
 #: on the same link as the all_reduce: one permanent link per peer, cells
@@ -129,8 +132,8 @@ class FrogNetHookState:
         self.dbhost = (dbhost or os.environ.get("FROGNET_C10D_DBHOST")
                        or T.DEFAULT_DBHOST)
         self.host = os.environ.get("FROGNET_PSY_HOST", "127.0.0.1")
-        self.server = TensorServer(self.host)
-        self.clients: Dict[int, TensorClient] = {}
+        self.server = RamPlane(self.host)
+        self.clients: Dict[int, RamTensorClient] = {}
         self.peers: Optional[Dict[int, Any]] = None
         self.seq = 0
         self.gen = 0
@@ -163,17 +166,18 @@ class FrogNetHookState:
         self.FRESH_MAX_DRIFT = MAX_DRIFT
         #: [HOOK_ON_THE_FAMILY_LINK_V1]
         self.which = "faithful"
-        self.subs: Dict[int, StreamSubscription] = {}
+        self.subs: Dict[int, RamStream] = {}
         self._sub_lock = threading.Lock()
         self.pool = AdaptivePool("ddphook-r%d" % rank)
         self.own_cells: Dict[int, List[str]] = {}
         self.landed_direct = self.landed_buffered = 0
         self.assembly_ms: List[float] = []
 
-    def client(self, r: int) -> TensorClient:
+    def client(self, r: int) -> RamTensorClient:
         c = self.clients.get(r)
         if c is None:
-            c = TensorClient("hook-r%d-to-r%d" % (self.rank, r))
+            c = RamTensorClient("hook-r%d-to-r%d" % (self.rank, r))
+            c.hold_s = self.timeout_s           # [A_READ_IS_HELD_UNTIL_THE_WRITE_V1]
             self.clients[r] = c
         return c
 
@@ -220,7 +224,8 @@ class FrogNetHookState:
                "done": bool(done), "t": time.time()},
               dbhost=self.dbhost, own=False)
 
-    def bag_read(self, wait_s: float = 0.0, min_rows: int = 0) -> Dict[int, Any]:
+    def bag_read(self, wait_s: float = 0.0, min_rows: int = 0,
+                 unlike=None, ids: Optional[list] = None) -> Dict[int, Any]:
         """Every rank's bag, in one round trip.
 
         `min_rows` lets the store hold the question open until that many
@@ -233,7 +238,9 @@ class FrogNetHookState:
         out: Dict[int, Any] = {}
         for row in T.get_all("%s.bag.%s" % (SERVICE, self.group),
                              dbhost=self.dbhost, wait_s=wait_s,
-                             min_rows=min_rows or 0):
+                             min_rows=min_rows or 0, unlike=unlike):
+            if ids is not None:
+                ids.append(row["id"])
             v = row.get("var", "")
             d = row.get("value")
             if v.startswith("r") and isinstance(d, dict):
@@ -333,9 +340,16 @@ class FrogNetHookState:
         want = set(range(self.world)) - {self.rank}
         deadline = time.time() + self.timeout_s
         waited = 0.0
-        while time.time() < deadline:
-            bags = self.bag_read(wait_s=min(5.0, self.timeout_s),
-                                 min_rows=self.world)
+        # [A_WAIT_IS_ONE_HELD_READ_V1 - John 2026-11-19] One read on the bags, held until
+        # they are not the bags last seen: a rank writing its bag (its `done`
+        # among them) wakes it and nothing else does. This read the bags,
+        # which are always all there, slept a second, and read them again.
+        last = None
+        while True:
+            ids: list = []
+            bags = self.bag_read(wait_s=max(0.0, deadline - time.time()),
+                                 min_rows=self.world, unlike=last, ids=ids)
+            waited = self.timeout_s - (deadline - time.time())
             left = {r for r in want
                     if not (isinstance(bags.get(r), dict)
                             and bags[r].get("done"))}
@@ -344,8 +358,9 @@ class FrogNetHookState:
                        "finished, nothing can still be reading this plane"
                        % (self.rank, waited))
                 return True
-            time.sleep(1.0)
-            waited = self.timeout_s - (deadline - time.time())
+            if time.time() >= deadline:
+                break
+            last = sorted(ids)
         logger("HOOK_LINGER rank=%d EXPIRED after %.1fs still waiting on "
                "rank(s) %s -- they never published done, so they are gone or "
                "stuck, not slow. This plane is closing and their next read of "
@@ -377,7 +392,7 @@ class FrogNetHookState:
         step, so a cell is written once and retired, never overwritten."""
         return "h%d.hb.%d.%d" % (rank, key, n)
 
-    def sub(self, r: int) -> StreamSubscription:
+    def sub(self, r: int) -> RamStream:
         s = self.subs.get(r)
         if s is not None:
             return s
@@ -388,7 +403,7 @@ class FrogNetHookState:
                 d = self.rendezvous()[r]
                 fam = ([re.escape("h%d" % r) + r"\.hb\.\d+\.\d+"]
                        if self.which == "faithful" else [])
-                s = self.subs[r] = StreamSubscription(
+                s = self.subs[r] = RamStream(
                     "r%d" % self.rank, d["host"], int(d["port"]),
                     "hook-r%d-from-r%d" % (self.rank, r), family=fam)
         return s

@@ -58,6 +58,8 @@ TODO=""
 [ -x $VENV/bin/python3 ] || TODO="$TODO\n  the simulator's Python: $VENV ($SIM_MODS)"
 [ -s $FROGSIM_HOME/DB_CONFIG.json ] || TODO="$TODO\n  MariaDB: user FrogUser, databases FrogNet and FrogNet7; its credential in $FROGSIM_HOME/DB_CONFIG.json"
 [ -x $RINAB/build/static/fdf-ram ] || TODO="$TODO\n  build the CroakOS binaries (a few minutes)"
+FRAME=$FS/ribbit/cpp/bin/libchannel_frame.so
+[ -s $FRAME ] || TODO="$TODO\n  build the protocol layer's frame library (libchannel_frame.so, which the proxy and daemon load)"
 if [ $LISP = 1 ]; then
   [ -x $LISPV/bin/python ] || TODO="$TODO\n  lispers.net's Python 3.12: $LISPV ($LISP_MODS)"
   [ -x $LISP_PKG/ribbit_cpp/lisper-ram ] || TODO="$TODO\n  build the Ribbit-LISP package (make front ram, about two minutes)"
@@ -83,6 +85,15 @@ if ! $SUDO mysql -u root -e "SELECT 1" >/dev/null 2>&1; then
   for i in $(seq 30); do $SUDO mysql -u root -e "SELECT 1" >/dev/null 2>&1 && break; sleep 1; done
   $SUDO mysql -u root -e "SELECT 1" >/dev/null || { echo "setup.sh: MariaDB did not start"; exit 1; }
 fi
+# [THE_GATE_NEEDS_MORE_THAN_151_CONNECTIONS_V1] 30 Nov 2026: MariaDB's default is 151 connections. The between-machines
+# tier on topo_multilan_shared_wg_transit (188 pairs) used all of them (Max_used_connections 152) and its requests were
+# answered "Too many connections" and "Lost connection to MySQL server", which failed that one topology. The limit is
+# set for the running server and written where the server reads it at its next start.
+if [ "$($SUDO mysql -u root -N -e "SELECT @@max_connections")" -lt 2000 ]; then
+  say "MariaDB: max_connections 2000"
+  $SUDO mysql -u root -e "SET GLOBAL max_connections = 2000"
+  if [ -d /etc/mysql/mariadb.conf.d ]; then printf '[mysqld]\nmax_connections = 2000\n' | $SUDO tee /etc/mysql/mariadb.conf.d/99-frogsim.cnf >/dev/null; fi
+fi
 if [ ! -s $FROGSIM_HOME/DB_CONFIG.json ]; then
   say "MariaDB: FrogUser, FrogNet, FrogNet7; $FROGSIM_HOME/DB_CONFIG.json"
   PW=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)
@@ -104,6 +115,15 @@ fi
 if [ ! -x $RINAB/build/static/fdf-ram ]; then
   say "building the CroakOS binaries"
   (cd $RINAB && bash tools/build.sh && bash tools/build_static_host.sh && bash tools/build_static_clients.sh)
+fi
+# [THE_DAEMON_CALLS_THE_FRAME_LIBRARY_V1] the proxy and daemon load the frame library from ribbit/cpp/bin (channel_codec.py).
+# Found 11 Dec 2026 on a machine made ready by this script alone: the gate's homa and wire-between-machines tiers ended
+# with "libchannel_frame not found", because nothing here built it.
+if [ ! -s $FRAME ]; then
+  A=$(uname -m); [ "$A" = aarch64 ] && A=arm64
+  say "building the frame library ($A)"
+  bash $RINAB/tools/build_frame_lib.sh $A
+  mkdir -p $(dirname $FRAME); cp $RINAB/build/frame-$A/libchannel_frame.so $FRAME
 fi
 
 # ---- the Ribbit-LISP tier

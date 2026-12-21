@@ -1492,6 +1492,59 @@ def run_region_loop():
 
     _gen_state = {"last_world": None}
 
+    # [A_READ_THAT_ENDED_IS_HELD_AGAIN_AT_THE_NEXT_NETWORK_EVENT_V1] 29 Nov 2026. The election's held read on the fdf-app
+    # tuples (below) ended whenever the node it was held on stopped answering, and was held again only "when /etc/hosts
+    # is next written". A RAM host whose daemon restarts does not rewrite anyone's hosts file, so every other node
+    # stopped electing from that moment: a memory asked for afterwards (a chat started, the channel test) was never
+    # placed. Seen in the simulator, 29 Nov 2026. John: "It is a network event". The daemon that starts moves its
+    # node's generation (daemon/daemon_main.py); every node sees the world generation move, here; and a read that
+    # ended is held again at that, as it is at a write of the hosts file. One counter, waited on; nothing polls.
+    _net = {"n": 0}
+    _net_cv = threading.Condition()
+
+    def _network_event(what):
+        with _net_cv:
+            _net["n"] += 1
+            _net_cv.notify_all()
+
+    def _wait_network_event(seen):
+        with _net_cv:
+            while _net["n"] == seen and config.running:
+                _net_cv.wait()
+            return _net["n"]
+
+    def _hosts_written_is_a_network_event():
+        import sys as _sys
+        _sys.path.insert(0, os.environ.get("FDF_PY", "/opt/fdf/lib/python"))
+        import fdf_watch
+        hosts = os.environ.get("FDF_HOSTS", "/etc/hosts")
+        while config.running:
+            w = fdf_watch.Inotify(os.path.dirname(hosts) or "."); w.read(); w.close()
+            _network_event("the hosts file's directory was written")
+    threading.Thread(target=_hosts_written_is_a_network_event, name="region-hosts-event", daemon=True).start()
+
+    # [A_DAEMON_THAT_STARTS_IS_A_NETWORK_EVENT_V1] this node's frognet-daemon moves the node's generation in its file
+    # when it starts listening (daemon/engine/server.py) and does not announce it: announcing is this daemon's. This
+    # thread wakes when the generation's file is written and announces a generation the frognet-daemon made.
+    def _announce_a_generation_the_daemon_made():
+        import sys as _sys
+        _sys.path.insert(0, os.environ.get("FDF_PY", "/opt/fdf/lib/python"))
+        import fdf_watch
+        said = None
+        while config.running:
+            w = fdf_watch.Inotify(os.path.dirname(_gen.GEN_PATH) or "."); w.read(); w.close()
+            try:
+                cur = _gen._read_json(_gen.GEN_PATH)
+                if cur.get("by") == "frognet-daemon" and cur.get("gen") != said:
+                    said = cur.get("gen")
+                    region.write_facts({"gen": int(cur["gen"]), "gen_why": str(cur.get("why") or "")})
+                    config.log.warning("GEN: %d why=%s by=frognet-daemon, announced [A_DAEMON_THAT_STARTS_IS_A_NETWORK_EVENT_V1]", int(cur["gen"]), cur.get("why"))
+                    _network_event("this node's daemon started")
+            except Exception as e:
+                config.log.error("GEN: a generation the frognet-daemon made was not announced: %s (announced at the next one)", e)
+    os.makedirs(os.path.dirname(_gen.GEN_PATH) or ".", exist_ok=True)
+    threading.Thread(target=_announce_a_generation_the_daemon_made, name="region-daemon-gen", daemon=True).start()
+
     def _world_gen(parts, why):
         try:
             w = _gen.world(parts)
@@ -1502,6 +1555,7 @@ def run_region_loop():
             if prev is not None and prev["world"] != w["world"]:
                 moved = ["%s %d->%d" % (n, prev["members"].get(n, 0), g) for n, g in sorted(w["members"].items()) if prev["members"].get(n, 0) != g]
                 config.log.warning("REGION: world gen %d -> %d (%s) after %s", prev["world"], w["world"], ", ".join(moved), why)
+                _network_event("world gen %d -> %d" % (prev["world"], w["world"]))
             _gen_state["last_world"] = w
             config.log.info("REGION: gen mine=%d world=%d members=%s", w["members"].get(applier.me, 0), w["world"],
                             " ".join("%s=%d" % kv for kv in sorted(w["members"].items())))
@@ -1592,10 +1646,11 @@ def run_region_loop():
         hosts = os.environ.get("FDF_HOSTS", "/etc/hosts")
         rm, first, had = None, True, None
         while config.running:
+            seen = _net["n"]                                 # before the attempt: an event during it is not lost
             try:
                 now = fdfram.role_ram(name, "")
             except fdfram.RamError:
-                w = fdf_watch.Inotify(os.path.dirname(hosts) or "."); w.read(); w.close(); continue
+                _wait_network_event(seen); continue
             if rm is None or now.host != rm.host:
                 rm, first = now, True
             try:
@@ -1605,8 +1660,9 @@ def run_region_loop():
                     _elect_async("app tuples (%s)" % name.split(".")[0], *_elect_state["last"])
                 first, had = False, now_has
             except fdfram.RamError as e:
-                config.log.warning("REGION: [APP_HOST_ELECTION_V1] the read on %s (%s) ended: %s; held again when /etc/hosts is next written", name, rm.host, e)
-                w = fdf_watch.Inotify(os.path.dirname(hosts) or "."); w.read(); w.close()
+                config.log.warning("REGION: [APP_HOST_ELECTION_V1] the read on %s (%s) ended: %s; held again at the next network event (the world generation moving, or /etc/hosts written)", name, rm.host, e)
+                _wait_network_event(seen)
+                config.log.warning("REGION: [APP_HOST_ELECTION_V1] a network event: the read on %s is held again", name)
                 rm = None
     for _n in ("databasehost_control.frognet", "databasehost.frognet"):
         _thr.Thread(target=_app_tuples_watch, args=(_n,), name="region-app-" + _n.split(".")[0], daemon=True).start()

@@ -1,0 +1,11 @@
+{
+  "runs": [
+    {"name":"ip-border-0","payload_bytes":8192,"messages":10,"settings":{"policy":"ip-drop","source_mtu":1500,"border_mtu":576,"minimum_size":0,"minimum_layer":"none","sequence_bits":32,"loss":0.02,"seed":7}},
+    {"name":"whole-border-0","payload_bytes":8192,"messages":10,"settings":{"policy":"whole-retry","source_mtu":1500,"border_mtu":576,"minimum_size":0,"minimum_layer":"none","sequence_bits":32,"loss":0.02,"seed":7}},
+    {"name":"selective-border-0","payload_bytes":8192,"messages":10,"settings":{"policy":"selective-repair","source_mtu":1500,"border_mtu":576,"minimum_size":0,"minimum_layer":"none","sequence_bits":32,"loss":0.02,"seed":7}},
+    {"name":"reslice-border-0","payload_bytes":8192,"messages":10,"settings":{"policy":"reslice-repair","source_mtu":1500,"border_mtu":576,"minimum_size":0,"minimum_layer":"none","sequence_bits":32,"loss":0.02,"seed":7}},
+    {"name":"selective-border-min550","payload_bytes":8192,"messages":10,"settings":{"policy":"selective-repair","source_mtu":1500,"border_mtu":576,"minimum_size":550,"minimum_layer":"border","sequence_bits":32,"loss":0.02,"seed":7}},
+    {"name":"selective-source-min1400","payload_bytes":8192,"messages":10,"settings":{"policy":"selective-repair","source_mtu":1500,"border_mtu":576,"minimum_size":1400,"minimum_layer":"source","sequence_bits":32,"loss":0.02,"seed":7}},
+    {"name":"selective-seq64","payload_bytes":8192,"messages":10,"settings":{"policy":"selective-repair","source_mtu":1500,"border_mtu":576,"minimum_size":0,"minimum_layer":"none","sequence_bits":64,"loss":0.02,"seed":7}}
+  ]
+}

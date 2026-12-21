@@ -186,7 +186,30 @@ const clockRe = "\\d\\d:\\d\\d:\\d\\d";
     check(!re.test(script.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")), "no " + what + " in the page's code");
   check(!/broker/i.test(script), "no broker vocabulary in the page's script (comments included)");
 
+  // ---- [THE_DASHBOARD_SHOWS_ROLES_V1] the Roles a node can host and the star where it hosts one, from the snapshot's
+  // `roles` and nothing else. [A_VIEWER_IS_NOT_TOLD_HOW_A_CONNECTION_IS_PROTECTED_V1] and nothing of any connection's
+  // protocol, algorithm or key, whatever a snapshot might carry.
+  console.log("\nroles, from the snapshot");
+  const SNAP2 = {roles: {hosting: {databasehost: "10.188.188.1", databasehost_control: "10.188.188.1", "unitsHost.protocolchat": "10.130.130.1"},
+                         supports: {"10.170.170.1": ["databasehost", "databasehost_control"], "10.188.188.1": ["databasehost", "databasehost_control"]}}};
+  const say = ip => ctx.rolesOfNode(SNAP2, ip).map(r => (r.hosts ? "*" : "") + r.label).join(" ");
+  // [ROLES_IN_THE_MACHINES_BOX_V1] the lines drawn in a machine's box on the map, under its address
+  const L = ctx.roleLines([{label: "SystemRam", hosts: true}, {label: "ControlRam", hosts: false}, {label: "units", hosts: true}], 160, t => t.length * 8);
+  check(JSON.stringify(L) === JSON.stringify(["*SystemRam", "ControlRam  *units"]) && ctx.roleLines([], 160, t => t.length).length === 0,
+        "the machine's box lists its Roles under the address, * on those whose RAM it hosts now, wrapped to the box (" + JSON.stringify(L) + "); a machine with no Role gets no line");
+  const pageText = require("fs").readFileSync(process.argv[2], "utf8");
+  check(/rlines\.forEach\(\(line,i\)=>ctx\.fillText\(line,P\.x,P\.y\+h\/2/.test(pageText) && !pageText.includes("\u2605") && !pageText.includes("\\u2605"),
+        "the map draws those lines inside the machine's box, below the address, and the page uses * and no star");
+  check(say("10.188.188.1") === "*ControlRam *SystemRam", "the node that hosts the SystemRam and the ControlRam shows both with the star", say("10.188.188.1"));
+  check(say("10.170.170.1") === "ControlRam SystemRam", "a node that can host them and does not shows them without it", say("10.170.170.1"));
+  check(say("10.130.130.1") === "*unitsHost.protocolchat", "a Team's memory is shown, starred, on the node that hosts it and on no other", say("10.130.130.1"));
+  check(say("10.9.9.1") === "" && ctx.rolesOfNode(null, "a").length === 0, "a node the snapshot says nothing of shows no Role; no snapshot draws nothing and does not throw");
+  const code = script.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  for (const [re, what] of [[/sealed|cipher|chacha|aes-?256|number_tag/i, "a word for how a connection is protected"],
+                            [/databasehost_control\.frognet|SensorType=channel|snap(shot)?\.channel|\.channel\b/i, "a read of the ControlRam's channel tuples"]])
+    check(!re.test(code), "no " + what + " in the page's code");
+
   console.log();
   if (FAIL) { console.log(`FAILED ${FAIL} check(s)`); process.exit(1); }
-  console.log("PASS \u2014 [MAP_FROM_THE_SNAPSHOT_V1] [ONE_MONITOR_TRUTH_V1]");
+  console.log("PASS \u2014 [MAP_FROM_THE_SNAPSHOT_V1] [ONE_MONITOR_TRUTH_V1] [THE_DASHBOARD_SHOWS_ROLES_V1] [A_VIEWER_IS_NOT_TOLD_HOW_A_CONNECTION_IS_PROTECTED_V1]");
 })().catch(e => { console.error("FATAL: " + (e && e.stack || e)); process.exit(1); });

@@ -361,7 +361,7 @@ def _to_api_wire(row: Dict[str, Any]) -> Dict[str, Any]:
 # [RELOAD_IS_SINGLE_FLIGHT_V1] One reload at a time, per generation.
 #
 # _ensure_current() runs on EVERY read. When Gen moves, every concurrent request
-# in the db executor (_DB_POOL_SIZE = cpu_count * 4, so 16 on a 4-core node)
+# in the db executor (then four threads for each core, so 16 on a 4-core node)
 # independently called _reload() - each a consistent-snapshot transaction
 # reading the WHOLE Sensor table and the WHOLE SensorData table. Sixteen full
 # rebuilds for one generation bump, competing for the same local MySQL as the

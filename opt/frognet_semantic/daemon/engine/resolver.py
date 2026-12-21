@@ -18,21 +18,26 @@
 ################################################################
 # daemon/engine/resolver.py
 #
-# Destination resolution for the daemon.
+# The destination of a request that reached this daemon.
 #
-# USER INVARIANT (ENFORCED):
-#   Run locally ONLY if the destination FQDN/IP resolves to a local interface.
-#   Otherwise forward to the real target; no other heuristics.
-#
-# NO forced control-plane destinations. No path-based overrides.
+# [WHAT_ARRIVES_HERE_IS_FOR_THIS_NODE_V1] 29 Nov 2026. Until now this file looked the request's name up in /etc/hosts
+# on every request: run here if the name was one of this node's addresses, and otherwise hand the request to this
+# node's proxy to be sent on. A name that was not in this node's hosts file at that moment (a Role's memory the
+# election had just placed here) was therefore sent on to nowhere and its sender was told 400. John, 29 Nov 2026:
+# "The only time the proxy or daemon care about hosts AT ALL is when they are updating it. There is no other
+# legitimate reason for that. ALL comms go from the node to the RAM server, so there is no fucking 'this node or
+# that node' that has to happen". The sender dialed this node; the request runs here. Nothing is looked up.
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Optional
 
-from daemon.util.hosts import resolve_host
-from daemon.util.ip import local_ips
+
+
+BUILD = "the-frame-says-the-remote-v1-20261212a"
+print("[DAEMON] %s [WHAT_ARRIVES_HERE_IS_FOR_THIS_NODE_V1] a request that reaches this daemon runs on this node; "
+      "/etc/hosts is not read for it" % BUILD, flush=True)
 
 
 @dataclass
@@ -44,36 +49,15 @@ class Destination:
 
 
 class DestinationResolver:
-    def __init__(self) -> None:
-        # local_ips() is TTL-cached in util/ip.py - no subprocess per call
-        pass
-
-    def _is_local_ip(self, ip: Optional[str]) -> bool:
-        return bool(ip) and ip in local_ips()
-
-    def resolve(
-        self,
-        req_tpl,
-        *,
-        peer_ip: str,
-        origin_ip: str,
-        dest_host: str,
-    ) -> Destination:
-        """
-        Rules:
-          1) Destination identity MUST be explicit (dest_host from packet).
-          2) Resolve that identity (hosts-only).
-          3) Execute locally ONLY if resolved IP is one of our local interface IPs.
-          4) Otherwise forward to local proxy (port 80), preserving Host identity.
-        """
+    def resolve(self, req_tpl, *, peer_ip: str, origin_ip: str, dest_host: str, remote=None) -> Destination:
+        """The request runs on this node (its store, port 8080), under the name its sender gave.
+        [THE_FRAME_SAYS_THE_REMOTE_V1] (John Fawcett, 12 Dec 2026: "on the other side, forward to the actual IP instead of the
+        8080 port"; "a Remote IP and Remote Port pair of parameters that, if set, are where we send".) When the
+        message carries a Remote, the request is for an ordinary host on this node's subnet: it is sent there, as it
+        was made, and nothing is looked up. A message with no Remote runs here, as before."""
         host = (dest_host or "").strip()
         if not host:
             raise ValueError("semantic packet missing explicit dest_host (fail closed)")
-
-        ip = resolve_host(host)
-        is_local = self._is_local_ip(ip)
-
-        if is_local:
-            return Destination(upstream_port=8080, host_header=host, dest_ip=ip, is_local=True)
-
-        return Destination(upstream_port=80, host_header=host, dest_ip=ip, is_local=False)
+        if remote:
+            return Destination(upstream_port=int(remote[1]), host_header=host, dest_ip=str(remote[0]), is_local=False)
+        return Destination(upstream_port=8080, host_header=host, dest_ip=None, is_local=True)

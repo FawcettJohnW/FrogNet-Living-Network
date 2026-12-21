@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+################################################################
+"""fdf-inherit -- [INHERITED_ADMISSION_V1] a node that connects to a machine that has a network RAM inherits its
+invitation: it is admitted to that RAM's region on that machine's word, with a key of its own.
+
+John, 2026-11-28: "the invitation can be inherited ... If a node on a LAN successfully joins another node on a LAN and
+the second node has a connection to the system ram, that invitation can be inherited ... only one machine on a LAN is
+required to have an original invitation ... if you connect to another machine that has a network RAM, then you inherit
+that invitation"; "This is probably a per ram setting"; and of a node that only ever had a route through its neighbour:
+"If a machine joins the net and gets a route, then splits, it has no wg tunnel of its own. This is probably wrong."
+So every node holds an admission of its own, taken while the path through its neighbour is there.
+
+  fdf-inherit serve              the service (fdf-inherit.service), on every node. What it does depends on the node:
+                                   in a region (/opt/fdf/var/join.env)   it OFFERS: it vouches for the nodes connected to it
+                                   in no region                          it ASKS the nodes it is connected to
+  fdf-inherit setting [allow|deny]   on a member: this RAM's setting, shown or written ((inherit, setting, <area>) in
+                                 the region's RAM; no row = allow). The region enforces it (fdf-identity --serve).
+  fdf-inherit status             what this node is doing
+
+Tuples. Each is written only by its owner, in the api.php of the node that offers ("the machine that has a network
+RAM"); the asker connects up to it and holds its read there:
+  (inherit, offer,    <member's name>)  bag {area, name, build}                  the member's: "I have a network RAM"
+  (inherit, want,     <asker's guid>)   bag {name, guid, subnet, link, pubkey, asked, build}   the asker's: who it is, the
+                                        /24 it serves, the address it holds on the link they share, ITS OWN public key
+  (inherit, admitted, <asker's guid>)   bag {ok, asked, by, edge, inv, site_key_sealed, why}   the member's: what the region
+                                        wrote for that key. Nothing in it is a secret: the region's site key is sealed
+                                        to the asker's public key ([SEALED_TO_ITS_KEY_V1]).
+The asker makes its key; the private half never leaves it (/opt/fdf/var/inherit.key, kept: the same key asked again
+is admitted once). With the admitted row it has what an invitation holds, and it joins as an invited node does:
+fdf-region-join. From then on it is a member like any other, it offers, and the node behind it inherits from it.
+
+The link. The two are on one link, so each reaches the other's address on it with no route: the asker's requests to
+the member's api.php are ordinary ones, which a node's proxy sends straight to a machine on one of its own links
+(proxy/decision.py [ONLINK_DIRECT_V1]). But a node in a region does not run the walk, so the member has no route to
+the /24 the asker serves, and a held read's fire rides a connection made from the asker's .1. So the want says the
+asker's /24 and the address it holds on the link, and the member that reads it installs that route (metric 23, its
+own; the region's plan is metric 22). When the asker has joined it removes its want; the member removes the route,
+and the region's graph carries that /24 from then on.
+Nothing polls. The asker acts on this node's events (a merge ending here, which a network event ran; its proxy
+starting; its joining) and on a neighbour's offer appearing (a held read); the member holds one read on its own
+(inherit, want) family, one on the RAM's setting while that says deny, and waits on its member's word that the RAM
+manager is reached when it was not.
+"""
+import base64, ipaddress, json, os, subprocess, sys, threading, time
+
+BUILD_TAG = "fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]"
+LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
+sys.path.insert(0, LIB)
+import fdfram      # noqa: E402
+import fdf_seal    # noqa: E402
+import fdf_watch   # noqa: E402
+
+SVC = "inherit"
+VAR = os.environ.get("FDF_VAR", "/opt/fdf/var")
+FDF_BIN = os.environ.get("FDF_BIN", "/opt/fdf/bin")
+GUID_FILE = os.environ.get("FROGNET_GUID_FILE", "/etc/fnid")
+GATEWAYS = os.environ.get("FROGNET_GATEWAYS_CONF", "/etc/frognet/gateways.conf")
+LEASES = os.environ.get("FROGNET_DNSMASQ_LEASES", "/var/lib/misc/dnsmasq.leases")
+SENTINELS = os.environ.get("FROGNET_SENTINEL_DIR", "/etc/sentinels")
+KEY_FILE = os.path.join(VAR, "inherit.key")
+JOIN = os.environ.get("FDF_INHERIT_JOIN", "")           # a test's stand-in for fdf-region-join: run with the line as $1
+ROUTE_METRIC = 23                                       # this program's routes; the region's plan is 22 (graph_apply)
+ADMIT_WAIT = 120.0                                      # the asker's bound on one held wait for its admitted row
+
+
+def log(m):
+    print("[fdf-inherit] %s %s" % (time.strftime("%H:%M:%S"), m), flush=True)
+
+
+# ---------------------------------------------------------------- this node
+def guid():
+    with open(GUID_FILE) as f:
+        g = f.read().strip()
+    if not g:
+        raise SystemExit("fdf-inherit: %s is empty: this node has no guid" % GUID_FILE)
+    return g
+
+
+def in_place():
+    """(name, its .1) as this node is set up: gateways.conf, which setup_lillypad writes"""
+    kv = {}
+    try:
+        for ln in open(GATEWAYS):
+            if "=" in ln and not ln.lstrip().startswith("#"):
+                k, _, v = ln.strip().partition("=")
+                kv[k] = v.strip().strip('"')
+    except FileNotFoundError:
+        pass
+    name, gw = kv.get("NETWORK_NAME", ""), kv.get("GATEWAY_IP", "")
+    if not name or not gw:
+        raise SystemExit("fdf-inherit: %s names no NETWORK_NAME/GATEWAY_IP: this is not a set-up FrogNet node" % GATEWAYS)
+    return name, gw
+
+
+def _env(path, key):
+    try:
+        for line in open(path):
+            line = line.strip()
+            if line.startswith("export "):
+                line = line[7:]
+            if line.startswith(key + "="):
+                return line.split("=", 1)[1].strip().strip('"')
+    except FileNotFoundError:
+        pass
+    return ""
+
+
+def joined():
+    """in a region: fdf-join's join.env names its RAM manager (fdf-leave removes the file)"""
+    return bool(_env(os.path.join(VAR, "join.env"), "RINA_RAM"))
+
+
+def area():
+    return _env(os.path.join(VAR, "site.env"), "RINA_AREA")
+
+
+def addrs():
+    """[(ip, prefixlen, dev)] of this node's 10/8 addresses that are not an overlay's (10.253 edges, 10.254 pond)"""
+    p = subprocess.run(["ip", "-j", "-4", "addr", "show"], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError("ip -j -4 addr show: %s" % p.stderr.strip())
+    out = []
+    for d in json.loads(p.stdout or "[]"):
+        for a in d.get("addr_info", []):
+            ip = a.get("local", "")
+            o = ip.split(".")
+            if len(o) == 4 and o[0] == "10" and o[1] not in ("253", "254"):
+                out.append((ip, int(a.get("prefixlen", 32)), d.get("ifname", "")))
+    return out
+
+
+def _net24(ip):
+    return ip.rsplit(".", 1)[0] + ".0/24"
+
+
+def not_frognet():
+    """addresses this node has found not to be FrogNet (core/not_frognet.py's file): not asked"""
+    out = set()
+    try:
+        for ln in open(os.path.join(SENTINELS, "not_frognet.tsv")):
+            if ln.strip():
+                out.add(ln.split()[0])
+    except OSError:
+        pass
+    return out
+
+
+def neighbours(gw):
+    """the machines this node is connected to, each as (its address on the link, my address on that link):
+       up    I hold an address on its /24: it is that /24's .1
+       down  it holds a lease on the /24 I serve: it is at its lease address"""
+    mine = addrs()
+    own = {ip for ip, _l, _d in mine}
+    out = []
+    for ip, _plen, _dev in mine:
+        if _net24(ip) == _net24(gw):
+            continue                                        # my own served /24 (.1, .2)
+        dot1 = ip.rsplit(".", 1)[0] + ".1"
+        if dot1 not in own:
+            out.append((dot1, ip))
+    skip = not_frognet()
+    try:
+        for ln in open(LEASES):
+            f = ln.split()
+            if len(f) >= 3 and _net24(f[2]) == _net24(gw) and f[2] not in own and f[2] not in skip:
+                out.append((f[2], gw))
+    except FileNotFoundError:
+        pass
+    return sorted(set(out))
+
+
+def newest(cells):
+    return max(cells, key=lambda c: (c["updated"], c["id"])) if cells else None
+
+
+# ---------------------------------------------------------------- a member: it offers
+class Member:
+    def __init__(self):
+        self.g = guid()
+        self.name, self.gw = in_place()
+        self.ram = fdfram.RoleRam(self.gw)                    # this node's own api.php
+        self.done = {}                                        # asker's guid -> the want it was last answered for
+        self.routes = {}                                      # asker's guid -> (subnet, via, dev)
+        self.lock = threading.Lock()
+
+    def lan_dev(self):
+        for ip, _l, dev in addrs():
+            if ip == self.gw:
+                return dev
+        raise RuntimeError("no interface holds %s" % self.gw)
+
+    def place(self, bag):
+        """where the asker is on a link with this node: ("down", dev) it holds a lease on the /24 I serve;
+        ("up", "") I hold an address on the /24 it serves; else why not"""
+        link, subnet = str(bag.get("link", "")), str(bag.get("subnet", ""))
+        try:
+            net = ipaddress.ip_network(subnet)
+            ipaddress.ip_address(link)
+        except ValueError:
+            return None, "its want does not say a /24 and a link address (subnet %r, link %r)" % (subnet, link)
+        o = subnet.split(".")
+        if net.prefixlen != 24 or o[0] != "10" or o[1] in ("253", "254") or _net24(self.gw) == subnet:
+            return None, "%s is not a /24 a node serves" % subnet
+        if _net24(link) == _net24(self.gw) and link != self.gw:
+            return ("down", self.lan_dev()), ""
+        if link == subnet.split("/")[0].rsplit(".", 1)[0] + ".1" and any(_net24(ip) == subnet for ip, _l, _d in addrs()):
+            return ("up", ""), ""                             # its .1 on the /24 it serves, where I hold an address
+        return None, "%s is not on a link with this node (%s is on neither the /24 it serves nor one it holds an address on)" % (bag.get("name"), link)
+
+    def route(self, g, subnet, via, dev):
+        """the asker's /24 behind its link address: this node's own route, so the asker's .1 is answered"""
+        p = subprocess.run(["ip", "route", "replace", subnet, "via", via, "dev", dev, "metric", str(ROUTE_METRIC), "src", self.gw],
+                           capture_output=True, text=True)
+        if p.returncode != 0:
+            raise RuntimeError("ip route replace %s via %s dev %s: %s" % (subnet, via, dev, p.stderr.strip()))
+        self.routes[g] = (subnet, via, dev)
+        log("route %s via %s dev %s metric %d: %s is connected to this node" % (subnet, via, dev, ROUTE_METRIC, subnet))
+
+    def unroute(self, g):
+        r = self.routes.pop(g, None)
+        if r:
+            subprocess.run(["ip", "route", "del", r[0], "via", r[1], "dev", r[2], "metric", str(ROUTE_METRIC)], capture_output=True)
+            log("route %s via %s removed: its node took its want back (joined: the region's graph carries it now)" % (r[0], r[1]))
+
+    def vouch(self, g, bag, sig):
+        """one want, answered: the region's row for the asker's key is written where the asker holds its read. Two
+        things are waited for, each an event: this node reaching its RAM manager (its own tunnel is not up yet), and
+        the RAM's setting being written again after it said deny."""
+        name, pub = str(bag.get("name", "")), str(bag.get("pubkey", ""))
+        mine = lambda: joined() and self.done.get(g) == sig          # still this node's want to answer
+        where, why = self.place(bag)
+        if where is None:
+            return self.answer(g, bag, {"ok": False, "why": why})
+        try:
+            if where[0] == "down":
+                self.route(g, bag["subnet"], bag["link"], where[1])
+        except RuntimeError as e:
+            return self.answer(g, bag, {"ok": False, "why": str(e)})
+        while mine():
+            at, since = fdfram.where(), time.time()
+            log("%s (%s, %s, key %s) is connected to this node (%s) and wants admission: asking %s's RAM" %
+                (name, g, bag.get("subnet"), pub[:12], where[0], area()))
+            p = subprocess.run([sys.executable, os.path.join(FDF_BIN, "fdf-identity"), name, "--pubkey", pub,
+                                "--vouched-by", self.name, "--row", "--wait=45"], capture_output=True, text=True)
+            row = next((l for l in p.stdout.splitlines() if l.startswith("{")), "")
+            try:
+                if not row:
+                    # no row: the region did not answer (this node's own tunnel is not up yet, or is down). That is
+                    # not the region's no, so nothing is written for the asker. [EVENTS_NOT_TIMERS_V1] this node's
+                    # member says when its RAM manager is reached again (fdf_watch); the question is asked then.
+                    log("%s: %s's RAM at %s did not answer (%s); asked again when this node reaches it" % (
+                        name, area(), at, (p.stderr.strip().splitlines() or ["fdf-identity exit %d" % p.returncode])[-1][-160:]))
+                    fdf_watch.up_or_moved(at, since, lambda: fdfram.where() if joined() else "")
+                    continue
+                got = json.loads(row)
+                self.answer(g, bag, got)
+                if got.get("ok") or got.get("setting") != "deny":
+                    return
+                # the RAM's setting said no. The asker keeps its read on the row just written; this node holds a read
+                # on the setting, and asks again when it is written.
+                ram = fdfram.Ram()
+                last = max([c["id"] for c in ram.read(SVC, "setting")] or [0])
+                while mine() and not ram.read(SVC, "setting", after=last, wait_s=fdfram.HOLD_S):
+                    pass
+                if mine():
+                    log("%s: %s's setting was written; asking again" % (name, area()))
+            except fdfram.RamError as e:
+                log("%s: %s; asked again when this node reaches its RAM manager" % (name, e))
+                fdf_watch.up_or_moved(at, since, lambda: fdfram.where() if joined() else "")
+
+    def answer(self, g, bag, got):
+        got = dict(got, asked=bag.get("asked"), by=self.name)
+        self.ram.write(SVC, "admitted", g, got)
+        log("%s: %s" % (bag.get("name"), "admitted, edge %s" % got.get("edge") if got.get("ok") else "NOT admitted: %s" % got.get("why")))
+
+    def run(self):
+        ar = area()
+        log("build %s; %s (%s) is in region %s: it offers" % (BUILD_TAG, self.name, self.gw, ar))
+        offered = False
+        while joined():
+            try:
+                if not offered:
+                    if not self.ram.read(SVC, "offer", self.name):
+                        # this node did not offer until now: a want already here was written to an earlier offer (this
+                        # node was in a region before and left). It is not answered; who wants admission asks the
+                        # offer written now (an asker holds a read on it).
+                        for c in self.ram.read(SVC, "want") + self.ram.read(SVC, "admitted"):
+                            self.ram.remove(c)
+                            log("removed %s.%s, left from before this node offered" % (c["variable"], c["instance"]))
+                    self.ram.write(SVC, "offer", self.name, {"area": ar, "name": self.name, "build": BUILD_TAG})
+                    offered = True
+                cells = self.ram.read(SVC, "want", after=0, wait_s=fdfram.HOLD_S)      # held: returns when a want changes
+            except fdfram.RamError as e:
+                log("the read on this node's own (inherit, want) ended (%s); held again at this node's next event (its proxy starting, a merge ending)" % e)
+                offered = False
+                EVENT.wait(); EVENT.clear()
+                continue
+            wants = {c["instance"]: c["bag"] for c in cells}
+            for g, bag in wants.items():
+                sig = json.dumps(bag, sort_keys=True)
+                with self.lock:
+                    if self.done.get(g) == sig:
+                        continue
+                    self.done[g] = sig
+                threading.Thread(target=self.vouch, args=(g, bag, sig), daemon=True).start()   # one thread per want, when one comes
+            for g in [g for g in list(self.done) if g not in wants]:
+                with self.lock:
+                    self.done.pop(g, None)
+                for c in self.ram.read(SVC, "admitted", g):
+                    self.ram.remove(c)
+                self.unroute(g)
+        log("this node is no longer in a region (join.env is gone): it stops offering")
+        for c in self.ram.read(SVC, "offer", self.name):
+            self.ram.remove(c)
+
+
+EVENT = threading.Event()                                 # this node has something new to act on
+
+
+def watch_proxy(event):
+    """This node's proxy started, or a session of its ended: it tells every holder on this node, a datagram to each
+    socket in the held directory (core/held_fire.py holds_ended, [A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1]). This program
+    holds reads, so it has a socket there of its own for that word; a read that could not be held (this node's own
+    port 80 was not answering yet, after a power loss say) is held then."""
+    import socket
+    d = os.environ.get("FROGNET_HELD_DIR", "/run/frognet/held")
+    os.makedirs(d, exist_ok=True)
+    for old in os.listdir(d):                             # an earlier run's (one fdf-inherit serve runs on a node)
+        if old.startswith("fdf-inherit-told."):
+            os.unlink(os.path.join(d, old))
+    path = os.path.join(d, "fdf-inherit-told.%d.sock" % os.getpid())
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    s.bind(path)
+    os.chmod(path, 0o666)
+    while True:
+        s.recv(4096)
+        event.set()
+
+
+def watch_events(event):
+    """This node's own events, one thread:
+      a merge ended here   a network event ran it (an interface, a lease, a neighbour's word): runMerge.bash makes
+                           /etc/sentinels/mergePending at its start and removes it at its end
+      it joined, or left   /opt/fdf/var/join.env written (fdf-region-join) or removed (fdf-leave)"""
+    os.makedirs(SENTINELS, exist_ok=True)
+    os.makedirs(VAR, exist_ok=True)
+    w = fdf_watch.Inotify(SENTINELS)
+    w.add(VAR)
+    while True:
+        names = w.read()
+        if "join.env" in names or ("mergePending" in names and not os.path.exists(os.path.join(SENTINELS, "mergePending"))):
+            event.set()
+
+
+# ---------------------------------------------------------------- a node in no region: it asks
+class Asker:
+    def __init__(self):
+        self.g = guid()
+        self.name, self.gw = in_place()
+        self.holding = set()                                  # neighbours whose offer this node holds a read for
+
+    def key(self):
+        """this node's own key for its admission: made once, kept (0600); the private half stays here"""
+        try:
+            return open(KEY_FILE).read().strip()
+        except FileNotFoundError:
+            pass
+        os.makedirs(VAR, exist_ok=True)
+        priv = base64.b64encode(fdf_seal.secrets.token_bytes(32)).decode()
+        old = os.umask(0o077)
+        try:
+            with open(KEY_FILE + ".tmp", "w") as f:
+                f.write(priv + "\n")
+            os.replace(KEY_FILE + ".tmp", KEY_FILE)
+        finally:
+            os.umask(old)
+        log("made this node's key for its admission: %s (public %s)" % (KEY_FILE, fdf_seal.public(priv)[:12]))
+        return priv
+
+    def hold_offer(self, host):
+        """a neighbour that is a node and offers nothing yet: hold a read on its offer; its joining a region is the event"""
+        try:
+            rm = fdfram.RoleRam(host)
+            while not joined():
+                if rm.read(SVC, "offer", after=0, wait_s=fdfram.HOLD_S):
+                    log("%s offers now" % host)
+                    EVENT.set()
+                    return
+        except fdfram.RamError as e:
+            log("the read on %s's offer ended (%s); held again at this node's next event (its proxy starting, a merge ending)" % (host, e))
+        finally:
+            self.holding.discard(host)
+
+    def attempt(self):
+        nb = neighbours(self.gw)
+        if not nb:
+            log("connected to no machine on a 10/8 link: nothing to ask")
+            return False
+        offers, nodes, found = [], [], {}
+
+        def one(host, src):                                   # each neighbour on its own thread: one that is not a
+            try:                                              # node is waited for once, not once per neighbour
+                found[host] = fdfram.RoleRam(host).read(SVC, "offer")
+            except fdfram.RamError as e:
+                found[host] = e
+        ts = [threading.Thread(target=one, args=x, daemon=True) for x in nb]
+        for t in ts: t.start()
+        for t in ts: t.join()
+        for host, src in nb:
+            cells = found.get(host)
+            if isinstance(cells, Exception) or cells is None:
+                log("%s: no api.php answered there (%s)" % (host, str(cells)[-90:]))
+                continue
+            nodes.append(host)
+            if cells:
+                offers.append((host, src, newest(cells)["bag"]))
+        for host, src, offer in offers:
+            if self.ask(host, src, offer):
+                return True
+        for host in nodes:
+            if host not in {o[0] for o in offers} and host not in self.holding:
+                self.holding.add(host)
+                threading.Thread(target=self.hold_offer, args=(host,), daemon=True).start()
+        if not offers:
+            log("connected to %s; none has a network RAM to offer yet" % (", ".join(nodes) or "no node"))
+        return False
+
+    def ask(self, host, src, offer):
+        priv = self.key()
+        asked = int(time.time())
+        want = {"name": self.name, "guid": self.g, "subnet": _net24(self.gw), "link": src, "pubkey": fdf_seal.public(priv),
+                "asked": asked, "build": BUILD_TAG}
+        log("%s (%s) has a network RAM, region %s: asking it for this node's admission; this node is %s on the link" %
+            (offer.get("name"), host, offer.get("area"), src))
+        rm = fdfram.RoleRam(host)
+        try:
+            rm.write(SVC, "want", self.g, want)
+        except fdfram.RamError as e:
+            log("the want was not written at %s (%s); asked again at this node's next event (its proxy starting, a merge ending)" % (host, e))
+            return False
+        deadline, got, said = time.time() + ADMIT_WAIT, None, False
+        try:
+            while True:                                       # held: the member writes this node's row
+                left = deadline - time.time()
+                if got is None and left <= 0:
+                    log("%s did not answer in %g s; asked again at this node's next event (its proxy starting, a merge ending)" % (host, ADMIT_WAIT))
+                    return False
+                for c in rm.read(SVC, "admitted", self.g, after=0, wait_s=fdfram.HOLD_S if got else min(fdfram.HOLD_S, max(1.0, left))):
+                    if (c["bag"] or {}).get("asked") == asked:
+                        got = c["bag"]
+                if joined() or (got or {}).get("ok"):          # (joined meanwhile: an invitation of its own)
+                    break
+                if got is None:
+                    continue
+                if not said:
+                    log("NOT admitted by %s: %s" % (got.get("by"), got.get("why")))
+                    said = True
+                if got.get("setting") != "deny":
+                    return False
+                # the RAM's setting: the member holds a read on it and writes this row again when it changes; this
+                # node keeps its read on the row
+        except fdfram.RamError as e:
+            log("the read on %s's answer ended (%s); asked again at this node's next event (its proxy starting, a merge ending)" % (host, e))
+            return False
+        if joined():
+            log("this node joined region %s meanwhile, with an invitation of its own" % area())
+            return self.take_back(rm, host)
+        try:
+            inv = got["inv"]
+            inv["site_key"] = fdf_seal.open_(priv, got["site_key_sealed"]).decode()
+            inv["member"]["privkey"] = priv
+        except (ValueError, KeyError) as e:
+            log("%s's answer does not open with this node's key (%s): not joined" % (host, e))
+            return False
+        line = "fdfinv1." + base64.urlsafe_b64encode(json.dumps(inv, separators=(",", ":")).encode()).decode().rstrip("=")
+        log("admitted on %s's word: region %s, edge %s; joining as an invited node does" % (got.get("by"), inv.get("area"), got.get("edge")))
+        argv = [JOIN, line] if JOIN else [os.path.join(FDF_BIN, "fdf-region-join"), line]
+        rc = subprocess.run(argv).returncode
+        if rc != 0 or not joined():
+            log("%s exited %d and this node is %s: asked again at this node's next event (its proxy starting, a merge ending)" %
+                (argv[0], rc, "joined" if joined() else "not joined"))
+            return False
+        return self.take_back(rm, host)
+
+    def take_back(self, rm, host):
+        """joined: the want is taken back; the member drops its row and its route"""
+        try:
+            for c in rm.read(SVC, "want", self.g):
+                rm.remove(c)
+        except fdfram.RamError as e:
+            log("this node's want at %s was not removed (%s)" % (host, e))
+        return True
+
+    def run(self):
+        log("build %s; %s (%s) is in no region: it asks the machines it is connected to" % (BUILD_TAG, self.name, self.gw))
+        while not joined():
+            try:
+                if self.attempt():
+                    break
+            except Exception as e:                            # said; the next event asks again
+                log("this pass ended: %s: %s; asked again at this node's next event (its proxy starting, a merge ending)" % (type(e).__name__, e))
+            EVENT.wait(); EVENT.clear()             # a merge ended here, or a neighbour's offer appeared
+        log("this node is in region %s" % area())
+
+
+# ---------------------------------------------------------------- the setting, and status
+def setting(arg):
+    if not joined():
+        raise SystemExit("fdf-inherit: this node is in no region: the setting is a region's RAM's")
+    ram, ar = fdfram.Ram(), area()
+    name = in_place()[0]
+    if arg in ("allow", "deny"):
+        ram.write(SVC, "setting", ar, {"allow": arg == "allow", "by": name, "at": int(time.time())}, permanent=True)
+    elif arg:
+        raise SystemExit("usage: fdf-inherit setting [allow|deny]")
+    rows = [c for c in ram.read(SVC, "setting") if not c.get("gone") and c.get("instance") == ar]
+    if not rows:
+        print("%s: no setting written: a node connected to a member is admitted on that member's word (allow)" % ar)
+        return
+    b = max(rows, key=lambda c: c["id"])["bag"]
+    print("%s: %s (set by %s)" % (ar, "allow: a node connected to a member is admitted on that member's word" if b.get("allow", True)
+                                  else "deny: every node needs its own invitation", b.get("by", "?")))
+
+
+def status():
+    name, gw = in_place()
+    print("%s  %s (%s), guid %s" % (BUILD_TAG, name, gw, guid()))
+    if joined():
+        print("in region %s (RAM manager %s): it offers" % (area(), _env(os.path.join(VAR, "join.env"), "RINA_RAM")))
+        rm = fdfram.RoleRam(gw)
+        for c in rm.read(SVC, "want"):
+            print("  want      %s %s link %s" % (c["bag"].get("name"), c["bag"].get("subnet"), c["bag"].get("link")))
+        for c in rm.read(SVC, "admitted"):
+            print("  admitted  %s: %s" % (c["instance"], "edge %s" % c["bag"].get("edge") if c["bag"].get("ok") else c["bag"].get("why")))
+        return
+    print("in no region: it asks. key: %s" % ("held (%s)" % KEY_FILE if os.path.exists(KEY_FILE) else "not made yet"))
+    for host, src in neighbours(gw):
+        try:
+            cells = fdfram.RoleRam(host).read(SVC, "offer")
+            print("  %-15s from %-15s %s" % (host, src, "offers region %s (%s)" % (newest(cells)["bag"].get("area"), newest(cells)["bag"].get("name"))
+                                              if cells else "a node; no network RAM"))
+        except fdfram.RamError as e:
+            print("  %-15s from %-15s no api.php there (%s)" % (host, src, str(e)[-60:]))
+
+
+def main(argv):
+    a = argv[1:]
+    if a == ["serve"]:
+        threading.Thread(target=watch_events, args=(EVENT,), daemon=True).start()
+        threading.Thread(target=watch_proxy, args=(EVENT,), daemon=True).start()
+        while True:                                           # a node's place changes: it joins (asks -> offers), it leaves
+            (Member() if joined() else Asker()).run()
+    if a and a[0] == "setting" and len(a) <= 2:
+        return setting(a[1] if len(a) == 2 else "")
+    if a == ["status"]:
+        return status()
+    sys.exit(__doc__.split("Tuples.")[0].rstrip())
+
+
+if __name__ == "__main__":
+    main(sys.argv)

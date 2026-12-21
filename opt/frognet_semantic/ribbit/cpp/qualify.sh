@@ -60,6 +60,7 @@ if has build; then
   run bin/semtpl-driver -std=c++20 -O2 $WERR $I tests/semtpl_driver.cpp -llz4 -lcrypto
   run bin/bench-semtpl -std=c++20 $NOFP -O2 $I tests/bench_semtpl.cpp -llz4 -lcrypto
   run bin/ramrows-driver -std=c++20 $NOFP -O2 $I tests/ramrows_driver.cpp $FO -llz4 -lcrypto
+  run bin/bagtext-check -std=c++20 $NOFP -O2 $I tests/bagtext_check.cpp -llz4 -lcrypto
   run bin/test-lockfree-snapshot -std=c++20 $NOFP -O2 -pthread $I tests/test_lockfree_snapshot.cpp
   run bin/test-ebr-stress -std=c++20 $NOFP -O2 -pthread $I tests/test_ebr_stress.cpp
   run bin/test-lf-primitives -std=c++20 -O2 -pthread $WERR $I tests/test_lf_primitives.cpp src/lf_ebr.cpp   # [LF_PRIMITIVES_V1]
@@ -69,6 +70,7 @@ if has build; then
   run bin/test-write-window -std=c++20 -O2 -pthread $WERR $I tests/test_write_window.cpp src/lf_ebr.cpp
   run bin/test-row-scan-bound -std=c++20 -O2 -pthread $WERR $I tests/test_row_scan_bound.cpp src/lf_ebr.cpp
   run bin/test-family-hooks -std=c++20 -O2 -pthread $WERR $I tests/test_family_hooks.cpp src/lf_ebr.cpp
+  run bin/test-held-read-object -std=c++20 -O2 -pthread $WERR $I tests/test_held_read_object.cpp src/lf_ebr.cpp   # [A_HELD_READ_IS_AN_OBJECT_V1]
   run bin/test-fnwp-e2e -std=c++20 -O2 -pthread $WERR $I tests/test_fnwp_e2e.cpp src/frogram.cpp src/lf_ebr.cpp -llz4 -lcrypto
   run bin/test-session-tcp -std=c++20 -O2 -pthread $WERR $I tests/test_session_tcp.cpp src/frogram.cpp src/lf_ebr.cpp -llz4 -lcrypto
   run bin/test-fanin-data -std=c++20 -O2 -pthread $WERR $I tests/test_fanin_data.cpp src/frogram.cpp src/lf_ebr.cpp -llz4 -lcrypto
@@ -151,6 +153,7 @@ if has memory; then
   repeat_race WRITE-WINDOW 20 ./bin/test-write-window
   repeat_race ROW-SCAN-BOUND 5 ./bin/test-row-scan-bound
   repeat_race FAMILY-HOOKS 10 ./bin/test-family-hooks
+  repeat_race HELD-READ-OBJECT 10 ./bin/test-held-read-object    # [A_HELD_READ_IS_AN_OBJECT_V1] a held read that is an object: the platform's kind, a Role's own, one read on a generic family
 fi
 
 if has lockfree; then
@@ -176,6 +179,7 @@ fi
 
 if has ramrows; then
   note "== the RAM-answer handler (ramrows.hpp) against ribbit-ram's real answers"
+  note "-- [A_STORED_BAG_IS_ASCII_V1] a bag's stored form is the wire's own"; ./bin/bagtext-check > "$OUT/bagtext.txt" 2>&1; note "$(tail -1 "$OUT/bagtext.txt")"
   ./bin/ribbit-ram --listen 127.0.0.1:8788 > "$OUT/ribbit-ram-ramrows.log" 2>&1 & RR=$!; sleep 0.5
   timeout 300 $PY tests/test_ramrows.py 8788 > "$OUT/ramrows.txt" 2>&1; note "$(tail -1 "$OUT/ramrows.txt")"
   kill $RR 2>/dev/null; wait $RR 2>/dev/null

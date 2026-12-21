@@ -22,6 +22,7 @@ REPO=$(cd "$TOP/../../../.." && pwd)       # fdf-source is REPO/opt/fdf/src/fdf-
 for d in opt/frognet_semantic usr/local/bin etc var/www/html; do
   [ -d "$REPO/$d" ] || { echo "make_deliverables: $REPO/$d missing: $REPO is not the FrogNet repo top" >&2; exit 1; }; done
 FROGNET_FILES=(
+  etc/setup_iptables
   etc/NetworkManager/dispatcher.d/90-frognet-merge
   etc/apache2/sites-available/000-default.conf
   etc/sudoers.d/frognet-snapshot
@@ -65,8 +66,10 @@ FROGNET_FILES=(
   opt/frognet_semantic/internet_tunnels_v3/tests/__init__.py
   opt/frognet_semantic/internet_tunnels_v3/tests/graph_apply_oracle.py
   opt/frognet_semantic/internet_tunnels_v3/wg.py
-  etc/systemd/system/fdf-app.service
   etc/systemd/system/frognet-host.service
+  etc/systemd/system/fdf-inherit.service
+  etc/systemd/system/frognet-recorder.service
+  opt/frognet_semantic/core/node_recorder.py
   usr/local/bin/frognet-merge-watcher.sh
   usr/local/bin/frognet_setup_helper.bash
   usr/local/bin/frognet_dbhost_elector.py
@@ -100,6 +103,21 @@ for f in "$TOP/fdf/bin/fdf-facts" "$TOP/fdf/bin/fdf-hub" "$TOP/fdf/lib/python/fd
 for b in "$H/build/static/"{fdf-client,fdf-events,fdf-participants,fdf-attention,fdf-where,ram} "$H/build/bin/fdf-ram-static" "$H/build/arm64/"{fdf-client,fdf-events,fdf-participants,fdf-attention,fdf-where,ram,fdf-ram}; do
   [ -x "$b" ] || { echo "make_deliverables: $b missing (build first)" >&2; exit 1; }
   [ "${b##*/}" = ram ] || strings "$b" | grep -q "$TAG" || { echo "make_deliverables: $b is not $TAG" >&2; exit 1; }; done
+# [THE_COMMS_SERVERS_ARE_IN_THE_NODE_BUNDLE_V1] 28 Nov 2026 (John: one file per machine type; "hand me a set of changes
+# for both this and the invitation inheritence threads"): the Communicator's servers, which fdf-comms.sh runs from
+# /opt/fdf/comms on the SystemRam's node, ride in the node bundle (tools/build_comms_static.sh arm64|x86_64 builds them).
+for b in "$H/build/comms-x86_64/"{comms-ram,comms-media,comms-channel} "$H/build/comms-arm64/"{comms-ram,comms-media,comms-channel}; do
+  [ -x "$b" ] || { echo "make_deliverables: $b missing (tools/build_comms_static.sh first)" >&2; exit 1; }; done
+# [THE_DAEMON_CALLS_THE_FRAME_LIBRARY_V1] 1 Dec 2026: the semantic daemon and proxy load the protocol layer's frame from
+# the C++ library (core/channel_frame_lib.py -> ribbit/cpp/python/channel_codec.py -> libchannel_frame.so). Both ride
+# in the node bundle, the library built for the node's machine (tools/build_frame_lib.sh arm64|x86_64); a bundle
+# without them would end the node's daemon at its import.
+for b in "$H/build/frame-x86_64/libchannel_frame.so" "$H/build/frame-arm64/libchannel_frame.so"; do
+  [ -f "$b" ] || { echo "make_deliverables: $b missing (tools/build_frame_lib.sh first)" >&2; exit 1; }; done
+[ -f "$REPO/opt/frognet_semantic/ribbit/cpp/python/channel_codec.py" ] || { echo "make_deliverables: ribbit/cpp/python/channel_codec.py missing" >&2; exit 1; }
+frame_library() { mkdir -p "$1/opt/frognet_semantic/ribbit/cpp/bin" "$1/opt/frognet_semantic/ribbit/cpp/python"
+  cp "$2/libchannel_frame.so" "$1/opt/frognet_semantic/ribbit/cpp/bin/"; cp "$REPO/opt/frognet_semantic/ribbit/cpp/python/channel_codec.py" "$1/opt/frognet_semantic/ribbit/cpp/python/"; }
+comms_servers() { mkdir -p "$1/opt/fdf/comms"; cp "$2/comms-ram" "$2/comms-media" "$2/comms-channel" "$1/opt/fdf/comms/"; chmod 755 "$1/opt/fdf/comms/"*; }
 # [ADDIN_V1] the Communicator's servers are an add-in now (src/bundles/make_addin.sh comms), not in the node bundles
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 fdf_tree() {   # $1 = root, $2 = binary dir, $3.. = binary names (as installed: fdf-ram-static -> fdf-ram)
@@ -123,26 +141,37 @@ frognet_runtime() { ( . "$REPO/usr/local/lib/frognet_world_manifest.sh" && frogn
   | grep -vE '(^var/www/html/config\.php$|^opt/frognet_semantic/DB_CONFIG\.json$|/sim/sim\.env$|/__pycache__/|/\.pytest_cache/|/tests?/|\.pyc$)'; }
 frognet_patch() { local R=$1 f; { printf '%s\n' "${FROGNET_FILES[@]}"; frognet_runtime; } | sort -u | while read -r f; do
   [ "$f" = var/www/html/config.php ] && continue; [ -f "$REPO/$f" ] || continue; mkdir -p "$R/$(dirname "$f")"; cp -p "$REPO/$f" "$R/$f"; done; }
+# [EVERYTHING_IS_RECORDED_V1] the flight record. A region holder has no /opt/frognet_semantic of its own: its package
+# carries the record's files there, and flight_install.sh is run on it once. Every native file a package holds must
+# carry the record (ribbit/cpp/tools/flight_check.sh): a package with one that does not is not made.
+FLIGHT_FILES="flight.py flight_site.py frognet_flight.pth flight.sh flight.php flight_show.py flight_install.sh"
+flight_files() { mkdir -p "$1/opt/frognet_semantic/core"; for f in $FLIGHT_FILES; do cp -p "$REPO/opt/frognet_semantic/core/$f" "$1/opt/frognet_semantic/core/$f"; done; }
+flight_checked() { local R=$1 e bad=0; for f in $FLIGHT_FILES; do [ -f "$R/opt/frognet_semantic/core/$f" ] || { echo "make_deliverables: $R has no opt/frognet_semantic/core/$f" >&2; bad=1; }; done
+  while read -r e; do head -c 4 "$e" | grep -q "^.ELF" || continue
+    case "$e" in */rlite-*|*/rina-*|*/rinaperf|*/isisd|*/zebra|*/transport-conformance|*/frognet_monitor_cpp/*|*/frognet_monitor_cs/*) continue;; esac   # not FrogNet's own programs, or not built from the platform
+    "$REPO/opt/frognet_semantic/ribbit/cpp/tools/flight_check.sh" "$e" >/dev/null || { echo "make_deliverables: NOT RECORDED: ${e#$R/} does not carry the flight record" >&2; bad=1; }
+  done < <(find "$R" -type f \( -perm -u+x -o -name '*.so' \))
+  [ $bad = 0 ] || exit 1; }
 build_file() { printf 'package=%s\nbuild=%s\nbuilt=%s\nfor=%s\n' "$1" "$TAG" "$NOW" "$2" > "$3/opt/fdf/BUILD"; }
 # [FILES_ONLY_TAR_V1] files only, no directory entries: extracting at / must not reset the owner or mode of /etc, /usr,
 # /var/www/html or any other existing directory (a missing one is created).
 tarit() { (cd "$1" && find . \( -type f -o -type l \) | sed 's|^\./||' | sort | tar --owner=0 --group=0 --no-recursion -czf - -T -); }
 # ---- x86 node
 R=$W/node; fdf_tree "$R" "$H/build/static" fdf-client fdf-events fdf-participants fdf-attention fdf-where ram; cp "$H/build/bin/fdf-ram-static" "$R/opt/fdf/bin/fdf-ram"
-node_pages "$R"; frognet_patch "$R"; build_file fdf-node.tgz "x86_64 FrogNet node or leaf" "$R"
+node_pages "$R"; frognet_patch "$R"; frame_library "$R" "$H/build/frame-x86_64"; comms_servers "$R" "$H/build/comms-x86_64"; build_file fdf-node.tgz "x86_64 FrogNet node or leaf" "$R"; flight_checked "$R"
 tarit "$R" > "$W/fdf-node.tgz"; cp "$W/fdf-node.tgz" "$OUT/fdf-node-x86_64-$TAG.tgz"; sed 's/__ARCH__/x86_64/' "$TOP/deliverables/header.sh" | cat - "$W/fdf-node.tgz" > "$OUT/fdf-install-x86_64-$TAG.run"
 # ---- arm64 node
 R=$W/arm; fdf_tree "$R" "$H/build/arm64" fdf-client fdf-events fdf-participants fdf-attention fdf-where ram fdf-ram
-node_pages "$R"; frognet_patch "$R"; build_file fdf-node-arm64.tgz "aarch64 FrogNet node (Pi)" "$R"
+node_pages "$R"; frognet_patch "$R"; frame_library "$R" "$H/build/frame-arm64"; comms_servers "$R" "$H/build/comms-arm64"; build_file fdf-node-arm64.tgz "aarch64 FrogNet node (Pi)" "$R"; flight_checked "$R"
 tarit "$R" > "$W/fdf-node-arm64.tgz"; cp "$W/fdf-node-arm64.tgz" "$OUT/fdf-node-aarch64-$TAG.tgz"; sed 's/__ARCH__/aarch64/' "$TOP/deliverables/header.sh" | cat - "$W/fdf-node-arm64.tgz" > "$OUT/fdf-install-aarch64-$TAG.run"
 # ---- region holder, one per processor ([HOLDER_PER_ARCH_V1]: a Pi holds a LAN region as well as a droplet holds one)
 R=$W/drop; fdf_tree "$R" "$H/build/static" fdf-client fdf-events fdf-participants fdf-attention fdf-where ram; cp "$H/build/bin/fdf-ram-static" "$R/opt/fdf/bin/fdf-ram"
 mkdir -p "$R/etc"; cp -a "$TOP/deliverables/etc-droplet/systemd" "$R/etc/"
-build_file fdf-droplet.tgz "x86_64 region holder (droplet or LAN machine): RAM manager + hub, made by fdf-region-create AREA PUBLIC_IP" "$R"
+build_file fdf-droplet.tgz "x86_64 region holder (droplet or LAN machine): RAM manager + hub, made by fdf-region-create AREA PUBLIC_IP" "$R"; flight_files "$R"; flight_checked "$R"
 tarit "$R" > "$OUT/fdf-droplet-x86_64-$TAG.tgz"
 R=$W/droparm; fdf_tree "$R" "$H/build/arm64" fdf-client fdf-events fdf-participants fdf-attention fdf-where ram fdf-ram
 mkdir -p "$R/etc"; cp -a "$TOP/deliverables/etc-droplet/systemd" "$R/etc/"
-build_file fdf-droplet-arm64.tgz "aarch64 region holder (a Pi on a LAN): RAM manager + hub, made by fdf-region-create AREA PUBLIC_IP" "$R"
+build_file fdf-droplet-arm64.tgz "aarch64 region holder (a Pi on a LAN): RAM manager + hub, made by fdf-region-create AREA PUBLIC_IP" "$R"; flight_files "$R"; flight_checked "$R"
 tarit "$R" > "$OUT/fdf-droplet-aarch64-$TAG.tgz"
 # [ADDIN_V1] the kart service, its race hosts and its players are the kart add-in, DisasterComm (/dc) the dc add-in, and
 # the Communicator's servers the comms add-in: neither is in these bundles.

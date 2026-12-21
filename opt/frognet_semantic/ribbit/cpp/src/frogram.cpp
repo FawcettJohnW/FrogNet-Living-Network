@@ -1,6 +1,9 @@
 // Copyright (C) 2016-2026 Fawcett Innovations LLC
 // SPDX-License-Identifier: GPL-2.0-only
+#include "flight.h"
 #include "frogram.hpp"
+#include "socket_under.hpp"
+#define FR_CLOSE(fd) (socket_under::detach(fd), FR_CLOSE_RAW(fd))
 #include "fnwp_engine.hpp"
 #include "rowcodec.hpp"
 #include "cellwire.hpp"
@@ -16,7 +19,7 @@
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
    typedef int ssize_t_fr;
-#  define FR_CLOSE(fd)      closesocket(fd)
+#  define FR_CLOSE_RAW(fd)  closesocket(fd)
 #  define FR_POLL           WSAPoll
 #  define FR_SHUT_RDWR      SD_BOTH
 #  define FR_NOSIGNAL       0
@@ -31,7 +34,7 @@
 #  include <unistd.h>
 #  include <fcntl.h>
    typedef ssize_t ssize_t_fr;
-#  define FR_CLOSE(fd)      ::close(fd)
+#  define FR_CLOSE_RAW(fd)  ::close(fd)
 #  define FR_POLL           ::poll
 #  define FR_SHUT_RDWR      SHUT_RDWR
 #  ifdef MSG_NOSIGNAL
@@ -110,6 +113,8 @@ int dial(const std::string& host, int port) {
     return fd;
 }
 void send_all(int fd, const std::string& b) {
+    // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] a socket under the frame is written through its stream
+    if (auto ss = socket_under::of(fd)) { if (!ss->send_all(b.data(), b.size())) throw Unreachable("send failed under the frame: " + ss->why()); return; }
     size_t off = 0;
     while (off < b.size()) {
         ssize_t_fr n = ::send(fd, b.data() + off, int(b.size() - off), FR_NOSIGNAL);
@@ -118,6 +123,11 @@ void send_all(int fd, const std::string& b) {
     }
 }
 std::string recv_n(int fd, size_t n) {
+    if (auto ss = socket_under::of(fd)) {                  // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1]
+        std::string d(n, '\0');
+        if (n && !ss->recv_n(&d[0], n)) throw Unreachable("the connection under the frame ended: " + ss->why());
+        return d;
+    }
     std::string d(n, '\0'); size_t off = 0;
     while (off < n) {
         ssize_t_fr r = ::recv(fd, &d[off], int(n - off), 0);
@@ -141,6 +151,15 @@ uint64_t rd64(const std::string& s, size_t o) { uint64_t v = 0; for (int i = 0; 
 void send_frame(int fd, const std::string& f) { send_all(fd, be32(uint32_t(f.size())) + f); }
 std::string recv_frame(int fd) { return recv_n(fd, rd32(recv_n(fd, 4), 0)); }
 std::string hello(const std::string& t) { return std::string(MAGIC, 4) + char(OP_HELLO) + char(t.size()) + t; }
+// [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] A socket this client dialled for an API path whose Role the
+// program named: under the frame from its first byte, and greeted, so both directions are keyed before the HELLO.
+// (the name is far_end: "far" is a macro in the Windows headers, and the Windows build of this file stopped compiling on it)
+void under_the_frame(int fd, const std::string& api, const std::string& far_end) {
+    auto& h = socket_under::hooks();
+    if (!h.dialled) return;
+    const std::string why = h.dialled(fd, api, far_end);
+    if (!why.empty()) throw frogram::Refused("the memory at " + far_end + " did not take this connection under the frame: " + why);
+}
 
 std::string urlenc(const std::string& s) {
     static const char* hex = "0123456789ABCDEF"; std::string o;
@@ -221,6 +240,7 @@ struct P {
         // (t.substr(i)), quadratic in the body -- 60% of the memory host's time on a batch of writes, measured
         j.type = Json::Num; const char* b0 = t.c_str() + i; char* e0 = nullptr;
         j.n = std::strtod(b0, &e0); if (e0 == b0) bad("number");
+        j.s.assign(b0, size_t(e0 - b0));                    // the number as it was written: an integer past 2^53 is not a double
         i += size_t(e0 - b0); return j;
     }
 };
@@ -283,7 +303,15 @@ static inline void futex_wake_all(std::atomic<uint32_t>& w) {
     syscall(SYS_futex, reinterpret_cast<uint32_t*>(&w), FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
 #endif
 }
-struct Session::Pending { std::atomic<uint32_t> done{0}; fnwp::Answer answer; std::string err;   // [CLIENT_LOCKLESS_V1]
+// [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] (WorldShepherd's race on John's nodes, 2026-11-25: 4,000 claims
+// queued at once on one session; the node furthest from the RAM answered "no reply within the timeout" for the claims
+// that had waited longest, with the far end alive and answering the session's earlier claims the whole time.) "No
+// reply within the timeout" is about the far end being silent. A call's limit is counted from when the sender takes
+// it from the queue to send it, or from the last frame this session received from the far end, whichever is later:
+// a far end that is working through what this session sent it is not silent, and a call it has not reached yet is
+// not late. A far end that says nothing at all for the limit ends every call waiting on it, as before.
+static double mono_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+struct Session::Pending { std::atomic<uint32_t> done{0}; std::atomic<uint32_t> taken{0}; std::atomic<double> sent{0}; fnwp::Answer answer; std::string err;   // [CLIENT_LOCKLESS_V1]
                           Session::Done cb;                                       // [NOBODY_WAITS_V1] instead of a waiter
                           // [NOBODY_WAITS_V1] [CLIENT_COALESCE_LOCKLESS_V1] async callers that joined this request in flight:
                           // a lock-free stack, sealed when the answer is handed out (a join after that is its own request)
@@ -301,6 +329,7 @@ struct Session::Impl {
     struct Job { std::string method, path, body; std::shared_ptr<Pending> waiter; fnwp::ClientEngine::Out resend; bool is_resend = false; int redo = 0;
                  uint64_t ticket = 0; bool in_turn = false;      // [WIRE_ORDER_TURNS_V1] a resend made in its call's turn
                  std::string hframe; std::shared_ptr<std::function<void(std::string, std::string)>> hdone;   // the memory's own frame, as built
+                 std::shared_ptr<Pending> timed;                 // [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] whose limit starts when this is sent
                  bool mw = false, stream = false, noreply = false; std::string ws, wv, wi, wbag;    // a non-waiting write: its coordinates and bag; stream: [FOLLOW_STREAM_V1]
                  uint8_t hop = 0; };                              // the op a frame's answer must carry
     // [WIRE_ORDER_TURNS_V1] per templated instance: tickets stamped (arrival order) and applied; replies held for their turn
@@ -352,6 +381,7 @@ struct Session::Impl {
     cellwire::Encoder cellenc;                           // [CELL_WRITE_V1] any thread's: each keeps its own references
     std::atomic<uint64_t> c_rows_wire{0}, c_rows_whole{0};   // the rows' bytes as they arrived, and made whole
     std::atomic<uint32_t> queued{0};                     // jobs not yet taken by the sender (QUEUE_MAX)
+    std::atomic<double> heard{0};                        // [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] when the far end last sent a frame
     std::atomic<bool> stop{false};
     void enqueue(Job&& j, bool resend) {
         JobNode* n = new JobNode; n->j = std::move(j);
@@ -424,11 +454,19 @@ struct Session::Impl {
     }
     static Pending::Joined* sealed_joins() { return reinterpret_cast<Pending::Joined*>(uintptr_t(1)); }
     static void finish(const std::shared_ptr<Pending>& p, const fnwp::Answer* a, const std::string& err) {
+        if (p && !err.empty()) FLIGHT_EV("client.call.FAILED", "%s", err.c_str());
         if (!p) return;
+        // [A_CALL_IS_FINISHED_ONCE_V1] (John's nodes, 1 Dec 2026: claimants ended with "Segmentation fault" and "free():
+        // invalid pointer" when a session went while its calls were being answered.) Two threads finish a call when
+        // its session goes as its answer arrives: the reader with the answer, and whoever ends what the dead
+        // connection held. "Once" was a test of `done` followed, later, by setting it: both threads passed the test,
+        // both wrote the answer's strings, both ran the callback, and both retired the call's entry in the table of
+        // calls in flight, which was then freed twice. Now one of them takes the call, in one step, and the other
+        // returns having touched nothing.
+        if (p->taken.exchange(1, std::memory_order_acq_rel)) return;
         if (p->co) {   // out of the table first: a request made after this answer is its own request
             p->co->co_remove(p.get());                    // [CLIENT_COALESCE_LOCKLESS_V1]
         }
-        if (p->done.load(std::memory_order_acquire)) return;   // [CLIENT_LOCKLESS_V1] once
         if (a) { p->answer = *a; }
         p->err = err; p->done.store(1, std::memory_order_release); futex_wake_all(p->done);
         Pending::Joined* list = p->joined.exchange(sealed_joins(), std::memory_order_acq_rel);   // [NOBODY_WAITS_V1]
@@ -437,26 +475,63 @@ struct Session::Impl {
         if (p->cb) { Session::Done cb = std::move(p->cb); cb(st, p->answer.body, err); }
     }
 };
+// [AN_OPENING_SESSION_WATCHES_ITS_OTHER_SOCKETS_V1] (WorldShepherd's acceptance study, restart:reassertion, 2026-11-25: a
+// SARA was held 10 s.) A session opens three connections, one after another. When the host is replaced between them, the
+// first is to a host that is gone and the next is to its successor, which holds that half of a pair for the other
+// half ([PAIRING_IS_AN_EVENT_V1], 10 s) -- while this end waited for its HELLO, blind to its first connection having
+// ended. So while this end waits for a HELLO it watches the connections it has already made: nothing is sent on them
+// yet, and one that becomes readable has ended (or broken the contract). The open then fails at once, and the
+// caller opens again, whole, to the host that is there.
+static std::string hello_while_watching(int fd, std::initializer_list<int> made) {
+    for (;;) {
+        std::vector<pollfd> p;
+        for (int one : {fd}) { pollfd q{}; q.fd = one; q.events = POLLIN; p.push_back(q); }
+        for (int m : made) { pollfd q{}; q.fd = m; q.events = POLLIN; p.push_back(q); }
+        if (FR_POLL(p.data(), static_cast<unsigned long>(p.size()), -1) < 0) {
+#ifndef _WIN32
+            if (errno == EINTR) continue;
+#endif
+            throw Unreachable("poll failed while the session opened"); }
+        for (size_t i = 1; i < p.size(); ++i)
+            if (p[i].revents) throw Unreachable("the far end closed the connection");   // the host this session began with is gone
+        if (p[0].revents) return recv_frame(fd);
+    }
+}
 Session::Session(const std::string& host, int port, const std::string& api) : host_(host), api_(api), port_(port), d_(new Impl) {
     std::random_device rd; std::ostringstream t; t << "frogram-cpp-" << std::hex << rd() << rd();
     token_ = t.str();
-    req_ = dial(host, port);
-    // THE BUFFER IS THE LATENCY. A writer that does not wait for acknowledgements can
-    // only be held back by TCP, and TCP holds it back when this buffer and the far
-    // end's are full. Small buffers keep that backlog to a fraction of a second.
-    { int buf = 32 * 1024; setsockopt(req_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }
-    send_frame(req_, hello(token_));
-    ret_ = dial(host, port); send_frame(ret_, hello("RETURN:" + token_));
-    std::string f = recv_frame(ret_);
-    if (f.size() < 5 || f.compare(0, 4, MAGIC) || uint8_t(f[4]) != OP_HELLO) throw Refused("expected the far end's HELLO");
-    dat_ = dial(host, port);
-    // THE BUFFER IS THE LATENCY, on the data socket too: the interleaver decides what goes next, and a large kernel
-    // buffer would let one transfer's segments queue ahead of every later one anyway. Keep the queue at the wire short.
-    { int buf = 32 * 1024; setsockopt(dat_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }
-    send_frame(dat_, hello("DATA:" + token_));
-    f = recv_frame(dat_);
-    if (f.size() < 5 || f.compare(0, 4, MAGIC) || uint8_t(f[4]) != OP_HELLO)
-        throw Refused("the far end did not accept the data socket (HELLO DATA:) -- it does not speak the full FNWP contract");
+    const std::string far_ = host + ":" + std::to_string(port);
+    if (auto f = socket_under::hooks().session_opening) f(api, host, port);   // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1]
+    auto open_three = [&] {
+        req_ = dial(host, port); under_the_frame(req_, api, far_);
+        // THE BUFFER IS THE LATENCY. A writer that does not wait for acknowledgements can
+        // only be held back by TCP, and TCP holds it back when this buffer and the far
+        // end's are full. Small buffers keep that backlog to a fraction of a second.
+        { int buf = 32 * 1024; setsockopt(req_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }
+        send_frame(req_, hello(token_));
+        ret_ = dial(host, port); under_the_frame(ret_, api, far_); send_frame(ret_, hello("RETURN:" + token_));
+        // [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] not under the frame, the connections already made are watched while this one's HELLO is awaited
+        std::string f = socket_under::of(ret_) ? recv_frame(ret_) : hello_while_watching(ret_, {req_});
+        if (f.size() < 5 || f.compare(0, 4, MAGIC) || uint8_t(f[4]) != OP_HELLO) throw Refused("expected the far end's HELLO");
+        dat_ = dial(host, port); under_the_frame(dat_, api, far_);
+        // THE BUFFER IS THE LATENCY, on the data socket too: the interleaver decides what goes next, and a large kernel
+        // buffer would let one transfer's segments queue ahead of every later one anyway. Keep the queue at the wire short.
+        { int buf = 32 * 1024; setsockopt(dat_, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const fr_optval_t*>(&buf), sizeof buf); }
+        send_frame(dat_, hello("DATA:" + token_));
+        f = socket_under::of(dat_) ? recv_frame(dat_) : hello_while_watching(dat_, {req_, ret_});
+        if (f.size() < 5 || f.compare(0, 4, MAGIC) || uint8_t(f[4]) != OP_HELLO)
+            throw Refused("the far end did not accept the data socket (HELLO DATA:) -- it does not speak the full FNWP contract");
+    };
+    // [AN_END_THAT_IS_BEHIND_IS_TOLD_WHERE_THE_ROLE_IS_V1] Under the frame, a memory that cannot open what this end sent
+    // says where its Role is, under the Role's key, and ends the connection. If that taught this end something, the
+    // three sockets are opened once more, from what it now knows. Nothing else is tried.
+    const auto proved_before = socket_under::hooks().proved.load();
+    try { open_three(); }
+    catch (const Unreachable&) {
+        if (socket_under::hooks().proved.load() == proved_before) throw;
+        for (int* fd : {&req_, &ret_, &dat_}) if (*fd >= 0) { FR_CLOSE(*fd); *fd = -1; }
+        open_three();
+    }
     sockaddr_storage me{}; socklen_t ml = sizeof me; char ip[64] = "";
     if (getsockname(req_, reinterpret_cast<sockaddr*>(&me), &ml) == 0 && me.ss_family == AF_INET)
         inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in*>(&me)->sin_addr, ip, sizeof ip);
@@ -518,6 +593,7 @@ void Session::send_loop() {
                 d_->sender_sleeping.store(0, std::memory_order_seq_cst);
             }
             j = std::move(n->j); delete n;
+            if (Pending* w = j.waiter ? j.waiter.get() : j.timed.get()) { double none = 0; w->sent.compare_exchange_strong(none, mono_s(), std::memory_order_acq_rel); }
             if (!resend && d_->queued.fetch_sub(1, std::memory_order_acq_rel) == Impl::QUEUE_MAX / 2 + 1) futex_wake_all(d_->queued);
         }
         if (j.mw) {                                      // [EVERY_WRITE_ON_THE_SEMANTIC_WIRE_V1] the cell's own request, through the engine
@@ -596,6 +672,9 @@ void Session::send_loop() {
         if (why.empty()) {
             try {
                 out(frame); if (via_data) flush(); d_->ceil.note(frame.size() + 4);
+                // [EVERYTHING_IS_RECORDED_V1] every call out and (below) every reply in: which, what kind, how big -- never what it carries
+                FLIGHT_IO("client.call.out", "session=%s seq=%u op=%u B=%zu%s %s %s body_B=%zu", token_.c_str(), seq, unsigned(uint8_t(frame[4])), frame.size() + 4, via_data ? " marker" : "",
+                          j.method.c_str(), j.path.substr(0, 120).c_str(), j.body.size());
                 trace("OUT seq=" + std::to_string(seq) + " op=" + std::to_string(uint8_t(frame[4])) + (via_data ? " marker" : "") + " " + j.method + " " + j.path.substr(0, 90) + " body=" + std::to_string(j.body.size()) + "B raw=" + (o.ctx->raw ? "y" : "n") + " " + j.body.substr(0, 300));
                 if (via_data) { d_->dsend->submit(seq, payload); d_->c_data_frames.fetch_add(1); d_->c_data_bytes.fetch_add(payload.size()); }
             } catch (const std::exception& e) { why = e.what(); }
@@ -636,6 +715,7 @@ void Session::apply_reply(const InFlight& inf, const std::string& reply) {
         for (auto& x : held) s->apply_reply(x.first, x.second); } } release{this, inf, landed};
     try {
         fnwp::ClientEngine::Step s = d_->eng->complete(inf.ctx, reply);
+        FLIGHT_IO("client.applied", "%s %s %s", inf.ctx->method.c_str(), inf.ctx->path.substr(0, 120).c_str(), s.done ? "done" : "resend");
         trace("APPLIED " + inf.ctx->method + " " + inf.ctx->path.substr(0, 90) + (s.done ? " done status=" + std::to_string(s.answer.status) : " resend"));
         if (s.done) {
             if (!inf.waiter && s.answer.status >= 400) d_->c_posts_refused.fetch_add(1);
@@ -647,6 +727,7 @@ void Session::apply_reply(const InFlight& inf, const std::string& reply) {
         j.ticket = inf.ticket; j.in_turn = inf.ticket != 0;          // the round trip happens in this call's turn
         d_->enqueue(std::move(j), true);                 // [CLIENT_LOCKLESS_V1] ahead of new requests
     } catch (const std::exception& e) {
+        FLIGHT_EV("client.APPLY_FAILED", "%s %s: %s", inf.ctx->method.c_str(), inf.ctx->path.substr(0, 120).c_str(), e.what());
         trace(std::string("APPLY FAILED ") + inf.ctx->method + " " + inf.ctx->path.substr(0, 90) + ": " + e.what());
         if (!inf.waiter) d_->c_posts_refused.fetch_add(1);
         Impl::finish(inf.waiter, nullptr, std::string("frogram: ") + e.what());
@@ -659,6 +740,7 @@ void Session::read_loop(int fd, bool data) {
     try {
         for (;;) {
             std::string f = recv_frame(fd);
+            d_->heard.store(mono_s(), std::memory_order_release);
             if (data) {                                  // a segment of a payload; it lands when its last segment does
                 d_->c_data_bytes.fetch_add(f.size() + 4);
                 auto done = d_->reasm.feed(f);
@@ -682,6 +764,7 @@ void Session::read_loop(int fd, bool data) {
                     rows->push_back(std::move(c)); }
                 tl_rows = std::move(rows); reply.resize(5);
                 d_->c_rows_wire.fetch_add(wire, std::memory_order_relaxed); }
+            FLIGHT_IO("client.reply.in", "session=%s seq=%u op=%u B=%zu", token_.c_str(), seq, unsigned(uint8_t(reply[4])), reply.size() + 4);
             trace("IN  seq=" + std::to_string(seq) + " op=" + std::to_string(uint8_t(reply[4])) + " " + std::to_string(reply.size()) + "B");
             if (Impl::Stream* st = d_->stream_of(seq)) {    // [FOLLOW_STREAM_V1] rows of a standing trigger, or its end
                 if (uint8_t(reply[4]) == OP_MEM_FOLLOW) { (*st->done)(reply.substr(5), std::string()); continue; }
@@ -723,6 +806,7 @@ void Session::read_loop(int fd, bool data) {
         bool claim = false;
         if (d_->dead_claim.compare_exchange_strong(claim, true, std::memory_order_acq_rel)) {
             d_->dead = why.empty() ? "connection closed" : why; d_->dead_set.store(true, std::memory_order_release);
+            FLIGHT_EV("client.session.dead", "session=%s to=%s:%d why: %s", token_.c_str(), host_.c_str(), port_, d_->dead.c_str());
         } else while (!d_->dead_set.load(std::memory_order_acquire)) std::this_thread::yield();
     }
     d_->landed.close();
@@ -780,6 +864,18 @@ void log_writes_to(std::vector<std::pair<std::string, uint64_t>>* sink) { tl_wlo
 std::vector<std::pair<std::string, uint64_t>>* current_write_log() { return tl_wlog; }
 uint64_t calls_this_thread() { return tl_calls; }
 static thread_local std::string* tl_text_out = nullptr;   // [CALL_TEXT_V1] set by call_text around call()
+// [A_CALLS_TIME_IS_COUNTED_FROM_WHEN_IT_IS_SENT_V1] wait for p's answer: timeout_s from when it was sent or the far
+// end was last heard. While it is still in this session's own queue it is not late; a session that dies answers
+// everything queued on it.
+template <class P> static void await_reply(P& p, const std::atomic<double>& heard, double timeout_s) {
+    if (timeout_s > 1e9) timeout_s = 1e9;
+    while (!p.done.load(std::memory_order_acquire)) {
+        const double sent = p.sent.load(std::memory_order_acquire);
+        const double left = sent == 0 ? timeout_s : std::max(sent, heard.load(std::memory_order_acquire)) + timeout_s - mono_s();
+        if (left <= 0) throw Unreachable("no reply within the timeout");
+        futex_wait_for(p.done, 0, left);
+    }
+}
 std::string Session::call_text(const std::string& method, const std::string& path, const std::string& body, double timeout_s) {
     std::string out; tl_text_out = &out;
     try { call(method, path, body, timeout_s); } catch (...) { tl_text_out = nullptr; throw; }
@@ -814,12 +910,7 @@ Json Session::call(const std::string& method, const std::string& path, const std
         if (d_->stop.load()) { Impl::finish(p, nullptr, "session shut down"); throw Unreachable("session shut down"); }
         Impl::Job j; j.method = method; j.path = path; j.body = body; j.waiter = p; d_->enqueue(std::move(j), false);
     }
-    {   const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(timeout_s > 1e9 ? 1e9 : timeout_s);
-        while (!p->done.load(std::memory_order_acquire)) {
-            const double left = std::chrono::duration<double>(deadline - std::chrono::steady_clock::now()).count();
-            if (left <= 0) throw Unreachable("no reply within the timeout");
-            futex_wait_for(p->done, 0, left);
-        } }
+    await_reply(*p, d_->heard, timeout_s);
     if (!p->err.empty()) throw Unreachable(p->err);
     if (tl_text_out) { if (p->answer.status >= 400) throw Refused("HTTP " + std::to_string(p->answer.status) + ": " + p->answer.body);
                        *tl_text_out = p->answer.body; return Json(); }   // [CALL_TEXT_V1]
@@ -907,15 +998,10 @@ std::string Session::call_frame(std::string frame, double timeout_s, std::shared
             fnwp::Answer a; a.status = 200; a.body = std::move(body);
             p->rows = tl_rows;                            // before done: every reader it releases reads them
             Impl::finish(p, &a, err); });
-        j.hop = op;
+        j.hop = op; j.timed = p;
         d_->enqueue(std::move(j), false);
     }
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(timeout_s);
-    while (!p->done.load(std::memory_order_acquire)) {
-        const double left = std::chrono::duration<double>(deadline - std::chrono::steady_clock::now()).count();
-        if (left <= 0) throw Unreachable("no reply within the timeout");
-        futex_wait_for(p->done, 0, left);
-    }
+    await_reply(*p, d_->heard, timeout_s);
     if (!p->err.empty()) throw Unreachable(p->err);
     if (rows_out) *rows_out = p->rows;                // the group shares the one decoded answer
     return p->answer.body;
@@ -1030,6 +1116,12 @@ void Memory::follow(const std::string& sv, const std::string& var, const std::st
         if (err.empty() && tl_rows) rows = *tl_rows;      // [DECODE_ONCE_V1] as the session's reader decoded them
         on(rows, err);
     });
+}
+void Memory::follow_hold(const std::string& sv, const std::string& var, bool on) {   // [A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1]
+    std::string f; f.append(MAGIC, 4); f += char(0x7A); f += char(on ? 1 : 0);
+    auto put = [&](uint64_t v, int w) { for (int k = w - 1; k >= 0; --k) f += char(v >> (8 * k)); };
+    put(sv.size(), 2); f += sv; put(var.size(), 2); f += var;
+    s_.call_frame(std::move(f), 15.0);
 }
 uint64_t Memory::newest_id(const std::string& sv, const std::string& var) {   // [NEWEST_ID_V1]
     std::string f; f.append(MAGIC, 4); f += char(0x7B);

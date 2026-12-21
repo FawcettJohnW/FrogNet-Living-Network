@@ -1,0 +1,153 @@
+[SIM_ENV] FROGNET_BIN_ROOT=/home/claude/code-wip/usr/local/bin FROGNET_BLOB_ROOT=/tmp/frogsim_blob_y7a3osvl FROGNET_DB_CONFIG=/root/.frogsim/DB_CONFIG.json
+== run 1: every channel on TCP
+== roles-exercise-tier-v4-20261121d, links none: Seattle5 10.250.250.1, Seattle3B 10.251.251.1, New-York-1 10.123.123.1
+   the merge (the machines found each other; no election yet): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon and proxy are up, told 'auto'
+   the merge (the election ran): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+   machines told 'auto': no daemon listens on chorus until a framed connection arrives
+  [PASS] Seattle5 wrote its capability tuples into the SystemRam, offering warning, general ({'wrote': 2})
+  [PASS] Seattle3B wrote its capability tuples into the SystemRam, offering assessment, compute, instructor ({'wrote': 3})
+  [PASS] New-York-1 wrote its capability tuples into the SystemRam, offering command, units ({'wrote': 2})
+  [PASS] the application's configuration tuple is in the ControlRam: one application, 'exercise', with 7 memories ({'wrote': True})
+  [PASS] the application election, run on each machine, elected the seven Roles' memories, the same on every machine: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] every site's hosts file names the seven memories where the site table puts them: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] run 1, at the start: warning's owner set its channel to {"driver": "tcp", "number": 3916990133525195217, "protection": "aes-256-gcm"}; every daemon and proxy held it 539 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 1, at the start: exercise's owner set its channel to {"driver": "tcp", "number": 53515338643544623, "protection": "aes-256-gcm"}; every daemon and proxy held it 298 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 1, at the start: assessment's owner set its channel to {"driver": "tcp", "number": 4135330305192402832, "protection": "aes-256-gcm"}; every daemon and proxy held it 348 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 1, at the start: compute's owner set its channel to {"driver": "tcp", "number": 545560717532076619, "protection": "aes-256-gcm"}; every daemon and proxy held it 280 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 1, at the start: instructor's owner set its channel to {"driver": "tcp", "number": 1789339594650958911, "protection": "aes-256-gcm"}; every daemon and proxy held it 553 ms after the write ({'ends': 6, 'hold': 6, 'carry': 3, 'run': 3, 'behind': []})
+  [PASS] run 1, at the start: command's owner set its channel to {"driver": "tcp", "number": 141120144192401056, "protection": "aes-256-gcm"}; every daemon and proxy held it 293 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 1, at the start: units's owner set its channel to {"driver": "tcp", "number": 2221927368144553934, "protection": "aes-256-gcm"}; every daemon and proxy held it 341 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] every Role's service is up and at initial conditions (the exercise clock: {'step': 0, 'state': 'setup', 'ts': 1796143584, 'at': 1796143584.0909498})
+  [PASS] the Instructor gave start
+  [PASS] the exercise ran its 60 steps and ended ({'step': 60, 'state': 'ended', 'ts': 1796143604, 'at': 1796143604.3491397}) in 22 s
+  [PASS] no Role's service ended with a failure
+  [PASS] site A (Seattle5) read back the memories it holds: {'ok': True, 'roles': ['exercise', 'warning'], 'tuples': 194}
+  [PASS] site B (Seattle3B) read back the memories it holds: {'ok': True, 'roles': ['assessment', 'compute', 'instructor'], 'tuples': 160}
+  [PASS] site C (New-York-1) read back the memories it holds: {'ok': True, 'roles': ['command', 'units'], 'tuples': 130}
+  [PASS] criterion 2: 9 services counted 3482 reads and writes of the Roles' memories, 0 failed
+  [PASS] criterion 3: every injected value was in force at every step from its injection to its release: 1 (warning sensor.2) steps 10 to 29: 20 of 20, released; 2 (warning phantom.1) steps 20 to 25: 6 of 6, released; 3 (compute processor.1) steps 40 to 51: 12 of 12, released; 4 (units unit.3) steps 9 to 14: 6 of 6, released
+  [PASS] criterion 4: no daemon, proxy or Role service restarted or ended
+== run 2: every channel on Chorus
+== roles-exercise-tier-v4-20261121d, links none: Seattle5 10.250.250.1, Seattle3B 10.251.251.1, New-York-1 10.123.123.1
+   the merge (the machines found each other; no election yet): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon and proxy are up, told 'auto'
+   the merge (the election ran): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+   machines told 'auto': no daemon listens on chorus until a framed connection arrives
+  [PASS] Seattle5 wrote its capability tuples into the SystemRam, offering warning, general ({'wrote': 2})
+  [PASS] Seattle3B wrote its capability tuples into the SystemRam, offering assessment, compute, instructor ({'wrote': 3})
+  [PASS] New-York-1 wrote its capability tuples into the SystemRam, offering command, units ({'wrote': 2})
+  [PASS] the application's configuration tuple is in the ControlRam: one application, 'exercise', with 7 memories ({'wrote': True})
+  [PASS] the application election, run on each machine, elected the seven Roles' memories, the same on every machine: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] every site's hosts file names the seven memories where the site table puts them: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] run 2, at the start: warning's owner set its channel to {"driver": "chorus", "number": 1833958258563678914, "protection": "aes-256-gcm"}; every daemon and proxy held it 502 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 2, at the start: exercise's owner set its channel to {"driver": "chorus", "number": 2501625667551360926, "protection": "aes-256-gcm"}; every daemon and proxy held it 398 ms after the write ({'ends': 6, 'hold': 6, 'carry': 1, 'run': 1, 'behind': []})
+  [PASS] run 2, at the start: assessment's owner set its channel to {"driver": "chorus", "number": 441481270275994099, "protection": "aes-256-gcm"}; every daemon and proxy held it 382 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 2, at the start: compute's owner set its channel to {"driver": "chorus", "number": 2730878139051838915, "protection": "aes-256-gcm"}; every daemon and proxy held it 258 ms after the write ({'ends': 6, 'hold': 6, 'carry': 1, 'run': 1, 'behind': []})
+  [PASS] run 2, at the start: instructor's owner set its channel to {"driver": "chorus", "number": 2799994221167525843, "protection": "aes-256-gcm"}; every daemon and proxy held it 284 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 2, at the start: command's owner set its channel to {"driver": "chorus", "number": 3231975055591867280, "protection": "aes-256-gcm"}; every daemon and proxy held it 389 ms after the write ({'ends': 6, 'hold': 6, 'carry': 2, 'run': 2, 'behind': []})
+  [PASS] run 2, at the start: units's owner set its channel to {"driver": "chorus", "number": 2277117941287574277, "protection": "aes-256-gcm"}; every daemon and proxy held it 276 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] every Role's service is up and at initial conditions (the exercise clock: {'step': 0, 'state': 'setup', 'ts': 1796143619, 'at': 1796143619.3971028})
+  [PASS] the Instructor gave start
+  [PASS] the exercise ran its 60 steps and ended ({'step': 60, 'state': 'ended', 'ts': 1796143638, 'at': 1796143638.9240549}) in 21 s
+  [PASS] no Role's service ended with a failure
+  [PASS] site A (Seattle5) read back the memories it holds: {'ok': True, 'roles': ['exercise', 'warning'], 'tuples': 194}
+  [PASS] site B (Seattle3B) read back the memories it holds: {'ok': True, 'roles': ['assessment', 'compute', 'instructor'], 'tuples': 160}
+  [PASS] site C (New-York-1) read back the memories it holds: {'ok': True, 'roles': ['command', 'units'], 'tuples': 130}
+  [PASS] criterion 2: 9 services counted 3482 reads and writes of the Roles' memories, 0 failed
+  [PASS] criterion 3: every injected value was in force at every step from its injection to its release: 1 (warning sensor.2) steps 10 to 29: 20 of 20, released; 2 (warning phantom.1) steps 20 to 25: 6 of 6, released; 3 (compute processor.1) steps 40 to 51: 12 of 12, released; 4 (units unit.3) steps 9 to 14: 6 of 6, released
+  [PASS] criterion 4: no daemon, proxy or Role service restarted or ended
+  [PASS] criterion 1: the exercise record of run 2 is byte for byte that of run 1 (46957 bytes)
+== run 3: every channel on OpenQASM
+== roles-exercise-tier-v4-20261121d, links none: Seattle5 10.250.250.1, Seattle3B 10.251.251.1, New-York-1 10.123.123.1
+   the merge (the machines found each other; no election yet): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon and proxy are up, told 'auto'
+   the merge (the election ran): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+   machines told 'auto': no daemon listens on chorus until a framed connection arrives
+  [PASS] Seattle5 wrote its capability tuples into the SystemRam, offering warning, general ({'wrote': 2})
+  [PASS] Seattle3B wrote its capability tuples into the SystemRam, offering assessment, compute, instructor ({'wrote': 3})
+  [PASS] New-York-1 wrote its capability tuples into the SystemRam, offering command, units ({'wrote': 2})
+  [PASS] the application's configuration tuple is in the ControlRam: one application, 'exercise', with 7 memories ({'wrote': True})
+  [PASS] the application election, run on each machine, elected the seven Roles' memories, the same on every machine: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] every site's hosts file names the seven memories where the site table puts them: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] run 3, at the start: warning's owner set its channel to {"driver": "openqasm", "number": 1866457133611737461, "protection": "aes-256-gcm"}; every daemon and proxy held it 528 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 3, at the start: exercise's owner set its channel to {"driver": "openqasm", "number": 1745187962681822852, "protection": "aes-256-gcm"}; every daemon and proxy held it 238 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 3, at the start: assessment's owner set its channel to {"driver": "openqasm", "number": 2087081776123001694, "protection": "aes-256-gcm"}; every daemon and proxy held it 478 ms after the write ({'ends': 6, 'hold': 6, 'carry': 3, 'run': 3, 'behind': []})
+  [PASS] run 3, at the start: compute's owner set its channel to {"driver": "openqasm", "number": 4441907237901309717, "protection": "aes-256-gcm"}; every daemon and proxy held it 262 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 3, at the start: instructor's owner set its channel to {"driver": "openqasm", "number": 1712109882500732294, "protection": "aes-256-gcm"}; every daemon and proxy held it 323 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 3, at the start: command's owner set its channel to {"driver": "openqasm", "number": 3123356542281323542, "protection": "aes-256-gcm"}; every daemon and proxy held it 456 ms after the write ({'ends': 6, 'hold': 6, 'carry': 3, 'run': 3, 'behind': []})
+  [PASS] run 3, at the start: units's owner set its channel to {"driver": "openqasm", "number": 3186376877840361143, "protection": "aes-256-gcm"}; every daemon and proxy held it 335 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] every Role's service is up and at initial conditions (the exercise clock: {'step': 0, 'state': 'setup', 'ts': 1796143653, 'at': 1796143654.0104542})
+  [PASS] the Instructor gave start
+  [PASS] the exercise ran its 60 steps and ended ({'step': 60, 'state': 'ended', 'ts': 1796143673, 'at': 1796143673.7313154}) in 21 s
+  [PASS] no Role's service ended with a failure
+  [PASS] site A (Seattle5) read back the memories it holds: {'ok': True, 'roles': ['exercise', 'warning'], 'tuples': 194}
+  [PASS] site B (Seattle3B) read back the memories it holds: {'ok': True, 'roles': ['assessment', 'compute', 'instructor'], 'tuples': 160}
+  [PASS] site C (New-York-1) read back the memories it holds: {'ok': True, 'roles': ['command', 'units'], 'tuples': 130}
+  [PASS] criterion 2: 9 services counted 3482 reads and writes of the Roles' memories, 0 failed
+  [PASS] criterion 3: every injected value was in force at every step from its injection to its release: 1 (warning sensor.2) steps 10 to 29: 20 of 20, released; 2 (warning phantom.1) steps 20 to 25: 6 of 6, released; 3 (compute processor.1) steps 40 to 51: 12 of 12, released; 4 (units unit.3) steps 9 to 14: 6 of 6, released
+  [PASS] criterion 4: no daemon, proxy or Role service restarted or ended
+  [PASS] criterion 1: the exercise record of run 3 is byte for byte that of run 1 (46957 bytes)
+== run 4: mixed, with changes
+== roles-exercise-tier-v4-20261121d, links none: Seattle5 10.250.250.1, Seattle3B 10.251.251.1, New-York-1 10.123.123.1
+   the merge (the machines found each other; no election yet): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon and proxy are up, told 'auto'
+   the merge (the election ran): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+   machines told 'auto': no daemon listens on chorus until a framed connection arrives
+  [PASS] Seattle5 wrote its capability tuples into the SystemRam, offering warning, general ({'wrote': 2})
+  [PASS] Seattle3B wrote its capability tuples into the SystemRam, offering assessment, compute, instructor ({'wrote': 3})
+  [PASS] New-York-1 wrote its capability tuples into the SystemRam, offering command, units ({'wrote': 2})
+  [PASS] the application's configuration tuple is in the ControlRam: one application, 'exercise', with 7 memories ({'wrote': True})
+  [PASS] the application election, run on each machine, elected the seven Roles' memories, the same on every machine: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] every site's hosts file names the seven memories where the site table puts them: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] run 4, at the start: warning's owner set its channel to {"driver": "tcp"}; every daemon and proxy held it 435 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 4, at the start: exercise's owner set its channel to {"driver": "chorus"}; every daemon and proxy held it 215 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 4, at the start: assessment's owner set its channel to {"driver": "chorus", "number": 4448235654161306901, "protection": "aes-256-gcm"}; every daemon and proxy held it 515 ms after the write ({'ends': 6, 'hold': 6, 'carry': 2, 'run': 2, 'behind': []})
+  [PASS] run 4, at the start: compute's owner set its channel to {"driver": "openqasm", "number": 514891444922717167, "protection": "aes-256-gcm"}; every daemon and proxy held it 237 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 4, at the start: instructor's owner set its channel to {"driver": "chorus"}; every daemon and proxy held it 308 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 4, at the start: command's owner set its channel to {"driver": "chorus", "number": 1693228383372313310, "protection": "aes-256-gcm"}; every daemon and proxy held it 262 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] run 4, at the start: units's owner set its channel to {"driver": "tcp"}; every daemon and proxy held it 265 ms after the write ({'ends': 6, 'hold': 6, 'carry': 0, 'run': 0, 'behind': []})
+  [PASS] every Role's service is up and at initial conditions (the exercise clock: {'step': 0, 'state': 'setup', 'ts': 1796143688, 'at': 1796143688.492284})
+  [PASS] the Instructor gave start
+  [PASS] step 15, Units: the protocol, TCP to Chorus: one write; every daemon and proxy held it, and the 3 that carry units were sending the new way, 519 ms after the write
+  [PASS] step 25, Assessment: the protocol, Chorus to OpenQASM: one write; every daemon and proxy held it, and the 3 that carry assessment were sending the new way, 430 ms after the write
+  [PASS] step 30, Units: encryption turned on: one write; every daemon and proxy held it, and the 3 that carry units were sending the new way, 492 ms after the write
+  [PASS] step 35, Assessment: its key is switched: one write; every daemon and proxy held it, and the 3 that carry assessment were sending the new way, 494 ms after the write
+  [PASS] step 45, Units: its key is switched: one write; every daemon and proxy held it, and the 3 that carry units were sending the new way, 509 ms after the write
+  [PASS] step 50, Assessment: its algorithm is replaced: one write; every daemon and proxy held it, and the 3 that carry assessment were sending the new way, 438 ms after the write
+  [PASS] step 55, Units: its algorithm is replaced: one write; every daemon and proxy held it, and the 3 that carry units were sending the new way, 430 ms after the write
+  [PASS] the exercise ran its 60 steps and ended ({'step': 60, 'state': 'ended', 'ts': 1796143711, 'at': 1796143711.68846}) in 25 s
+  [PASS] no Role's service ended with a failure
+  [PASS] site A (Seattle5) read back the memories it holds: {'ok': True, 'roles': ['exercise', 'warning'], 'tuples': 194}
+  [PASS] site B (Seattle3B) read back the memories it holds: {'ok': True, 'roles': ['assessment', 'compute', 'instructor'], 'tuples': 160}
+  [PASS] site C (New-York-1) read back the memories it holds: {'ok': True, 'roles': ['command', 'units'], 'tuples': 130}
+  [PASS] criterion 2: 9 services counted 3482 reads and writes of the Roles' memories, 0 failed
+  [PASS] criterion 3: every injected value was in force at every step from its injection to its release: 1 (warning sensor.2) steps 10 to 29: 20 of 20, released; 2 (warning phantom.1) steps 20 to 25: 6 of 6, released; 3 (compute processor.1) steps 40 to 51: 12 of 12, released; 4 (units unit.3) steps 9 to 14: 6 of 6, released
+  [PASS] criterion 4: no daemon, proxy or Role service restarted or ended
+  [PASS] criterion 5: every end said it runs each of the 7 changes, and TCP, Chorus and OpenQASM each carried Roles' requests within the same second (2056 such moments)
+  [PASS] criterion 1: the exercise record of run 4 is byte for byte that of run 1 (46957 bytes)
+== performance, side by side (none links, 60 steps)
+                                run 1          run 2          run 3          run 4        
+   the run, seconds             21.8           20.9           21.1           24.6         
+   a step, median ms            335            318            323            347          
+   a step, 95th ms              390            370            398            734          
+   reads and writes / failed    3482 / 0       3482 / 0       3482 / 0       3482 / 0     
+   warning bytes                365542 tcp     358224 chorus  115481 openqasm  403086 tcp   
+   exercise bytes               64702 tcp      58515 chorus   55213 openqasm  70408 chorus 
+   assessment bytes             211831 tcp     207256 chorus  101640 openqasm  181618 chorus,openqasm
+   compute bytes                311199 tcp     300964 chorus  210333 openqasm  226493 openqasm
+   instructor bytes             223528 tcp     205844 chorus  189852 openqasm  213774 chorus
+   command bytes                34159 tcp      32174 chorus   11502 openqasm  50158 chorus 
+   units bytes                  191467 tcp     187632 chorus  68876 openqasm  210802 chorus,tcp
+   (for no Role: fires) bytes   1348193 tcp    1327554 tcp    875978 tcp     1332415 tcp  
+   run 4, step 15: Units: the protocol, TCP to Chorus: 1 write(s), every end on it 519 ms after the first
+   run 4, step 25: Assessment: the protocol, Chorus to OpenQASM: 1 write(s), every end on it 430 ms after the first
+   run 4, step 30: Units: encryption turned on: 1 write(s), every end on it 492 ms after the first
+   run 4, step 35: Assessment: its key is switched: 1 write(s), every end on it 494 ms after the first
+   run 4, step 45: Units: its key is switched: 1 write(s), every end on it 509 ms after the first
+   run 4, step 50: Assessment: its algorithm is replaced: 1 write(s), every end on it 438 ms after the first
+   run 4, step 55: Units: its algorithm is replaced: 1 write(s), every end on it 430 ms after the first
+  [PASS] R25: nothing under simulation/roles_exercise names a protocol or a key
+  [PASS] R27: discovery and routing are as the starting commit has them (git status of those directories is empty)
+RESULT PASS
+rc=0

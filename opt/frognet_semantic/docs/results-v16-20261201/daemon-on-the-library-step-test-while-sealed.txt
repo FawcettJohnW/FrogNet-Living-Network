@@ -1,0 +1,50 @@
+[SIM_ENV] FROGNET_BIN_ROOT=/home/claude/code-wip/usr/local/bin FROGNET_BLOB_ROOT=/tmp/frogsim_blob_2pu2wzkf FROGNET_DB_CONFIG=/root/.frogsim/DB_CONFIG.json
+== roles-exercise-tier-v4-20261121d, links none: Seattle5 10.250.250.1, Seattle3B 10.251.251.1, New-York-1 10.123.123.1
+   the merge (the machines found each other; no election yet): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon and proxy are up, told 'auto,databasehost_control.frognet chorus'
+   the merge (the election ran): Seattle5 knows 3, SystemRam Seattle5, ControlRam Seattle3B; Seattle3B knows 3, SystemRam Seattle5, ControlRam Seattle3B; New-York-1 knows 3, SystemRam Seattle5, ControlRam Seattle3B
+  [PASS] every site's daemon is listening on chorus as well as TCP ({'Seattle5': True, 'Seattle3B': True, 'New-York-1': True})
+  [PASS] Seattle5 wrote its capability tuples into the SystemRam, offering warning, general ({'wrote': 2})
+  [PASS] Seattle3B wrote its capability tuples into the SystemRam, offering assessment, compute, instructor ({'wrote': 3})
+  [PASS] New-York-1 wrote its capability tuples into the SystemRam, offering command, units ({'wrote': 2})
+  [PASS] the application's configuration tuple is in the ControlRam: one application, 'exercise', with 7 memories ({'wrote': True})
+  [PASS] the application election, run on each machine, elected the seven Roles' memories, the same on every machine: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] every site's hosts file names the seven memories where the site table puts them: warningHost.exercise on Seattle5, exerciseHost.frognet on Seattle5, assessmentHost.exercise on Seattle3B, computeHost.exercise on Seattle3B, instructorHost.exercise on Seattle3B, commandHost.exercise on New-York-1, unitsHost.exercise on New-York-1
+  [PASS] units has a setting, unsealed, before anything starts
+   set units --seal: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 823 ms after the write
+   set units --new-key: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 691 ms after the write
+   set units --new-key: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 762 ms after the write
+   set units --protocol openqasm: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 674 ms after the write
+   set units --new-key: rc=0 every end holds it (8) and every end that carries units is sending that way (5), 963 ms after the write
+   the Role sealed, the conversation running |   [PASS] every memory is up at the node that serves it (a value written reads back, three times running), 3.2 s after traffic began
+   the Role sealed, the conversation running | RESULT PASS  56 passed, 0 failed.  units's setting is left unsealed, at step 8.
+  [PASS] with units sealed and a conversation running, the test's new memories on every other node come up
+   set units --seal again: rc=0 every end holds it (8) and every end that carries units is sending that way (6), 810 ms after the write
+   Seattle5's daemon and proxy restarted while units is sealed; its daemon is listening: True
+   after Seattle5's restart |   [FAIL] every node has both its daemon and its proxy reporting
+   after Seattle5's restart |   [PASS] every memory is up at the node that serves it (a value written reads back, three times running), 2.0 s after traffic began
+   after Seattle5's restart | RESULT FAIL  55 passed, 1 failed.  units's setting is left unsealed, at step 13.  Each FAIL line above names the ends it is about.
+  [PASS] after Seattle5's daemon and proxy restarted with units sealed, the test's new memories come up
+   Seattle5 daemon: 19 line(s) about a hold not taken, a refusal or nothing opening
+      [CHANNEL-SETTING] 1796134324.414635 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: step 10 is lower than the step this machine's secret for 'units' is at (13): a setting does not take a Role's secret back. This end keeps running {"
+      [CHANNEL-SETTING] 1796134324.544806 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 13; nothing is written. This end keeps running {"driver": "chorus", "numbe
+      [CHANNEL-SETTING] 1796134324.555709 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: step 10 is lower than the step this machine's secret for 'units' is at (13): a setting does not take a Role's secret back. This end keeps running {"
+      [CHANNEL-SETTING] 1796134329.206798 channel-setting-kept-by-each-memory-host-v14-20261129c the held read on warningHost.exercise for 'warning' returned no cell of the Role's setting: 0 row(s): [][CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) i
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role units's memory unitsHost.protocoltest-moving was not taken: HoldError('hold channel at unitsHost.protocoltest-moving: <urlopen error [Errno -3] Temporary failure in name resolution>');
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role units's memory unitsHost.protocoltest-10-250-250-1 was not taken: HoldError('hold channel at unitsHost.protocoltest-10-250-250-1: <urlopen error [Errno -3] Temporary failure in name re
+   Seattle3B daemon: 60 line(s) about a hold not taken, a refusal or nothing opening
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role exercise's memory exerciseHost.frognet was not taken: HoldError("hold channel at exerciseHost.frognet (10.250.250.1): HTTP 503 Service Unavailable; the reply said: RAW RPC failed: Conn
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role warning's memory warningHost.exercise was not taken: HoldError("hold channel at warningHost.exercise (10.250.250.1): HTTP 503 Service Unavailable; the reply said: RAW RPC failed: Conne
+      [CHANNEL-SETTING] channel-setting-kept-by-each-memory-host-v14-20261129c the hold on (channel, setting) in the Role units's memory unitsHost.exercise was not taken: HoldError('hold channel at unitsHost.exercise (10.123.123.1): HTTP 503 Service Unavailable; the reply said: Semantic RPC failed: RpcFai
+      [CHANNEL-SETTING] 1796134320.654189 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 14; nothing is written. This end keeps running {"driver": "chorus", "numbe
+      [CHANNEL-SETTING] 1796134322.433506 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 13; nothing is written. This end keeps running {"driver": "chorus", "numbe
+      [CHANNEL-SETTING] 1796134324.381484 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: step 10 is lower than the step this machine's secret for 'units' is at (13): a setting does not take a Role's secret back. This end keeps running {"
+   New-York-1 daemon: 28 line(s) about a hold not taken, a refusal or nothing opening
+      [CHANNEL-SETTING] 1796134322.415270 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 13; nothing is written. This end keeps running {"driver": "chorus", "numbe
+      [CHANNEL-SETTING] 1796134322.688243 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 14; nothing is written. This end keeps running {"driver": "chorus", "numbe
+      [CHANNEL-SETTING] 1796134322.713436 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 13; nothing is written. This end keeps running {"driver": "chorus", "numbe
+      [CHANNEL-SETTING] 1796134324.349265 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: step 10 is lower than the step this machine's secret for 'units' is at (13): a setting does not take a Role's secret back. This end keeps running {"
+      [CHANNEL-SETTING] 1796134324.558021 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: its check does not verify against this machine's secret for units at step 13; nothing is written. This end keeps running {"driver": "chorus", "numbe
+      [CHANNEL-SETTING] 1796134324.605397 channel-setting-kept-by-each-memory-host-v14-20261129c [A_SETTING_PROVES_ITSELF_V1] a setting for units is IGNORED: step 10 is lower than the step this machine's secret for 'units' is at (13): a setting does not take a Role's secret back. This end keeps running {"
+RESULT PASS
+rc=0

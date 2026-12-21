@@ -1,4 +1,87 @@
-# Simulator status (last full run 2026-11-15)
+# Simulator status (last full run 2026-12-05)
+
+## 12 to 14 December 2026: the brownfield tier, run by itself
+
+`brownfield_insertion_tier.py` is new: two ordinary TCP subnets, each behind a node, with hosts that run no FrogNet
+code, and a router with its own subnet on one LAN. 38 of 38 checks pass: each site by itself; no reach before the
+nodes merge; ping, port 80, a port no Role names, and a device protocol in JSON, XML and binary, every pair and both
+directions; a 4,096-byte upload and a 300,000-byte download compared by SHA-256; one request shape learned at both
+ends from one exchange; and the router's subnet found and routed in three set-ups. The tier is not a step of
+`run_all.py`.
+
+Rerun after those changes, each passing: `wire_between_machines_tier.py --transport tcp --topology topo_pair`, the
+same with `--topology trial3`, and `role_port_tier.py --tickets 4000`. `run_all.py` as a whole was last run on
+5 December (47 of 47, with the pacing in the core); it has not been run since these changes.
+
+## 30 November 2026: two steps changed so the gate runs on any checkout
+
+John, 30 Nov 2026: "Either take the fucking test out or fix it. I don't care which."
+
+- `lisp_slow_tier.py` (Ribbit-LISP against lispers.net) is out of `run_all.py`: lispers.net is not in this tree. The
+  file stays and is run by hand where lispers.net is unpacked (`[RIBBIT_LISP_IS_OUT_OF_THE_GATE_V1]`).
+- `door_semantic_tier.py` runs this tree, which must pass. It no longer exports the tree before eebacd6 from git
+  history, which a shallow clone does not have (`[THE_DOOR_TIER_RUNS_THIS_TREE_V1]`).
+
+`run_all.py` with both changes, on a two-core workspace and a shallow clone: 37 steps pass, 1 does not. The door tier
+passes. The one: `wire_between_machines_tier --transport chorus --topology all`, 19 of 20, on
+`topo_multilan_shared_wg_transit` (188 pairs). Five checks failed there. Three were MariaDB refusing connections at
+its default limit of 151 (`Max_used_connections` 152); `setup.sh` now sets 2000
+(`[THE_GATE_NEEDS_MORE_THAN_151_CONNECTIONS_V1]`) and those three pass. Two remain in the whole-tier run: one request
+of 22 in two door scenarios answered `500 dispatch failed: InterfaceError: 2013: Lost connection to MySQL server
+during query` by the proxy (`proxy/proxy_main.py`, `proxy_dispatch`). Run alone the topology passes, 240 checks, as it
+did on 28 November. The tier removes its machines' logs at the end, so the proxy's traceback for that request was not
+kept; the cause is not found.
+
+## The run of 2026-11-28 (evening), r56 with the admin-state work: 37 steps pass, 2 do not
+
+`run_all.py` on branch `communicator-keys-20261124` after the merge of the admin-state work (one write by a Role's
+Admin, kept by each machine that hosts the Role's memory: `core/channel_setting.py` v12e). The two: Ribbit-LISP, which
+names what is missing (lispers.net is not in the tree), and `door_semantic_tier`, which could not read its starting
+commit in a shallow clone and passes alone once the commit is fetched. New steps:
+`test_memory_host_keeps_newest_setting_oracle` (25 checks) and `admin_state_tier --run all` (28 checks). The harness
+writes a machine's hosts file over and then cuts it, so no reader sees it empty (`[A_HOSTS_FILE_IS_NEVER_SEEN_EMPTY_V1]`).
+Outputs and the record: `docs/admin-state-2026-11-28/`.
+
+## The run of 2026-11-28, r55, on a two-core workspace: 34 tiers pass, 4 do not
+
+`run_all.py` on branch `inherited-admission-20261128` (r55: inherited admission; no file of the proxy, the daemon, the
+core or discovery's engine changed; the tunnel daemon's `region.py` only in its build tag). It ran to its end, in
+about an hour. The four, none in code r55 touches:
+
+- Ribbit-LISP: this workspace was set up without `--lisp`; the tier stops before it starts.
+- `door_semantic_tier`: fails the same on the commit r55 started from (42830a6), in this workspace.
+- `proxy/test_homa_ordering_oracle.py`: made no progress for 15 minutes and was ended by hand (rc -15). It failed on
+  42830a6 here too. `run_all.py` gives a tier no time limit, so the gate waits on it for ever.
+- `wire_between_machines_tier --transport chorus --topology all`: 19 of 20 topologies pass. On
+  `topo_multilan_shared_wg_transit` one request of 3,000,000 characters was answered `500 ... Lost connection to MySQL
+  server during query` (this workspace's MariaDB, under the gate's load); 145 of its 146 checks passed. Run alone
+  afterwards the topology passes, 240 checks.
+
+Outputs: `docs/inherited-admission-2026-11-28/logs/run_all-r55.out`, `wire_between_machines_tier.chorus.all.last.txt`,
+`wire-multilan-alone.txt`. The last run on a machine that carries the gate is the one of 2026-11-15, below.
+
+## WorldShepherd acceptance study, 2026-11-26 (`worldshepherd_acceptance.py`, not in the gate)
+**On worldshepherd-ribbit 0.11 2026-11-26j with ribbit-platform 0.73 (a ticket is one record in `worldshepherd-ram`
+and writes each of its two facts in its own cell; the issuer says who won; a stored bag is ASCII; study build
+2026-11-26e):** PASS on lan and wan-100ms, 3 repetitions, and the 310 s case on lan: 51 rows PASS, 2 OPEN, none
+FAIL; no ticket won twice, none lost. The restored-winner control is two: PASS when the issuer saw the win, OPEN
+when its link was down while the ticket was won. Also PASS on lan, 3 repetitions, against the aarch64 RAM host under
+emulation (24 PASS, the same one OPEN). Rows: `ribbit/examples/worldshepherd/results/acceptance-0.11j-20261126.jsonl`. The study needs SARA's
+Python packages on the caller's `PYTHONPATH`, and sets `FROGNET_BLOB_ROOT` to its own output directory.
+What follows is the 0.9 run of the same day:
+
+PASS on lan and wan-100ms, 5 repetitions of each injection, with the 310 s case: no ticket won twice, none lost, no
+call raised. One case is reported OPEN (the provenance of a restored winner) and one FINDING (storage is not bounded
+within a memory's life). The tables and what the study found are in `ribbit/examples/worldshepherd/ACCEPTANCE.md`;
+the rows are `ribbit/examples/worldshepherd/results/acceptance-0.9-20261125.jsonl`. The slow tier below was run again
+on the app's own RAM host: wan-100ms claim medians 107.4 ms and 213.6 ms, as before.
+
+## WorldShepherd slow tier, 2026-11-24 (`worldshepherd_slow_tier.py`, not in the gate)
+
+24 runs, all PASS (every ticket won exactly once): lan, wan-100ms, 4g and mixed links, 8 SARAs, 1 and 8 claims at
+once; `RibbitClaimStore` and Brandon's `PostgresClaimStore` on `fdf-ram` (0.8; the matrix below was measured on 0.7's own RAM manager), and his store on PostgreSQL as
+the control. The table is in `ribbit/examples/worldshepherd/RESULTS.md`. The tier runs without PostgreSQL (16 of the
+24). Latency, jitter and rate were simulated; loss, outages and a link cut during a claim were not run.
 
 ## From a clean machine, 2026-11-15: `setup.sh`, then the gate
 

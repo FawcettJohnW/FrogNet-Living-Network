@@ -1,0 +1,15 @@
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:34:18 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H3 (10.73.73.1) is in no region: it asks the machines it is connected to
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:34:18 connected to 10.73.73.245, 10.73.73.29; none has a network RAM to offer yet
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:34:59 connected to 10.73.73.245, 10.73.73.29; none has a network RAM to offer yet
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:03 connected to 10.73.73.245, 10.73.73.29; none has a network RAM to offer yet
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:24 10.73.73.29 offers now
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:24 made this node's key for its admission: /opt/fdf/var/inherit.key (public +gTFDgDacozN)
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:24 H5 (10.73.73.29) has a network RAM, region rig: asking it for this node's admission; this node is 10.73.73.1 on the link
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:24 admitted on H5's word: region rig, edge 10.253.1.3; joining as an invited node does
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:56 this node is in region rig
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:56 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H3 (10.73.73.1) is in region rig: it offers
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:56 removed want.5090212bde06413387e6d2450d1776f9, left from before this node offered
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:59 route 10.71.71.0/24 via 10.73.73.245 dev eth1 metric 23: 10.71.71.0/24 is connected to this node
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:59 H1 (5090212bde06413387e6d2450d1776f9, 10.71.71.0/24, key HHUJPK2CtrCN) is connected to this node (down) and wants admission: asking rig's RAM
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:35:59 H1: admitted, edge 10.253.1.4
+FrogNetHost.H3 python3[18607]: [fdf-inherit] 15:36:31 route 10.71.71.0/24 via 10.73.73.245 removed: its node took its want back (joined: the region's graph carries it now)

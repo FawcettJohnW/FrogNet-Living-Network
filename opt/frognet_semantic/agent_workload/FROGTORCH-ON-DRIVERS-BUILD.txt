@@ -1,0 +1,4 @@
+[21 Nov 2026] The driver this note calls soft Homa / softhoma is called CHORUS from this date. The word in
+/etc/frognet/semantic_transport is now "chorus"; a node whose file still says softhoma stops at start and says so.
+The text below is as written.
+

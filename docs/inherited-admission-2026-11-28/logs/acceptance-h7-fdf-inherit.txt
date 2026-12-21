@@ -1,0 +1,13 @@
+FrogNetHost.H7 python3[19669]: [fdf-inherit] 15:34:18 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H7 (10.77.77.1) is in no region: it asks the machines it is connected to
+FrogNetHost.H7 python3[19669]: [fdf-inherit] 15:34:19 connected to 10.75.75.1; none has a network RAM to offer yet
+FrogNetHost.H7 python3[20509]: [fdf-inherit] 15:34:25 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H7 (10.77.77.1) is in no region: it asks the machines it is connected to
+FrogNetHost.H7 python3[20509]: [fdf-inherit] 15:34:25 connected to 10.75.75.1; none has a network RAM to offer yet
+FrogNetHost.H7 python3[20509]: [fdf-inherit] 15:34:25 this node is in region rig
+FrogNetHost.H7 python3[20509]: [fdf-inherit] 15:34:25 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H7 (10.77.77.1) is in region rig: it offers
+FrogNetHost.H7 python3[20509]: [fdf-inherit] 15:34:29 H5 (de515bca7ad74c2c959e9c17204a69c3, 10.75.75.0/24, key 4vivyCYhgSRM) is connected to this node (up) and wants admission: asking rig's RAM
+FrogNetHost.H7 python3[20509]: [fdf-inherit] 15:34:34 H5: rig's RAM at 10.253.253.254:51888 did not answer (fdfram.RamError: GET 10.253.253.254:51888: [Errno 110] Connection timed out); asked again when this node reaches it
+FrogNetHost.H7 python3[20509]: [fdf-inherit] 15:34:43 H5 (de515bca7ad74c2c959e9c17204a69c3, 10.75.75.0/24, key 4vivyCYhgSRM) is connected to this node (up) and wants admission: asking rig's RAM
+FrogNetHost.H7 python3[20509]: [fdf-inherit] 15:34:43 H5: admitted, edge 10.253.1.2
+FrogNetHost.H7 python3[21189]: [fdf-inherit] 15:35:06 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H7 (10.77.77.1) is in region rig: it offers
+FrogNetHost.H7 python3[21189]: [fdf-inherit] 15:35:06 H5 (de515bca7ad74c2c959e9c17204a69c3, 10.75.75.0/24, key 4vivyCYhgSRM) is connected to this node (up) and wants admission: asking rig's RAM
+FrogNetHost.H7 python3[21189]: [fdf-inherit] 15:35:06 H5: admitted, edge 10.253.1.2

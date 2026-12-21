@@ -1,0 +1,23 @@
+channel-frame-v16-20261129a; libchannel_frame; 2 cores
+Part 1. Milliseconds to find the Role of the first sealed frame of a new sequence and take its 64-byte message (median of 15)
+Roles  the frame's Role is    steps ahead   Python, Role by Role   C++, a thread a Role
+4      first in the list      0                             0.71                   0.03
+4      first in the list      5                             0.74                   0.21
+4      last in the list       0                            10.59                   0.06
+4      last in the list       5                             9.11                   1.53
+4      not held here          0                            15.71                   3.20
+8      first in the list      0                             0.58                   0.04
+8      first in the list      5                             0.75                   0.42
+8      last in the list       0                            20.24                   0.14
+8      last in the list       5                            20.57                   4.05
+8      not held here          0                            28.57                   5.74
+16     first in the list      0                             0.59                   0.03
+16     first in the list      5                             0.75                   0.70
+16     last in the list       0                            39.15                   0.21
+16     last in the list       5                            48.44                   8.53
+16     not held here          0                            48.70                   8.50
+32     first in the list      0                             0.50                   0.05
+32     first in the list      5                             0.76                   1.27
+32     last in the list       0                            86.65                   0.48
+32     last in the list       5                            85.91                  16.58
+32     not held here          0                            91.51                  18.54

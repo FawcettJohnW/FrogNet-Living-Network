@@ -1,0 +1,30 @@
+#!/bin/bash
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#                                                              #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+#                                                              #
+#  This program is free software; you can redistribute it      #
+#  and/or modify it under the terms of the GNU General Public  #
+#  License as published by the Free Software Foundation;       #
+#  version 2 of the License, and no other version.             #
+#                                                              #
+#  This program is distributed in the hope that it will be     #
+#  useful, but WITHOUT ANY WARRANTY; without even the implied  #
+#  warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR     #
+#  PURPOSE.  See the GNU General Public License for details.   #
+#                                                              #
+#  See COPYRIGHT and LICENSE at the root of this tree.         #
+################################################################
+# frogtorch-host -- what the FrogTorch Role runs on the machine the election names: the SystemRam's (2026-12-07).
+# The Role's service starts it with --listen ADDR:PORT and hands it the listening socket (RIBBIT_LISTEN_FD). It runs
+# FrogTorch's RAM (agent_workload/tuplespace/frogtorch_ram.py) on that socket. The RAM writes its own capability
+# tuple (frogtorch / can / ADDR:PORT) in the SystemRam, which is how the ranks find it: nothing on a rank changes.
+LISTEN=""; prev=""
+for a in "$@"; do [ "$prev" = "--listen" ] && LISTEN=$a; prev=$a; done
+ADDR=${LISTEN%:*}; PORT=${LISTEN##*:}
+[ -n "$ADDR" ] && [ -n "$PORT" ] || { echo "frogtorch-host: no --listen ADDR:PORT"; exit 2; }
+S=${FROGNET_SEMANTIC:-/opt/frognet_semantic}
+[ -f "$S/agent_workload/tuplespace/frogtorch_ram.py" ] || { echo "frogtorch-host: no $S/agent_workload/tuplespace/frogtorch_ram.py on this machine: the Role's package was not unpacked here"; exit 2; }
+echo "frogtorch-host 2026-12-07-r1: FrogTorch's RAM on $ADDR:$PORT"
+cd "$S" && PYTHONPATH="$S" exec ${FROGTORCH_PYTHON:-python3} -m agent_workload.tuplespace.frogtorch_ram --port "$PORT" --bind "$ADDR" $FROGTORCH_RAM_ARGS

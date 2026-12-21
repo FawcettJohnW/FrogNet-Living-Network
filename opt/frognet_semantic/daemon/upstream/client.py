@@ -35,7 +35,9 @@ import os
 import socket
 import http.client
 import threading
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
+
+from core import pace as _pace          # [THE_SENDER_PACES_ITSELF_V1]
 
 HDR_ORIGIN_LOCAL = "X-FrogNet-Origin-Local"
 HDR_CONTROL_PLANE = "X-FrogNet-Control-Plane"
@@ -98,12 +100,20 @@ class MarkedHTTPConnection(http.client.HTTPConnection):
 _thread_local = threading.local()
 
 
-def _get_thread_conn(port: int) -> http.client.HTTPConnection:
-    """Get or create a persistent HTTP connection for THIS thread."""
+def _get_thread_conn(port, dest_ip: Optional[str] = None) -> http.client.HTTPConnection:
+    """Get or create a persistent HTTP connection for THIS thread. [THE_FRAME_SAYS_THE_REMOTE_V1] with dest_ip, to that
+    address and port (an ordinary host on this node's subnet), marked so the node's firewall leaves it alone."""
     store = getattr(_thread_local, "conns", None)
     if store is None:
         store = {}
         _thread_local.conns = store
+    if dest_ip:
+        key = (dest_ip, int(port))
+        conn = store.get(key)
+        if conn is None or conn.sock is None:
+            conn = store[key] = MarkedHTTPConnection(dest_ip, int(port), timeout=_TIMEOUT_SEC)
+            _log(f"[thread {threading.current_thread().name}] new connection to {dest_ip}:{port} (the Remote)")
+        return conn
 
     conn = store.get(port)
     if conn is not None:
@@ -130,12 +140,12 @@ def _get_thread_conn(port: int) -> http.client.HTTPConnection:
     return conn
 
 
-def _drop_thread_conn(port: int) -> None:
+def _drop_thread_conn(port, dest_ip: Optional[str] = None) -> None:
     """Close and discard this thread's connection for the given port."""
     store = getattr(_thread_local, "conns", None)
     if store is None:
         return
-    conn = store.pop(port, None)
+    conn = store.pop((dest_ip, int(port)) if dest_ip else port, None)
     if conn is not None:
         # [NO_FALLBACK_V1] A connection that will not close is a leaked fd on a
         # per-thread pool, and a leaked fd is what makes every later request
@@ -146,6 +156,36 @@ def _drop_thread_conn(port: int) -> None:
             print(f"[DAEMON-HTTP] close failed for 127.0.0.1:{port} on thread "
                   f"{threading.current_thread().name}: {e!r} - fd leaked",
                   flush=True)
+
+
+# [THE_SENDER_PACES_ITSELF_V1] (John, 4 Dec 2026: the proxy and the daemon do the adaptive rate limiting.) How many
+# requests this daemon has in flight to its upstream (the web server on this machine) at once. There was no number:
+# every request a peer sent was put to the upstream as it arrived. It is core/pace.py's Window: it begins at 64,
+# halves when the upstream takes longer than the slow mark to answer one, and doubles when a window's worth in a row
+# are answered within the fast mark while more were waiting. A request the window has no room for waits for room. It
+# is not refused and not failed: slow is not gone.
+_windows: Dict[int, "_pace.Window"] = {}
+_windows_lock = threading.Lock()
+
+
+def _window(port, dest_ip: Optional[str] = None) -> "_pace.Window":
+    key = (dest_ip, int(port)) if dest_ip else port
+    with _windows_lock:
+        w = _windows.get(key)
+        if w is None:
+            w = _windows[key] = _pace.Window("daemon", "%s:%d" % (dest_ip or "127.0.0.1", int(port)), begins=int(os.environ.get("FROGNET_UPSTREAM_BEGINS", "64")), most=1000, least=4)
+        return w
+
+
+print(f"[PACE] {_pace.BUILD} [THE_SENDER_PACES_ITSELF_V1] the daemon's window to its upstream begins at "
+      f"{os.environ.get('FROGNET_UPSTREAM_BEGINS', '64')}, at most 1000, at least 4; halves on a request over {_pace.SLOW_S} s, "
+      f"doubles on a full window's worth under {_pace.FAST_S} s; a request with no room waits", flush=True)
+
+
+def upstream_windows() -> Dict[str, Dict]:
+    """how each upstream's window stands, for the daemon's own metrics"""
+    with _windows_lock:
+        return {w.far: w.stands() for w in _windows.values()}
 
 
 class HttpClient:
@@ -167,6 +207,29 @@ class HttpClient:
         body_text: str,
         headers: Dict[str, str],
         host_header: str,
+        dest_ip: Optional[str] = None,
+    ) -> Tuple[int, Dict[str, str], bytes, str]:
+        w = _window(int(upstream_port), dest_ip)
+        entered = w.enter()
+        try:
+            answer = self._request(peer_ip=peer_ip, upstream_port=upstream_port, method=method, path=path, body_text=body_text, headers=headers, host_header=host_header, dest_ip=dest_ip)
+        except BaseException:
+            w.failed(entered)
+            raise
+        w.leave(entered)
+        return answer
+
+    def _request(
+        self,
+        *,
+        peer_ip: str,
+        upstream_port: int,
+        method: str,
+        path: str,
+        body_text: str,
+        headers: Dict[str, str],
+        host_header: str,
+        dest_ip: Optional[str] = None,
     ) -> Tuple[int, Dict[str, str], bytes, str]:
 
         port = int(upstream_port)
@@ -179,7 +242,8 @@ class HttpClient:
         fwd["Host"] = host_header.strip()
         fwd["Accept-Encoding"] = "identity"
         fwd["Connection"] = "keep-alive"
-        fwd[HDR_ORIGIN_LOCAL] = "1"
+        if not dest_ip:                                  # a request for an ordinary host goes as the host's own client made it
+            fwd[HDR_ORIGIN_LOCAL] = "1"
 
         # if path.startswith(("/api.php", "/getHosts.php", "/frognet_echo.php")):
             # fwd[HDR_CONTROL_PLANE] = "1"
@@ -188,9 +252,9 @@ class HttpClient:
 
         # Try with existing connection, retry once with fresh connection
         for attempt in range(2):
-            conn = _get_thread_conn(port)
+            conn = _get_thread_conn(port, dest_ip)
             try:
-                _log(f"REQ {method} {path} -> 127.0.0.1:{port} Host={fwd['Host']} attempt={attempt}")
+                _log(f"REQ {method} {path} -> {dest_ip or '127.0.0.1'}:{port} Host={fwd['Host']} attempt={attempt}")
                 conn.request(method, path, body_bytes, fwd)
                 resp = conn.getresponse()
 
@@ -210,7 +274,7 @@ class HttpClient:
                 conn_hdr = hdrs.get("Connection", "").lower()
                 if conn_hdr == "close":
                     _log(f"server sent Connection: close, dropping")
-                    _drop_thread_conn(port)
+                    _drop_thread_conn(port, dest_ip)
 
                 try:
                     text = data.decode("utf-8", "replace")
@@ -221,7 +285,7 @@ class HttpClient:
 
             except Exception as e:
                 _log(f"attempt {attempt} failed: {e!r}")
-                _drop_thread_conn(port)
+                _drop_thread_conn(port, dest_ip)
                 if attempt == 1:
                     raise
 

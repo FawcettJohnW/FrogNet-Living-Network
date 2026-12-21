@@ -42,11 +42,12 @@ import struct
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-BUILD = "frognet_held 20261107-held1 [HELD_READ_IN_API_V1]"
+BUILD = "frognet_held 20261201-held5 [A_SESSION_ENDING_ENDS_ITS_OWN_HOLDS_V1][HELD_READ_IN_API_V1][A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1][A_REFUSED_HOLD_SAYS_WHO_REFUSED_IT_V1][A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1]"
 HELD_DIR = os.environ.get("FROGNET_HELD_DIR", "/run/frognet/held")
 HOSTS = os.environ.get("FROGNET_HOSTS") or os.environ.get("FDF_HOSTS") or "/etc/hosts"   # the fdf tools name it FDF_HOSTS
 
@@ -87,11 +88,29 @@ class _Inotify:
         return out
 
 
+def _the_address_in(text: str) -> str:
+    """the one IPv4 address a proxy's "the wire session to 10.28.28.1 ended" names, or "" when it names none or several"""
+    import re
+    found = set(re.findall(r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])", text))
+    return found.pop() if len(found) == 1 else ""
+
+
+def _address_of(dbhost: str) -> str:
+    """the address a role host's name is at now, as this machine's hosts file has it ("" when it is not there)"""
+    try:
+        return socket.gethostbyname(dbhost.split(":")[0])
+    except OSError:
+        return ""
+
+
 class _Wait:
     def __init__(self):
         self.ev = threading.Event()
         self.fire: Optional[Dict[str, Any]] = None
         self.moved = False
+        self.why = ""                    # [A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1] what ended the hold this wait was on
+        self.at = ""                     # [A_SESSION_ENDING_ENDS_ITS_OWN_HOLDS_V1] the address the hold this wait is on was taken at
+        self.hold_id = 0
 
 
 class Holder:
@@ -129,6 +148,35 @@ class Holder:
                     msg = json.loads(self.sock.recv(65536))
                 except (OSError, ValueError):
                     continue
+                if isinstance(msg, dict) and msg.get("ended"):
+                    # [A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1] this node's proxy says a wire session ended (or it has just
+                    # started). A fire rides the node's session to the role host; when that session goes, the role
+                    # host removes this node's holds, and until 23 Nov 2026 nothing told the holder: it waited out
+                    # its own bound (300 s for a channel's setting). That is an event, as the hosts file being
+                    # rewritten is: every pending wait holds again.
+                    # [A_SESSION_ENDING_ENDS_ITS_OWN_HOLDS_V1] (Seattle3B's journal, 1 Dec 2026, 16:14:51: the wire
+                    # session to New-York-2 closed and was open again a second later, and 26 holds on Seattle3B ended
+                    # with it -- on its own ControlRam, on the SystemRam on BAMacBook, on Seattle7 -- and were all
+                    # taken again at once. John: "The network is stalling from time to time, just for a second or
+                    # two.") A hold is on the session to the machine it was taken at. When the proxy names the
+                    # machine whose session ended, the holds taken at that machine end and the others stand. A
+                    # message that names no machine (the proxy has just started) ends them all, as before.
+                    gone = _the_address_in(str(msg.get("ended")))
+                    with self.lock:
+                        hit = [w for w in self.pending if not gone or not w.at or w.at == gone]
+                        if len(hit) == len(self.pending):
+                            self.waits.clear(); self.early.clear()
+                        else:
+                            for w in hit:
+                                ws = self.waits.get(w.hold_id) or []
+                                if w in ws:
+                                    ws.remove(w)
+                                if not ws:
+                                    self.waits.pop(w.hold_id, None)
+                        for w in hit:
+                            w.moved = True; w.why = "this node's proxy said a wire session ended or began: %s" % json.dumps(msg)[:300]
+                            w.ev.set()
+                    continue
                 with self.lock:
                     hid = int(msg.get("hold") or 0)
                     ws = self.waits.pop(hid, None)
@@ -137,7 +185,7 @@ class Holder:
                         while len(self.early) > 256:   # holds nobody waits on any more
                             self.early.pop(next(iter(self.early)))
                 for w in ws or []:
-                    w.fire = msg
+                    w.fire = msg; w.why = "it fired (what it holds was written): %s" % json.dumps({k: v for k, v in msg.items() if k != "build"})[:400]
                     w.ev.set()
             if self.ino.fd in r and self.hosts_name in self.ino.names():
                 # [HELD_READ_IN_API_V1] rule 6: the merge rewrote /etc/hosts. Every hold
@@ -145,7 +193,7 @@ class Holder:
                 with self.lock:
                     self.waits.clear(); self.early.clear()
                     for w in self.pending:
-                        w.moved = True
+                        w.moved = True; w.why = "%s was rewritten (the merge ran): every hold ended with the old addresses" % HOSTS
                         w.ev.set()
 
     def hold(self, service: str, dbhost: str, name_like: Optional[str] = None,
@@ -163,6 +211,19 @@ class Holder:
         try:
             with urllib.request.urlopen(q, timeout=timeout) as r:
                 d = json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            # [A_REFUSED_HOLD_SAYS_WHO_REFUSED_IT_V1] the refusal's own text is in the reply's body (a daemon's
+            # "[Daemon: ...]", a proxy's, a RAM host's "what: why"); the status line alone ("400 Bad Request") says
+            # nothing of who refused or why. Said here whole, with the address the name was at.
+            try:
+                body = e.read().decode("utf-8", "replace").strip()
+            except Exception as be:
+                body = "(the reply's body could not be read: %s)" % be
+            try:
+                at = socket.gethostbyname(dbhost.split(":")[0])
+            except OSError:
+                at = "not in this machine's hosts"
+            raise HoldError("hold %s at %s (%s): HTTP %s %s; the reply said: %s" % (service, dbhost, at, e.code, e.reason, body[:600] or "(nothing)")) from e
         except Exception as e:
             raise HoldError("hold %s at %s: %s" % (service, dbhost, e)) from e
         if not d.get("ok") or "hold" not in d:
@@ -182,26 +243,49 @@ class Holder:
         return self.wait_until(service, dbhost, lambda rows: signature(rows) != seen,
                                name_like=name_like, name=name, wait_s=wait_s)
 
+    # [A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1] (Seattle5's journal, 1 Dec 2026: the daemon, the proxy and frogtorch_ram of two
+    # nodes each held SD:setting.openeoc and were holding it again 2 to 7 s later, every time, and nothing on any node
+    # said why. John: "why is the held read being reset?") Every time a hold ends, its holder says how long it was
+    # held and what ended it: the fire and what it carried, this node's proxy saying a wire session ended, the hosts
+    # file rewritten, a fire that came before the wait was registered, or the caller's own bound. FROGNET_HELD_QUIET=1
+    # says only the holds that ended in under 10 s.
+    def _ended(self, service, dbhost, name, name_like, hid, held_s, why):
+        if os.environ.get("FROGNET_HELD_QUIET") and held_s >= 10:
+            return
+        print("[HELD-ENDED] %s holder=%s hold=%s %s %s at %s was held %.1f s; taken again because %s"
+              % (time.strftime("%H:%M:%S"), self.hid, hid, service, name or name_like or "*", dbhost, held_s, why), file=sys.stderr, flush=True)
+
     def wait_until(self, service: str, dbhost: str, done, name_like: Optional[str] = None,
-                   name: Optional[str] = None, wait_s: float = 30.0) -> List[Dict[str, Any]]:
+                   name: Optional[str] = None, wait_s: float = 30.0, timeout: float = 10.0) -> List[Dict[str, Any]]:
         """Hold; return the current rows as soon as done(rows), or when wait_s has passed.
-        Each wake is a fire or the hosts event; each hold's reply is the current rows."""
+        Each wake is a fire or the hosts event; each hold's reply is the current rows.
+        timeout: how long one hold's own request may take to be answered (hold()'s, 10 s as before unless the caller
+        says: over a 4,800-baud link a hold and its rows can take longer than that)."""
         deadline = time.monotonic() + wait_s
         w = _Wait()
         with self.lock:
             self.pending.append(w)
         try:
             while True:
-                w.ev.clear(); w.moved = False
-                hid, rows = self.hold(service, dbhost, name_like=name_like, name=name)
+                w.ev.clear(); w.moved = False; w.why = ""
+                began = time.monotonic()
+                w.at, w.hold_id = _address_of(dbhost), 0   # (before the hold is taken: a session ending while it is being taken ends it too)
+                hid, rows = self.hold(service, dbhost, name_like=name_like, name=name, timeout=timeout)
+                w.hold_id = hid
                 if done(rows):
                     return rows
                 with self.lock:
-                    if self.early.pop(hid, None) is not None:
-                        continue                         # it fired already: hold again
-                    self.waits.setdefault(hid, []).append(w)
+                    early = self.early.pop(hid, None)
+                    if early is None:
+                        self.waits.setdefault(hid, []).append(w)
+                if early is not None:
+                    self._ended(service, dbhost, name, name_like, hid, time.monotonic() - began,
+                                "it fired before its wait was registered: %s" % json.dumps({k: v for k, v in early.items() if k != "build"})[:400])
+                    continue                             # it fired already: hold again
                 left = deadline - time.monotonic()
                 woke = left > 0 and w.ev.wait(left)
+                self._ended(service, dbhost, name, name_like, hid, time.monotonic() - began,
+                            (w.why or "it was woken and nothing said why") if woke else "its caller's bound of %.0f s passed with nothing written" % wait_s)
                 if woke and w.moved:
                     # /etc/hosts was rewritten: the role may be at another address now. The caller
                     # says which one it means (a name is resolved again on its next hold).

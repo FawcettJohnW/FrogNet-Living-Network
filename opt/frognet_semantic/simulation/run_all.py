@@ -130,27 +130,32 @@ def _run_proc(label, argv, optional_tool=None, retry=True):
         print(f"  [SKIP] {label}  ({optional_tool} not present)")
         return (label, 0)
 
-    def _once():
+    # [A_FAILED_STEP_KEEPS_WHAT_IT_SAID_V1] 28 Nov 2026: a step that failed once in the gate and passed seven times alone
+    # had left nothing to read, because its output went to /dev/null. Every step's output is kept, one file a step and
+    # a second for its second try; a FAIL line names the file.
+    import re
+    kept = "/tmp/run_all.%s" % re.sub(r"[^A-Za-z0-9]+", "_", " ".join(argv))[:150].strip("_")
+
+    def _once(path):
         try:
-            return subprocess.run([sys.executable] + argv, cwd=_PARENT,
-                                  stdout=subprocess.DEVNULL,
-                                  stderr=subprocess.DEVNULL).returncode
+            with open(path, "w") as out:
+                return subprocess.run([sys.executable] + argv, cwd=_PARENT, stdout=out, stderr=subprocess.STDOUT).returncode
         except Exception as e:  # noqa: BLE001
             print(f"  [ERROR] {label}: {type(e).__name__}: {e}")
             return 1
 
-    rc = _once()
+    rc = _once(kept + ".last.txt")
     if rc == 0:
         print(f"  [PASS] {label}  (rc=0)")
         return (label, 0)
     if not retry:
-        print(f"  [FAIL] {label}  (rc={rc})")
+        print(f"  [FAIL] {label}  (rc={rc}; what it said: {kept}.last.txt)")
         return (label, rc)
-    rc2 = _once()
+    rc2 = _once(kept + ".second.last.txt")
     if rc2 == 0:
-        print(f"  [PASS] {label}  (rc=0 on 2nd try - 1st flaked under load, not a break)")
+        print(f"  [PASS] {label}  (rc=0 on 2nd try - 1st flaked under load, not a break; what the 1st said: {kept}.last.txt)")
         return (label, 0)
-    print(f"  [FAIL] {label}  (rc={rc2}, failed twice - genuine)")
+    print(f"  [FAIL] {label}  (rc={rc2}, failed twice - genuine; what it said: {kept}.last.txt and {kept}.second.last.txt)")
     return (label, rc2)
 
 
@@ -434,6 +439,13 @@ def main():
         rc2 = RB.replay_scenarios()
         return 1 if (rc1 or rc2) else 0
     results.append(_run_tier("regression (learned baselines + scenario replay)", _regress))
+    # [A_RECORDED_RUN_FEEDS_THE_SIMULATOR_V1] 1 Dec 2026: every real run saved from its flight records
+    # (simulation/flight_feed.py extract) is stood up here from the record alone, its recorded faults applied, and the
+    # simulator's outcome put against the recorded one. A recorded run the simulator does not reproduce fails the gate:
+    # that is what lets a simulated campaign stand for the real machines.
+    import flight_feed as _FF
+    results.append(_run_tier("recorded real runs reproduced by the simulator (flight_feed replay)", _FF.replay_all))
+    results.append(_run_proc("the recorded-run feeder, closed on itself (test_flight_feed_oracle)", ["simulation/test_flight_feed_oracle.py"], retry=False))
 
     # [S_SCALE_TIER_V1] TIER 3: a complex topology belongs here, not in TIER 4 (TIER 4 validates TIER 3's inputs against
     # the kernel). FD&F discovery from memory -- a real fdf-ram, a real fdf-client per node, fdf_graph's plans -- and
@@ -457,15 +469,12 @@ def main():
     results.append(_run_proc("topologies: 20 hardware + generated, events, slow links, bearers",
                              ["simulation/s_topo_tier.py", "--bin", _sbin or "(fdf-ram/fdf-client/fdf-events not found)",
                               "--links", "mixed", "--out", _tout, "--work", _tout], retry=False))
-    # [LISP_SLOW_TIER_V1] Ribbit-LISP against lispers.net over simulated links (central, edge, slow-edge). Needs the
-    # Ribbit-LISP package built (make front ram), lispers.net unpacked (LISP_PKG, LISPERS_DIR), tcsh, a Python 3.12 with
-    # lispers.net's modules (LISP_PYTHON_BIN; setup.sh --lisp) and IPv6. Without them it FAILS, naming each one missing.
-    _lpkg = os.environ.get("LISP_PKG", os.path.join(_PARENT, "ribbit/examples/lispers.net"))
-    _ldir = os.environ.get("LISPERS_DIR", "/opt/lispers.net-0.643")
-    _lout = _tmpf.mkdtemp(prefix="frogsim_lisp_")
-    results.append(_run_proc("Ribbit-LISP vs lispers.net over slow links (central, edge, slow-edge)",
-                             ["simulation/lisp_slow_tier.py", "--pkg", _lpkg, "--lispers", _ldir, "--clients", "1", "16", "64", "256",
-                              "--duration", "6", "--out", _lout], retry=False))
+    # [RIBBIT_LISP_IS_OUT_OF_THE_GATE_V1] John, 30 Nov 2026: "Either take the fucking test out or fix it. I don't care
+    # which." simulation/lisp_slow_tier.py compares Ribbit-LISP with lispers.net, which is not in this tree, so on a
+    # checkout it could only fail naming what was missing. It is no longer run here. The file stays; where lispers.net
+    # 0.643 is unpacked and the Ribbit-LISP package is built (setup.sh --lisp) it is run by hand:
+    #   python3 simulation/lisp_slow_tier.py --pkg ribbit/examples/lispers.net --lispers /opt/lispers.net-0.643 \
+    #       --clients 1 16 64 256 --duration 6 --out /tmp/lisp
 
     print("\nTIER 4 - real kernel in netns (M2)")
     if os.environ.get("FROGNET_SIM_BACKEND") == "real":
@@ -544,6 +553,102 @@ def main():
     # it fail. Needs MariaDB with /opt/frognet_semantic/DB_CONFIG.json's database and that name + "7"; without them it FAILS.
     results.append(_run_proc("a door through the semantic path, two template stores (door_semantic_tier)",
                              ["simulation/door_semantic_tier.py"], retry=False))
+    # [HOMA_DRIVER_TIERS_V1] John 2026-11-17: "Be sure to run this through the real simulator. It should work properly."
+    # The Homa driver for the semantic wire (proxy/transport_homa.py, daemon/engine/server_homa.py, core/homa_*.py).
+    #   1. The door tier above with its one substitution, the socket hop, replaced by the real Homa driver on soft
+    #      Homa: every answer must still equal the door's, and every scenario must have run on chorus with no TCP
+    #      worker. Needs chorus built (make -C ribbit/examples/homa HOMA=<HomaModule checkout>); without it it FAILS
+    #      and says so.
+    #   2. The driver's own oracles on the real engine at both ends: the bus contract on a carrier that reorders, on
+    #      pieces, on the Homa simulator with loss, and on chorus, including chorus's memory moving in the middle
+    #      of a run (the role moves); carrier per hop; liveness from the capability tuple.
+    results.append(_run_proc("the door through the Homa driver on chorus (homa_door_tier)",
+                             ["simulation/homa_door_tier.py"], retry=False))
+    # [HOMA_ITSELF_IS_OUT_OF_THE_GATE_V1] John, 28 Nov 2026: "Remove homa from run_all." The two tiers that test Homa's own
+    # protocol are no longer run here: proxy/test_homa_ordering_oracle.py (15 of the gate's 62 minutes, 14 of them
+    # idle, failing before and after the change being gated) and core/test_homa_sim_oracle.py. Both files stay in the
+    # tree and run by hand. What stays below runs chorus and tcp on the driver the nodes use, which the Roles
+    # exercise and the protocol layer stand on.
+    results.append(_run_proc("Homa driver: carrier per hop (auto, tcp, homa, chorus)",
+                             ["core/test_homa_carrier_oracle.py"], retry=False))
+    results.append(_run_proc("Homa driver: a peer leaving is learned from its capability tuple and the hosts block",
+                             ["core/test_homa_liveness_oracle.py"], retry=False))
+    # [THE_SENDER_PACES_ITSELF_V1] John 2026-12-04: the proxy and the daemon do the adaptive rate limiting. The rule
+    # (core/pace.py), and the proxy's own dispatch against a fast peer and a slow one at once.
+    results.append(_run_proc("the sender paces itself: a window from the times of its own calls (core/pace.py)",
+                             ["core/test_pace_oracle.py"], retry=False))
+    results.append(_run_proc("the sender paces itself: the proxy's window to each peer's daemon",
+                             ["proxy/test_per_peer_window_oracle.py"], retry=False))
+    # [THE_WHOLE_RANGE_OF_TOPOLOGIES_V1] John 2026-11-17: "The Homa tests in the simulator need to activate the driver
+    # between machines on the topology and use that as the transport for a full battery of tests. That is passing";
+    # "The simulator should be able to run it across the entire range of topologies." Every topology with a hardware
+    # baseline, each machine a namespace built as a node (its api.php, the real proxy_main and daemon_main, the node's
+    # port-80 rule), the topology's own devices, segments and recorded routes, the Homa driver on chorus as the
+    # wire between them. About 19 minutes. Needs root, network namespaces, php, socat and chorus built; without
+    # them it FAILS and says which. The TCP control is the same command with --transport tcp.
+    results.append(_run_proc("Homa driver between machines, every hardware topology (wire_between_machines_tier --topology all)",
+                             ["simulation/wire_between_machines_tier.py", "--transport", "chorus", "--topology", "all"], retry=False))
+    # [ROLES_EXERCISE_V1] a Role's protocol, key and algorithm switched under a running exercise between three
+    # machines: seven Roles, three protocols on one connection per destination, seven changes each by one write of its
+    # owner's, the exercise's record byte for byte that of the run made all on TCP. (It replaces channel_swap_tier,
+    # whose mechanism, a key change in three writes and a connection for each driver, the 0.2 design removed.) About
+    # six minutes. Needs what the tier above needs.
+    results.append(_run_proc("the four runs of the Roles exercise between machines (roles_exercise_tier --run all)",
+                             ["simulation/roles_exercise_tier.py", "--run", "all"], retry=False))
+    # [HELD_SOCKETS_SURVIVE_THE_WIPE_V1] the merge's own wipe loop, taken from runMerge.bash and run on a directory
+    # made for it: the held-read sockets are left, and a fire reaches a process that was running before the merge.
+    results.append(_run_proc("the merge's wipe of /run/frognet leaves the held-read sockets (test_held_sockets_survive_the_merge_oracle)",
+                             ["core/test_held_sockets_survive_the_merge_oracle.py"], retry=False))
+    # [A_SETTING_IS_NOT_WRITTEN_FROM_BEHIND_V1] the owner's write from a node whose secret file is behind an end's
+    # reported step writes nothing and names the nodes ahead; `channel_admin.py show` says each node's step and what
+    # each end ignored. The numbers are the ones John's network printed on 25 Nov 2026.
+    results.append(_run_proc("a setting is not written from a node that is behind, and show says each node's step (test_setting_not_written_from_behind_oracle)",
+                             ["core/test_setting_not_written_from_behind_oracle.py"], retry=False))
+    # [THE_FULL_TEST_FOR_A_REAL_NETWORK_V1] core/channel_test.py, the test John runs on his real network, between
+    # machines: a memory for the Role on each other machine, traffic throughout, the settings, the three refusals,
+    # the keys of its part L, one change made from another machine; then with one machine holding another secret,
+    # where it must say FAIL and name that machine. About four minutes.
+    results.append(_run_proc("a switch of key or algorithm is completed where it is read: nothing lost, nothing ended, whichever end is ahead (test_a_switch_is_completed_where_it_is_read_oracle)",
+                             ["core/test_a_switch_is_completed_where_it_is_read_oracle.py"], retry=False))
+    # [THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] John, 5 Dec 2026: the SystemRam and the ControlRam sealed. The network's secret made
+    # on one node, shown as its FrogNet secret line, taken on the others; the system's own traffic sealed, a new key,
+    # another cipher, unsealed, from one site; after each a tuple written to each at one site is read at another.
+    # [A_ROLES_PORT_RIDES_THE_WIRE_V1] John, 6 Dec 2026: "Each RAM client is a library on the client machines. Its job is to
+    # make the connection to the RAM manager it is using. That happens on both sides of the wire, but the wire itself
+    # is set up between the proxy and daemon."
+    results.append(_run_proc("a Role's own RAM manager reached over the wire between machines: a session, a held read, sealed by its Admin, a machine without the Role, a WorldShepherd race, the manager gone (role_port_tier)",
+                             ["simulation/role_port_tier.py"], retry=False))
+    # [TWO_ROLES_ON_ONE_WIRE_V1] John, 6 Dec 2026: "Do the Communicator alongside WorldShepherd so we see two coming
+    # together." (the race in it needs SARA=<Sara_pro checkout>; the Communicator's build is ribbit/examples/communicator/build)
+    results.append(_run_proc("two Roles on one connection between machines: WorldShepherd's ticket manager and the Communicator's servers, each under its own cipher, a call during a race, a new key during a call (two_roles_one_wire_tier)",
+                             ["simulation/two_roles_one_wire_tier.py"], retry=False))
+    results.append(_run_proc("the system's own channel sealed between machines: the SystemRam's and the ControlRam's traffic (roles_exercise_tier --step system)",
+                             ["simulation/roles_exercise_tier.py", "--step", "system"], retry=False))
+    results.append(_run_proc("the full test for a real network, between machines, passing and failing (roles_exercise_tier --step test)",
+                             ["simulation/roles_exercise_tier.py", "--step", "test"], retry=False))
+    # [A_ROLE_WITH_A_SETTING_TRAVELS_IN_THE_FRAME_V1] the same with every machine's transport file saying only `auto`,
+    # as John's nodes say. With the machines told chorus (above) this defect could not show: on 23 Nov 2026 his network
+    # sent a sealed Role's traffic unsealed and failed every request of a Role on chorus, and every tier here passed.
+    results.append(_run_proc("the full test for a real network, machines told only auto as John's nodes are (roles_exercise_tier --step test --told auto)",
+                             ["simulation/roles_exercise_tier.py", "--step", "test", "--told", "auto"], retry=False))
+    # [A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1] a node's daemon and proxy restarted, then a setting written from it: told
+    # chorus this passed; told auto every other machine stayed deaf until its hold's own bound (found 23 Nov 2026)
+    results.append(_run_proc("a setting written after a node's daemon and proxy restart, machines told only auto (roles_exercise_tier --step admin-restart --told auto)",
+                             ["simulation/roles_exercise_tier.py", "--step", "admin-restart", "--told", "auto"], retry=False))
+    # [THE_CONVERSATION_IS_STARTED_AGAIN_V1] core/channel_chat.py run eight times on the same machines, in both orders
+    # [A_MEMORY_HOST_KEEPS_THE_NEWEST_SETTING_V1] John's statement of work "Opportunistic Admin State Propagation", 28 Nov
+    # 2026: the Admin makes one write; each machine that hosts a memory of the Role keeps its own cell at the newest
+    # setting among the Role's memories. The rules on stand-in stores, then between machines: one write, a write
+    # between a read and the held read, a machine away for three writes, a memory that moves, a split with an Admin
+    # on each side, the merge.
+    results.append(_run_proc("each memory host keeps its own cell at the newest setting: the rules (test_memory_host_keeps_newest_setting_oracle)",
+                             ["core/test_memory_host_keeps_newest_setting_oracle.py"], retry=False))
+    results.append(_run_proc("one write by the Admin reaches every memory host; away and back; a memory moves; split and merge (admin_state_tier --run all)",
+                             ["simulation/admin_state_tier.py", "--run", "all"], retry=False))
+    results.append(_run_proc("the chat between machines, started again and again as John runs it (roles_exercise_tier --step chat-again)",
+                             ["simulation/roles_exercise_tier.py", "--step", "chat-again"], retry=False))
+    results.append(_run_proc("the four runs of the Roles exercise, machines told only auto (roles_exercise_tier --run all --told auto)",
+                             ["simulation/roles_exercise_tier.py", "--run", "all", "--told", "auto"], retry=False))
     results.append(_run_proc("transport factory self-test (sim+loopback+netem, 12)",
                              ["simulation/transport_factories.py"]))
     # [AICONNECT_RAMP_IS_GATED_V1] The AIConnect workload had no tier at all --

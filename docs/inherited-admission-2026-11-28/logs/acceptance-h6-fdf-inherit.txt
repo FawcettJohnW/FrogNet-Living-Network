@@ -1,0 +1,17 @@
+FrogNetHost.H6 python3[11922]: [fdf-inherit] 15:34:18 connected to 10.71.71.1; none has a network RAM to offer yet
+FrogNetHost.H6 python3[11922]: [fdf-inherit] 15:34:18 connected to 10.71.71.1; none has a network RAM to offer yet
+FrogNetHost.H6 python3[11922]: [fdf-inherit] 15:34:18 connected to 10.71.71.1; none has a network RAM to offer yet
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:34:18 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H6 (10.76.76.1) is in no region: it asks the machines it is connected to
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:34:18 connected to 10.71.71.1; none has a network RAM to offer yet
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:34:54 connected to 10.71.71.1; none has a network RAM to offer yet
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:34:54 connected to 10.71.71.1; none has a network RAM to offer yet
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:35:37 connected to 10.71.71.1; none has a network RAM to offer yet
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:35:37 connected to 10.71.71.1; none has a network RAM to offer yet
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:35:37 connected to 10.71.71.1; none has a network RAM to offer yet
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:36:31 10.71.71.1 offers now
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:36:31 made this node's key for its admission: /opt/fdf/var/inherit.key (public Y8TsabTZQuQU)
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:36:31 H1 (10.71.71.1) has a network RAM, region rig: asking it for this node's admission; this node is 10.71.71.217 on the link
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:36:32 admitted on H1's word: region rig, edge 10.253.1.5; joining as an invited node does
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:37:13 this node is in region rig
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:37:13 build fdf-inherit-2026-11-28-r1 [INHERITED_ADMISSION_V1]; H6 (10.76.76.1) is in region rig: it offers
+FrogNetHost.H6 python3[18385]: [fdf-inherit] 15:37:13 removed want.5090212bde06413387e6d2450d1776f9, left from before this node offered

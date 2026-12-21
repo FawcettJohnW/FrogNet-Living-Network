@@ -55,6 +55,12 @@ public:
     // The service whose cells a region operation returns to its caller whole, so the caller holds its own writes at
     // once ([OWN_WRITES_HELD_V1]). Default: the vendor's id.
     virtual std::string region_service() const { return vendor_id(); }
+    // Called once the host is listening, with the address it is bound to.
+    virtual void listening(const std::string& bound) { (void)bound; }
+    // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] The Role this host's connections are under ("": none, and
+    // they are read and written as they are). A host that names one takes no connection that is not under the frame.
+    // Its program links the sealed stream and says where the secrets are (sealed_stream::host).
+    virtual std::string channel_role() const { return ""; }
 
     // ---- the platform -------------------------------------------------------------------------------------------
     // Parses --listen HOST:PORT, --version and --help; serves until SIGTERM or SIGINT. A vendor's main() calls this.

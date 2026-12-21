@@ -1,0 +1,46 @@
+[14:40:01.039] [    0.302] [DIAG-STORE] pid=11167 thr=MainThread/11167 GET -> url=http://10.74.74.1/api.php?entity=sensors&action=values&parse=1&SensorType=DatabaseCandidate dbhost=10.74.74.1 ip=10.74.74.1 service=DatabaseCandidate name_like=None fresh_s=0 timeout=<default 20.0s>
+[14:40:01.049] [    0.312] [DIAG-STORE] pid=11167 thr=MainThread/11167 GET <- status=200 ms=9.9 bytes=21 hdrs=Server=FrogNetProxy/3.3 Python/3.12.3;Content-Type=application/json;Content-Length=21;Connection=close;Date=Sat, 28 Nov 2026 14:40:01 GMT
+[14:40:01.049] [    0.312] [DIAG-STORE] pid=11167 thr=MainThread/11167 GET rows n=0 service=DatabaseCandidate
+[14:40:01.049] [    0.312] [DIAG-STORE] pid=11167 thr=MainThread/11167 GET -> url=http://10.74.74.1/api.php?entity=sensors&action=values&parse=1&SensorType=databasehost dbhost=10.74.74.1 ip=10.74.74.1 service=databasehost name_like=None fresh_s=0 timeout=<default 20.0s>
+[14:40:01.052] [    0.315] [DIAG-STORE] pid=11167 thr=MainThread/11167 GET <- status=200 ms=3.0 bytes=6121 hdrs=Server=FrogNetProxy/3.3 Python/3.12.3;Content-Type=application/json;Content-Length=6121;Connection=close;Date=Sat, 28 Nov 2026 14:40:01 GMT
+[14:40:01.053] [    0.315] [DIAG-STORE] pid=11167 thr=MainThread/11167 GET rows n=4 service=databasehost
+DESCEND_GETHOSTS ip=10.73.73.1 host_path=10.73.73.1 pip=10.73.73.2 rows=6
+DESCEND_CHILD raw=('10.74.74.1', 'H4') -> ip='10.74.74.1' name='H4'
+DESCEND_CHILD raw=('10.75.75.1', 'H5') -> ip='10.75.75.1' name='H5'
+DESCEND_CHILD raw=('10.72.72.1', 'H2') -> ip='10.72.72.1' name='H2'
+DESCEND_CHILD raw=('10.71.71.1', 'H1') -> ip='10.71.71.1' name='H1'
+DESCEND_CHILD raw=('10.76.76.1', 'H6') -> ip='10.76.76.1' name='H6'
+DESCEND_CHILD raw=('10.73.73.1', 'H3') -> ip='10.73.73.1' name='H3'
+DESCEND_SEEDS level=grandchildren new=0 total=4
+[DIAG-ROUTE] MUTATE ts=1795876795.0103338 caller=probe_install verb=replace rc=0 dest=10.75.75.2/32 spec="ip route replace 10.75.75.2/32 via 10.72.72.2 dev eth1 metric 6" after="10.75.75.2 via 10.72.72.2 dev eth1 metric 6;"
+[DIAG-ROUTE] MUTATE ts=1795876795.0123165 caller=probe_install verb=replace rc=0 dest=10.76.76.2/32 spec="ip route replace 10.76.76.2/32 via 10.72.72.2 dev eth1 metric 6" after="10.76.76.2 via 10.72.72.2 dev eth1 metric 6;"
+[DIAG-ROUTE] MUTATE ts=1795876795.0106606 caller=probe_install verb=replace rc=0 dest=10.71.71.2/32 spec="ip route replace 10.71.71.2/32 via 10.72.72.2 dev eth1 metric 6" after="10.71.71.2 via 10.72.72.2 dev eth1 metric 6;"
+[DIAG-ROUTE] MUTATE ts=1795876795.0167887 caller=probe_install verb=replace rc=0 dest=10.73.73.2/32 spec="ip route replace 10.73.73.2/32 via 10.72.72.2 dev eth1 metric 6" after="10.73.73.2 via 10.72.72.2 dev eth1 metric 6;"
+[DIAG-ROUTE] MUTATE ts=1795876795.0460172 caller=probe_delete verb=del rc=0 dest=10.71.71.2/32 spec="ip route del 10.71.71.2/32 metric 6" after="ABSENT"
+[DIAG-ROUTE] MUTATE ts=1795876795.0882242 caller=probe_install verb=replace rc=0 dest=10.71.71.2/32 spec="ip route replace 10.71.71.2/32 via 10.72.72.1 dev eth1 metric 6" after="10.71.71.2 via 10.72.72.1 dev eth1 metric 6;"
+[DIAG-ROUTE] MUTATE ts=1795876795.1063898 caller=probe_delete verb=del rc=0 dest=10.71.71.2/32 spec="ip route del 10.71.71.2/32 metric 6" after="ABSENT"
+DEDUP decision=proceed key=_="H1 10.71.71.1 eth1"
+PROPAGATE decision=fire reason=not_pending ip=10.71.71.1
+FORWARDED_record entry=_="H1 10.71.71.1 eth1"
+COMPLETE hostname=H1 ip=10.71.71.1
+CANDIDATE dest=10.71.71.0/24 via=10.72.72.1 dev=eth1 onlink=0 rtt=31 kind=vouch form=HOP host=H1
+CANDIDATE dest=10.71.71.0/24 via=10.72.72.1 dev=eth1 onlink=0 rtt=28 kind=vouch form=HOP host=H1
+[DIAG-ROUTE] MUTATE ts=1795876797.5142128 caller=probe_delete verb=del rc=0 dest=10.73.73.2/32 spec="ip route del 10.73.73.2/32 metric 6" after="ABSENT"
+PROBE_FAIL plane=.2 x=10.73.73.1 target=10.73.73.2 dev=eth1 via=10.72.72.2 src=10.74.74.1 reason=reflect_verdict=None
+[DIAG-ROUTE] MUTATE ts=1795876797.5181825 caller=probe_delete verb=del rc=0 dest=10.75.75.2/32 spec="ip route del 10.75.75.2/32 metric 6" after="ABSENT"
+PROBE_FAIL plane=.2 x=10.75.75.1 target=10.75.75.2 dev=eth1 via=10.72.72.2 src=10.74.74.1 reason=reflect_verdict=None
+[DIAG-ROUTE] MUTATE ts=1795876797.5510194 caller=probe_install verb=replace rc=0 dest=10.73.73.2/32 spec="ip route replace 10.73.73.2/32 via 10.72.72.1 dev eth1 metric 6" after="10.73.73.2 via 10.72.72.1 dev eth1 metric 6;"
+[DIAG-ROUTE] MUTATE ts=1795876797.5442631 caller=probe_delete verb=del rc=0 dest=10.76.76.2/32 spec="ip route del 10.76.76.2/32 metric 6" after="ABSENT"
+PROBE_FAIL plane=.2 x=10.76.76.1 target=10.76.76.2 dev=eth1 via=10.72.72.2 src=10.74.74.1 reason=reflect_verdict=None
+[DIAG-ROUTE] MUTATE ts=1795876797.55522 caller=probe_install verb=replace rc=0 dest=10.75.75.2/32 spec="ip route replace 10.75.75.2/32 via 10.72.72.1 dev eth1 metric 6" after="10.75.75.2 via 10.72.72.1 dev eth1 metric 6;"
+[DIAG-ROUTE] MUTATE ts=1795876797.5648065 caller=probe_install verb=replace rc=0 dest=10.76.76.2/32 spec="ip route replace 10.76.76.2/32 via 10.72.72.1 dev eth1 metric 6" after="10.76.76.2 via 10.72.72.1 dev eth1 metric 6;"
+[DIAG-ROUTE] MUTATE ts=1795876797.626606 caller=probe_delete verb=del rc=0 dest=10.73.73.2/32 spec="ip route del 10.73.73.2/32 metric 6" after="ABSENT"
+PROBE_FAIL plane=.2 x=10.73.73.1 target=10.73.73.2 dev=eth1 via=10.72.72.1 src=10.74.74.1 reason=reflect_verdict=None
+DEDUP decision=proceed key=_="H3 10.73.73.1 eth1"
+PROPAGATE decision=fire reason=not_pending ip=10.73.73.1
+FORWARDED_record entry=_="H3 10.73.73.1 eth1"
+COMPLETE hostname=H3 ip=10.73.73.1
+[DIAG-ROUTE] MUTATE ts=1795876797.638308 caller=probe_delete verb=del rc=0 dest=10.76.76.2/32 spec="ip route del 10.76.76.2/32 metric 6" after="ABSENT"
+IFACE_SKIP dest=10.76.76.0/24 dev=eth1 via=10.72.72.1 reason=loop
+DEDUP decision=proceed key=_="H6 10.76.76.1 eth1"
+PROPAGATE decision=fire reason=not_pending ip=10.76.76.1

@@ -1,0 +1,29 @@
+=== G1 and G2, two real installs of r56, G2 cabled into G1's LAN (01:17:58 UTC) ===
+  roles (as g1 has them): {"databasehost.frognet": "10.62.62.1", "databasehost_control.frognet": "10.62.62.1"}
+  PASS g1: same SystemRam and ControlRam as every other node
+  PASS g1: names the node at 10.61.61.1 in /etc/hosts
+  PASS g1: has a route to 10.61.61.0/24
+  PASS g1: reads 10.61.61.1's capability tuple in the ControlRam
+  PASS g1: names the node at 10.62.62.1 in /etc/hosts
+  PASS g1: has a route to 10.62.62.0/24
+  PASS g1: reads 10.62.62.1's capability tuple in the ControlRam
+  PASS g1: pings 10.62.62.1
+  PASS g1: pings 10.62.62.2
+  PASS g1: reads 10.62.62.1's echo through the proxy
+  PASS g1: resolves FrogNetHost.G2 to 10.62.62.1
+  PASS g2: same SystemRam and ControlRam as every other node
+  PASS g2: names the node at 10.61.61.1 in /etc/hosts
+  PASS g2: has a route to 10.61.61.0/24
+  PASS g2: reads 10.61.61.1's capability tuple in the ControlRam
+  PASS g2: pings 10.61.61.1
+  PASS g2: pings 10.61.61.2
+  PASS g2: reads 10.61.61.1's echo through the proxy
+  PASS g2: resolves FrogNetHost.G1 to 10.61.61.1
+  PASS g2: names the node at 10.62.62.1 in /etc/hosts
+  PASS g2: has a route to 10.62.62.0/24
+  PASS g2: reads 10.62.62.1's capability tuple in the ControlRam
+  PASS g1: writes its own tuple into the SystemRam
+  PASS g2: writes its own tuple into the SystemRam
+  PASS g1: its held read ended with all 2 nodes' tuples (me=10.61.61.1 rows=2 wanted=2 waited=5.16s from=['10.61.61.1', '10.62.62.1'])
+  PASS g2: its held read ended with all 2 nodes' tuples (me=10.62.62.1 rows=2 wanted=2 waited=5.14s from=['10.61.61.1', '10.62.62.1'])
+=== G1 and G2, two real installs of r56, G2 cabled into G1's LAN: ALL PASS ===

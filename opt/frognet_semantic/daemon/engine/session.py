@@ -45,8 +45,9 @@ import socket
 import struct
 import time
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from core.adaptive_pool import AdaptivePool
 from typing import Tuple, Optional, Dict, Any, List
+from core.transport_driver import TransportDriver
 
 from daemon.daemon_metrics import bump_daemon_cache, bump_semantic, bump_daemon_coalesce
 from daemon.daemon_metrics import bump_link_quality
@@ -54,6 +55,7 @@ from daemon.daemon_metrics import bump_link_quality
 from daemon.engine.packet import (
     SEM_HDR_V1_LEN,
     extract_origin_dest_and_normalize_packet,
+    remote_of as _remote_of,
 )
 from daemon.engine.execution import ExecutionEngine
 from daemon.util.log import debug, trace
@@ -130,36 +132,10 @@ def _get_local_gw() -> str:
 
 _MAX_FRAME = int(os.environ.get("FROGNET_SEM_MAX_FRAME", "4194304"))
 _DEBUG = os.environ.get("FROGNET_DEBUG", "0").strip() == "1"
-_POOL_SIZE = int(os.environ.get("FROGNET_DAEMON_POOL_SIZE", "256"))
-
-# Database-bound executor: sized to what MySQL can sustain on this hardware.
-# Default = 4 x CPU cores. On a 4-core SD card box, 16 concurrent DB queries
-# is the sweet spot -- more just thrashes the disk and starves echo.
-def _default_db_pool():
-    """[NO_FALLBACK_V1] Sized to the hardware. If the hardware cannot be
-    measured, say so - do not invent 16.
-
-    `except Exception: return 16` meant a node that could not read its own CPU
-    count ran a DB executor sized for a 4-core box regardless of what it
-    actually was, and every capacity question asked about that node afterwards
-    got an answer derived from a number nobody measured. On an under-sized box
-    that is disk thrash; on an over-sized one it is idle capacity. Either way
-    the log said nothing.
-
-    FROGNET_DAEMON_DB_POOL_SIZE remains the operator override and is the
-    documented answer when the count genuinely cannot be taken.
-    """
-    try:
-        import multiprocessing
-        n = multiprocessing.cpu_count()
-    except (ImportError, NotImplementedError, OSError) as e:
-        raise RuntimeError(
-            f"cannot determine CPU count ({type(e).__name__}: {e}); the DB "
-            f"executor cannot be sized. Set FROGNET_DAEMON_DB_POOL_SIZE "
-            f"explicitly.") from e
-    return n * 4
-
-_DB_POOL_SIZE = int(os.environ.get("FROGNET_DAEMON_DB_POOL_SIZE", str(_default_db_pool())))
+# [ADAPTIVE_POOL_V1] The two pools have no size (core/adaptive_pool.py): a thread is started when work has waited and
+# none is free, and ends after a minute idle. Until 1 Dec 2026 the fast pool was 256 threads and the database pool four
+# for each core, both started as needed and never ended. What bounds the database is its own connection pool, not a
+# count of threads here.
 _COALESCE_WAIT_SEC = float(os.environ.get("FROGNET_DAEMON_COALESCE_WAIT", "0.0"))
 # [RETURN_ONLY_V1] _PROXY_CALLBACK_PORT removed - daemon no longer dials proxy.
 _RPC_TIMEOUT_SEC = float(os.environ.get("FROGNET_SEM_RPC_TIMEOUT", "45"))
@@ -176,7 +152,8 @@ HEALTH_CHECK_SAME_ID = b'\xff' * 16
 # [INSTANCE_REFERENCES_V1] Keyed (peer_ip, opcode, instance): an answer is differenced against the last answer for the
 # SAME instance (the location in the request, core/tuple_key.py), never against another instance of the template.
 _response_references: Dict[Tuple[str, int, str], Optional[Dict[str, Any]]] = {}
-_ref_lock = threading.RLock()
+# (No lock. Each of these is one operation on the dict, and a reference is replaced whole, never changed in place; what
+# has to happen in order, read, encode, set, happens on the session's writer: see _Deferred.)
 
 
 
@@ -202,21 +179,18 @@ def _diag_ref(side, peer, opcode, inst, action, ref, extra=""):
 
 
 def _get_response_reference(peer_ip: str, opcode: int, inst: str) -> Optional[Dict[str, Any]]:
-    with _ref_lock:
-        ref = _response_references.get((peer_ip, opcode, inst))
-        return ref.copy() if ref is not None else None
+    ref = _response_references.get((peer_ip, opcode, inst))
+    return ref.copy() if ref is not None else None
 
 
 def _set_response_reference(peer_ip: str, opcode: int, inst: str, ref: Dict[str, Any]) -> None:
-    with _ref_lock:
-        _response_references[(peer_ip, opcode, inst)] = ref.copy()
+    _response_references[(peer_ip, opcode, inst)] = ref.copy()
     _diag_ref("daemon", peer_ip, opcode, inst, "set", ref)
 
 
 def _clear_response_reference(peer_ip: str, opcode: int, inst: str) -> None:
     """Clear response ref on REQ_FULL so diff-encode sends all fields."""
-    with _ref_lock:
-        _response_references.pop((peer_ip, opcode, inst), None)
+    _response_references.pop((peer_ip, opcode, inst), None)
     _diag_ref("daemon", peer_ip, opcode, inst, "clear", None)
 # ====================================================================
 # REQUEST COALESCING (cross-session)
@@ -273,7 +247,7 @@ def _send_frame(conn: socket.socket, payload: bytes) -> None:
 
 
 # Shared executor - one pool for all sessions
-_executor: Optional[ThreadPoolExecutor] = None
+_executor: Optional[AdaptivePool] = None
 _executor_lock = threading.RLock()
 
 _http_client: Optional[HttpClient] = None
@@ -289,20 +263,20 @@ def _get_codec() -> SemanticCodec:
     return _codec
 
 
-def _get_executor() -> ThreadPoolExecutor:
-    """Fast executor for echo/discovery -- essentially unlimited."""
+def _get_executor() -> AdaptivePool:
+    """The pool for echo, discovery and what is answered locally."""
     global _executor
     if _executor is None:
         with _executor_lock:
             if _executor is None:
-                _executor = ThreadPoolExecutor(max_workers=_POOL_SIZE)
-                print(f"[DAEMON-SESSION] FAST executor: {_POOL_SIZE} threads "
-                      f"(echo, discovery, local)", flush=True)
+                _executor = AdaptivePool("daemon-fast")
+                print("[DAEMON-SESSION] [ADAPTIVE_POOL_V1] the fast pool (echo, discovery, local): a thread when work "
+                      "has waited %.0f ms and none is free, ended after %.0f s idle" % (_executor.starve_s * 1000, _executor.idle_s), flush=True)
     return _executor
 
 
 # -- Database executor: limited to what MySQL can handle --
-_db_executor: Optional[ThreadPoolExecutor] = None
+_db_executor: Optional[AdaptivePool] = None
 _db_executor_lock = threading.RLock()
 
 # Opcodes that NEVER hit the database -- instant local responses
@@ -316,15 +290,15 @@ _hash_opcode: Dict[bytes, int] = {}
 _hash_opcode_lock = threading.RLock()
 
 
-def _get_db_executor() -> ThreadPoolExecutor:
-    """Database-bound executor -- sized to MySQL capacity, not thread count."""
+def _get_db_executor() -> AdaptivePool:
+    """The pool for work that goes to the database (sensor data, api.php)."""
     global _db_executor
     if _db_executor is None:
         with _db_executor_lock:
             if _db_executor is None:
-                _db_executor = ThreadPoolExecutor(max_workers=_DB_POOL_SIZE)
-                print(f"[DAEMON-SESSION] DB executor: {_DB_POOL_SIZE} threads "
-                      f"(sensor data, api.php)", flush=True)
+                _db_executor = AdaptivePool("daemon-db")
+                print("[DAEMON-SESSION] [ADAPTIVE_POOL_V1] the database pool (sensor data, api.php): a thread when work "
+                      "has waited %.0f ms and none is free, ended after %.0f s idle" % (_db_executor.starve_s * 1000, _db_executor.idle_s), flush=True)
     return _db_executor
 
 
@@ -536,191 +510,111 @@ def _make_full_req_blob(
 # SemanticSession - two-socket, dedicated reader + writer threads
 # ====================================================================
 
+class _Deferred:
+    """[REFERENCES_MOVE_IN_WIRE_ORDER_V1] [A_CONNECTIONS_WIRE_HAS_ONE_OWNER_V1] A reply whose reference-moving part has
+    not run yet. John, 2026-11-21: "Move everything that depends on wire order into that writer and the reader: the
+    difference encoding, references... Nothing replaces [the locks]." A handler does everything that does not depend
+    on the order of the wire on its own thread (it runs the request), and hands the rest, which reads and moves the
+    response reference and builds the reply, to the session's writer as this. The writer runs it when it takes the
+    reply off its queue, so the order references move IS the order replies go on the wire, with no lock. Until 21 Nov
+    a per-session lock (_encode_lock) was taken from the reference's move to the queue's put to get the same order."""
+    __slots__ = ("fn", "value", "done", "on_done")
+
+    def __init__(self, fn, on_done=None):
+        self.fn, self.value, self.done, self.on_done = fn, None, threading.Event(), on_done
+
+    def resolve(self) -> bytes:
+        """The writer's call: run it, once, and give the reply's bytes."""
+        if not self.done.is_set():
+            try:
+                self.value = self.fn()
+            except Exception as e:
+                debug(f"[Daemon PROCESS ERROR] the deferred part of a reply raised: {e!r}")
+                self.value = wrap_error(503, f"process error: {e!r}")
+            self.fn = None
+            self.done.set()
+            if self.on_done is not None:
+                try:
+                    self.on_done(self.value)
+                except Exception as e:
+                    debug(f"[Daemon PROCESS ERROR] after a deferred reply: {e!r}")
+        return self.value
+
+    def wait(self) -> bytes:
+        """Another request that shares this one's execution (coalescing): held until the writer has run it."""
+        self.done.wait()
+        return self.value
+
+
 class _Emitter:
-    """[REFERENCES_MOVE_IN_WIRE_ORDER_V1] Encode-and-queue as one step. begin() takes the session's encode lock just
-    before the response reference moves (RESP_SAME sets it, RESP_DIFF's encode moves it); send() puts the reply on the
-    writer's queue and releases the lock. So the order references move is the order replies go on the return socket,
-    which is the order the proxy applies them. A harness that calls _process_frame_inner directly gets no queue: the
-    reply is returned as before."""
-    __slots__ = ("seq", "wire_in", "q", "lock", "held", "sent")
+    """What a handler hands the reference-moving part of its reply to. With a queue (a session), defer() puts a
+    _Deferred on the writer's queue and returns it. A harness that calls _process_frame_inner directly has no queue:
+    the part runs at once and the reply is returned as before."""
+    __slots__ = ("seq", "wire_in", "q", "sent", "on_done")
 
-    def __init__(self, seq=0, wire_in=0, q=None, lock=None):
-        self.seq, self.wire_in, self.q, self.lock = seq, wire_in, q, lock
-        self.held = self.sent = False
+    def __init__(self, seq=0, wire_in=0, q=None):
+        self.seq, self.wire_in, self.q = seq, wire_in, q
+        self.sent, self.on_done = False, None
 
-    def begin(self):
-        if self.q is not None and not self.held:
-            self.lock.acquire(); self.held = True
-
-    def send(self, reply: bytes):
-        if self.q is not None:
-            self.q.put((self.seq, reply, self.wire_in)); self.sent = True
-        self.release()
-
-    def release(self):
-        if self.held:
-            self.held = False; self.lock.release()
+    def defer(self, fn):
+        if self.q is None:
+            return fn()
+        d = _Deferred(fn, self.on_done)
+        self.q.put((self.seq, d, self.wire_in))
+        self.sent = True
+        return d
 
 
 _NO_EMIT = _Emitter()
 
 
-class SemanticSession:
-    """
-    _recv_sock: accepted connection from proxy (proxy->daemon).
-                Reader thread reads from this exclusively.
-    _send_sock: connection daemon opens back to proxy:9010.
-                Writer thread drains reply queue onto this exclusively.
+class EngineSession:
+    """[WE_OWN_THE_WIRE_V1] The engine's side of one peer's session: everything ABOVE the transport driver. It is
+    handed frames (_submit_frame) and puts each reply, with the number of the frame it answers, on _reply_q. It opens
+    no connection, reads no socket and writes none: that is the driver's (core/transport_driver.py). John, 18 Nov:
+    "connection, send, and receive must be part of the driver"; of splitting this class from the TCP sockets it used
+    to hold: "Of course. It is the right thing."
 
-    Worker pool submits (seq, reply, wire_in) tuples to _reply_q.
-    Writer thread: _reply_q.get() -> _send_frame on _send_sock.
-    Reader thread: _recv_frame on _recv_sock -> executor.submit(_process_frame).
-    """
+    Worker pool submits (seq, reply, wire_in) tuples to _reply_q; whoever runs the driver drains it."""
 
-    def __init__(self, recv_sock: socket.socket, peer_ip: str, resolver, http_client=None, return_ip=None):
-        self._encode_lock = threading.Lock()             # [REFERENCES_MOVE_IN_WIRE_ORDER_V1]
+    #: whether this session's requests arrive inside the frame (core/channel_frame.py), the only place a Role's traffic
+    #: is sealed. The frame carrier's session says True (daemon/engine/server_homa.py); every other session is not.
+    in_frame = False
+    _refused_unsealed = 0
+
+    def _sealed_role_outside_the_frame(self, dest_host: str):
+        """[A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1] Found on John's network, 23 Nov 2026: his nodes sent a sealed Role's
+        traffic on the plain TCP wire, and the daemons at the other end ran it. A request for a memory of a Role whose
+        setting is sealed, arriving outside the frame, was not sealed by anyone: it is refused and logged, never run.
+        Returns the refusal's bytes, or None for every other request."""
+        from core import channel_setting
+        role = channel_setting.ram_of(dest_host)
+        if not role or self.in_frame or not (channel_setting.setting_of(role) or {}).get("number"):
+            return None
+        EngineSession._refused_unsealed += 1
+        n = EngineSession._refused_unsealed
+        if n & (n - 1) == 0:                              # the 1st, 2nd, 4th, 8th ... are said; each one is counted
+            print("[CHANNEL-SETTING] [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1] a request from %s for %s arrived outside the "
+                  "frame, unsealed, and the Role %r is sealed: REFUSED, not run (%d so far in this daemon). The sender "
+                  "runs a build that does not put a Role's traffic in the frame." % (self.peer_ip, dest_host, role, n), flush=True)
+        # [A_REFUSAL_STATES_THE_NUMBER_V1] the number is what a sequence's first frame states in the clear already. An
+        # end that has just started holds no setting for the Role, cannot know it is sealed, and is refused here: with
+        # the number it seals from the secret it holds and asks again (core/channel_setting.py). No key, no secret.
+        return wrap_error(403, "the Role %r is sealed: its traffic is taken only inside the frame [SEALED_AT_NUMBER %d]"
+                          % (role, int((channel_setting.setting_of(role) or {}).get("number") or 0)))
+
+    def __init__(self, peer_ip: str, resolver, http_client=None):
+        from core import channel_setting                 # [CHANNEL_SETTING_IS_A_TUPLE_V1] a session arriving is an event:
+        channel_setting.current()                        # a hold on the channel's tuple that was not taken is held again
         self.peer_ip = peer_ip
-        self.established = False      # [WRITER_GONE_V1] set once the RETURN channel is up (the permanent socket pair)
+        self.established = False      # [WRITER_GONE_V1] set once the permanent connection is up
         self.on_established = None    # the server's count of live sessions per peer
         self.resolver = resolver
-        self._recv_sock = recv_sock
-        self._send_sock: Optional[socket.socket] = None
-        self._return_ip = return_ip
-        self._send_sock_event = threading.Event()
         self._http_client = http_client or _get_http_client()
         self.engine = ExecutionEngine(resolver=self.resolver, http_client=self._http_client)
         self._request_seq = 0
         self._reply_q: queue.Queue[Tuple[int, bytes, int]] = queue.Queue()
         self._alive = True
-        # [LINK_POTENTIAL_PING_V1 2026-05-25] The server reads one
-        # extra frame past the ping phase (the first non-ping frame
-        # = first session frame) before constructing this session.
-        # That frame is handed in via set_preread_frame() so the
-        # read_loop processes it before pulling more frames from the
-        # socket.  Stays None when the proxy sent no app traffic
-        # before the read timeout fired in the server.
-        self._preread_frame: Optional[bytes] = None
-
-        # [NO_FALLBACK_V1] Same class as the keepalive block in
-        # daemon/engine/server.py. A refused TCP_NODELAY means every reply on
-        # this session is subject to Nagle - measurable latency on small FNWP
-        # frames, attributed to the link rather than to a socket option nobody
-        # knows was refused.
-        try:
-            self._recv_sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        except OSError as e:
-            print(f"[DAEMON-SESSION] TCP_NODELAY refused on recv sock for "
-                  f"{self.peer_ip}: {type(e).__name__} errno={e.errno} "
-                  f"({e.strerror}) - small frames on this session will be "
-                  f"delayed by Nagle", flush=True)
-
-    def set_preread_frame(self, frame: bytes) -> None:
-        """[LINK_POTENTIAL_PING_V1] Hand the session a frame that the
-        server already read off the socket during the ping phase.  The
-        read_loop will consume this frame as if it had just been read,
-        BEFORE calling _recv_frame() for the first time.
-
-        Must be called BEFORE session.run() starts the read_loop -
-        currently that means between __init__ and the thread start in
-        DaemonServer._run_session, which is the case at the only call
-        site."""
-        self._preread_frame = frame
-
-    # ---- two-socket setup: callback with proxy-initiated fallback ----
-
-    def set_send_sock(self, sock):
-        """Called by DaemonServer when proxy opens a RETURN connection.
-
-        The proxy opens a second TCP connection to daemon:9009 with
-        HELLO body 'RETURN:<ip>'.  The server routes it here.  This
-        eliminates the need for the daemon to connect BACK to the proxy,
-        which fails under WiFi client isolation.
-        """
-        try:
-            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        except OSError as e:
-            print(f"[DAEMON-SESSION] TCP_NODELAY refused on RETURN send sock "
-                  f"for {self._return_ip}: {type(e).__name__} errno={e.errno} "
-                  f"({e.strerror}) - every reply on this return channel will "
-                  f"be delayed by Nagle", flush=True)
-        self._send_sock = sock
-        # Send our HELLO so the proxy knows the return channel is live
-        hello = wrap_hello(_get_local_gw())
-        _send_frame(sock, hello)
-        self._send_sock_event.set()
-        print(f"[DAEMON-SESSION] send_sock delivered by proxy for "
-              f"{self._return_ip} fd={sock.fileno()}", flush=True)
-
-    def _open_send_sock(self):
-        """[RETURN_ONLY_V1] Wait for proxy to deliver a RETURN channel.
-
-        The proxy opens a second TCP connection to daemon:9009 with
-        HELLO body 'RETURN:<gw>'.  DaemonServer routes it here via
-        set_send_sock().  No outbound callback - that path fails
-        through firewalls / WiFi client isolation.
-        """
-        connect_ip = self._return_ip or self.peer_ip
-        trace(f"[Daemon] [RETURN_ONLY_V1] waiting for RETURN from {connect_ip}")
-        if self._send_sock_event.wait(timeout=15.0) and self._send_sock is not None:
-            return self._send_sock
-        raise RuntimeError(
-            f"no RETURN connection from {connect_ip} after 15s")
-    # ---- END two-socket setup ----
-
-    def run(self) -> None:
-        start = time.time()
-        trace(f"[Daemon] session start peer={self.peer_ip}")
-
-        # [SAME_IS_BACK_V1] The semcache table must exist before the first
-        # upsert. Not fatal if it fails -- the node still serves, it just never
-        # answers RESP_SAME -- but it says so rather than failing every write in
-        # silence.
-        try:
-            semcache_db.ensure_table()
-        except Exception as e:
-            print(f"[Daemon] semcache ensure_table failed: {e!r} -- this node "
-                  f"will answer RESP_DIFF only", flush=True)
-
-        # [RETURN_ONLY_V1] Wait for RETURN channel before starting threads.
-        try:
-            self._send_sock = self._open_send_sock()
-            # [WRITER_GONE_V1] the permanent socket pair is up: this peer is on the network through us
-            self.established = True
-            if self.on_established is not None:
-                self.on_established()
-        except Exception as e:
-            trace(f"[Daemon] [RETURN_ONLY_V1] no RETURN from {self.peer_ip}: {e!r}")
-            try:
-                self._recv_sock.close()
-            except Exception:
-                pass
-            return
-
-        # Start writer thread
-        writer = threading.Thread(target=self._write_loop, daemon=True,
-                                  name=f"daemon-writer-{self.peer_ip}")
-        writer.start()
-
-        # Reader loop runs in this thread
-        try:
-            self._read_loop()
-        finally:
-            self._alive = False
-            # Sentinel to unblock writer
-            self._reply_q.put((-1, b"", 0))
-            try:
-                self._recv_sock.close()
-            except Exception:
-                pass
-            try:
-                if self._send_sock:
-                    self._send_sock.close()
-            except Exception:
-                pass
-            trace(
-                f"[Daemon] session closed peer={self.peer_ip} "
-                f"dt_ms={(time.time()-start)*1000.0:.1f}"
-            )
 
     def _submit_frame(self, frame: bytes, seq: int, wire_in: int,
                       fast_exec, db_exec) -> None:
@@ -746,6 +640,7 @@ class SemanticSession:
         prepared = None
         try:
             msg = try_parse(frame)
+            self.engine.asker_says(getattr(msg, "order", None))      # [THE_FRAME_SAYS_ITS_FIELD_ORDER_V1] for begin()
             if msg is not None and msg.op in (OP_REQ_FULL, OP_REQ_DIFF) and msg.payload and len(msg.payload) >= SEM_HDR_V1_LEN:
                 _o, _d, normalized = extract_origin_dest_and_normalize_packet(packet=msg.payload, peer_ip=self.peer_ip)
                 prepared = self.engine.begin(normalized_packet=normalized, peer_ip=self.peer_ip,
@@ -761,105 +656,6 @@ class SemanticSession:
         (fast_exec if fast else db_exec).submit(
             self._process_frame, frame, seq, wire_in, prepared)
 
-    def _read_loop(self) -> None:
-        """Reads request frames from _recv_sock, routes to executor.
-
-        Two pools:
-          fast_exec (256 threads): echo, discovery -- no database, instant.
-          db_exec   (4*cores threads): sensor data -- MySQL-bound, limited
-                                   to what the hardware can sustain.
-
-        Dashboard stampede puts 200 sensor queries into db_exec where they
-        queue behind each other instead of saturating all 256 threads.
-        Echo arrives, goes to fast_exec, responds in milliseconds."""
-        fast_exec = _get_executor()
-        db_exec = _get_db_executor()
-        try:
-            # [LINK_POTENTIAL_PING_V1 2026-05-25] If the server pre-
-            # read a frame for us (the first non-ping frame after
-            # HELLO + ping phase), process it before reading more.
-            if self._preread_frame is not None and self._alive:
-                frame = self._preread_frame
-                self._preread_frame = None
-                wire_in = len(frame)
-                seq = self._request_seq
-                self._request_seq += 1
-                self._submit_frame(frame, seq, wire_in, fast_exec, db_exec)
-
-            while self._alive:
-                try:
-                    frame = _recv_frame(self._recv_sock)
-                except Exception as e:
-                    _debug(f"recv error from {self.peer_ip}: {e!r}")
-                    break
-
-                wire_in = len(frame)
-                seq = self._request_seq
-                self._request_seq += 1
-
-                self._submit_frame(frame, seq, wire_in, fast_exec, db_exec)
-
-        except Exception as e:
-            # [READER_EXIT_REASON_V1] This was `_debug(...)`, which is gated on
-            # FROGNET_DEBUG and therefore invisible on every production node.
-            # A read loop that dies takes the whole session's request path with
-            # it; that must never be a silent event.
-            print(f"[DAEMON-SESSION] read_loop for {self.peer_ip} exited on "
-                  f"exception: {type(e).__name__}: {e!r} "
-                  f"seq={self._request_seq} alive={self._alive}", flush=True)
-
-    def _write_loop(self) -> None:
-        """Drains _reply_q, sends tagged frames on _send_sock."""
-        print(f"[DAEMON-WRITER] started for {self.peer_ip}", flush=True)
-        try:
-            while True:
-                try:
-                    seq, reply, wire_in = self._reply_q.get(timeout=1.0)
-                except queue.Empty:
-                    if not self._alive:
-                        break
-                    continue
-
-                # Sentinel
-                if seq == -1:
-                    break
-
-                try:
-                    tagged = struct.pack("!I", seq) + reply
-                    _send_frame(self._send_sock, tagged)
-                    bump_semantic(peer_ip=self.peer_ip, wire_in=wire_in, wire_out=len(reply))
-                    print(f"[DAEMON-WRITER] SENT seq={seq} {len(reply)}B to {self.peer_ip}", flush=True)
-                except Exception as e:
-                    # [NO_SILENT_SEND_FAILURE_V1]
-                    # This logged at _debug level and broke the loop. _debug is
-                    # off unless FROGNET_DEBUG=1, so at normal log level a reply
-                    # that could not be sent produced NOTHING -- the session
-                    # died, the writer exited, and the only trace was a
-                    # "[DAEMON-WRITER] exited" line indistinguishable from a
-                    # clean shutdown. The peer's proxy then waited for a
-                    # callback that would never arrive and reported a timeout,
-                    # so the visible symptom was 503 on the requester and
-                    # silence on the responder.
-                    #
-                    # A failure that kills a session is not debug information.
-                    # It prints unconditionally, with everything needed to act
-                    # on it: peer, seq, byte count, exception.
-                    print(f"[DAEMON-WRITER] SEND FAILED seq={seq} "
-                          f"{len(reply)}B to {self.peer_ip}: "
-                          f"{type(e).__name__}: {e!r} — session is dead, the "
-                          f"peer will get no reply for this request",
-                          flush=True)
-                    self._alive = False
-                    raise
-        except Exception as e:
-            # Same rule for the outer guard: it swallowed queue and framing
-            # errors at debug level and let the thread end quietly.
-            print(f"[DAEMON-WRITER] ABORTED for {self.peer_ip}: "
-                  f"{type(e).__name__}: {e!r}", flush=True)
-            self._alive = False
-            raise
-        finally:
-            print(f"[DAEMON-WRITER] exited for {self.peer_ip}", flush=True)
 
     def _process_frame(self, frame: bytes, seq: int, wire_in: int, prepared=None) -> None:
         """Called in executor thread.  Posts result to _reply_q - never raises."""
@@ -872,31 +668,31 @@ class SemanticSession:
         # send and t1 after the reply).
         _t0_link = time.monotonic()
         _status = "ok"
-        emit = _Emitter(seq, wire_in, self._reply_q, self._encode_lock)
+        emit = _Emitter(seq, wire_in, self._reply_q)
+
+        def _sample(reply_bytes, status="ok"):
+            # bytes_out is the reply about to go on the wire, not "what actually went": the write_loop may later fail
+            # to send it. That is fine: from the link's perspective this frame contributes (wire_in inbound,
+            # len(reply) outbound) to demand on the path; a write_loop failure shows up downstream as session
+            # teardown plus a gap in samples.
+            bump_link_quality(
+                peer_ip=self.peer_ip,
+                rtt_ms=(time.monotonic() - _t0_link) * 1000.0,
+                bytes_out=len(reply_bytes),
+                bytes_in=wire_in,
+                status=status,
+            )
+        emit.on_done = _sample                           # a reply finished by the writer is sampled there
         try:
             _, reply, _ = self._process_frame_inner(frame, seq, wire_in, emit=emit, prepared=prepared)
         except Exception as e:
             debug(f"[Daemon PROCESS ERROR] seq={seq} peer={self.peer_ip}: {e!r}")
             reply = wrap_error(503, f"process error: {e!r}")
             _status = "fail"
-        finally:
-            emit.release()
-        _rtt_ms = (time.monotonic() - _t0_link) * 1000.0
-        # bytes_out is the reply we are about to enqueue for sending,
-        # not "what actually went on the wire" - the write_loop may
-        # later fail to send it.  That's fine: from the link's
-        # perspective, this frame contributes (wire_in inbound,
-        # len(reply) outbound) to demand on the path; a write_loop
-        # failure shows up downstream as session teardown plus a
-        # gap in samples.
-        bump_link_quality(
-            peer_ip=self.peer_ip,
-            rtt_ms=_rtt_ms,
-            bytes_out=len(reply),
-            bytes_in=wire_in,
-            status=_status,
-        )
         if not emit.sent:
+            if isinstance(reply, _Deferred):             # another request's execution, shared (coalescing)
+                reply = reply.wait()
+            _sample(reply, _status)
             self._reply_q.put((seq, reply, wire_in))
 
     def _process_frame_inner(self, frame: bytes, seq: int, wire_in: int, emit=_NO_EMIT, prepared=None) -> Tuple[int, bytes, int]:
@@ -935,7 +731,7 @@ class SemanticSession:
                     if existing.error is None and existing.reply is not None:
                         _debug(f"COALESCE: served from in-flight result for hash={req_hash.hex()} ({len(existing.reply)}B)")
                         bump_daemon_coalesce(peer_ip=self.peer_ip)
-                        return (seq, existing.reply, wire_in)
+                        return (seq, existing.reply.wait() if isinstance(existing.reply, _Deferred) else existing.reply, wire_in)
                 _debug(f"COALESCE: timeout/fail for hash={req_hash.hex()}, executing independently")
                 reply = self._dispatch_fnw1(msg, emit, prepared)
                 return (seq, reply, wire_in)
@@ -962,6 +758,7 @@ class SemanticSession:
         op_name = {OP_REQ_REPEAT: "REQ_REPEAT", OP_REQ_FULL: "REQ_FULL",
                    OP_REQ_DIFF: "REQ_DIFF", OP_REQ_RAW: "REQ_RAW"}.get(msg.op, f"OP_{msg.op:#04x}")
         print(f"[DAEMON-DISPATCH] {op_name} hash={msg.req_hash.hex()[:8] if msg.req_hash else 'none'} peer={self.peer_ip}", flush=True)
+        self.engine.asker_says(getattr(msg, "order", None))          # [THE_FRAME_SAYS_ITS_FIELD_ORDER_V1] for execute()
         if msg.op == OP_REQ_REPEAT:
             return self._handle_req_repeat(msg.req_hash, emit, prepared)
         elif msg.op == OP_REQ_FULL:
@@ -985,7 +782,10 @@ class SemanticSession:
         if a[0] == "raw":
             _, status, headers_bytes, body = a
             return wrap_resp_raw(same_id, status, headers_bytes, body)
-        if a[0] == "sem":
+        if a[0] != "sem":
+            return wrap_resp_diff(same_id, a[1])
+
+        def _finish():                               # on the session's writer: it sets the reference aside and puts it back
             # encoded against NO reference, and the daemon's own reference left exactly as it is: later replies of
             # this instance may already have been encoded against it (the proxy applies them after this, in turn)
             _, resp_opcode, inst, dyn_vals, type_map = a
@@ -996,9 +796,8 @@ class SemanticSession:
             finally:
                 if _cur is None: _clear_response_reference(self.peer_ip, resp_opcode, inst)
                 else: _set_response_reference(self.peer_ip, resp_opcode, inst, _cur)
-        else:
-            wire_resp = a[1]
-        return wrap_resp_diff(same_id, wire_resp)
+            return wrap_resp_diff(same_id, wire_resp)
+        return emit.defer(_finish)
 
     # [SAME_IS_BACK_V1] Restored dispatcher. The purge stub returned REQ_MISS
     # unconditionally -- "Nothing is kept, so the honest answer is always
@@ -1162,6 +961,9 @@ class SemanticSession:
             packet=sem_req,
             peer_ip=self.peer_ip,
         )
+        no = self._sealed_role_outside_the_frame(dest_host)
+        if no is not None:
+            return no
 
         try:
             sem_resp, status, raw_info, resp_opcode, dyn_vals, type_map, inst = self.engine.execute(
@@ -1169,6 +971,7 @@ class SemanticSession:
                 peer_ip=self.peer_ip,
                 origin_ip=origin_ip,
                 dest_host=dest_host,
+                remote=_remote_of(sem_req),
                 prepared=prepared,
             )
         except Exception as e:
@@ -1203,57 +1006,57 @@ class SemanticSession:
 
         if new_raw_hash == old_raw_hash and semcache_db.answer_held(old_same_id):   # [SAME_MISS_FROM_CACHE_V1]
             # Response unchanged - RESP_SAME
-            emit.begin()                                 # [REFERENCES_MOVE_IN_WIRE_ORDER_V1]
-            if dyn_vals is not None and resp_opcode is not None:
-                new_ref = {k: v for k, v in dyn_vals}
-                _set_response_reference(self.peer_ip, resp_opcode, inst, new_ref)
+            def _finish():                               # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] on the session's writer
+                if dyn_vals is not None and resp_opcode is not None:
+                    new_ref = {k: v for k, v in dyn_vals}
+                    _set_response_reference(self.peer_ip, resp_opcode, inst, new_ref)
 
-            _debug(f"REQ_REPEAT->RESP_SAME for {req_hash.hex()}")
-            reply = wrap_resp_same(old_same_id)
-            emit.send(reply)
-            bump_daemon_cache(
-                peer_ip=self.peer_ip,
-                req_type="req_repeat",
-                resp_type="resp_same",
-                bytes_in=REQ_HASH_LEN,
-                bytes_out=len(reply),
-                bytes_full_response=len(sem_resp),
-                exec_ms=exec_ms,
-            )
-            return reply
+                _debug(f"REQ_REPEAT->RESP_SAME for {req_hash.hex()}")
+                reply = wrap_resp_same(old_same_id)
+                bump_daemon_cache(
+                    peer_ip=self.peer_ip,
+                    req_type="req_repeat",
+                    resp_type="resp_same",
+                    bytes_in=REQ_HASH_LEN,
+                    bytes_out=len(reply),
+                    bytes_full_response=len(sem_resp),
+                    exec_ms=exec_ms,
+                )
+                return reply
+            return emit.defer(_finish)
         else:
             # Response changed - RESP_DIFF
             new_same_id = compute_same_id(req_hash, new_raw_hash)
 
-            emit.begin()                                 # [REFERENCES_MOVE_IN_WIRE_ORDER_V1]
+            def _finish():                               # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] on the session's writer
 
-            if dyn_vals is not None and resp_opcode is not None:
-                wire_resp = _diff_encode_response(
-                    self.peer_ip, resp_opcode, inst, dyn_vals, type_map or {}
+                if dyn_vals is not None and resp_opcode is not None:
+                    wire_resp = _diff_encode_response(
+                        self.peer_ip, resp_opcode, inst, dyn_vals, type_map or {}
+                    )
+                else:
+                    wire_resp = sem_resp
+
+                # CACHE POISON GUARD: never cache error responses
+                if status < 400:
+                    # [SAME_CACHE_IS_MEMORY_ONLY_V1] LRU only; see the REQ_FULL writer.
+                    semcache_db._lru_put(req_hash, (sem_req, new_raw_hash, new_same_id, False))
+                    semcache_db.answer_put(new_same_id, ("sem", resp_opcode, inst, dyn_vals, type_map) if (dyn_vals is not None and resp_opcode is not None) else ("blob", sem_resp), len(sem_resp))   # [SAME_MISS_FROM_CACHE_V1]
+                else:
+                    _debug(f"SKIP CACHE: status={status} for {req_hash.hex()}")
+                _debug(f"REQ_REPEAT->RESP_DIFF for {req_hash.hex()}")
+                reply = wrap_resp_diff(new_same_id, wire_resp)
+                bump_daemon_cache(
+                    peer_ip=self.peer_ip,
+                    req_type="req_repeat",
+                    resp_type="resp_diff",
+                    bytes_in=REQ_HASH_LEN,
+                    bytes_out=len(reply),
+                    exec_ms=exec_ms,
+                    opcode=opcode,
                 )
-            else:
-                wire_resp = sem_resp
-
-            # CACHE POISON GUARD: never cache error responses
-            if status < 400:
-                # [SAME_CACHE_IS_MEMORY_ONLY_V1] LRU only; see the REQ_FULL writer.
-                semcache_db._lru_put(req_hash, (sem_req, new_raw_hash, new_same_id, False))
-                semcache_db.answer_put(new_same_id, ("sem", resp_opcode, inst, dyn_vals, type_map) if (dyn_vals is not None and resp_opcode is not None) else ("blob", sem_resp), len(sem_resp))   # [SAME_MISS_FROM_CACHE_V1]
-            else:
-                _debug(f"SKIP CACHE: status={status} for {req_hash.hex()}")
-            _debug(f"REQ_REPEAT->RESP_DIFF for {req_hash.hex()}")
-            reply = wrap_resp_diff(new_same_id, wire_resp)
-            emit.send(reply)
-            bump_daemon_cache(
-                peer_ip=self.peer_ip,
-                req_type="req_repeat",
-                resp_type="resp_diff",
-                bytes_in=REQ_HASH_LEN,
-                bytes_out=len(reply),
-                exec_ms=exec_ms,
-                opcode=opcode,
-            )
-            return reply
+                return reply
+            return emit.defer(_finish)
 
     def _reexecute_raw(
         self,
@@ -1273,9 +1076,19 @@ class SemanticSession:
             body = req_data.get("body", "")
             host = req_data.get("host", "127.0.0.1")
             port = req_data.get("port", 8080)
+            remote_ip = req_data.get("remote_ip") or None      # [THE_FRAME_SAYS_THE_REMOTE_V1]
+            if remote_ip:
+                port = int(req_data["remote_port"])
         except Exception as e:
             _debug(f"failed to parse cached REQ_RAW: {e!r}")
             return wrap_req_miss(req_hash)
+        # [A_REFUSAL_STATES_THE_NUMBER_V1] the refusal itself is the answer, with the Role's number. Until 28 Nov 2026
+        # this path raised inside the try above and answered REQ_MISS: the sender tried again, ran out of tries, was
+        # told nothing, and an end that held no setting for the Role never learned it was sealed (the Roles exercise,
+        # machines told auto: New-York-1's two ends 60 s behind, "REQ_MISS from daemon; exhausted retries").
+        no = self._sealed_role_outside_the_frame(host)                   # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
+        if no is not None:
+            return no
 
         http = self._http_client
         try:
@@ -1287,6 +1100,7 @@ class SemanticSession:
                 body_text=body,
                 headers=headers,
                 host_header=host,
+                dest_ip=remote_ip,
             )
         except Exception as e:
             _debug(f"raw HTTP re-exec failed: {e!r}")
@@ -1367,6 +1181,9 @@ class SemanticSession:
             packet=sem_req,
             peer_ip=self.peer_ip,
         )
+        no = self._sealed_role_outside_the_frame(dest_host)
+        if no is not None:
+            return no
 
         try:
             sem_resp, status, raw_info, resp_opcode, dyn_vals, type_map, inst = self.engine.execute(
@@ -1374,6 +1191,7 @@ class SemanticSession:
                 peer_ip=self.peer_ip,
                 origin_ip=origin_ip,
                 dest_host=dest_host,
+                remote=_remote_of(sem_req),
                 prepared=prepared,
             )
         except Exception as e:
@@ -1439,45 +1257,45 @@ class SemanticSession:
         # Response is new or changed - RESP_DIFF path
         sid = compute_same_id(req_hash, new_raw_hash)
 
-        emit.begin()                                 # [REFERENCES_MOVE_IN_WIRE_ORDER_V1]
+        def _finish():                               # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] on the session's writer
 
-        if dyn_vals is not None and resp_opcode is not None:
-            wire_resp = _diff_encode_response(
-                self.peer_ip, resp_opcode, inst, dyn_vals, type_map or {}
+            if dyn_vals is not None and resp_opcode is not None:
+                wire_resp = _diff_encode_response(
+                    self.peer_ip, resp_opcode, inst, dyn_vals, type_map or {}
+                )
+            else:
+                wire_resp = sem_resp
+
+            # [SAME_IS_BACK_V1] Store the entry a later REQ_DIFF/REQ_REPEAT compares
+            # against. Without this writer the SAME check above can never hit -- the
+            # lookup returns nothing, forever.
+            #
+            # CACHE POISON GUARD: never store an error response, or a transient 500
+            # becomes the thing every later request is declared "the same" as.
+            if status < 400:
+                # [SAME_CACHE_IS_MEMORY_ONLY_V1] (req_blob, raw_hash, same_id,
+                # is_raw) -- the exact tuple lookup_for_repeat returns.
+                semcache_db._lru_put(req_hash, (sem_req, new_raw_hash, sid, False))
+                semcache_db.answer_put(sid, ("sem", resp_opcode, inst, dyn_vals, type_map) if (dyn_vals is not None and resp_opcode is not None) else ("blob", sem_resp), len(sem_resp))   # [SAME_MISS_FROM_CACHE_V1]
+            else:
+                _debug(f"SKIP CACHE: status={status} for {req_hash.hex()}")
+
+            exec_ms = (time.time() - t0) * 1000
+
+            _debug(f"REQ_FULL->RESP_DIFF for {req_hash.hex()}")
+            reply = wrap_resp_diff(sid, wire_resp)
+            _resp_type = "resp_diff"
+            bump_daemon_cache(
+                peer_ip=self.peer_ip,
+                req_type="req_full",
+                resp_type=_resp_type,
+                bytes_in=len(sem_req),
+                bytes_out=len(reply),
+                exec_ms=exec_ms,
+                opcode=opcode,
             )
-        else:
-            wire_resp = sem_resp
-
-        # [SAME_IS_BACK_V1] Store the entry a later REQ_DIFF/REQ_REPEAT compares
-        # against. Without this writer the SAME check above can never hit -- the
-        # lookup returns nothing, forever.
-        #
-        # CACHE POISON GUARD: never store an error response, or a transient 500
-        # becomes the thing every later request is declared "the same" as.
-        if status < 400:
-            # [SAME_CACHE_IS_MEMORY_ONLY_V1] (req_blob, raw_hash, same_id,
-            # is_raw) -- the exact tuple lookup_for_repeat returns.
-            semcache_db._lru_put(req_hash, (sem_req, new_raw_hash, sid, False))
-            semcache_db.answer_put(sid, ("sem", resp_opcode, inst, dyn_vals, type_map) if (dyn_vals is not None and resp_opcode is not None) else ("blob", sem_resp), len(sem_resp))   # [SAME_MISS_FROM_CACHE_V1]
-        else:
-            _debug(f"SKIP CACHE: status={status} for {req_hash.hex()}")
-
-        exec_ms = (time.time() - t0) * 1000
-
-        _debug(f"REQ_FULL->RESP_DIFF for {req_hash.hex()}")
-        reply = wrap_resp_diff(sid, wire_resp)
-        emit.send(reply)
-        _resp_type = "resp_diff"
-        bump_daemon_cache(
-            peer_ip=self.peer_ip,
-            req_type="req_full",
-            resp_type=_resp_type,
-            bytes_in=len(sem_req),
-            bytes_out=len(reply),
-            exec_ms=exec_ms,
-            opcode=opcode,
-        )
-        return reply
+            return reply
+        return emit.defer(_finish)
 
     # ================================================================
     # REQ_DIFF handler - diff-encoded request (changed fields only)
@@ -1533,6 +1351,9 @@ class SemanticSession:
             packet=diff_payload,
             peer_ip=self.peer_ip,
         )
+        no = self._sealed_role_outside_the_frame(dest_host)
+        if no is not None:
+            return no
 
         try:
             sem_resp, status, raw_info, resp_opcode, dyn_vals, type_map, inst = self.engine.execute(
@@ -1540,6 +1361,7 @@ class SemanticSession:
                 peer_ip=self.peer_ip,
                 origin_ip=origin_ip,
                 dest_host=dest_host,
+                remote=_remote_of(diff_payload),
                 require_reference=True,     # [INSTANCE_REFERENCES_V1] a difference needs its instance's reference
                 prepared=prepared,
             )
@@ -1636,91 +1458,91 @@ class SemanticSession:
             if (old_raw_hash and new_raw_hash == old_raw_hash
                     and old_same_id and len(old_same_id) == 16
                     and semcache_db.answer_held(old_same_id)):   # [SAME_MISS_FROM_CACHE_V1]
-                emit.begin()                             # [REFERENCES_MOVE_IN_WIRE_ORDER_V1]
-                if dyn_vals is not None and resp_opcode is not None:
-                    new_ref = {k: v for k, v in dyn_vals}
-                    _set_response_reference(self.peer_ip, resp_opcode, inst, new_ref)
-                exec_ms = (time.time() - t0) * 1000
-                _debug(f"REQ_DIFF->RESP_SAME for {req_hash.hex()}")
-                reply = wrap_resp_same(old_same_id)
-                emit.send(reply)
-                bump_daemon_cache(
-                    peer_ip=self.peer_ip,
-                    req_type="req_diff",
-                    resp_type="resp_same",
-                    bytes_in=len(diff_payload),
-                    bytes_out=len(reply),
-                    bytes_full_response=len(sem_resp),
-                    exec_ms=exec_ms,
-                    opcode=opcode,
-                )
-                return reply
+                def _finish():                               # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] on the session's writer
+                    if dyn_vals is not None and resp_opcode is not None:
+                        new_ref = {k: v for k, v in dyn_vals}
+                        _set_response_reference(self.peer_ip, resp_opcode, inst, new_ref)
+                    exec_ms = (time.time() - t0) * 1000
+                    _debug(f"REQ_DIFF->RESP_SAME for {req_hash.hex()}")
+                    reply = wrap_resp_same(old_same_id)
+                    bump_daemon_cache(
+                        peer_ip=self.peer_ip,
+                        req_type="req_diff",
+                        resp_type="resp_same",
+                        bytes_in=len(diff_payload),
+                        bytes_out=len(reply),
+                        bytes_full_response=len(sem_resp),
+                        exec_ms=exec_ms,
+                        opcode=opcode,
+                    )
+                    return reply
+                return emit.defer(_finish)
 
         # Response is new or changed - RESP_DIFF path
         sid = compute_same_id(req_hash, new_raw_hash)
 
-        emit.begin()                                 # [REFERENCES_MOVE_IN_WIRE_ORDER_V1]
+        def _finish():                               # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] on the session's writer
 
-        if dyn_vals is not None and resp_opcode is not None:
-            wire_resp = _diff_encode_response(
-                self.peer_ip, resp_opcode, inst, dyn_vals, type_map or {}
+            if dyn_vals is not None and resp_opcode is not None:
+                wire_resp = _diff_encode_response(
+                    self.peer_ip, resp_opcode, inst, dyn_vals, type_map or {}
+                )
+            else:
+                wire_resp = sem_resp
+
+            # [NO_CACHES_V1] the response is not stored.
+
+            # [SAME_IS_BACK_V1] REQ_DIFF writer. Same guard as REQ_FULL.
+            # [SAME_CACHE_IS_MEMORY_ONLY_V1] LRU only -- no MySQL on the response
+            # path. semcache_db.upsert() writes MySQL and does NOT populate the
+            # daemon's own LRU, so it cost a disk round-trip HERE and the next
+            # lookup_for_repeat still had to fault the row back in. Worst of both.
+            # lookup_for_repeat's fast path is _lru_get, which is what actually
+            # serves REQ_REPEAT.
+            if status < 400:
+                if not hasattr(self, "_same_wrote"):
+                    self._same_wrote = set()
+                if req_hash not in self._same_wrote:
+                    self._same_wrote.add(req_hash)
+                    print("[SAME-WHY] %s: WROTE semcache entry raw_hash=%s "
+                          "fields=%r"
+                          % (req_hash.hex()[:8], new_raw_hash.hex()[:16],
+                             [(k, (v[:40] if isinstance(v, str) else v))
+                              for k, v in (dyn_vals or [])][:10]), flush=True)
+                # diff_payload is NOT self-contained: decoding it needs the request
+                # reference in exactly the state it was at this moment. A future
+                # REQ_REPEAT re-executes by handing this blob to engine.execute(),
+                # which merges against the CURRENT reference -- and that will have
+                # advanced. Re-encode the fully-merged values as a FLAG_DIFF=0 full
+                # packet so it decodes correctly at any time.
+                #
+                # I stored diff_payload directly here; the original did not, and its
+                # comment says why. A REQ_REPEAT against that entry would have
+                # reconstructed the WRONG request and returned a confidently wrong
+                # answer -- worse than a miss.
+                trailer = diff_payload[len(normalized):]
+                _req_blob = (_make_full_req_blob(self.engine, opcode, prepared, trailer) or diff_payload)
+                # [SAME_CACHE_IS_MEMORY_ONLY_V1] (req_blob, raw_hash, same_id,
+                # is_raw) -- the exact tuple lookup_for_repeat returns.
+                semcache_db._lru_put(req_hash, (_req_blob, new_raw_hash, sid, False))
+                semcache_db.answer_put(sid, ("sem", resp_opcode, inst, dyn_vals, type_map) if (dyn_vals is not None and resp_opcode is not None) else ("blob", sem_resp), len(sem_resp))   # [SAME_MISS_FROM_CACHE_V1]
+            else:
+                _debug(f"SKIP CACHE: status={status} for {req_hash.hex()}")
+
+            exec_ms = (time.time() - t0) * 1000
+            _debug(f"REQ_DIFF->RESP_DIFF for {req_hash.hex()}")
+            reply = wrap_resp_diff(sid, wire_resp)
+            bump_daemon_cache(
+                peer_ip=self.peer_ip,
+                req_type="req_diff",
+                resp_type="resp_diff",
+                bytes_in=len(diff_payload),
+                bytes_out=len(reply),
+                exec_ms=exec_ms,
+                opcode=opcode,
             )
-        else:
-            wire_resp = sem_resp
-
-        # [NO_CACHES_V1] the response is not stored.
-
-        # [SAME_IS_BACK_V1] REQ_DIFF writer. Same guard as REQ_FULL.
-        # [SAME_CACHE_IS_MEMORY_ONLY_V1] LRU only -- no MySQL on the response
-        # path. semcache_db.upsert() writes MySQL and does NOT populate the
-        # daemon's own LRU, so it cost a disk round-trip HERE and the next
-        # lookup_for_repeat still had to fault the row back in. Worst of both.
-        # lookup_for_repeat's fast path is _lru_get, which is what actually
-        # serves REQ_REPEAT.
-        if status < 400:
-            if not hasattr(self, "_same_wrote"):
-                self._same_wrote = set()
-            if req_hash not in self._same_wrote:
-                self._same_wrote.add(req_hash)
-                print("[SAME-WHY] %s: WROTE semcache entry raw_hash=%s "
-                      "fields=%r"
-                      % (req_hash.hex()[:8], new_raw_hash.hex()[:16],
-                         [(k, (v[:40] if isinstance(v, str) else v))
-                          for k, v in (dyn_vals or [])][:10]), flush=True)
-            # diff_payload is NOT self-contained: decoding it needs the request
-            # reference in exactly the state it was at this moment. A future
-            # REQ_REPEAT re-executes by handing this blob to engine.execute(),
-            # which merges against the CURRENT reference -- and that will have
-            # advanced. Re-encode the fully-merged values as a FLAG_DIFF=0 full
-            # packet so it decodes correctly at any time.
-            #
-            # I stored diff_payload directly here; the original did not, and its
-            # comment says why. A REQ_REPEAT against that entry would have
-            # reconstructed the WRONG request and returned a confidently wrong
-            # answer -- worse than a miss.
-            trailer = diff_payload[len(normalized):]
-            _req_blob = (_make_full_req_blob(self.engine, opcode, prepared, trailer) or diff_payload)
-            # [SAME_CACHE_IS_MEMORY_ONLY_V1] (req_blob, raw_hash, same_id,
-            # is_raw) -- the exact tuple lookup_for_repeat returns.
-            semcache_db._lru_put(req_hash, (_req_blob, new_raw_hash, sid, False))
-            semcache_db.answer_put(sid, ("sem", resp_opcode, inst, dyn_vals, type_map) if (dyn_vals is not None and resp_opcode is not None) else ("blob", sem_resp), len(sem_resp))   # [SAME_MISS_FROM_CACHE_V1]
-        else:
-            _debug(f"SKIP CACHE: status={status} for {req_hash.hex()}")
-
-        exec_ms = (time.time() - t0) * 1000
-        _debug(f"REQ_DIFF->RESP_DIFF for {req_hash.hex()}")
-        reply = wrap_resp_diff(sid, wire_resp)
-        emit.send(reply)
-        bump_daemon_cache(
-            peer_ip=self.peer_ip,
-            req_type="req_diff",
-            resp_type="resp_diff",
-            bytes_in=len(diff_payload),
-            bytes_out=len(reply),
-            exec_ms=exec_ms,
-            opcode=opcode,
-        )
-        return reply
+            return reply
+        return emit.defer(_finish)
 
     # ================================================================
     # REQ_RAW handler
@@ -1746,9 +1568,19 @@ class SemanticSession:
             body = req_data.get("body", "")
             host = req_data.get("host", "127.0.0.1")
             port = req_data.get("port", 8080)
+            remote_ip = req_data.get("remote_ip") or None      # [THE_FRAME_SAYS_THE_REMOTE_V1]
+            if remote_ip:
+                port = int(req_data["remote_port"])
         except Exception as e:
             _debug(f"failed to parse REQ_RAW: {e!r}")
             return wrap_req_miss(req_hash)
+        # [A_REFUSAL_STATES_THE_NUMBER_V1] the refusal itself is the answer, with the Role's number. Until 28 Nov 2026
+        # this path raised inside the try above and answered REQ_MISS: the sender tried again, ran out of tries, was
+        # told nothing, and an end that held no setting for the Role never learned it was sealed (the Roles exercise,
+        # machines told auto: New-York-1's two ends 60 s behind, "REQ_MISS from daemon; exhausted retries").
+        no = self._sealed_role_outside_the_frame(host)                   # [A_SEALED_ROLE_IS_NOT_TAKEN_UNSEALED_V1]
+        if no is not None:
+            return no
 
         http = self._http_client
         try:
@@ -1760,12 +1592,30 @@ class SemanticSession:
                 body_text=body,
                 headers=headers,
                 host_header=host,
+                dest_ip=remote_ip,
             )
         except Exception as e:
             _debug(f"raw HTTP failed: {e!r}")
             status = 502
             resp_body_bytes = f"upstream error: {e!r}".encode("utf-8")
             resp_headers = {"Content-Type": "text/plain"}
+
+        # [BOTH_ENDS_LEARN_A_REMOTES_TEMPLATE_V1] (John Fawcett, 12 Dec 2026: "what I should see is a port 80 FrogNet machine
+        # that learns the shape of everything going through its hosts and templates it"; "It gets semantically
+        # compressed as it passes through the FrogNet and is fully expanded on the subnet.") The near node's proxy
+        # learns a template from this exchange. So does this node, from the same request and the same answer, with
+        # the same code: the next request of this shape arrives as the template's values, and this node can open it.
+        # Until this, only the near node had the template (simulation/brownfield_insertion_tier.py, 12 Dec 2026: each
+        # templated request for a host was answered "no templates for opcode" and sent again whole).
+        if remote_ip and status == 200:
+            try:
+                from proxy.templates import canonical_semantic_key, learn_templates_from_real, get_template_store
+                _body_bytes = (body or "").encode("utf-8", "replace")
+                learn_templates_from_real(method=method, semantic_path=canonical_semantic_key(method, path, _body_bytes), req_headers=headers,
+                                          req_body=_body_bytes, upstream={"status": status, "body": resp_body_bytes, "headers": resp_headers},
+                                          store=get_template_store(), raw_path=path)
+            except Exception as e:
+                print(f"[BOTH_ENDS_LEARN_A_REMOTES_TEMPLATE_V1] the template of {method} {path} for {remote_ip}:{port} was not learned here: {e!r}", flush=True)
 
         new_raw_hash = hashlib.sha256(resp_body_bytes).digest()
         sid = compute_same_id(req_hash, new_raw_hash)
@@ -1790,3 +1640,320 @@ class SemanticSession:
 # ---- DEPLOYMENT MARKER ----
 # v2026-04-06: priority executor -- fast unlimited, db throttled to hardware
 # (a fixed "BUILD=2026-03-24-v1" stamp was printed here; the service start line names the base build [BASE_BUILD_V1])
+
+
+class TcpDaemonEnd(TransportDriver):
+    """[WE_OWN_THE_WIRE_V1] The TCP driver's daemon end, as the six calls of core/transport_driver.py. Its permanent
+    connection is a pair of TCP connections the proxy opens: one the proxy sends requests on (given here when this
+    object is made), one the daemon sends replies on (the RETURN connection, delivered by the listener when it
+    arrives). Its packing: a request is the frame as it is, numbered by its place in arrival order; a reply is the
+    4-byte number of the request it answers and then the frame. A 4-byte length goes in front of every unit on the
+    socket (_send_frame / _recv_frame). This is the code that was inside SemanticSession, unchanged in what it
+    puts on the wire."""
+
+    name = "tcp"
+
+    def __init__(self, recv_sock: socket.socket, peer_ip: str, return_ip=None):
+        self.peer_ip = peer_ip
+        self._recv_sock = recv_sock
+        self._send_sock: Optional[socket.socket] = None
+        self._return_ip = return_ip
+        self._send_sock_event = threading.Event()
+        self._n = 0                                      # requests are numbered by arrival
+        # [A_CONNECTION_IS_FOR_A_MEMORY_V1] the memory this session is for: the proxy's HELLO says it after an "@"
+        # (ip#set@memory). [THE_TCP_DRIVER_SEALS_V1] request number -> (key name, algorithm) it arrived under.
+        self.ram = (return_ip or "").split("@", 1)[1].lower() if "@" in (return_ip or "") else ""
+        if self.ram:
+            print(f"[DAEMON-SESSION] [A_CONNECTION_IS_FOR_A_MEMORY_V1] the TCP session from {peer_ip} is for {self.ram}", flush=True)
+        # [LINK_POTENTIAL_PING_V1 2026-05-25] The server reads one
+        # extra frame past the ping phase (the first non-ping frame
+        # = first session frame) before the session exists.
+        # That frame is handed in via preread() so receive() gives it
+        # before pulling more frames from the socket.
+        self._preread_frame: Optional[bytes] = None
+        self.on_frame_unit = None       # [THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] the session's: where a tagged packet goes
+
+        # [NO_FALLBACK_V1] Same class as the keepalive block in
+        # daemon/engine/server.py. A refused TCP_NODELAY means every reply on
+        # this session is subject to Nagle - measurable latency on small FNWP
+        # frames, attributed to the link rather than to a socket option nobody
+        # knows was refused.
+        try:
+            self._recv_sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError as e:
+            print(f"[DAEMON-SESSION] TCP_NODELAY refused on recv sock for "
+                  f"{self.peer_ip}: {type(e).__name__} errno={e.errno} "
+                  f"({e.strerror}) - small frames on this session will be "
+                  f"delayed by Nagle", flush=True)
+
+    def preread(self, frame: bytes) -> None:
+        self._preread_frame = frame
+
+    def deliver_send_sock(self, sock) -> None:
+        """The listener's call when the proxy opens the RETURN connection: the other half of this permanent connection.
+
+        The proxy opens a second TCP connection to daemon:9009 with
+        HELLO body 'RETURN:<ip>'.  The server routes it here.  This
+        eliminates the need for the daemon to connect BACK to the proxy,
+        which fails under WiFi client isolation.
+        """
+        try:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError as e:
+            print(f"[DAEMON-SESSION] TCP_NODELAY refused on RETURN send sock "
+                  f"for {self._return_ip}: {type(e).__name__} errno={e.errno} "
+                  f"({e.strerror}) - every reply on this return channel will "
+                  f"be delayed by Nagle", flush=True)
+        self._send_sock = sock
+        # Send our HELLO so the proxy knows the return channel is live
+        hello = wrap_hello(_get_local_gw())
+        _send_frame(sock, hello)
+        self._send_sock_event.set()
+        print(f"[DAEMON-SESSION] send_sock delivered by proxy for "
+              f"{self._return_ip} fd={sock.fileno()}", flush=True)
+
+    def connect(self) -> None:
+        """[RETURN_ONLY_V1] Wait for proxy to deliver a RETURN channel.
+
+        The proxy opens a second TCP connection to daemon:9009 with
+        HELLO body 'RETURN:<gw>'.  DaemonServer routes it here via
+        deliver_send_sock().  No outbound callback - that path fails
+        through firewalls / WiFi client isolation.
+        """
+        connect_ip = self._return_ip or self.peer_ip
+        trace(f"[Daemon] [RETURN_ONLY_V1] waiting for RETURN from {connect_ip}")
+        if self._send_sock_event.wait(timeout=15.0) and self._send_sock is not None:
+            return
+        raise RuntimeError(
+            f"no RETURN connection from {connect_ip} after 15s")
+
+    def send(self, data: bytes) -> None:
+        _send_frame(self._send_sock, data)
+        from core import chorus as _ch                       # [BYTES_ON_THE_CONNECTION_V1]
+        if _ch.WIRE_BYTES:
+            _ch.wire_bytes("tcp", self.ram, "rep", 4 + len(data))
+
+    def receive(self) -> bytes:
+        while True:
+            if self._preread_frame is not None:
+                frame, self._preread_frame = self._preread_frame, None
+            else:
+                frame = _recv_frame(self._recv_sock)
+            # [THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] the sniff, on each packet: one that begins with the frame layer's tag
+            # is the frame layer's. It is not a request, takes no number, and is handed over. Everything else is
+            # returned exactly as before.
+            if self.on_frame_unit is not None and frame is not None and frame[:4] == b"FRM\x02":
+                self.on_frame_unit(frame[4:])
+                continue
+            return frame
+
+    def pack(self, n: int, frame: bytes) -> List[bytes]:
+        return [struct.pack("!I", n) + frame]
+
+    def unpack(self, data: bytes) -> Optional[Tuple[int, bytes]]:
+        n = self._n
+        self._n += 1
+        return n, data
+
+    def close(self) -> None:
+        try:
+            self._recv_sock.close()
+        except Exception:
+            pass
+        try:
+            if self._send_sock:
+                self._send_sock.close()
+        except Exception:
+            pass
+
+
+def _frame_end(session):
+    """[THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] The frame layer's end for a wire session that has carried its first tagged
+    packet: this daemon's frame end (started here if no framed traffic had arrived before), given the session as its
+    wire. What it sends goes on the session's return channel, numbered WIRE_SEQ, through the session's one writer."""
+    from core import channel_carrier as CC
+    from core import homa_transport as HT
+    from daemon.engine import server as SV
+    if not HT.frame_end_for(SV.THE_SERVER):
+        raise RuntimeError("this daemon has no frame end, and a packet of the frame layer's arrived from %s" % session.peer_ip)
+    pipe = CC.WirePipe(lambda u: session._reply_q.put((CC.WIRE_SEQ, u, 0)), session.peer_ip)
+    CC.SERVER.adopt_pipe(pipe, session.peer_ip)
+    return pipe
+
+
+class SemanticSession(EngineSession):
+    """The engine's session on the TCP driver. The driver (TcpDaemonEnd) holds the two sockets; this class is the
+    engine's session plus the two threads that move frames between it and the driver's calls:
+
+    Reader thread: driver.receive() -> driver.unpack() -> executor.submit(_process_frame).
+    Writer thread: _reply_q.get() -> driver.pack() -> driver.send().
+    """
+
+    def _frame_unit(self, unit: bytes) -> None:
+        if self._frame_pipe is None:
+            self._frame_pipe = _frame_end(self)
+        self._frame_pipe.feed(unit)
+
+    def __init__(self, recv_sock: socket.socket, peer_ip: str, resolver, http_client=None, return_ip=None):
+        EngineSession.__init__(self, peer_ip, resolver, http_client)
+        self._return_ip = return_ip
+        self.driver = TcpDaemonEnd(recv_sock, peer_ip, return_ip)
+        self._frame_pipe = None
+        self.driver.on_frame_unit = self._frame_unit
+
+    # the sockets are the driver's; these names are kept for what reads them (tests, tiers)
+    @property
+    def _recv_sock(self):
+        return self.driver._recv_sock
+
+    @property
+    def _send_sock(self):
+        return self.driver._send_sock
+
+    def set_preread_frame(self, frame: bytes) -> None:
+        """[LINK_POTENTIAL_PING_V1] Hand the session a frame that the
+        server already read off the socket during the ping phase: the
+        driver's receive() gives it before any other. Called before run()."""
+        self.driver.preread(frame)
+
+    def set_send_sock(self, sock):
+        """Called by DaemonServer when proxy opens a RETURN connection: it is the driver's."""
+        self.driver.deliver_send_sock(sock)
+
+
+    def run(self) -> None:
+        start = time.time()
+        trace(f"[Daemon] session start peer={self.peer_ip}")
+
+        # [SAME_IS_BACK_V1] The semcache table must exist before the first
+        # upsert. Not fatal if it fails -- the node still serves, it just never
+        # answers RESP_SAME -- but it says so rather than failing every write in
+        # silence.
+        try:
+            semcache_db.ensure_table()
+        except Exception as e:
+            print(f"[Daemon] semcache ensure_table failed: {e!r} -- this node "
+                  f"will answer RESP_DIFF only", flush=True)
+
+        # [RETURN_ONLY_V1] Wait for RETURN channel before starting threads.
+        try:
+            self.driver.connect()
+            # [WRITER_GONE_V1] the permanent socket pair is up: this peer is on the network through us
+            self.established = True
+            if self.on_established is not None:
+                self.on_established()
+        except Exception as e:
+            trace(f"[Daemon] [RETURN_ONLY_V1] no RETURN from {self.peer_ip}: {e!r}")
+            self.driver.close()
+            return
+
+        # Start writer thread
+        writer = threading.Thread(target=self._write_loop, daemon=True,
+                                  name=f"daemon-writer-{self.peer_ip}")
+        writer.start()
+
+        # Reader loop runs in this thread
+        try:
+            self._read_loop()
+        finally:
+            self._alive = False
+            if self._frame_pipe is not None:
+                self._frame_pipe.close()      # [THE_FRAME_RIDES_THE_WIRE_SOCKET_V1] what rode this session ends with it
+            # Sentinel to unblock writer
+            self._reply_q.put((-1, b"", 0))
+            self.driver.close()
+            trace(
+                f"[Daemon] session closed peer={self.peer_ip} "
+                f"dt_ms={(time.time()-start)*1000.0:.1f}"
+            )
+
+    def _read_loop(self) -> None:
+        """Takes request frames from the driver, routes to executor.
+
+        Two pools:
+          fast_exec (256 threads): echo, discovery -- no database, instant.
+          db_exec   (4*cores threads): sensor data -- MySQL-bound, limited
+                                   to what the hardware can sustain.
+
+        Dashboard stampede puts 200 sensor queries into db_exec where they
+        queue behind each other instead of saturating all 256 threads.
+        Echo arrives, goes to fast_exec, responds in milliseconds."""
+        fast_exec = _get_executor()
+        db_exec = _get_db_executor()
+        try:
+            while self._alive:
+                try:
+                    data = self.driver.receive()
+                except Exception as e:
+                    _debug(f"recv error from {self.peer_ip}: {e!r}")
+                    break
+                got = self.driver.unpack(data)
+                if got is None:
+                    continue
+                seq, frame = got
+                self._request_seq = seq + 1
+                self._submit_frame(frame, seq, len(frame), fast_exec, db_exec)
+
+        except Exception as e:
+            # [READER_EXIT_REASON_V1] This was `_debug(...)`, which is gated on
+            # FROGNET_DEBUG and therefore invisible on every production node.
+            # A read loop that dies takes the whole session's request path with
+            # it; that must never be a silent event.
+            print(f"[DAEMON-SESSION] read_loop for {self.peer_ip} exited on "
+                  f"exception: {type(e).__name__}: {e!r} "
+                  f"seq={self._request_seq} alive={self._alive}", flush=True)
+
+    def _write_loop(self) -> None:
+        """Drains _reply_q; the driver packs each reply and sends it."""
+        print(f"[DAEMON-WRITER] started for {self.peer_ip}", flush=True)
+        try:
+            while True:
+                try:
+                    seq, reply, wire_in = self._reply_q.get(timeout=1.0)
+                except queue.Empty:
+                    if not self._alive:
+                        break
+                    continue
+
+                # Sentinel
+                if seq == -1:
+                    break
+                if isinstance(reply, _Deferred):         # [REFERENCES_MOVE_IN_WIRE_ORDER_V1] the reference moves here, in wire order
+                    reply = reply.resolve()
+
+                try:
+                    for unit in self.driver.pack(seq, reply):
+                        self.driver.send(unit)
+                    bump_semantic(peer_ip=self.peer_ip, wire_in=wire_in, wire_out=len(reply))
+                    print(f"[DAEMON-WRITER] SENT seq={seq} {len(reply)}B to {self.peer_ip}", flush=True)
+                except Exception as e:
+                    # [NO_SILENT_SEND_FAILURE_V1]
+                    # This logged at _debug level and broke the loop. _debug is
+                    # off unless FROGNET_DEBUG=1, so at normal log level a reply
+                    # that could not be sent produced NOTHING -- the session
+                    # died, the writer exited, and the only trace was a
+                    # "[DAEMON-WRITER] exited" line indistinguishable from a
+                    # clean shutdown. The peer's proxy then waited for a
+                    # callback that would never arrive and reported a timeout,
+                    # so the visible symptom was 503 on the requester and
+                    # silence on the responder.
+                    #
+                    # A failure that kills a session is not debug information.
+                    # It prints unconditionally, with everything needed to act
+                    # on it: peer, seq, byte count, exception.
+                    print(f"[DAEMON-WRITER] SEND FAILED seq={seq} "
+                          f"{len(reply)}B to {self.peer_ip}: "
+                          f"{type(e).__name__}: {e!r} — session is dead, the "
+                          f"peer will get no reply for this request",
+                          flush=True)
+                    self._alive = False
+                    raise
+        except Exception as e:
+            # Same rule for the outer guard: it swallowed queue and framing
+            # errors at debug level and let the thread end quietly.
+            print(f"[DAEMON-WRITER] ABORTED for {self.peer_ip}: "
+                  f"{type(e).__name__}: {e!r}", flush=True)
+            self._alive = False
+            raise
+        finally:
+            print(f"[DAEMON-WRITER] exited for {self.peer_ip}", flush=True)

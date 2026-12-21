@@ -203,6 +203,9 @@ FROGNET_THIRD_PARTY=(
     # Dino Farinacci's lispers.net, Apache-2.0, vendored unmodified as the frozen oracle the lispers example is tested
     # against. It carries its own LICENSE and NOTICE; ours must never be stamped on it. Not shipped: see NEVER_SHIP.
     opt/frognet_semantic/ribbit/examples/lispers.net/third_party
+    # [FROG_QR_V1] Project Nayuki's QR Code generator (MIT), unmodified, for the Communicator's FrogNet QR code of a
+    # secret. Each file carries its own MIT notice.
+    opt/frognet_semantic/ribbit/examples/communicator/third_party/qrcodegen
     # [GPS_LEAFLET_LOCAL_V1] Leaflet 1.9.4 (BSD-2-Clause) and pointhi/leaflet-color-markers (BSD-2-Clause), unmodified,
     # each with its LICENSE, so gps_dashboard.html works on a network with no internet. Shipped with var/www/html.
     var/www/html/vendor/leaflet
@@ -211,6 +214,7 @@ FROGNET_THIRD_PARTY=(
     # LICENSE.txt and NOTICE.md; the GPL notice is never stamped on them.
     opt/frognet_semantic/ribbit/examples/mqtt/stock
     opt/frognet_semantic/ribbit/examples/mqtt/front
+    opt/frognet_semantic/ribbit/examples/mqtt/tools/deps/cjson
     # Meshtastic firmware (Meshtastic LLC et al.), GPL-3.0, vendored for the FrogTastic-RAM example: front/ the firmware the
     # example builds on the RAM. It carries its own LICENSE; the GPL-2.0-only notice is never stamped on it.
     opt/frognet_semantic/ribbit/examples/frogtastic-ram/front

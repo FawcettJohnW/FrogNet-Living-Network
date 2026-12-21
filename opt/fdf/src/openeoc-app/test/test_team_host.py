@@ -46,6 +46,8 @@ class Door(BaseHTTPRequestHandler):
         else: self.answer({"ok": False, "error": "op"})
     def do_POST(self):
         b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        # [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] this stand-in's machine holds no secret for the Role: its RAMs name none
+        if "op=channel" in self.path: self.answer({"ok": True, "channel": None}); return
         self.answer({"ok": True, "role": "eoc", "user": b.get("user")} if b.get("password") == "pw" else {"ok": False, "error": "no"})
 dp = free(); srv = ThreadingHTTPServer(("127.0.0.1", dp), Door); threading.Thread(target=srv.serve_forever, daemon=True).start()
 DOOR = "127.0.0.1:%d" % dp

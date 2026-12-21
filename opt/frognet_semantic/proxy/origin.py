@@ -61,7 +61,10 @@ def is_control_plane_path(path: str) -> bool:
     return any(p.startswith(x) for x in _CONTROL_PATH_PREFIXES)
 
 
-def inject_origin_into_semantic_request(packet: bytes, origin_ip: str, dest_host: str) -> bytes:
+_TRAILER_VER_REMOTE = 2     # [THE_FRAME_SAYS_THE_REMOTE_V1] the trailer also carries "<Remote IP>:<Remote Port>"
+
+
+def inject_origin_into_semantic_request(packet: bytes, origin_ip: str, dest_host: str, remote=None) -> bytes:
     """
     Append origin + explicit destination host identity to a semantic packet.
 
@@ -88,6 +91,13 @@ def inject_origin_into_semantic_request(packet: bytes, origin_ip: str, dest_host
     if len(hb) > 255:
         hb = hb[:255]
 
+    if remote:
+        # [THE_FRAME_SAYS_THE_REMOTE_V1] (John Fawcett, 12 Dec 2026: "To the message going on the wire, we need to add a
+        # Remote IP and Remote Port pair of parameters that, if set, are where we send the real answer. That is set on
+        # the fly from the incoming request." "Those go within the sealed frame.") The trailer is part of the message
+        # the frame seals. A message with no Remote is exactly what it was (version 1).
+        rb = ("%s:%d" % (str(remote[0]).strip(), int(remote[1]))).encode("ascii")
+        return bytes(packet) + ob + hb + rb + bytes([len(ob), len(hb), len(rb), _TRAILER_VER_REMOTE]) + _MAGIC
     trailer = (
         ob
         + hb

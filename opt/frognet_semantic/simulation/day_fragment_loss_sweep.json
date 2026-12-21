@@ -1,0 +1,18 @@
+{
+  "sweep": {
+    "base": {"payload_bytes": 8192, "messages": 1000, "retry_limit": 16, "window": 1, "rtt_ms": 100, "bandwidth_kbps": 512,
+             "settings": {"source_mtu": 1500, "border_mtu": 576, "minimum_size": 0, "minimum_layer": "none",
+                          "sequence_bits": 32, "numbering": "byte", "layer_size": 0, "seed": 7}},
+    "variants": [
+      {"name": "ip-drop", "settings": {"policy": "ip-drop"}},
+      {"name": "datagram-retry", "settings": {"policy": "datagram-retry"}},
+      {"name": "datagram-retry-keep", "settings": {"policy": "datagram-retry-keep"}},
+      {"name": "selective-repair", "settings": {"policy": "selective-repair"}},
+      {"name": "reslice-repair", "settings": {"policy": "reslice-repair"}},
+      {"name": "overlap-repair", "settings": {"policy": "overlap-repair"}},
+      {"name": "ip-drop-layer576", "settings": {"policy": "ip-drop", "layer_size": 576}},
+      {"name": "datagram-retry-layer576", "settings": {"policy": "datagram-retry", "layer_size": 576}}
+    ],
+    "vary": {"loss": [0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2]}
+  }
+}

@@ -1,8 +1,11 @@
 #!/bin/bash
 # fdf-install -- [FDF_INSTALL_V1] one file, one command: joins THIS FrogNet node to the FD&F region.
 #   usage:  sudo ./fdf-install-ARCH.run fdfinv1.<...> | fdfjoin1.<...>   ([ORG_NODE_JOIN_V1] an organization's line)
-#           sudo ./fdf-install-ARCH.run           [ONE_FILE_UPDATE_V1] a node already joined: the same file updates it in
-#                                                 place (backup, unpack, every unit enabled and restarted, versions said)
+#           sudo ./fdf-install-ARCH.run           [ONE_FILE_UPDATE_V1] no argument: the same file lays or updates the
+#                                                 programs in place (backup, unpack, every unit enabled and restarted,
+#                                                 versions said) and joins nothing. [INHERITED_ADMISSION_V1] On a node in
+#                                                 no region that is all a node needs: fdf-inherit.service asks the nodes
+#                                                 it is connected to, and one that is in a region vouches for it.
 # The one argument is this node's invitation: `fdf-invite NAME` on the region's machine printed it
 # ([ADMITTED_BY_INVITE_V1]). There is no built-in region. The FrogNet installer runs this file itself with --invite
 # (frognet_install.sh ... --invite fdfinv1.<...>).
@@ -17,10 +20,14 @@ umask 022
 [ "$(id -u)" = 0 ] || { echo "fdf-install: run as root (sudo)"; exit 1; }
 # [ONE_FILE_UPDATE_V1] (John 2026-11-04: "How about one file so I can do the rest?") no argument on a node that is
 # joined already (its join.env): an update, the whole of it, from this one file
+# [INHERITED_ADMISSION_V1] (John 2026-11-28: "only one machine on a LAN is required to have an original invitation")
+# no argument on a node in no region: the programs are laid and nothing is joined here; the node is admitted on the
+# word of a member it is connected to (fdf-inherit.service, started below)
 INV=""
 if [ $# -eq 0 ] && [ -s /opt/fdf/var/join.env ]; then echo "== updating this node in place (joined: /opt/fdf/var/join.env)"
+elif [ $# -eq 0 ]; then echo "== laying the FD&F programs on this node; it is in no region and none is joined here (fdf-inherit asks the nodes it is connected to)"
 else
-  [ $# -eq 1 ] || { echo "usage: $0 fdfinv1.<...> | fdfjoin1.<...>   (fdf-invite NAME, or the organization's line for this node's level); with no argument on a joined node: update it"; exit 2; }
+  [ $# -eq 1 ] || { echo "usage: $0 fdfinv1.<...> | fdfjoin1.<...>   (fdf-invite NAME, or the organization's line for this node's level); with no argument: lay or update the programs and join nothing"; exit 2; }
   case "$1" in fdfinv1.*|fdfjoin1.*) INV=$1 ;; *) echo "fdf-install: '$1' is neither an invitation (fdfinv1.) nor an organization's join line (fdfjoin1.)"; exit 2 ;; esac
 fi
 WANT_ARCH="__ARCH__"; M=$(uname -m)
@@ -89,14 +96,32 @@ else
 fi
 # [WG_IMPL_RECORDED_V1 - T4b] the WireGuard implementation (the FrogNet installer recorded it; an older node records it here, once)
 /opt/fdf/bin/fdf-wg-impl --record || { echo "fdf-install: no usable WireGuard implementation (above)"; exit 1; }
+# [EVERYTHING_IS_RECORDED_V1] 1 Dec 2026: every FrogNet program on this node is on the flight record from its next start
+# (the services are restarted below): /var/lib/frognet/flight, switched by /etc/frognet/flight (off | events | io | calls)
+bash /opt/frognet_semantic/core/flight_install.sh || echo "fdf-install: the flight record was NOT set up (above); the install goes on"
 # [ONE_FILE_UPDATE_V1] the units this bundle ships, enabled; the DisasterComm pages' Apache conf enabled
 systemctl daemon-reload
-systemctl enable fdf-app.service frognet-host.service >/dev/null 2>&1
+systemctl enable frognet-host.service fdf-inherit.service frognet-recorder.service >/dev/null 2>&1   # the apps: each its own service, fdf-app@APP.service, enabled by fdf-app ([EACH_APP_ITS_OWN_SERVICE_V1])
+systemctl restart fdf-inherit.service && echo "== fdf-inherit.service started ($(sed -n 's/^BUILD_TAG = "\(.*\)"/\1/p' /opt/fdf/bin/fdf-inherit))" || echo "fdf-install: fdf-inherit.service did not start: journalctl -u fdf-inherit"
+# [A_NODE_RECORDS_WHAT_IT_WAS_DOING_V1] 1 Dec 2026: what this machine is doing, a line a second, on its disk; after a lock-up
+# and a restart it says in the journal what the machine was doing before (journalctl -u frognet-recorder)
+systemctl restart frognet-recorder.service && echo "== frognet-recorder.service started: /var/lib/frognet/recorder/recorder.log" || echo "fdf-install: frognet-recorder.service did not start: journalctl -u frognet-recorder"
 if [ -z "$INV" ]; then
   systemctl restart frognet-tunnel-daemon-v3
+  # [AN_UPDATE_RUNS_WHAT_IT_LAID_V1] 28 Nov 2026: this bundle carries the semantic daemon's and proxy's files
+  # (opt/frognet_semantic core, daemon, proxy: the frame, a Role's setting). Laid and not restarted, the node would go
+  # on running the old ones while its files say the new build. Each is restarted if it is running here.
+  for u in frognet-daemon.service frognet-proxy.service; do
+    systemctl is-active --quiet $u && { systemctl restart $u && echo "== $u restarted" || echo "fdf-install: $u did not restart: journalctl -u $u"; }
+  done
   for u in fdf-facts.service fdf-client.service fdf-app.service frognet-host.service fdf-addin-dc.service; do
     [ -e /etc/systemd/system/$u ] && { systemctl restart $u && echo "== $u restarted" || echo "fdf-install: $u did not restart: journalctl -u $u"; }
   done
+  # [EACH_APP_ITS_OWN_SERVICE_V1] fdf-app.service, above, is there only on a machine from before fdf-app r56: started on
+  # this build it gives each installed app its own service, removes itself and ends. Every app's own service runs this
+  # build from here on:
+  for u in $(systemctl list-units --all --plain --no-legend 'fdf-app@*.service' 2>/dev/null | awk '{print $1}'); do
+    systemctl restart "$u" && echo "== $u restarted" || echo "fdf-install: $u did not restart: journalctl -u $u"; done
   echo "== updated: $(sed -n 's/^build=//p' /opt/fdf/BUILD); fdf-app $(sed -n 's/^BUILD_TAG = "\(.*\)"/\1/p' /opt/fdf/bin/fdf-app); door $(sed -n "s/^const DOOR_BUILD = '\(.*\)';/\1/p" /opt/fdf/www/dc/ram.php 2>/dev/null)"
   echo "== to undo: sudo bash $BK.restore"
   exit 0

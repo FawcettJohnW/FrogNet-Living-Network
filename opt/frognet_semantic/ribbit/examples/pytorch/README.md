@@ -113,3 +113,9 @@ The registered backend (`torch_backend.py`) was run against PyTorch's distribute
 ## License
 
 GPL-2.0-only, like the rest of this repository. See COPYRIGHT and LICENSE at the root. Commercial licenses and support are available from Fawcett Innovations LLC.
+
+## As a Role on a FrogNet network
+
+From 7 Dec 2026 FrogTorch's RAM installs on nodes as a Role (`role.json`, `node/NODE.md`): the Role's service runs
+the one RAM on the SystemRam's machine, in place of `frogtorch-ram.service` on every machine. The ranks and the
+harness are unchanged.

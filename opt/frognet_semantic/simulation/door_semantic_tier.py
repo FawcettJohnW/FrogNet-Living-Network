@@ -41,8 +41,8 @@ two stores must agree, and this tier is where they are made to disagree the ways
 Substituted: only the socket hop (the frame handed to the session's _process_frame_inner) and the door.
 Every answer must equal the door's (status, and the JSON as values); the door must be given exactly what the app sent.
 
-  CODE_ROOT  run that frognet_semantic tree only. Without it: the tree as the nodes ran it on 2026-11-02 (before
-             eebacd6 [OP_SELECTS_THE_TEMPLATE_V1] and 68bb965 [REPLY_EXTRACTION_PROVEN_V1]) must FAIL, this tree PASS.
+  CODE_ROOT  run that frognet_semantic tree. Without it: this tree, which must PASS
+             ([THE_DOOR_TIER_RUNS_THIS_TREE_V1]; the tree before eebacd6 and 68bb965 was shown to fail on 2026-11-02).
 """
 import copy
 import io
@@ -72,6 +72,13 @@ CONFIG0 = {"app": "openeoc", "rams": ["general", "alpha", "bravo"], "partition":
 SERVED = {"alpha": "10.170.170.1:23011", "bravo": "10.170.170.1:26240", "general": "10.170.170.1:23827"}
 CONFIG = copy.deepcopy(CONFIG0)
 RECEIVED = []          # what the door was given by the phone's path: (op, user, password) as it arrived
+# [THE_SOCKET_HOP_CAN_BE_A_REAL_DRIVER_V1] The one thing this tier substitutes is the socket hop between the proxy and
+# the daemon. A tier that puts a real driver there sets this (simulation/homa_door_tier.py: the Homa driver on soft
+# Homa). It is called once per scenario as SOCKET_HOP(TS, origin, origin_store) with the proxy's module, the origin's
+# HTTP client and the origin node's template store, must leave TS._get_worker the tree's own, and returns what ends it.
+SOCKET_HOP = None
+TARGET_IP = "127.0.0.1"   # the origin node, as the proxy is told it. The tree's own _get_worker takes only a FrogNet
+                          # 10/8 address, so a tier that sets SOCKET_HOP sets this to one.
 
 
 def door(method, path, body):
@@ -219,15 +226,29 @@ def run_one(root, seq):
     class _Latency:
         def retry_budget(self): return 1.0
 
-    class W:
-        _peer_latency = _Latency()
-        def submit(self, wire_req, gate=None):
-            rpc = types.SimpleNamespace(gate=gate, ticket=0, reply=None)
-            _seq, reply, _w = sess._process_frame_inner(wire_req, 1, len(wire_req))
-            rpc.reply = reply; return rpc
-        def wait(self, rpc): return rpc.reply
-        def call(self, wire_req): return self.wait(self.submit(wire_req))
-    TS._get_worker = lambda host, port, set_id=0: W()
+    # This tier runs trees of two ages: the nodes' tree of 2 Nov ("must FAIL") and this one. A session's stand-in is
+    # what each tree's engine calls. (22 Nov 2026: written for this tree only on 21 Nov, it stopped the old tree's
+    # run with an AttributeError; this checkout was shallow then and the tier could not run at all, so nothing said.)
+    if hasattr(TS, "_InLine"):
+        class W(TS._InLine):                   # what a session's writer and reader do, on the calling thread
+            _peer_latency = _Latency()
+            def answer(self, wire_req):
+                _seq, reply, _w = sess._process_frame_inner(wire_req, 1, len(wire_req))
+                return reply
+    else:
+        class W:                               # the engine before each session had one writer
+            _peer_latency = _Latency()
+            def submit(self, wire_req, gate=None):
+                rpc = types.SimpleNamespace(gate=gate, ticket=0, reply=None)
+                _seq, reply, _w = sess._process_frame_inner(wire_req, 1, len(wire_req))
+                rpc.reply = reply; return rpc
+            def wait(self, rpc): return rpc.reply
+            def call(self, wire_req): return self.wait(self.submit(wire_req))
+    end_hop = None
+    if SOCKET_HOP is None:
+        TS._get_worker = lambda host, port, set_id=0: W()
+    else:
+        end_hop = SOCKET_HOP(TS, Origin(), s7)
 
     fails, sent = [], []
     for i, c in enumerate(seq(), 1):
@@ -244,7 +265,7 @@ def run_one(root, seq):
         want_st, want = door(method, path, raw.decode())
         if body is not None: sent.append((q.split("&")[0][3:], body["user"], body["password"]))
         h = Handler()
-        TS.handle_request(h, {"headers": hdrs, "semantic_path": canonical_semantic_key(method, path, raw)}, target_ip="127.0.0.1",
+        TS.handle_request(h, {"headers": hdrs, "semantic_path": canonical_semantic_key(method, path, raw)}, target_ip=TARGET_IP,
                           method=method, path=path, headers=hdrs, body=raw)
         got = h.wfile.getvalue().decode(errors="replace")
         cache = dict(h.hdrs).get("X-FrogNet-Cache", "")
@@ -258,27 +279,10 @@ def run_one(root, seq):
         bad = [(s, r) for s, r in zip(sent, RECEIVED) if s != r] or [(sent, RECEIVED)]
         fails.append("the door was not given what the app sent: first (sent, given) %s" % (bad[0],))
         print("   the door was not given what the app sent: (sent, given) %s" % bad[:3])
+    if end_hop is not None:
+        end_hop()
     sys.path.remove(root)
     return fails
-
-
-def export(rev, into):
-    """the frognet_semantic tree at git REV, into a directory of its own"""
-    top = subprocess.check_output(["git", "-C", HERE, "rev-parse", "--show-toplevel"], text=True).strip()
-    os.makedirs(into, exist_ok=True)
-    tar = subprocess.Popen(["git", "-C", top, "archive", rev] + ["opt/frognet_semantic/" + p for p in
-                           ("proxy", "daemon", "core", "frognet_trace.py", "frognet_log.py", "frognet_route")], stdout=subprocess.PIPE)
-    subprocess.check_call(["tar", "x", "--strip-components=2", "-C", into], stdin=tar.stdout); tar.wait()
-    # [MAPINTERFACES_IN_BIN_ROOT_V1] an older tree reads /usr/local/bin/mapInterfaces, a node's path, which a checkout
-    # does not have; it is given this tree's line, so it reads the checkout's (FROGNET_BIN_ROOT). Nothing the tier
-    # tests (the templates, the reply extraction) is in that line.
-    nu = os.path.join(into, "proxy", "netutil.py")
-    src = open(nu).read()
-    old = 'MAP_INTERFACES_PATH = "/usr/local/bin/mapInterfaces"'
-    if old in src:
-        open(nu, "w").write(src.replace(old, 'MAP_INTERFACES_PATH = os.path.join(os.environ.get("FROGNET_BIN_ROOT", '
-                                                 '"/usr/local/bin"), "mapInterfaces")'))
-    return into
 
 
 def main(argv=None):
@@ -287,17 +291,14 @@ def main(argv=None):
     if argv:
         f = run(os.path.abspath(argv[0]))
         print("RESULT", "PASS" if not f else "FAIL: %d wrong" % len(f)); return 1 if f else 0
-    tmp = tempfile.mkdtemp(prefix="door-semantic-")
-    print("== the nodes' tree on 2026-11-02 (before eebacd6 and 68bb965): must FAIL")
-    before = run(export("eebacd6~1", os.path.join(tmp, "before")))
-    print("== this tree: must PASS")
+    # [THE_DOOR_TIER_RUNS_THIS_TREE_V1] John, 30 Nov 2026: "Either take the fucking test out or fix it." Until then this
+    # also exported the tree as it was before eebacd6 and 68bb965 from git history and required it to FAIL. That needs
+    # the whole history, which a shallow clone does not have, so the tier could not run there. The old tree was shown
+    # to fail on 2 Nov 2026; the tier now runs this tree, which must PASS.
     now = run(here)
-    good = bool(before) and not now
-    print("RESULT", "PASS" if good else "FAIL: the tree before %s; this tree %s" % (
-        "caught" if before else "NOT caught (the tier misses the fault)", "%d wrong" % len(now) if now else "right"))
+    print("RESULT", "PASS" if not now else "FAIL: %d wrong" % len(now))
     for f in now: print("   " + f[:300])
-    return 0 if good else 1
-
+    return 1 if now else 0
 
 if __name__ == "__main__":
     sys.exit(main())

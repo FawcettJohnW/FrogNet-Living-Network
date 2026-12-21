@@ -1,3 +1,8 @@
+################################################################
+#  Copyright (C) 2016-2026 Fawcett Innovations LLC             #
+#  SPDX-License-Identifier: GPL-2.0-only                       #
+#  See COPYRIGHT and LICENSE at the root of this tree.         #
+################################################################
 # ribbit.py -- the kart game's memory: one permanent FNW1 session per region, through libkartram (kartram.cpp, a C
 # interface over this tree's frogram::Session). [KART_ON_THE_SESSION_V1]
 #
@@ -46,8 +51,14 @@ def _load():
     lib.kr_write.restype = ctypes.c_int; lib.kr_write.argtypes = [p, c, c, c, c, ctypes.c_int, e]
     lib.kr_read.restype = p;  lib.kr_read.argtypes = [p, c, c, c, ctypes.c_longlong, ctypes.c_double, e]
     lib.kr_call.restype = p;  lib.kr_call.argtypes = [p, c, c, c, e]
+    lib.kr_call_many.restype = p; lib.kr_call_many.argtypes = [p, c, c, c, e]
     lib.kr_call_text.restype = p; lib.kr_call_text.argtypes = [p, c, c, c, ctypes.c_double, e]
     lib.kr_refused.restype = ctypes.c_longlong; lib.kr_refused.argtypes = [p]
+    lib.kr_newest.restype = ctypes.c_longlong; lib.kr_newest.argtypes = [p, c, c, e]
+    lib.kr_follow.restype = p; lib.kr_follow.argtypes = [p, c, c, ctypes.c_longlong, e]
+    lib.kr_follow_next.restype = p; lib.kr_follow_next.argtypes = [p, ctypes.c_double, e]
+    lib.kr_follow_hold.restype = ctypes.c_int; lib.kr_follow_hold.argtypes = [p, ctypes.c_int, e]
+    lib.kr_follow_free.argtypes = [p]
     return lib
 
 
@@ -57,6 +68,42 @@ HOLD_S = 30.0          # the region holds a read at most 30 s; a hold that ends 
 
 def _text(lib, ptr):
     s = ctypes.cast(ptr, ctypes.c_char_p).value.decode("utf-8", "replace"); lib.kr_free(ptr); return s
+
+
+class Standing:
+    """A standing read (Memory.standing). cells(): the cells written since the last call, waiting for some. suspend():
+    the memory gives this reader nothing and does not count it a reader of the family, until resume(), when it reads on
+    from where it stopped; nothing written meanwhile is missed."""
+    def __init__(self, memory, service, variable, after):
+        self.memory, self.suspended = memory, False
+        err = ctypes.c_void_p()
+        self.f = _lib.kr_follow(memory.h, service.encode(), variable.encode(), int(after), ctypes.byref(err))
+        if not self.f:
+            raise memory._err(f"standing read on {service}.{variable or '*'}", err)
+        self.what = f"{service}.{variable or '*'}"
+
+    def cells(self, wait_s=None):
+        """the cells written since the last call; waits for some (wait_s: at most that long, then [])"""
+        while True:
+            err = ctypes.c_void_p()
+            r = _lib.kr_follow_next(self.f, float(HOLD_S if wait_s is None else wait_s), ctypes.byref(err))
+            if not r:
+                raise self.memory._err(f"standing read on {self.what}", err)
+            cells = json.loads(_text(_lib, r))
+            if cells or wait_s is not None:
+                return cells
+
+    def _hold(self, on):
+        err = ctypes.c_void_p()
+        if _lib.kr_follow_hold(self.f, 1 if on else 0, ctypes.byref(err)) != 0:
+            raise self.memory._err(f"{'resume' if on else 'suspend'} the standing read on {self.what}", err)
+        self.suspended = not on
+
+    def suspend(self):
+        if not self.suspended: self._hold(False)
+
+    def resume(self):
+        if self.suspended: self._hold(True)
 
 
 class Memory:
@@ -102,6 +149,21 @@ class Memory:
             raise self._err(f"{method} {path}", err)
         return json.loads(_text(_lib, r))
 
+    def call_many(self, method, path, bodies):
+        """[MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] every body sent at once on this session, returned when each is answered:
+        [(milliseconds it took, the reply)] in the bodies' order. No thread waits on any one of them."""
+        if not bodies:
+            return []
+        err = ctypes.c_void_p()
+        r = _lib.kr_call_many(self.h, method.encode(), path.encode(), "\n".join(b.replace("\n", " ") for b in bodies).encode(), ctypes.byref(err))
+        if not r:
+            raise self._err(f"{method} {path} ({len(bodies)} at once)", err)
+        out = []
+        for line in _text(_lib, r).split("\n"):
+            if line:
+                ms, _, body = line.partition("\t"); out.append((float(ms), json.loads(body)))
+        return out
+
     def call_text(self, method, path, body="", timeout_s=15.0):
         """a request whose answer is text, not JSON (FD&F's held op=rina_block wait)"""
         err = ctypes.c_void_p()
@@ -109,6 +171,22 @@ class Memory:
         if not r:
             raise self._err(f"{method} {path}", err)
         return _text(_lib, r)
+
+    def newest(self, service, variable=""):
+        """the newest id written to a family now (variable "": the whole service): a read after it is given only what
+        is written from now on"""
+        err = ctypes.c_void_p()
+        n = _lib.kr_newest(self.h, service.encode(), variable.encode(), ctypes.byref(err))
+        if n < 0:
+            raise self._err(f"newest {service}.{variable}", err)
+        return int(n)
+
+    def standing(self, service, variable="", after=-1):
+        """[A_STANDING_READ_IS_SUSPENDED_BY_ITS_READER_V1] a standing read on a family (variable "": the whole service): one
+        request, and the memory gives what is written to the family as it is written. after < 0: what is written from
+        now on; after >= 0: first every cell past it. While it stands, this participant is a reader of the family
+        ([WHEN_NO_READER_V1]: the family's writes are held, dropped or refused by whether it has one)."""
+        return Standing(self, service, variable, after)
 
     def refused(self):
         """how many posted writes the region has refused on this session so far"""

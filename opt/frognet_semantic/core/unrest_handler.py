@@ -192,6 +192,51 @@ class UnRESTHandler:
         floated host carries this node's current capability for the next election round."""
         return self.advertise()
 
+    # ---- wire slot [THE_HANDLER_HANDLES_THE_ROLE_V1] --------------------------
+    # John W. Fawcett, 6 Dec 2026: "The proxy captures a request coming across port X, vectors it to the handler for
+    # that port, builds the bits for the wire, and puts them on. On the other side, the bits are pulled off the wire
+    # and sent to the handler, where they, if the handler says to, run the local command." And: "The port is not the
+    # role. The handler is identified and it handles the role." And: "On the daemon side, it is not necessarily Apache
+    # that is invoked."
+    #
+    # A port's definition on a machine (core/role_stream.py) names its handler. These three are what the proxy and the
+    # daemon call on it. The defaults serve a Role whose port is its own RAM manager and that needs nothing else: such
+    # a Role writes no handler at all.
+    def role_on_the_wire(self, definition: Dict[str, Any]) -> str:
+        """the Role this handler handles: whose sequence, protocol, cipher and key the connection crosses under.
+        [A_ROLE_MAY_USE_THE_PORT_80_CHANNEL_V1] "" is the system's own channel, the one the SystemRam's and the
+        ControlRam's port 80 traffic crosses in: a Role whose definition says "channel": "system" has no sequence or
+        key of its own and is mixed into that traffic (John, 4 Dec 2026: "A Role is not required to share the System
+        RAM wire, but it can if it wants to be obscured"; 6 Dec: "The Kart game and OpenEOC should use the port 80
+        channel")."""
+        if str(definition.get("channel") or "") == "system":
+            return ""
+        return (self.ROLE_NAME or str(definition.get("role") or "")).lower()
+
+    def route(self, dialed: Tuple[str, int], peer: Tuple[str, int],
+              definition: Dict[str, Any]) -> Tuple[str, str]:
+        """(the proxy) "The Role says This message came from Z and needs to go through the RAM manager at Q."
+        Returns (Z, Q). [THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1] (John, 6 Dec 2026: "The role looks up the service host";
+        "It goes to <role>-host.frognet, right?") The default: Q is where this machine's hosts file puts the Role's
+        service host -- the definition's "service_host", <role>Host.frognet when it names none -- whatever address the
+        program dialed. A machine whose hosts file does not name it is not in the Role: LookupError, and the
+        program's socket is closed."""
+        from core import hosts_only
+        name = str(definition.get("service_host") or "%sHost.frognet" % definition.get("role"))
+        # the file itself, read now: a connection is opened seldom, and hosts_only's timed copy can be older than the
+        # election that has just named the host (seen in the simulator: a machine told it was not in the Role)
+        q = hosts_only._read_hosts_map().get(name)
+        if not q:
+            raise LookupError("this machine's hosts file does not name %s: it is not in the Role" % name)
+        return "%s:%d" % (peer[0], peer[1]), q
+
+    def far_target(self, ask: Dict[str, Any], definition: Dict[str, Any]) -> Optional[Tuple[str, int]]:
+        """(the daemon) what is called on this machine for a connection that came off the wire: (address, port), or
+        None when the handler says it is not to be handed on. `ask` is what the proxy sent: {"port": the port dialed,
+        "from": Z, "to": Q, the service host's address}. The default: the definition's target port (the port dialed, when it names none) at the address dialed, which
+        is this machine's (the Role's own RAM manager); a definition with "target_host" names another address."""
+        return (str(definition.get("target_host") or ask.get("to") or ""), int(definition.get("target_port") or ask.get("port") or definition["port"]))
+
     # ---- shared helper ------------------------------------------------------
     @staticmethod
     def _probe_capability(probe: str, logger) -> Optional[Dict[str, Any]]:

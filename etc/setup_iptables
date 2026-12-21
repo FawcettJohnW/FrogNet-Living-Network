@@ -87,3 +87,9 @@ ensure "-t nat" -A OUTPUT     -p tcp -d 10.0.0.0/8 --dport "$REFLECT_PORT" -j RE
 ensure "-t nat" -A PREROUTING -p tcp -d 10.0.0.0/8 --dport "$REFLECT_PORT" -j REDIRECT --to-ports "$REFLECT_PORT"
 # No ICMP interception. Raw ICMP handled by the kernel.
 exit 0
+# [A_ROLES_PORT_RIDES_THE_WIRE_V1] (6 Dec 2026) every port a Role on this node has of its own (/etc/frognet/roles.d,
+# written by the Role's service) is diverted to the proxy's Role listener, as port 80 is diverted above: a connection
+# to it at another machine's address crosses on the one framed connection, never on a socket of its own.
+if [[ -f /opt/frognet_semantic/core/role_stream.py ]]; then
+  python3 /opt/frognet_semantic/core/role_stream.py divert || /usr/local/bin/debugTag "setup_iptables: the Roles' ports were NOT diverted (role_stream.py divert failed)"
+fi

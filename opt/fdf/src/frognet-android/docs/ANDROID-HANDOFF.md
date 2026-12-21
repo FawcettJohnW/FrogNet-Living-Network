@@ -5,6 +5,36 @@
 > cleanup). No APK is built or shipped. The region it joins is any region `fdf-region-create` made: add the pond (area
 > and RAM manager) on the app's screen; its built-in first pond is John's own region. How to install a region and
 > the app: `docs/OPERATING.md` in the FrogNet repository. The dated sections below are the record of each build.
+>
+> **2026-11-28: the Communicator is r14** (`comms-android-2026-11-28-r14`): [A_NODE_STORES_ITS_SECRETS_ENCODED_V1] the phone's
+> frame (`core/ChannelFrame.java`, `channel-frame-java-v2-20261128a`) is the frame of the Python v15 and C++ v8 frames. The
+> phone keeps its secrets encoded with its own random value (`files/channel_node_value`); a secret it already holds is
+> encoded at its first read; Import secret goes through the same store and refuses a file that is another machine's stored
+> copy (those only decode on that machine: use the FrogNet QR code). A sender states its number at each switch of
+> encryption; a receiver moves the secret it holds forward, in memory, up to 100 steps to open it, and past that says the
+> secret must be taken again from the QR code. `communicator-test/run_tests.sh`: seven steps pass.
+>
+> **2026-11-27: r13** (`comms-android-2026-11-27-r13`): [A_CALL_IS_ANSWERED_AT_THIS_ENDS_ADDRESS_V1] a call is joined at this phone's own address for the Communicator's media server (the pond's cell), whatever address the offer carries; the log says the offer's when it differs. `run_tests.sh` passes all seven steps.
+>
+> **Before that, r12** (`comms-android-2026-11-27-r12`): [THE_PHONE_SPEAKS_THE_FRAME_V1] the phone always speaks the frame. The switch that turned it off is gone (a phone on which it was off speaks it again from this build); the Security page says "This phone speaks the frame". So r11's refusal of a call (sealed, phone not speaking the frame) can no longer come up. `run_tests.sh` steps 5 and 7 and the typecheck pass on it.
+>
+> **Before that, r11** (`comms-android-2026-11-27-r11`): (1) [THE_PICTURE_COMES_BACK_V1] when the link slider is raised the sender's ladder restarts at the size the new link affords (the media server's rule), with no failures or holds carried over: measured against the real servers, out of the gray sizes 0 s after the link came back, where r10 took 30 s after one lowering and 42 s after four (`communicator-test/results/test_slider-r11-20261127.txt`; `run_tests.sh` step 7). (2) [A_REFUSED_CALL_SAYS_WHY_V1] a call is not made, and says why, when the Role is sealed and this phone does not speak the frame (the media server lets no such end in). Not changed: the rung controller (`Bearer`), which is still the reference's decision for decision; in the test it sometimes held a rung as "not at full frame rate" while 24 frames a second were sent.
+>
+> **Before that, r10** (`comms-android-2026-11-27-r10`, member `fdf-kt-2026-11-27-a27`): the Communicator used is the one on the SystemRam's node, the pond's `where` cell that says `at=systemram` (fdf-comms.sh r3), not the first listed; none there: none.
+>
+> **Before that, r9** (`comms-android-2026-11-27-r9`): Scan secret (a FrogNet QR code, the frog, holding an `fdfsec1` line,
+> shown by a machine that holds the secret), Import file, Reset this phone. See `COMMUNICATOR-ANDROID-r8.md`. The app
+> now depends on `com.google.zxing:core:3.5.3`.
+>
+> **2026-11-26: the Communicator is r7** (`comms-android-2026-11-26-r7`): cipher, key, protocol and the RAM host are
+> switched from the call (the Channel panel), the Stats show the channel, and a call ends when the other person
+> leaves. See `COMMUNICATOR-ANDROID-r7.md`. The app's activity runs under Robolectric (`communicator-test/run_tests.sh`
+> step 5); no APK was built here.
+>
+> **2026-11-25: the Communicator is r6** (`comms-android-2026-11-25-r6`): its calls are under the protocol layer's
+> frame, it has a Security tab, and it follows the Communicator's memory when its owner moves it. See
+> `COMMUNICATOR-ANDROID-r6.md`. The member (Kotlin) is unchanged. r6's core is proven on the JVM; the app was not
+> built or run on a phone.
 
 ## The one-line version
 

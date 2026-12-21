@@ -56,6 +56,8 @@ class Door(BaseHTTPRequestHandler):
         else: self.answer({"ok": False, "error": "op"})
     def do_POST(self):
         q = parse_qs(urlparse(self.path).query); b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        # [A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1] this stand-in's machine holds no secret for the Role: its RAMs name none
+        if "op=channel" in self.path: self.answer({"ok": True, "channel": None}); return
         u = USERS.get(b.get("user"))
         if q.get("op") == ["login"]:
             if u and b.get("password") == u[0]: self.answer({"ok": True, "role": u[1], "user": b["user"]})

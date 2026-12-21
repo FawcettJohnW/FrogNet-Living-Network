@@ -6,7 +6,7 @@
 #   remove DELETE ?op=remove&id=N -> {"ok":true,"removed":0|1}   (needs the fdf-ram with "DELE" in the HTTP front)
 #   rina   POST ?op=rina {"op":"participants"} -> {"ok":true,"participants":[...]}
 # Errors are raised, never swallowed: the caller says what failed.
-import http.client, json, os, socket, sys, urllib.parse, urllib.request
+import http.client, json, os, socket, sys, threading, urllib.parse, urllib.request
 
 API = "/FawcettInnovations.RINA.ram_interface.php"
 HOLD_S = 30.0
@@ -154,6 +154,30 @@ def role_ram(name, env_var):
     raise RamError("%s names no %s yet (the election has not run on this node)" % (hosts, name))
 
 
+# [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] how often a machine writes its capability tuples again, as they are
+# (FDF_CAPABILITY_S: for a test), and how many of those writes behind the newest one a machine is before it is not up
+CAPABILITY_S = float(os.environ.get("FDF_CAPABILITY_S", "60"))
+CAPABILITY_MISSED = 3
+
+
+def machines_now(rm=None):
+    """[A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] {guid: {"name", "addr", "written", "age_s", "up"}} from the
+    capability tuples (fdf-app, can, <app>.<ram>.<guid>) in the SystemRam, which each machine writes again every
+    CAPABILITY_S. A machine's age is its newest capability tuple's, taken on the SystemRam's own clock against the
+    newest capability tuple there (no machine's clock is compared with another's): a machine CAPABILITY_MISSED writes
+    behind the newest is not up."""
+    rm = rm or system_ram()
+    out = {}
+    for c in rm.read("fdf-app", "can"):
+        g = (c["bag"] or {}).get("guid")
+        if g and c["updated"] > out.get(g, {}).get("written", -1):
+            out[g] = {"name": c["bag"].get("member") or g, "addr": c["bag"].get("addr") or "", "written": c["updated"]}
+    newest = max([m["written"] for m in out.values()] or [0])
+    for m in out.values():
+        m["age_s"] = newest - m["written"]; m["up"] = m["age_s"] <= CAPABILITY_S * CAPABILITY_MISSED
+    return out
+
+
 def system_ram():
     """the SystemRam: databasehost.frognet, the role the databasehost election names, served by its api.php"""
     return role_ram("databasehost.frognet", "RINA_SYSTEM_RAM")
@@ -199,13 +223,57 @@ class _Bound(http.client.HTTPConnection):
         self.sock = s
 
 
+_role_sessions, _role_lock = {}, threading.Lock()      # (hostport, role) -> the one session this process has to that RAM
+
+
+def role_of_ram(app):
+    """[A_ROLES_PORT_RIDES_THE_WIRE_V1] None: a program does not seal its own connection to a Role's RAM manager. It
+    connects to the manager's address and port; on another machine its node diverts that to its proxy and it crosses
+    on the framed connection under the Role's protocol, cipher and key (opt/frognet_semantic/core/role_stream.py).
+    From 4 to 6 Dec 2026 this named the Role when the machine held its secret, and the client sealed the socket
+    itself (roleframe, fnw1): a second frame beside the wire's. (John, 6 Dec: "No it is not a separate socket.")"""
+    return None
+
+
 class Ram:
-    def __init__(self, hostport=None, device=None):
+    def __init__(self, hostport=None, device=None, role=None):
+        """role: the Role whose RAM this is (role_of_ram(app)). Its calls then go on one session of this process to
+        that RAM host, under the Role's frame, sealed (fnw1.Session, roleframe.Conn). A RAM host that names its Role
+        answers nothing else: no plain HTTP."""
         self.hostport = hostport or where()
         self.device = device
+        self.role = (role or "").lower()
         self.base = "http://%s%s" % (self.hostport, API)
 
+    def _do_role(self, method, query, body, timeout):
+        import fnw1
+        key = (self.hostport, self.role)
+        with _role_lock:
+            se = _role_sessions.get(key)
+            if se is not None and se.dead:
+                _role_sessions.pop(key, None); se = None
+        try:
+            if se is None:
+                host, port = self.hostport.rsplit(":", 1)
+                se = fnw1.Session(host, int(port), API, role=self.role)
+                with _role_lock:
+                    other = _role_sessions.get(key)
+                    if other is not None and not other.dead:
+                        se.close(); se = other
+                    else:
+                        _role_sessions[key] = se
+            return se.call(method, API + "?" + urllib.parse.urlencode(query), json.dumps(body) if body is not None else "", timeout)
+        except fnw1.Gone as e:
+            with _role_lock:
+                if _role_sessions.get(key) is se:
+                    _role_sessions.pop(key, None)
+            raise RamError("%s %s (under the channel of '%s'): %s" % (method, self.hostport, self.role, e))
+        except fnw1.Refused as e:
+            raise RamError("%s op=%s refused: %s" % (method, query.get("op"), e))
+
     def _do(self, method, query, body=None, timeout=10.0):
+        if self.role:
+            return self._do_role(method, query, body, timeout)
         # [KEEPALIVE_5S_V1] every connection keeps alive, bound to a device or not: a held read on a RAM manager that
         # vanished ends in about 5 s, not when its HTTP timeout runs out (was: urllib, no keepalive -- 40 s)
         return self._do_bound(method, query, body, timeout)
@@ -248,7 +316,8 @@ class Ram:
             q["after"] = after
         if wait_s:
             q["wait_s"] = min(wait_s, HOLD_S)
-        return self._do("GET", q, timeout=10.0 + (wait_s or 0))["cells"]
+        j = self._do("GET", q, timeout=10.0 + (wait_s or 0))
+        return j["cells"] if "cells" in j else j["rows"]             # (a session answers "rows"; the HTTP front, "cells")
 
     def remove(self, row, variable=None, row_id=None):
         """[FAMILY_LOG_V1] remove a cell: a row as read (its service, variable and id), or (service, variable, id). An id
