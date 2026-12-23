@@ -100,6 +100,8 @@ public class RoleAdminCore {
             else if (op.equals("follow")) { String v = Json.str(m.get("variable")); if (!v.isEmpty() && also.add(v)) followStats(servedNow); }
             else if (op.equals("changeRamHost")) changeRamHost(Json.str(m.get("ram")), Json.str(m.get("guid")));
             else if (op.equals("channel")) channel(m);
+            else if (op.equals("reconnect")) reconnect(Json.str(m.get("how")));
+            else if (op.equals("approve")) approve(Json.arr(m.get("guids")));
             else if (!own(op, m)) throw new Exception("unknown op " + op);
         } catch (Exception e) {
             System.out.println("[role-admin] " + BUILD + " ERROR " + op + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()));
@@ -186,17 +188,81 @@ public class RoleAdminCore {
             try { current = k == null ? best : k.configuration(role, admin, Json.obj(st.get("signed")), best); }
             catch (Exception e) { out("ev", "error", "text", e.getMessage()); }
         }   // never back to one from before what this app last sent
+        remember(st);
         if (!held && key != null) deliverState(st);
         return st;
     }
 
+    /** the machines of the last state read: guid -> what the door said of it; and where each RAM is served */
+    private Map<String, Map<String, Object>> here = new LinkedHashMap<String, Map<String, Object>>();
+    private Map<String, Object> servedAt = Json.o();
+
+    /** [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] the machines that take part now. The list its administrator signed names
+     * them, and the machine that serves the Role's memory says in its capability tuple ("out") which of them left since.
+     * fdf_admitted.py waiting() is the same. */
+    private java.util.Set<String> takesPart() {
+        java.util.Set<String> in = new java.util.LinkedHashSet<String>();
+        if (!"quarantine".equals(Json.str(current.get("reconnect")))) { in.addAll(here.keySet()); return in; }
+        String at = Json.str(servedAt.get("general")); at = at.contains(":") ? at.substring(0, at.indexOf(':')) : at;
+        boolean served = false;
+        for (String judge : here.keySet()) {
+            java.util.Set<String> v = inside(judge);
+            if (!v.contains(judge)) continue;
+            boolean serves = Json.str(here.get(judge).get("addr")).equals(at);
+            if (serves ? !served || v.size() > in.size() : !served && v.size() > in.size()) in = v;
+            served |= serves;
+        }
+        return in;
+    }
+    private java.util.Set<String> inside(String judge) {
+        Map<String, Object> listed = Json.obj(Json.obj(current.get("admitted")).get("machines"));
+        List<Object> out = out(judge);
+        java.util.Set<String> v = new java.util.LinkedHashSet<String>();
+        for (Map.Entry<String, Map<String, Object>> e : here.entrySet())
+            if (Json.str(e.getValue().get("addr")).equals(Json.str(listed.get(e.getKey()))) && listed.containsKey(e.getKey())
+                && !out.contains(e.getKey()) && !out(e.getKey()).contains(e.getKey())) v.add(e.getKey());
+        return v;
+    }
+    private List<Object> out(String g) { Object n = here.get(g).get("node"); return n == null ? new ArrayList<Object>() : Json.arr(Json.obj(n).get("out")); }
+
+    private void admitted(Map<String, Object> c, java.util.Set<String> guids) throws Exception {
+        if (guids.isEmpty()) throw new Exception("no machine is in the Role now: nothing changed");
+        Map<String, Object> machines = new LinkedHashMap<String, Object>();
+        for (String g : guids) machines.put(g, Json.str(here.get(g).get("addr")));
+        c.put("admitted", Json.o("n", (long) Json.num(Json.obj(c.get("admitted")).get("n")) + 1, "machines", machines));
+    }
+    /** op reconnect {how}: what happens to a machine that comes back to the Role, admit or quarantine */
+    private void reconnect(String how) throws Exception {
+        if (!how.equals("admit") && !how.equals("quarantine")) throw new Exception("a machine that comes back is let in or waits: " + how);
+        read(false);
+        Map<String, Object> c = text();
+        if (how.equals("quarantine")) { if (how.equals(Json.str(c.get("reconnect")))) return; admitted(c, takesPart()); c.put("reconnect", how); }
+        else c.remove("reconnect");
+        send(c);
+    }
+    /** op approve {guids}: these machines, which wait, take part from now on */
+    private void approve(List<Object> guids) throws Exception {
+        read(false);
+        java.util.Set<String> in = takesPart(); int was = in.size();
+        for (Object g : guids) if (here.containsKey(Json.str(g))) in.add(Json.str(g));
+        if (in.size() == was) throw new Exception("none of these machines waits: nothing changed");
+        Map<String, Object> c = text(); admitted(c, in); send(c);
+    }
+
+    private void remember(Map<String, Object> st) {
+        Map<String, Map<String, Object>> h = new LinkedHashMap<String, Map<String, Object>>();
+        for (Object c0 : Json.arr(st.get("configs"))) { Map<String, Object> c = Json.obj(c0); if (!Json.str(c.get("guid")).isEmpty()) h.put(Json.str(c.get("guid")), c); }
+        here = h; servedAt = st.get("served") == null ? Json.o() : Json.obj(st.get("served"));
+    }
+
     private void deliverState(Map<String, Object> st) {
+        java.util.Set<String> in = takesPart();
         // a machine's row is what the door said of it, without the admin's salt and check value repeated on each
         List<Object> machines = new ArrayList<Object>();
         for (Object c0 : Json.arr(st.get("configs"))) {
             Map<String, Object> c = Json.obj(c0);
             // "node": what the machine says of itself in its capability tuple (memory, disk, load ...), as of when it wrote it
-            machines.add(Json.o("guid", Json.str(c.get("guid")), "member", Json.str(c.get("member")), "addr", Json.str(c.get("addr")), "seq", c.get("seq"),
+            machines.add(Json.o("waits", !in.contains(Json.str(c.get("guid"))), "guid", Json.str(c.get("guid")), "member", Json.str(c.get("member")), "addr", Json.str(c.get("addr")), "seq", c.get("seq"),
                                 "node", c.get("node") == null ? Json.o() : c.get("node")));
         }
         Map<String, Object> served = st.get("served") == null ? Json.o() : Json.obj(st.get("served"));

@@ -73,6 +73,13 @@ Where things are [APP_SERVICES_V1]:
         [A_COMMAND_NAMES_THE_RAM_HOST_V1] the Admin app's Change RAM host, from a console: MACHINE (its name, its .1
         address or its guid) serves APP's RAM from now on; "-" gives the RAM back to the calculation. A machine that
         does not offer the RAM is not named, and the ones that do are listed.
+  fdf-app reconnect APP admit|quarantine --admin USER:PASSWORD
+        [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] what happens to a machine that comes back to APP after a
+        restart or a split: admit (as installed) lets it in; quarantine isolates it from APP until it is approved
+  fdf-app waiting APP
+        the machines that take part in APP and the ones that wait for approval
+  fdf-app approve APP all|MACHINE... --admin USER:PASSWORD
+        lets machines that wait into APP: all of them, or those named (name, address or guid)
   fdf-app where APP RAM
         host:port of APP's AppRam RAM now: its AppHost (/etc/hosts) and its port (the configuration tuple), or nothing
   fdf-app serve APP
@@ -99,11 +106,12 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-23-r82"   # [A_RAM_HOST_LEAVES_V1][ONLY_THE_ADMINISTRATOR_SIGNS_V1][A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-23-r83"   # [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1][A_RAM_HOST_LEAVES_V1][ONLY_THE_ADMINISTRATOR_SIGNS_V1][A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
 import fdf_select  # noqa: E402  [APP_SELECTION_V1]
+import fdf_admitted
 import fdf_watch  # noqa: E402  [EVENTS_NOT_TIMERS_V1]
 import fdf_role  # noqa: E402  [A_ROLE_SAYS_WHAT_IT_IS_V1]
 
@@ -763,7 +771,7 @@ def parse_text(text):
 def sign(app, c, seq):
     """the app's one configuration tuple, as its Admin writes it: the text, its seq, the Admin's signature. It is
     made only while the password is at hand (admin_of)."""
-    text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ()) + (("role",) if c.get("role") else ()) + (("placed",) if c.get("placed") else ()) + (("channel",) if c.get("channel") else ())}, sort_keys=True)   # [A_ROLE_SAYS_WHAT_IT_IS_V1] "role": the Role's own settings   # an app with none: its text as before
+    text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ()) + (("role",) if c.get("role") else ()) + (("placed",) if c.get("placed") else ()) + tuple(k for k in ("reconnect", "admitted") if c.get(k)) + (("channel",) if c.get("channel") else ())}, sort_keys=True)   # [A_ROLE_SAYS_WHAT_IT_IS_V1] "role": the Role's own settings   # an app with none: its text as before
     a = c.get("admin") or {}
     if a.get("public") and not a.get("key"):
         raise ValueError("%s's configuration is signed by its administrator, whose password was not given" % app)
@@ -823,6 +831,7 @@ def checked(app, bag, mine):
             raise ValueError("placed is RAM: the guid of the machine its Admin named")
         # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] the Role's channel as its Admin set it: the protocol its traffic is sent in,
         # whether it is sealed and with which cipher, and a number its Admin changes to change the key.
+        comes_back = fdf_admitted.check(n)            # [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1]
         ch = n.get("channel") or {}
         if ch:
             if not isinstance(ch, dict) or set(ch) - {"protocol", "sealed", "cipher", "new_key"}:
@@ -836,7 +845,7 @@ def checked(app, bag, mine):
             ch = {"protocol": ch.get("protocol", "tcp"), "sealed": bool(ch.get("sealed")), "cipher": ch.get("cipher", ""), "new_key": int(ch.get("new_key", 0))}
     except (ValueError, TypeError, AttributeError) as e:
         return None, "not adopted: %s" % e
-    return {**({"channel": ch} if ch else {}), "rams": rams, "ports": {r: ports[r] for r in rams}, "partition": part, "login": bool(n.get("login")),
+    return {**({"channel": ch} if ch else {}), **comes_back, "rams": rams, "ports": {r: ports[r] for r in rams}, "partition": part, "login": bool(n.get("login")),
             "roles": roles, "categories": cats, "users": users, "select": sel, **({"hosts": hosts} if hosts else {}), **({"role": own} if own else {}), **({"placed": placed} if placed else {})}, ""
 
 
@@ -925,6 +934,11 @@ class Server:
         self.told_where = {}                 # [A_RAM_HOST_LEAVES_V1] pid -> the file its RAM host is told in where the RAM is now
         self.leaving = []                    # [A_RAM_HOST_LEAVES_V1] (app, ram, Popen): RAM hosts that serve no longer and are not done
         self.events = queue.Queue()
+        # [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1]
+        self.joined = os.urandom(8).hex()         # this start of this service: said in the capability tuple, new at each return
+        self.here = {}                            # (app) -> {guid: [the "joined" last seen, how many looks in a row it was not there]}
+        self.looked_at = None                     # the SystemRam those were seen in
+        self.first = True
         self.answered = {}                   # app -> the configuration seq this machine has answered
         w = None
         while not (_quiet(fdfram.control_ram) and _quiet(fdfram.system_ram)):   # the election writing /etc/hosts is the event
@@ -1053,6 +1067,67 @@ class Server:
         while True:
             time.sleep(fdfram.CAPABILITY_S)
             self.hold_capability(again=True)
+            if any(c.get("reconnect") == "quarantine" for c in served().values()):
+                self.events.put("minute")         # who is here is looked at on the one thread that decides
+
+    # ---- which machines take part
+    def who_is_here(self):
+        """[A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] for a Role whose administrator approves the machines that come back:
+        who left since the list was signed, as this machine sees it. A machine left when its capability tuple was here
+        and is not; when it says another start of its service than before; and, after the SystemRam moved, when it has
+        not said it is here in two of the minutes in which every machine says so. This machine left if its own service
+        was stopped: it says so of itself, and its tuple goes before it is written again, so that every other sees it."""
+        rm = _quiet(fdfram.system_ram)
+        for a, c in served().items():
+            if c.get("reconnect") != "quarantine":
+                self.here.pop(a, None); self.first = False; continue
+            gone = set()
+            if self.first:
+                gone.add(self.me)
+            if rm:
+                try:
+                    cells = [x for x in rm.read(SVC, "can") if str(x.get("instance", "")).startswith(a + ".")]
+                    if self.first:
+                        for x in cells:
+                            if of_this_service(x["instance"], self.me): rm.remove(x)
+                    said = {x["bag"]["guid"]: str(x["bag"].get("joined") or "") for x in cells if not x.get("gone") and isinstance(x.get("bag"), dict) and x["bag"].get("guid")}
+                    seen = self.here.setdefault(a, {})
+                    moved = self.looked_at != rm.host
+                    if moved:
+                        for v in seen.values(): v[1] = 0
+                        self.moved_at, self.looked_at = time.monotonic(), rm.host
+                    settled = time.monotonic() - self.moved_at > 2 * fdfram.CAPABILITY_S
+                    for g in (c["admitted"]["machines"]):
+                        if g == self.me: continue
+                        if g in said:
+                            if g in seen and seen[g][0] and seen[g][0] != said[g]: gone.add(g)
+                            seen[g] = [said[g], 1]
+                        elif settled or (g in seen and seen[g][1]):      # it was in this SystemRam and is not, or never came to it
+                            gone.add(g); seen.pop(g, None)
+                    self.first = False
+                except fdfram.RamError as e:
+                    log("%s: who is here was not read in the SystemRam (%s); read again at the next event" % (a, e))
+            if gone and fdf_admitted.leave(a, c, gone, VAR):
+                log("%s: %s left and wait%s for the administrator's approval" % (a, ", ".join(sorted(gone)), "s" if len(gone) == 1 else ""))
+                self.events.put("again: a machine left")
+
+    def admitted_files(self):
+        """[A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] the addresses each Role's RAM host here takes a session from: this
+        machine's own, and those of the machines that take part. Every machine: no file says otherwise."""
+        for a, c in served().items():
+            ok = fdf_admitted.now(a, c, VAR)
+            for r in c.get("rams") or []:
+                p = os.path.join(VAR, "app-%s-%s.admitted" % (a, r))
+                text = "*\n" if ok is None else "".join("%s\n" % x for x in sorted({"127.0.0.1", self.addr} | set(ok.values())))
+                try:
+                    with open(p) as f: was = f.read()
+                except OSError:
+                    was = None
+                if text == was: continue
+                with open(p + ".new", "w") as f: f.write(text)
+                os.replace(p + ".new", p)
+                proc = (self.procs.get((a, r)) or (None,))[0]
+                if proc is not None and proc.poll() is None: proc.send_signal(signal.SIGHUP)
 
     # ---- this machine's capability, announced
     def hold_capability(self, again=False):
@@ -1078,6 +1153,9 @@ class Server:
             cap.pop("systemram", None)
         want = {}
         for a, c in served().items():
+            cap.pop("out", None); cap["joined"] = self.joined
+            if c.get("reconnect") == "quarantine":        # whom this machine counts out: a change is every election's event
+                cap["out"] = sorted(fdf_admitted.left(a, c, VAR))
             for r in c.get("rams") or []:
                 if c.get("serve") and r not in c["serve"]:
                     continue
@@ -1165,6 +1243,7 @@ class Server:
         self.socks[(app, r)] = ls
         env["RIBBIT_LISTEN_FD"] = str(ls.fileno())
         env["RIBBIT_FAMILIES"] = families_of(app, r, installed().get(app))[0]      # [WHEN_NO_READER_V1]
+        env["RIBBIT_ADMITTED"] = os.path.join(VAR, "app-%s-%s.admitted" % (app, r))   # [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1]
         told = env["RIBBIT_LEAVING"] = os.path.join(VAR, "app-%s-%s.%d.where" % (app, r, time.time_ns()))   # [A_RAM_HOST_LEAVES_V1]
         prog = ((installed().get(app) or {}).get("hosts") or {}).get(r) or "fdf-ram"   # [THE_APPS_OWN_RAM_HOST_V1]
         if not os.access(os.path.join(BIN, prog), os.X_OK):
@@ -1284,7 +1363,9 @@ class Server:
                     log("%s: its channel's secret on this machine: %s" % (a, channel_secret_here(a)))
                 except (OSError, ValueError) as e:
                     log("%s: whether this machine holds its secret could not be read (%s)" % (a, e))
+        self.who_is_here()
         self.hold_capability()
+        self.admitted_files()
         self.roles_ports()
         self.serve(why)
         self.say_serving()
@@ -1886,6 +1967,85 @@ def _install(argv):
     return restart_service(app)
 
 
+def by_its_admin(app, given_admin, edit):
+    """APP's one configuration in databasehost-control, changed by edit(cfg) in place, signed with the administrator's key and
+    written: every machine adopts it. edit returns what was done, or raises ValueError: nothing changed."""
+    try:
+        rm = ctl_ram(); bag = newest_config(rm, app)
+        if bag is None:
+            raise ValueError("%s is not set up on this network" % app)
+        a = _admin_for(app, bag.get("admin") or {}, given_admin) if (bag.get("admin") or {}).get("user") else None
+        if a is None:
+            raise ValueError("not its administrator")
+        cfg, why = checked(app, bag, {"admin": a})
+        if cfg is None:
+            raise ValueError("the configuration in databasehost-control %s" % why)
+        done = edit(cfg)
+        seq = max(int(time.time() * 1000), int(bag.get("seq") or 0) + 1)
+        new = sign(app, dict(cfg, app=app, admin=a), seq)
+        back, why = checked(app, new, {"admin": a})
+        if back is None:
+            raise ValueError("the changed configuration would be %s" % why)
+        rm.write(SVC, "config", app, new)
+    except (ValueError, fdfram.RamError) as e:
+        print("fdf-app: %s: nothing changed" % e); return 1
+    print("fdf-app: %s: %s (configuration %d)" % (app, done, seq)); return 0
+
+
+def who_waits(app, cfg):
+    """[A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] ({guid: bag} that take part, {guid: bag} that wait)"""
+    rm = sys_ram()
+    def bags(v): return [(str(c.get("instance", "")), c["bag"]) for c in rm.read(SVC, v) if not c.get("gone") and isinstance(c.get("bag"), dict) and str(c.get("instance", "")).startswith(app + ".general.")]
+    cans = {b["guid"]: b for _, b in bags("can") if b.get("guid")}
+    if cfg.get("reconnect") != "quarantine":
+        return cans, {}
+    return fdf_admitted.waiting(cfg, cans, [b.get("guid") for _, b in bags("serving")])
+
+
+def reconnect(app, how, given_admin):
+    """what happens to a machine that comes back to the Role: admit or quarantine"""
+    def edit(cfg):
+        if how not in ("admit", "quarantine"):
+            raise ValueError("reconnect is admit or quarantine")
+        take, _ = who_waits(app, cfg)
+        cfg.pop("reconnect", None)
+        if how == "quarantine":
+            cfg["reconnect"] = how
+            cfg["admitted"] = {"n": int((cfg.get("admitted") or {}).get("n") or 0) + 1, "machines": {g: b["addr"] for g, b in take.items()}}
+            if not take:
+                raise ValueError("no machine is in the Role now")
+        return "a machine that comes back is " + ("let in" if how == "admit" else "isolated until its administrator approves it; %d machine(s) are in it now" % len(take))
+    return by_its_admin(app, given_admin, edit)
+
+
+def waiting_list(app):
+    try:
+        cfg = parse_text((newest_config(ctl_ram(), app) or {}).get("config"))
+        if cfg is None:
+            print("fdf-app: %s is not set up on this network" % app); return 1
+        take, wait = who_waits(app, cfg)
+    except fdfram.RamError as e:
+        print("fdf-app: %s" % e); return 1
+    for word, some in (("takes part", take), ("WAITS", wait)):
+        for g, b in sorted(some.items(), key=lambda x: str(x[1].get("member"))):
+            print("  %-10s %-16s %-15s %s" % (word, b.get("member") or "?", b.get("addr") or "?", g))
+    return 0
+
+
+def approve(app, which, given_admin):
+    """WHICH: "all", or machines by name, address or guid"""
+    def edit(cfg):
+        if cfg.get("reconnect") != "quarantine":
+            raise ValueError("%s lets every machine in: nobody waits" % app)
+        take, wait = who_waits(app, cfg)
+        some = {g: b for g, b in wait.items() if which == ["all"] or {g, b.get("addr"), b.get("member")} & set(which)}
+        if not some or (which != ["all"] and len(some) < len(which)):
+            raise ValueError("no machine that waits is %s" % " or ".join(which))
+        cfg["admitted"] = {"n": cfg["admitted"]["n"] + 1, "machines": {g: b["addr"] for g, b in list(take.items()) + list(some.items())}}
+        return "approved: %s" % ", ".join(sorted(str(b.get("member") or g) for g, b in some.items()))
+    return by_its_admin(app, given_admin, edit)
+
+
 def place(app, ram, machine, given_admin):
     """[THE_ADMIN_CHANGES_THE_RAM_HOST_V1] [A_COMMAND_NAMES_THE_RAM_HOST_V1] (John, 1 Dec 2026: "I want to move the RAM
     host to the 170 machine ... What is the command?") The Admin app's Change RAM host, from a console: the machine
@@ -1961,6 +2121,11 @@ def place(app, ram, machine, given_admin):
 def main(argv):
     if len(argv) >= 2 and argv[1] == "door-helper":
         return door_helper()
+    admin_given = argv[argv.index("--admin") + 1] if "--admin" in argv[:-1] else None
+    words = [w for i, w in enumerate(argv) if w != "--admin" and argv[i - 1] != "--admin"]
+    if len(words) == 4 and argv[1] == "reconnect": return reconnect(words[2], words[3], admin_given)
+    if len(words) == 3 and argv[1] == "waiting": return waiting_list(words[2])
+    if len(words) >= 4 and argv[1] == "approve": return approve(words[2], words[3:], admin_given)
     if len(argv) >= 5 and argv[1] == "place":
         given = [argv[i + 1] for i, x in enumerate(argv[:-1]) if x == "--admin"]
         return place(argv[2], argv[3], argv[4], given[0] if given else "")

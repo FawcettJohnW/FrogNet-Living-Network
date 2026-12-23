@@ -335,6 +335,9 @@ public final class AdminCore {
         // [TEAMS_AUTHORIZED_V1] (John 2026-11-09: "we are authorizing Teams, and that's the trust boundary") each Team has its
         // own login and password: the EOC's one teams password ([CHILDREN_JOIN_V1] "join") is not written again
         Map<String, Object> cfgOut = Json.o("rams", rams, "ports", ports, "partition", part, "login", Json.bool(want.get("login")), "roles", roles, "categories", cats, "users", users, "select", sel);
+        // what this page does not show stays as the administrator set it elsewhere: the channel, the RAM hosts, and whether a
+        // machine that comes back waits for approval ([A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1])
+        for (String k : new String[] { "hosts", "role", "placed", "channel", "join", "reconnect", "admitted" }) if (current.get(k) != null) cfgOut.put(k, current.get(k));
         String text = Json.write(cfgOut);
         long seq = Math.max(System.currentTimeMillis(), (long) Json.num(current.get("seq")) + 1);
         door("op=admin&app=" + URLEncoder.encode(app, "UTF-8"),

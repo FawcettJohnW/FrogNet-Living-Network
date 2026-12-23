@@ -432,13 +432,14 @@ static void families_read() {
     { std::lock_guard<std::mutex> g(FAM_MU); FAMILIES.swap(now); }
     fflush(stderr);
 }
+static void admitted_read();                               // [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1]
 #ifndef _WIN32
 static int FAM_PIPE[2] = {-1, -1};
 static void families_again(int) { const char c = 1; ssize_t r = write(FAM_PIPE[1], &c, 1); (void)r; }
 static void families_watch() {
     if (pipe(FAM_PIPE) != 0) return;
     struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_handler = families_again; sa.sa_flags = SA_RESTART; sigaction(SIGHUP, &sa, nullptr);
-    std::thread([] { char c; while (read(FAM_PIPE[0], &c, 1) == 1) { families_read(); stats_changed(); } }).detach();
+    std::thread([] { char c; while (read(FAM_PIPE[0], &c, 1) == 1) { families_read(); admitted_read(); stats_changed(); } }).detach();
 }
 #endif
 static void stats_write() {
@@ -764,7 +765,7 @@ struct Session {
     int req = -1, ret = -1, data = -1;
     // [SESSION_HOLDERS_SAID_V1] what holds this session besides its own thread: answers a region deferred, reads parked on
     // the pool, requests joined to another's execution; and when it ended (0: not yet) and who it was
-    std::atomic<int> h_deferred{0}, h_parked{0}, h_joined{0}; std::atomic<double> ended_at{0}; std::string who;
+    std::atomic<int> h_deferred{0}, h_parked{0}, h_joined{0}; std::atomic<double> ended_at{0}; std::string who, from;
     Session() { g_sess_made.fetch_add(1, std::memory_order_relaxed); }
     ~Session() { if (ret >= 0) FR_CLOSE(ret); if (data >= 0) FR_CLOSE(data);
                  g_sess_freed.fetch_add(1, std::memory_order_relaxed);
@@ -1425,7 +1426,29 @@ void serve_http(int fd) {
                  std::to_string(rr.body.size()) + "\r\nConnection: close\r\n\r\n" + rr.body);
     FR_CLOSE(fd);
 }
+// [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] the addresses this RAM takes a session from: RIBBIT_ADMITTED, a file with one a line, written by whoever
+// started this host and read again on SIGHUP; "*", or no file named: any. An address stands for its /24, a machine and
+// what is on its LAN. A session whose machine is taken off the list is ended.
+static std::atomic<const std::vector<std::string>*> ADMITTED{nullptr};     // a list replaced is kept: a session may be reading it
+static bool admitted(const std::string& peer) {
+    const auto* l = ADMITTED.load(std::memory_order_acquire);
+    if (!l) return true;
+    for (const auto& a : *l) if (a == "*" || peer.substr(0, peer.rfind('.')) == a.substr(0, a.rfind('.'))) return true;
+    return false;
+}
+static void admitted_read() {
+    const char* path = getenv("RIBBIT_ADMITTED"); if (!path || !*path) return;
+    auto* l = new std::vector<std::string>;
+    if (FILE* f = fopen(path, "r")) { char line[128];
+        while (fgets(line, sizeof line, f)) { std::string a(line); while (!a.empty() && isspace((unsigned char)a.back())) a.pop_back(); if (!a.empty()) l->push_back(a); }
+        fclose(f); }                                       // named and not there: nobody is on it
+    ADMITTED.store(l, std::memory_order_seq_cst);
+    std::lock_guard<std::mutex> g(pend_m);
+    for (auto& x : served_now) if (!admitted(x.second->from)) { logline("[A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] the session from " + x.second->from + " is ended: that machine is not in this Role now");
+        ::shutdown(x.second->req, FR_SHUT_RDWR); ::shutdown(x.second->ret, FR_SHUT_RDWR); }
+}
 void serve(int fd, std::string peer) {
+    if (!admitted(peer)) { logline("[A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] a connection from " + peer + " is refused: that machine is not in this Role now"); FR_CLOSE(fd); return; }
     { int ka = 1, idle = 2, intvl = 1, cnt = 3, uto = 5000; setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const fr_optval_t*>(&ka), sizeof ka);
 #ifdef TCP_KEEPIDLE
       setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, reinterpret_cast<const fr_optval_t*>(&idle), sizeof idle);
@@ -1484,7 +1507,9 @@ void serve(int fd, std::string peer) {
           const int64_t left = std::chrono::duration_cast<std::chrono::nanoseconds>(end - std::chrono::steady_clock::now()).count();
           if (left <= 0) { std::lock_guard<std::mutex> g(pend_m); pending.erase(token); FR_CLOSE(fd); return; }
           WorkRing::futex_wait(s->ready, 0, left); } }
+    s->from = peer;
     { std::lock_guard<std::mutex> g(pend_m); served_now[s->epoch] = s; }   // [A_RAM_HOST_LEAVES_V1]
+    if (!admitted(peer)) ::shutdown(s->req, FR_SHUT_RDWR);                 // taken off the list since it was accepted
     logline("session up   " + peer + " " + token); uint32_t seq = 0;
     ST_SESSIONS.fetch_add(1, std::memory_order_seq_cst); ST_SESSIONS_EVER.fetch_add(1, std::memory_order_relaxed); stats_changed();
     HOST->session_up(s->epoch, peer);   // [SESSION_PEER_V1] the address the session arrives from
@@ -1575,7 +1600,7 @@ static int ram_server_start(const std::string& listen_on, bool quiet) {
     { static bool once = [] { WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); return true; }(); (void)once; }
 #else
     signal(SIGPIPE, SIG_IGN);
-    families_read(); families_watch();                  // [WHEN_NO_READER_V1]
+    families_read(); admitted_read(); families_watch();                  // [WHEN_NO_READER_V1]
 #endif
     // [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] (John 2026-11-03: "no waiting ... not like a messaging thing") the listening
     // socket may be handed in, already bound and listening: by systemd's socket activation (LISTEN_FDS, LISTEN_PID: fd 3)

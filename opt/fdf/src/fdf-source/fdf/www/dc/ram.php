@@ -560,7 +560,7 @@ if ($op === 'read') {
         $g = (string)($c['bag']['guid'] ?? ''); if ($g === '' || isset($machines[$g])) continue;
         // 'node': what the machine says of itself in its capability tuple (cores, memory, disk, load ...), as it wrote it
         // last: each machine writes its own on its own schedule
-        $node = array_filter($c['bag'], function ($v, $k) { return is_scalar($v) && !in_array($k, ['guid', 'member', 'addr', 'placed_here'], true); }, ARRAY_FILTER_USE_BOTH);
+        $node = array_filter($c['bag'], function ($v, $k) { return (is_scalar($v) || $k === 'out') && !in_array($k, ['guid', 'member', 'addr', 'placed_here'], true); }, ARRAY_FILTER_USE_BOTH);
         $machines[$g] = $pub + ['guid' => $g, 'member' => (string)($c['bag']['member'] ?? $g), 'addr' => (string)($c['bag']['addr'] ?? ''),
                                 'node' => (object)($node + ['written' => intval($c['updated'] ?? 0)])];
         $machines[$g]['node']->written = $wrote[$g]; $machines[$g]['node']->age_s = $newest - $wrote[$g];

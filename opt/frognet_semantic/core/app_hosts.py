@@ -148,6 +148,7 @@ def app_host_lines(etc_hosts, logger=None):
     """the `<ip> <service>Host.frognet` lines for every AppRam of every app configured; None when a read failed"""
     log = logger or (lambda s: None)
     fdfram, fdf_select = _lib()
+    import fdf_admitted                              # [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] beside them
     try:
         world, cans = read_world(etc_hosts)
     except fdfram.RamError as e:
@@ -159,6 +160,7 @@ def app_host_lines(etc_hosts, logger=None):
         for ram in cfg.get("rams") or []:
             h = AppHostHandler(app, ram, cfg, places.get(ram))
             pool = [(g, b) for g, b in cans.get((app, ram), []) if str(b.get("addr", "")) in live]
+            pool = fdf_admitted.pool(app, cfg, pool, var=os.environ.get("FDF_VAR"), apps=APPS)   # a machine that waits for approval is no candidate
             w = h.evaluate(pool, fdf_select.select)
             name = host_name(app, ram)
             if w and w[1].get("addr"):
