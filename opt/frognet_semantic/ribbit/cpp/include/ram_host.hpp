@@ -124,6 +124,12 @@ public:
     // A host adds its own numbers by overriding this: the members of a JSON object, with no braces
     // ("\"issued\":3,\"consumed\":2"), or nothing. Called on any thread.
     virtual std::string stats() const { return ""; }
+    // [A_RAM_HOST_LEAVES_V1] (John Fawcett, 23 Dec 2026: the ticket manager's host asserts its unassigned tickets after a
+    // split.) This host's machine serves the RAM no longer: SIGUSR1, from whoever started it. It listens no more, every
+    // session has ended, and no request will run again. What this host itself owns, and nobody else has, it asserts here in the
+    // RAM that is served now, and returns; the program then ends. `where`: a file with one line, HOST:PORT of the RAM
+    // that is served now, or nothing while none is; its writer keeps it right. Default: it owns nothing.
+    virtual void leaves(const std::string& where) { (void)where; }
     // [A_PROCESS_NAMES_THE_ROLE_OF_ITS_RAM_CONNECTIONS_V1] The Role this host's connections are under ("": none, and
     // they are read and written as they are). A host that names one takes no connection that is not under the frame
     // and does not answer plain HTTP. Its program links the sealed stream and says where the secrets are

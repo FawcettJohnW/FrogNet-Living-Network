@@ -99,7 +99,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-23-r81"   # [ONLY_THE_ADMINISTRATOR_SIGNS_V1][A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-23-r82"   # [A_RAM_HOST_LEAVES_V1][ONLY_THE_ADMINISTRATOR_SIGNS_V1][A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -922,6 +922,8 @@ class Server:
         self.ports_said = {}                        # [A_ROLES_PORT_RIDES_THE_WIRE_V1] app -> the ports last defined and diverted
         self.channel_lock, self.keys_asked = threading.Lock(), {}   # [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
         self.socks = {}                      # (app, ram) -> its listening socket, kept while served here
+        self.told_where = {}                 # [A_RAM_HOST_LEAVES_V1] pid -> the file its RAM host is told in where the RAM is now
+        self.leaving = []                    # [A_RAM_HOST_LEAVES_V1] (app, ram, Popen): RAM hosts that serve no longer and are not done
         self.events = queue.Queue()
         self.answered = {}                   # app -> the configuration seq this machine has answered
         w = None
@@ -1149,7 +1151,7 @@ class Server:
         if p is not None and p[0].poll() is None and p[1] == port:
             return
         if p is not None:
-            self.stop(app, r)
+            self.stop(app, r, moved=True)
         env = dict(os.environ, RINA_REGION_FILE=os.path.join(VAR, "app-%s-%s.perm" % (app, r)))
         env.pop("RINA_MAP_AREA", None)
         # [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] the RAM's listening socket is this AppHost's for as long as it serves it
@@ -1163,6 +1165,7 @@ class Server:
         self.socks[(app, r)] = ls
         env["RIBBIT_LISTEN_FD"] = str(ls.fileno())
         env["RIBBIT_FAMILIES"] = families_of(app, r, installed().get(app))[0]      # [WHEN_NO_READER_V1]
+        told = env["RIBBIT_LEAVING"] = os.path.join(VAR, "app-%s-%s.%d.where" % (app, r, time.time_ns()))   # [A_RAM_HOST_LEAVES_V1]
         prog = ((installed().get(app) or {}).get("hosts") or {}).get(r) or "fdf-ram"   # [THE_APPS_OWN_RAM_HOST_V1]
         if not os.access(os.path.join(BIN, prog), os.X_OK):
             ls.close(); self.socks.pop((app, r), None)
@@ -1188,9 +1191,15 @@ class Server:
         proc = subprocess.Popen([os.path.join(BIN, prog), "--listen", "%s:%d" % (self.addr, port), "--api", fdfram.API],
                                 env=env, stdout=hostlog, pass_fds=(ls.fileno(),), stderr=hostlog)
         self.procs[(app, r)] = (proc, port)
+        self.told_where[proc.pid] = told
         log("serving %s's AppRam %s (%s) on %s:%d (%s, pid %d)" % (app, r, host_name(app, r), self.addr, port, prog, proc.pid))
         def exited():                              # [EVENTS_NOT_TIMERS_V1] its exit is the event it is started again on
             proc.wait()
+            self.told_where.pop(proc.pid, None)
+            try:
+                os.unlink(told)
+            except OSError:
+                pass                                          # it never left: there is no such file
             # [A_RAM_HOST_THAT_ENDED_IS_SAID_V1] (John's nodes, 2026-11-30: a claimant's session was closed by the far end in a
             # 400,000-ticket race, and nothing on the serving machine said whether its RAM host had ended, or how.)
             if self.procs.get((app, r), (None,))[0] is proc:        # not one this service stopped itself
@@ -1201,18 +1210,47 @@ class Server:
             self.events.put("again: %s's AppRam %s exited (rc %s)" % (app, r, proc.returncode))
         threading.Thread(target=exited, daemon=True).start()
 
-    def stop(self, app, r):
+    def stop(self, app, r, moved=False):
+        """This machine serves the AppRam no longer. moved: the RAM goes on, served somewhere else or by another process here.
+        [A_RAM_HOST_LEAVES_V1] (John, 23 Dec 2026: "having the ticket manager host reassert the unassigned tickets after a
+        split") Then its RAM host is told so (SIGUSR1) and not waited for: it answers nobody any more, asserts
+        what it owns itself in the RAM that is served now, whose address it reads in its file, and ends. Not moved (the
+        app is taken off this machine, or this service stops): it is ended."""
         ls = self.socks.pop((app, r), None)
-        if ls is not None:
-            ls.close()
         p = self.procs.pop((app, r), None)
-        if p is not None and p[0].poll() is None:
+        leaves = p is not None and p[0].poll() is None and moved
+        if leaves:
+            self.leaving.append((app, r, p[0]))
+            self.say_where()
+            p[0].send_signal(signal.SIGUSR1)
+        if ls is not None:
+            try:
+                ls.shutdown(socket.SHUT_RDWR)          # it listens no more in the process that shares it either
+            except OSError:
+                pass                                       # it was not listening
+            ls.close()
+        if p is not None and p[0].poll() is None and not moved:
             p[0].terminate()
             try:
                 p[0].wait(5)
             except subprocess.TimeoutExpired:
                 p[0].kill()
-            log("no longer serving %s's AppRam %s" % (app, r))
+        if p is not None:
+            log("no longer serving %s's AppRam %s%s" % (app, r, " (its RAM host, pid %d, asserts what is its own in the RAM served now, and ends)" % p[0].pid if leaves else ""))
+
+    def say_where(self):
+        """[A_RAM_HOST_LEAVES_V1] each RAM host that is leaving is told where its RAM is served now: one line, host:port"""
+        self.leaving = [x for x in self.leaving if x[2].poll() is None]
+        for app, r, proc in self.leaving:
+            told = self.told_where.get(proc.pid)
+            if not told:
+                continue                                      # it ended just now
+            try:
+                with open(told + ".new", "w") as f:
+                    f.write(where(app, r) + "\n")
+                os.rename(told + ".new", told)
+            except OSError as e:
+                log("%s's AppRam %s: the RAM host that is leaving (pid %d) could not be told where the RAM is (%s)" % (app, r, proc.pid, e))
 
     def serve(self, why):
         want = {}
@@ -1227,7 +1265,8 @@ class Server:
                 record("stops-serving", app=k[0], ram=k[1], event=why, host_name=host_name(*k), names_now=named, this_machine=self.addr)
                 log("%s's AppRam %s is no longer this machine's to serve (%s): %s names %s for %s, and this machine is %s"
                     % (k[0], k[1], why, HOSTS, named or "nobody", host_name(*k), self.addr))
-                self.stop(*k)
+                self.stop(*k, moved=k[1] in ((served().get(k[0]) or {}).get("rams") or []))
+        self.say_where()
         for (a, r), port in sorted(want.items()):
             if (a, r) not in self.procs:
                 record("starts-serving", app=a, ram=r, event=why, host_name=host_name(a, r), this_machine=self.addr, port=port)
@@ -1351,6 +1390,9 @@ class Server:
     def shutdown(self, *_):
         for k in list(self.procs):
             self.stop(*k)
+        for _, _, proc in self.leaving:                # [A_RAM_HOST_LEAVES_V1]
+            if proc.poll() is None:
+                proc.terminate()
         rm = _quiet(fdfram.system_ram)               # the owner withdraws its own capability: this service is stopping
         if rm:
             try:

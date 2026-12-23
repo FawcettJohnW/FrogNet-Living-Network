@@ -386,6 +386,10 @@ NOI void* watch(void*) {                              // once a second: the swit
   long page = sysconf(_SC_PAGESIZE), hz = sysconf(_SC_CLK_TCK);
   uint64_t last = mono_us(); int tick = 0; time_t seen = -2;
   pthread_setname_np(pthread_self(), "flight-watch");
+  // [THE_WATCH_TAKES_NO_SIGNAL_OF_THE_PROGRAMS_V1] this thread starts before main, so it has none of what main blocks: a
+  // signal the program waits for (sigwait) was given to this thread and ended the program. Its own faults it keeps.
+  sigset_t theirs; sigfillset(&theirs); for (int s : {SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL}) sigdelset(&theirs, s);
+  pthread_sigmask(SIG_BLOCK, &theirs, nullptr);
   void* warm[2]; backtrace(warm, 2);                  // loads what backtrace needs now, not inside a signal handler (and not before main: the unwinder is not ready then)
   for (;;) {
     timespec d{0, 100 * 1000 * 1000}; nanosleep(&d, nullptr);

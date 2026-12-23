@@ -34,6 +34,8 @@ Each run is 5 s on two cores and exits 1 when it shows its finding.
 
 ### F1. A reader of a family's log can be handed a row value that was already freed (run; crashes)
 
+Fixed 23 Dec 2026 as below, `[A_READER_IS_GIVEN_NO_VALUE_LET_GO_V1]`.
+
 `ram_memory.hpp`, `read_log` (line 559 to 564) and `land` (line 583 to 586).
 
 A log slot keeps a pointer to the value written there. `read_log` passes a slot over when the row's current value has

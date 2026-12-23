@@ -19,6 +19,9 @@
 import ctypes, json, os, sys
 
 
+NOT_RUN = "the RAM host left before it ran this request"   # [A_RAM_HOST_SAYS_WHAT_IT_RAN_V1] (frogram.hpp): the call had no effect there
+
+
 class RibbitError(Exception):
     pass
 
@@ -166,10 +169,17 @@ class Memory:
         r = _lib.kr_call_many(self.h, method.encode(), path.encode(), "\n".join(b.replace("\n", " ") for b in bodies).encode(), ctypes.byref(err))
         if not r:
             raise self._err(f"{method} {path} ({len(bodies)} at once)", err)
-        out = []
+        out, why = [], {}
         for line in _text(_lib, r).split("\n"):
             if line:
-                ms, _, body = line.partition("\t"); out.append((float(ms), json.loads(body)))
+                ms, _, body = line.partition("\t")
+                if ms == "-": why[len(out)] = json.loads(body); out.append(None)
+                else: out.append((float(ms), json.loads(body)))
+        if why:                                               # [WHAT_WAS_ANSWERED_IS_KEPT_V1] the ones that were answered go with the error
+            e = RibbitError(f"{self.where} {method} {path} ({len(bodies)} at once): {next(iter(why.values()))}")
+            e.answered = {k: x for k, x in enumerate(out) if x is not None}
+            e.not_run = {k for k, w in why.items() if NOT_RUN in w}
+            raise e
         return out
 
     def call_text(self, method, path, body="", timeout_s=15.0):

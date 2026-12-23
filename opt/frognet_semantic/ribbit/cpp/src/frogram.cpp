@@ -62,7 +62,7 @@ constexpr uint8_t OP_MEM_READ = 0x7E;
 // Request as OP_MEM_READ (the wait and row fields unused); every answer is MAGIC, this op, rows as OP_MEM_READ's.
 constexpr uint8_t OP_MEM_FOLLOW = 0x7D;
 enum : uint8_t { REQ_REPEAT = 0x02, REQ_RAW = 0x03, RESP_SAME = 0x13, RESP_RAW = 0x14,
-                 REQ_MISS = 0x21, OP_ERROR = 0x30, OP_HELLO = 0x50 };
+                 REQ_MISS = 0x21, OP_ERROR = 0x30, OP_LEFT = 0x41, OP_HELLO = 0x50 };   // OP_LEFT: [A_RAM_HOST_SAYS_WHAT_IT_RAN_V1]
 
 #ifdef _WIN32
 struct WsaOnce { WsaOnce() { WSADATA w; if (WSAStartup(MAKEWORD(2, 2), &w) != 0) throw Unreachable("WSAStartup failed"); } };
@@ -735,8 +735,10 @@ void Session::apply_reply(const InFlight& inf, const std::string& reply) {
     }
 }
 thread_local std::shared_ptr<const std::vector<RawCell>> tl_rows;   // [DECODE_ONCE_V1] the answer being handed out
+// [A_RAM_HOST_SAYS_WHAT_IT_RAN_V1] the end of a session whose RAM host left: a request it did not run is told so, in these
+// words (frogram.hpp: NOT_RUN); one it ran and did not answer (a read it held) is told what any ended session is told
 void Session::read_loop(int fd, bool data) {
-    std::string why;
+    std::string why; bool left = false; uint32_t ran = 0; const std::string closed = "the far end closed the connection";
     try {
         for (;;) {
             std::string f = recv_frame(fd);
@@ -751,6 +753,8 @@ void Session::read_loop(int fd, bool data) {
             }
             if (f.size() < 9) throw Refused("reply frame too short");
             const uint32_t seq = rd32(f, 0); std::string reply = f.substr(4);
+            if (seq == 0xFFFFFFFFu && uint8_t(reply[4]) == OP_LEFT && reply.size() >= 9) {
+                left = true; ran = rd32(reply, 5); throw Unreachable(NOT_RUN); }
             // [ROWS_ON_THE_SEMANTIC_WIRE_V1] rows arrive as differences against this session's previous rows of their shape:
             // made whole here, in the order they arrive, before anything reads them
             // [DECODE_ONCE_V1] decoded once, into the bags' arrays, handed to whoever asked (tl_rows: the answer's rows)
@@ -812,7 +816,8 @@ void Session::read_loop(int fd, bool data) {
     d_->landed.close();
     for (uint32_t i = 0; i < Impl::RING; ++i)
         if (Impl::InFlight* got = d_->ring[i].exchange(nullptr, std::memory_order_acq_rel)) {
-            if (got->hdone) (*got->hdone)(std::string(), d_->dead); else Impl::finish(got->waiter, nullptr, d_->dead); delete got; }
+            const std::string& said = left && got->seq < ran ? closed : d_->dead;
+            if (got->hdone) (*got->hdone)(std::string(), said); else Impl::finish(got->waiter, nullptr, said); delete got; }
     d_->ring_free.fetch_add(1); futex_wake_all(d_->ring_free);
     if (!data) for (auto& x : d_->streams) if (Impl::Stream* st = x.exchange(nullptr, std::memory_order_acq_rel)) { (*st->done)(std::string(), d_->dead); delete st; }   // [FOLLOW_STREAM_V1]
     d_->to_applier(3, Session::InFlight{}, "");         // [CLIENT_APPLIER_V1] the applier finishes what it holds

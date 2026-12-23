@@ -32,6 +32,7 @@ machine's memory is empty.
     to nobody ([A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]: its outcome is unknown); a ticket issued after is won once
  5  claims made while the AppHost moves: each returns an answer, none raises, no ticket has two winners, and a ticket
     with no winner was refused as unknown, not registered or consumed, never left unanswered
+ 12 the election names another machine while this one goes on running: the tickets nobody was assigned are to be had there
  6  the serving machine's worldshepherd-ram is killed: fdf-app starts it again on the socket it holds; the same holds
 
 The scaffolding (role hosts on api.php, the hosts file, the election, the machines) is rinab/tools/test_fdf_app.py's.
@@ -367,6 +368,33 @@ try:
           "11 two races with the same three claimants, the RAM moved between them (%s) after the second controller saw who was there: the first %s (%s won once); "
           "the second ends with a verdict: %s; %s of %s won once, twice %s (its controller's exit %s)"
           % (mB, oA.get("verdict"), oA.get("won_once"), str(oB.get("verdict"))[:80], oB.get("won_once"), N2, oB.get("won_twice"), rcB))
+
+    # [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] (John, 23 Dec 2026) The election names another machine and the one
+    # that served goes on running, as after a merge or its admin's Change RAM host: its fdf-app tells its RAM host so,
+    # and the tickets nobody was assigned are to be had where the RAM is served now.
+    for n in "abc":
+        if n not in members: serve(n)
+    wait_for(lambda: answers(hosts().get("worldshepherdHost.frognet", "") + ":" + str(cfg()["ports"]["general"])), 30)
+    maker, taker = S.RibbitClaimStore(name="maker"), S.RibbitClaimStore(name="taker")
+    U = ["U%d" % i for i in range(5000)]
+    while True:                                              # the machines that serve again may move it once more under this
+        try: maker.register_many([(t, sha(t), far + 200) for t in U]); break
+        except S.RamNotAvailable: maker.held_until_on_a_memory()
+    first = [t["ticket"] for t in taker.next_tickets(200)[0]]
+    was_on = next(n for n in "abc" if hosts().get("worldshepherdHost.frognet") == "127.0.%d.1" % IDX[n]); before = taker.memory
+    world["nodes"].discard(was_on); elect("the election names another machine")
+    wait_for(lambda: taker.memory is not before or None, 30); taker.held_until_on_a_memory()
+    then, quiet = [], time.monotonic()
+    while time.monotonic() - quiet < 3:
+        g = [t["ticket"] for t in taker.next_tickets(1000)[0]]; then += g
+        if g: quiet = time.monotonic()
+        else: time.sleep(0.02)
+    now_on = hosts().get("worldshepherdHost.frognet"); mine = [t for t in first + then if t[0] == "U"]
+    left = [l.strip()[-120:] for l in open(T + "/%s/app-worldshepherd-general.log" % was_on, errors="replace") if "ticket manager" in l and ("leaves with" in l or "is done" in l)]
+    world["nodes"].add(was_on)
+    check(now_on != "127.0.%d.1" % IDX[was_on] and len(first) > 0 and sorted(mine) == sorted(U) and members[was_on].poll() is None,
+          "12 the RAM moves from %s, which goes on running, to %s: of 5,000 tickets, %d assigned before and %d after, each once (%d different); what the manager that left said: %s"
+          % (was_on, now_on, len(first), len(mine) - len(first), len(set(mine)), left[-2:]))
 
     # [A_JOB_RUN_ACROSS_MACHINES_V1] (11 Dec 2026) The job run as a node runs it: no address, the RAM found where fdf-app
     # serves it and followed. Then the same run with the RAM host killed while the jobs are being asked.

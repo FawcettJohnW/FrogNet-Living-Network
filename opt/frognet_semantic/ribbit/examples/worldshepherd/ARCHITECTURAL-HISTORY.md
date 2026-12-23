@@ -807,3 +807,51 @@ operation. And a SARA that has lost its attach thread cannot do anything, yet no
 threads runs inside `_or_this_program_ends`: if one ends on an error in the program, it prints `[WS-ENDED]` with the
 traceback and the program exits with status 70 ([A_SARA_WITHOUT_ONE_OF_ITS_THREADS_ENDS_V1]). The rule: anything
 shared between a SARA's threads is read by single operations or from a one-step copy, never by a loop over it.
+
+
+## Tickets nobody was assigned were left behind when the RAM moved (2 Dec 2026 to 0.44, replaced in 0.45)
+
+**What was built.** On 2 Dec John Fawcett ruled: "Tickets not claimed are not brought forward after a split or merge.
+Why would they be?" Only claimants asserted. The creator had been asserting everything it had registered, which made
+tickets twice; that was removed, and nothing asserted the unassigned ones.
+
+**What happened.** On 12 Dec a race of 1,000,000 tickets over seven machines, with the RAM moved five times, assigned
+996,518 once each and 3,482 to nobody. Nothing was assigned twice.
+
+**Why it was changed.** On 23 Dec John asked for "the ticket manager host" to "reassert the unassigned tickets after a
+split". It follows from the pattern: every object is asserted by its owner, and until a ticket is assigned the ticket
+manager is its owner. The mistake before was who asserted (the creator, which does not know what became of a ticket),
+not that something did.
+
+**What was wrong on the way.** Three things, each found by counting tickets and not by reading:
+
+- *The manager was not what lost most of them.* With it asserting, 3,170 of 200,000 were still nobody's. A call that
+  failed because the RAM moved may have been run or not, and its creator could not tell, so it registered again as
+  "outcome unknown", which nobody is ever given. And when 1,000 calls were in flight and one failed, the answers to the
+  others were dropped, with the tickets they gave. A RAM host that leaves now says how many of a session's requests it
+  ran, after the last answer, and a client keeps what was answered.
+- *The signal went to the wrong thread.* The flight recorder's watch thread starts before `main` and blocked nothing, so
+  the kernel gave it SIGUSR1 and the process died. SIGTERM had been going the same way for weeks, unnoticed because the
+  process was meant to end. A thread started before `main` blocks every signal the program waits for.
+- *The session's writer could end with an answer still queued*: it looked at its queue, then at whether the session was
+  closing. It looks at whether it is closing first, then empties the queue.
+
+**The rule.** An object is asserted by its owner, and it has an owner at every moment. A call that fails says whether
+it was run, or its caller cannot act on the failure.
+
+
+## A reader of a family's log was handed a value already freed (found 11 Dec 2026, left; fixed 23 Dec 2026)
+
+**What happened.** The audit of 11 Dec found it and showed it with a test (`cpp/tests/audit_memory.cpp freed`): a
+reader that comes from behind, at the instant a row is being written, is given a value let go two writes before. It was
+reported as finding F1 of ten and not fixed. On 23 Dec a RAM host ended by itself twice in ordinary races, once with
+SIGSEGV in `Memory::read_log` and once with `bad_alloc`, and 902 tickets went with it.
+
+**Why it happened.** A slot of the log keeps its pointer after its value is let go. The reader passed a slot over only
+if the row's current value had a place further on, and while a value is landing it has no place yet.
+
+**What replaced it.** `[A_READER_IS_GIVEN_NO_VALUE_LET_GO_V1]`: a slot is given only if it holds the row's current value,
+or the current one has no place yet and the slot holds the one it took the place of.
+
+**The rule.** A finding that crashes a RAM host is fixed when it is found. A list of ten findings with the crash among
+them reads as a list of ten opinions.

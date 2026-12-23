@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.43, 12 December 2026)
+# WorldShepherd SARA on the memory: the design (0.45, 23 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -91,6 +91,8 @@ The operations, each one call on the caller's session:
     op=next   {"who","n"[,"again":1]}                       -> {"ticket": the caller's granted tuple, or null}
     op=claim  {"who","ticket","sha","at","n"[,"held":1]}    -> {"outcome": claimed|consumed|digest|expired|absent|unknown, "state"}
     op=again  a line {"who"}, then a line for each ticket the caller holds
+    op=unassigned  a line {"who"[,"again":1]}, then a line {"ticket","sha","exp","by","bn"} for each ticket a ticket
+              manager that has left says nobody was assigned      -> {"memory", "taken"}
     op=status {"ticket"}                                    -> how the ticket stands
 
 - **Creating.** A request for a ticket is a call to the RAM host. The caller is nothing at that point, neither a
@@ -132,16 +134,22 @@ Find the current RAM, say your own again, hold your reads again, and proceed. No
 
 - A participant holds a read on the participants' family. That read ending is the event.
 - A new memory is told from the old one by when its RAM host started, said to the microsecond.
-- **Only a ticket somebody holds is brought forward** (`[ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1]`). Each
+- **Every ticket is brought forward by its owner.** A ticket has one owner at every moment: the ticket manager until it
+  is assigned, its claimant from then on. The ticket manager asserts the ones nobody was assigned (next section). Each
   claimant asserts the tickets it owns (`op=again`); a creator says nothing:
   1,000 lines to a call, every call launched at once on its one session, and no answer examined
   (`[ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1]`). The one check is a count, after everything is sent: a claimant compares
   how many tickets its own family in the new memory holds with how many it said, from the read it already holds,
-  and records it. A ticket nobody was assigned is not brought forward.
+  and records it.
 - **A ticket brought into a new memory is not granted again** (`[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]`). It is a
   different kind of ticket (`BroughtFromAnEarlierMemory`) with no way to take a new claim. There is no guard: the
   operation that makes the ticket makes it of its kind. A claim on it is answered `unknown` in its life and `expired`
   after.
+- **What a call that failed did is known when its RAM host left** (`[A_RAM_HOST_SAYS_WHAT_IT_RAN_V1]`,
+  `[WHAT_WAS_ANSWERED_IS_KEPT_V1]`). A RAM host that leaves runs the requests it has read, sends their answers, and then
+  one last frame on each session: how many requests it ran. A call it ran has its answer, and a claimant keeps the
+  tickets those answers gave it, although others of the same lot failed. A call it did not run fails with "the RAM
+  host left before it ran this request": it had no effect, so a registration made again after it is a new ticket.
 - **A registration made again in another memory is not a new ticket**
   (`[A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1]`). It is marked `"again"` and made as brought from
   an earlier memory.
@@ -150,6 +158,37 @@ Find the current RAM, say your own again, hold your reads again, and proceed. No
   call already on its way when the memory went is one that was sent before.
 - The first to assert a ticket owns it in the new memory: the memory has only a claimant's word
   (`ACCEPTANCE.md`, `access:asserted-by-another`).
+
+## The ticket manager leaves (0.45, 23 Dec 2026) `[THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1]`
+
+When a machine serves the Role's RAM no longer and goes on running (two networks merged, or the Role's admin moved
+the RAM), its ticket manager asserts the tickets nobody was assigned in the RAM that is served now, and ends.
+
+1. The election names another machine. The `fdf-app` on this one tells its RAM host with SIGUSR1, and keeps the RAM's
+   present address in a file the RAM host was given when it started (`RIBBIT_LEAVING`). It does not wait for it.
+2. The RAM host listens no more. It runs what its sessions have already sent, answers it, says how much it ran, and
+   ends each session. A session whose far end takes nothing is closed after two seconds (`[A_RAM_HOST_LEAVES_V1]`).
+   From here it can assign nothing.
+3. It takes every ticket out of its unassigned queue, leaves out those whose time is past, opens a session to the RAM
+   that is served now, as any participant does, and says them: `op=unassigned`, 1,000 to a call, every call at once.
+4. Each is made there as a ticket issued there (`StillUnassigned`): it is listed, it is in the queue, and a claimant is
+   given it once. It keeps its creator, its digest and its expiry.
+5. It ends when every call has been answered, or when its last ticket has expired. Until the RAM is served it tries
+   again every quarter second.
+
+| what meets it there | what happens |
+|---|---|
+| the ticket is not there | it is made and is to be had |
+| a claimant has asserted that ticket, before or after | the claimant has it; nobody else is given it |
+| its creator registered it again there, its outcome unknown | the manager's word is the outcome: nobody was assigned it, so it is to be had |
+| the call was not answered, and the same memory answers next | it is said again; what is there already is kept |
+| the call was not answered, and another memory answers next | it is said with `again`: it may have been assigned in the memory that is gone, so it is kept there as unknown and given to nobody |
+
+A RAM host that is killed, or whose machine is lost, asserts nothing: its unassigned tickets are lost with it and
+their creator learns it when they expire. At a split nothing is asserted, because the machine that served is still
+serving its own side. Measured on two cores: 100,000 tickets are asserted 1.04 s after the machine is told, 1,000,000
+after 13.5 s. In 500,000 tickets created and claimed while the RAM moved five times, each was assigned once and none
+was lost (`harness/test_the_unassigned_tickets_are_asserted.py`).
 
 ## Each sender paces itself (`[THE_SENDER_PACES_ITSELF_V1]`, `[SLOW_IS_NOT_GONE_V1]`)
 
@@ -400,7 +439,7 @@ split owned it."
 | It assigns them on demand | `next_tickets`: a consumer asks for the next one and is given it, first in first out. The ticket's own compare-and-swap sets its owner, once. Nobody picks, so nobody contends |
 | The object in the world has one owner | the ticket leaves `unassigned` and writes itself into its owner's family, `(ticketmanager, <owner>, <ticket>)`. The owner keeps its own copy outside the RAM. Nobody else writes there: the RAM manager refuses it |
 | Discoverable | by address, with no registry and no asking the owner: what an owner has is the family `(ticketmanager, <owner>)`; whether a ticket is unassigned is `(worldshepherd, unassigned, <ticket>)`; whether there are any to ask for is `(worldshepherd, available, tickets)`; who created a ticket is in its value (`by`). Held reads on those families are the notifications |
-| It stays with its owner through a split | a memory on one side of a split holds what the owners on that side say again from their own copies. A ticket whose owner is on the other side is not there. An unassigned ticket has no owner and is not brought forward |
+| It stays with its owner through a split | a memory on one side of a split holds what the owners on that side say again from their own copies. A ticket whose owner is on the other side is not there. An unassigned ticket is the factory's: it stays with the factory's machine, and when that machine serves the RAM no longer the factory asserts it in the RAM that is served then |
 
 The same holds for the job: the factory makes the `Job` from the first thing that names it, and its value is the
 first complete run an adapter said; each adapter owns the tuples it wrote and says them again.

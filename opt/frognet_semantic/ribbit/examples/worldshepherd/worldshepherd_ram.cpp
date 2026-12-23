@@ -66,10 +66,14 @@
 // job whose value is produced outside the memory, at a provider (Brandon Davis's hybrid quantum jobs). It is below,
 // after the ticket: its identity, its id and its tag, its three tuples and its one operation, op=job.
 //
+// [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] (23 Dec 2026) A ticket nobody was assigned is the ticket manager's.
+// When its machine serves the RAM no longer it says those tickets in the RAM that is served then (leaves(), op=unassigned).
+//
 //     worldshepherd-ram [--listen HOST:PORT] [--api PATH]      PATH: the endpoint fdf-app's clients use (fdfram.API)
 #include "ram_host.hpp"
 #include "ram_memory.hpp"
 #include "frogram.hpp"
+#include "ram_client.hpp"
 #include <openssl/sha.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -77,11 +81,15 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <deque>
+#include <fstream>
 #include <functional>
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.44 2026-12-12g [THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1] [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.45 2026-12-23a [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] [THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1] [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -95,6 +103,7 @@ static void said(const std::string& line) {
     const time_t t = time(nullptr); struct tm tmv; localtime_r(&t, &tmv); char when[32]; strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tmv);
     fprintf(stderr, "[WS-RAM] %s %s\n", when, line.c_str()); fflush(stderr);
 }
+static const std::string MEMORY = std::to_string(uint64_t(now_s() * 1e6)) + "." + std::to_string(long(getpid()));   // this memory, and no other
 static bool is_number(const Json& j) { return j.type == Json::Num; }
 static bool is_true(const Json& j) { return (j.type == Json::Bool && j.b) || (j.type == Json::Num && j.n != 0); }
 static std::string num(double x) { char b[40]; snprintf(b, sizeof b, "%.17g", x); return b; }
@@ -178,6 +187,8 @@ static std::atomic<uint64_t> g_issue_calls{0}, g_claim_calls{0}, g_authorized{0}
 static std::atomic<uint64_t> g_next_calls{0}, g_next_none{0}, g_next_again{0}, g_done{0};   // op=next: calls, and those answered that there is none
 static std::atomic<uint64_t> g_dropped{0};            // tickets not created: no claimant held a read on the tickets, and their policy is drop
 static std::atomic<uint64_t> g_issued{0}, g_again{0}, g_consumed{0}, g_unknown{0}, g_calls{0}; static std::atomic<int64_t> g_told{0};
+static std::atomic<uint64_t> g_asserted_unassigned{0};   // [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] tickets an earlier memory's manager said again here
+static std::atomic<bool> g_left{false}; static std::atomic<int64_t> g_in{0};   // this manager has left; the ticket operations running now
 static std::atomic<uint64_t> g_job_calls{0}, g_jobs{0}, g_job_values{0}, g_jobs_dropped{0};
 static void count() {                                             // at most once a second, by whichever call notices
     g_calls.fetch_add(1, std::memory_order_relaxed);
@@ -282,6 +293,30 @@ public:
         const Claim* winner = nullptr;
         if (!first || !won_by(*mine, first, winner)) delete seen; // a claim made here already won it: what was seen is not kept
         return mine;
+    }
+
+    // [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] The manager of an earlier memory says this ticket was never
+    // assigned there. True: it is to be had here because of this call. A ticket that is here already keeps what it is,
+    // with one exception: its creator's registration, made again here, says its outcome is unknown, and the manager's
+    // word is that outcome. It is then offered, unless somebody has said they hold it.
+    bool offered_again(const Issue* mine) {
+        const Issue* was = nullptr;
+        if (!issue_.compare_exchange_strong(was, mine, std::memory_order_acq_rel)) {
+            if (was->offered() || was->sha != mine->sha || won_.load(std::memory_order_acquire)
+                || !issue_.compare_exchange_strong(was, mine, std::memory_order_acq_rel)) { delete mine; return false; }
+            g_again.fetch_sub(1, std::memory_order_relaxed);      // it was counted as brought back with its outcome unknown
+            g_issued.fetch_sub(1, std::memory_order_relaxed);
+        }                                                         // (what was there is never freed: a reader may hold it)
+        mine->made();
+        for (const Claim* h = held_.load(std::memory_order_acquire); h; h = h->next) if (h->sha == mine->sha && h->at <= mine->exp) {
+            const Claim* w = nullptr; won_by(*mine, h, w); return false; }   // somebody said they hold it before it was made here
+        tell_issued(*mine);
+        return true;
+    }
+    // Taken from the queue by a manager that is leaving: still to be had, so its new home is wherever the manager says it.
+    const Issue* leaving() const {
+        const Issue* is = issue_.load(std::memory_order_acquire);
+        return is && is->offered() && !won_.load(std::memory_order_acquire) && now_s() <= is->exp ? is : nullptr;
     }
 
     // A claim made now: claimed | consumed | digest | expired | absent | unknown. `is`: its issue as the claim found it.
@@ -425,6 +460,13 @@ public:
     void made() const override { Issue::made(); g_again.fetch_add(1, std::memory_order_relaxed); }
 };
 
+// [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] said again here by the manager of the memory it was in: nobody was
+// ever assigned it, so it is to be had like one issued here
+class StillUnassigned : public IssuedHere {
+public:
+    using IssuedHere::IssuedHere;
+    void made() const override { Issue::made(); g_asserted_unassigned.fetch_add(1, std::memory_order_relaxed); }
+};
 
 Ticket* Given::by_claim(const std::string& who, uint64_t claim) {
     const uint64_t top = n.load(std::memory_order_acquire);
@@ -667,6 +709,7 @@ public:
     // [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] WorldShepherd's own numbers in its stats cell, beside the base's
     std::string stats() const override {
         return "\"tickets_issued\":" + std::to_string(g_issued.load()) + ",\"tickets_brought_from_an_earlier_memory\":" + std::to_string(g_again.load())
+             + ",\"tickets_unassigned_brought_from_an_earlier_memory\":" + std::to_string(g_asserted_unassigned.load())
              + ",\"tickets_dropped_no_claimant\":" + std::to_string(g_dropped.load()) + ",\"tickets_consumed\":" + std::to_string(g_consumed.load()) + ",\"claims_not_granted_outcome_unknown\":" + std::to_string(g_unknown.load())
              + ",\"registration_calls\":" + std::to_string(g_issue_calls.load()) + ",\"claim_calls\":" + std::to_string(g_claim_calls.load())
              + ",\"executions_authorized\":" + std::to_string(g_authorized.load()) + ",\"consumptions_restored\":" + std::to_string(g_consumed.load() - g_authorized.load())
@@ -689,14 +732,18 @@ public:
     // replaced went from 0.9's 0.7 s to 10-33 s on a 100 ms link.) op=again is every issue and every won claim of one
     // SARA in one call: a line {"who"}, then a line {"ticket","sha","exp","n"} for each issue and a line
     // {"ticket","sha","at","n"} for each won claim. Its claims are held claims.
-    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "done" || op == "status" || op == "next" || op == "job"; }
+    bool handles(const std::string& op) const override { return op == "issue" || op == "claim" || op == "again" || op == "done" || op == "status" || op == "next" || op == "job" || op == "unassigned"; }
     bool coalesces(const std::string& op) const override { (void)op; return false; }
     bool inline_operation(const std::string& op) const override { return handles(op); }
     static bool says(const Json& b, bool issuing) {
         return b.type == Json::Obj && !b["ticket"].s.empty() && b["sha"].type == Json::Str && !b["sha"].s.empty() && is_number(b["n"]) && is_number(issuing ? b["exp"] : b["at"]);
     }
     ribbit::Reply operation(const std::string& op, const std::string& body) override {
-        const bool issuing = op == "issue", done = op == "done", again = op == "again" || done;   // again, done: a line for the SARA, then a line a ticket
+        // nothing is assigned once this manager has begun to take its tickets out of the queue: an operation is counted
+        // in before it looks, so either the leaving waits for it or it does nothing. Its caller's session has ended.
+        struct In { In() { g_in.fetch_add(1, std::memory_order_seq_cst); } ~In() { g_in.fetch_sub(1, std::memory_order_seq_cst); g_in.notify_all(); } } in;
+        if (g_left.load(std::memory_order_seq_cst)) return ribbit::error_reply(503, "this ticket manager has left");
+        const bool issuing = op == "issue", done = op == "done", again = op == "again" || op == "unassigned" || done;   // again, unassigned, done: a line for the SARA, then a line a ticket
         // again: a line for the SARA, then a line for each issue and each won claim. Lines, not one document with
         // lists in it: the wire keeps a list out of line, in a file on this host's disk.
         // [A_WRITE_BACK_IS_APPLIED_LINE_BY_LINE_V1] (Seattle3B, 2 Dec 2026: 400,000 tickets written back took this
@@ -720,6 +767,30 @@ public:
             if (b.type != Json::Obj || b["ticket"].s.empty()) return ribbit::error_reply(400, "status says \"ticket\"");
             Ticket* st = Ticket::find(b["ticket"].s); const Issue* si = st ? st->issue() : nullptr;
             return ribbit::Reply{200, std::string("{\"ok\":true,\"state\":") + (si ? st->state(*si) : std::string("null")) + "}"};
+        }
+        if (op == "unassigned") {
+            // [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] a line {"who"[,"again":1]}, then a line {"ticket","sha","exp","by","bn"} for
+            // each. The answer names this memory, so a manager that was not answered can tell whether the next one to
+            // answer is the same. "again": the manager said them to a memory that did not answer and is gone. They may
+            // have been assigned there, so here their outcome is unknown and nobody is given them.
+            const uint64_t ses = ribbit::current_session();
+            if (b.type != Json::Obj || b["who"].s.empty()) return ribbit::error_reply(400, "unassigned says \"who\"");
+            const std::string mine = owns(ses, b["who"].s);
+            if (!mine.empty()) { said("refused unassigned from session " + std::to_string(ses) + " at " + peer_of(ses) + ": " + mine); return ribbit::error_reply(403, mine); }
+            const bool doubt = is_true(b["again"]); uint64_t lines = 0, taken = 0;
+            auto is_line = [](const Json& x) { return x.type == Json::Obj && !x["ticket"].s.empty() && !x["sha"].s.empty() && is_number(x["exp"]) && !x["by"].s.empty() && is_number(x["bn"]); };
+            try { bool all = true; each([&](const Json& x) { if (!is_line(x)) all = false; });
+                  if (!all) return ribbit::error_reply(400, "unassigned: a line is \"ticket\", \"sha\", \"exp\", \"by\" and \"bn\""); }
+            catch (const std::exception&) { return ribbit::error_reply(400, "unassigned: a line is not JSON"); }
+            ramm::WrittenAsItWas whoever_reads;                // they were created already: said again whatever the tickets' policy is
+            each([&](const Json& x) {
+                ++lines;
+                Ticket& k = Ticket::named(x["ticket"].s);
+                if (doubt) k.issued_as(new BroughtFromAnEarlierMemory(x["sha"].s, x["by"].s, x["exp"].n, uint64_t(x["bn"].n)));
+                else if (k.offered_again(new StillUnassigned(x["sha"].s, x["by"].s, x["exp"].n, uint64_t(x["bn"].n)))) ++taken; });
+            if (lines) said(b["who"].s + " said " + std::to_string(lines) + " ticket(s) nobody was assigned in the memory it left; " + std::to_string(taken) + " are to be had here"
+                            + (doubt ? " (they were said before to a memory that did not answer: nobody is given them)" : ""));
+            return ribbit::Reply{200, "{\"ok\":true,\"memory\":" + Json::quote(MEMORY) + ",\"taken\":" + std::to_string(taken) + "}"};
         }
         if (op == "job") {
             // [A_JOB_IS_ITS_VALUE_V1] op=job <the identity> -> {"job","tag","value": its value, or null}. The body is
@@ -833,6 +904,56 @@ public:
             else if (o == "digest") g_said_digest.fetch_add(1, std::memory_order_relaxed); else if (o == "absent") g_said_absent.fetch_add(1, std::memory_order_relaxed); }
         return ribbit::Reply{200, std::string("{\"ok\":true,") + (outcome ? std::string("\"outcome\":\"") + outcome + "\"," : std::string())
                                   + "\"state\":" + (is ? t->state(*is) : std::string("null")) + "}"};
+    }
+
+    // [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] (John Fawcett, 23 Dec 2026: "having the ticket manager host
+    // reassert the unassigned tickets after a split".) A ticket has one owner at every moment: the ticket manager until it is
+    // assigned, its claimant from then on. This manager serves no longer, and nothing runs in it but this. It takes
+    // every ticket out of its queue, attaches to the memory served now as a participant does, and says them there: 1,000
+    // to a call, every call launched at once. It is done when every call is answered or the last ticket has expired.
+    //   not answered, and the same memory answers next     said again as they were: the memory keeps what it has
+    //   not answered, and another memory answers next      said with "again": they may have been assigned where they went
+    void leaves(const std::string& where) override {
+        g_left.store(true, std::memory_order_seq_cst);
+        for (int64_t n; (n = g_in.load(std::memory_order_seq_cst)) != 0;) g_in.wait(n, std::memory_order_seq_cst);
+        struct Lot { std::string lines, sent_to; double exp = 0; uint64_t n = 0; std::atomic<int> how{0}; };   // how: 0 to say, 1 on its way, 2 answered, 3 not answered
+        std::deque<Lot> lots; uint64_t total = 0; double last = 0;
+        while (Ticket* t = g_unassigned.take()) {
+            const Issue* is = t->leaving(); if (!is) continue;
+            if (lots.empty() || lots.back().n == 1000) lots.emplace_back();
+            Lot& l = lots.back(); ++l.n; ++total; l.exp = std::max(l.exp, is->exp); last = std::max(last, is->exp);
+            l.lines += "\n{\"ticket\":" + Json::quote(t->id) + ",\"sha\":" + Json::quote(is->sha) + ",\"exp\":" + num(is->exp) + ",\"by\":" + Json::quote(is->who) + ",\"bn\":" + std::to_string(is->n) + "}";
+        }
+        said("this ticket manager leaves with " + std::to_string(total) + " ticket(s) nobody was assigned");
+        const std::string who = "ticket-manager." + MEMORY;
+        struct Client : ribbit::RamClient { std::string vendor_id() const override { return "worldshepherd"; } std::string api_path() const override { return API; } };
+        std::string why, whys;
+        for (uint64_t left = total; left && now_s() <= last;) {
+            std::string at; { std::ifstream f(where); std::getline(f, at); }
+            const size_t c = at.rfind(':');
+            try {
+                if (c == std::string::npos) throw frogram::Unreachable("no RAM is served now");
+                Client m; m.connect(at.substr(0, c), atoi(at.c_str() + c + 1));
+                const std::string memory = m.call("unassigned", "{\"who\":" + Json::quote(who) + "}")["memory"].s;
+                std::atomic<int64_t> out{0};
+                for (Lot& l : lots) {
+                    if (l.how.load() == 2) continue;
+                    if (l.exp < now_s()) { l.how.store(2); continue; }
+                    const bool doubt = !l.sent_to.empty() && l.sent_to != memory;
+                    if (!doubt) l.sent_to = memory;               // in doubt once, in doubt in every memory after
+                    l.how.store(1); out.fetch_add(1);
+                    m.session().call_async("POST", API + "?op=unassigned", "{\"who\":" + Json::quote(who) + (doubt ? ",\"again\":1}" : "}") + l.lines,
+                        [&l, &out](int status, std::string, std::string err) { l.how.store(err.empty() && status == 200 ? 2 : 3); out.fetch_sub(1); out.notify_all(); });
+                }
+                for (int64_t n; (n = out.load()) != 0;) out.wait(n);
+                why.clear();
+            } catch (const std::exception& e) { why = e.what(); }
+            left = 0; for (Lot& l : lots) if (l.how.load() != 2) left += l.n;
+            if (!left) { said("this ticket manager said its unassigned tickets in the memory at " + at + ", and is done"); return; }
+            if (why != whys) { whys = why; said(std::to_string(left) + " unassigned ticket(s) are not in another memory yet (" + (at.empty() ? "nobody serves the RAM" : at) + (why.empty() ? "" : ": " + why) + ")"); }
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));   // John, 3 Dec 2026: "If you get a failure, pause a quarter second and try again"
+        }
+        said("this ticket manager is done");
     }
 
     // the only cell a SARA writes itself: it is here

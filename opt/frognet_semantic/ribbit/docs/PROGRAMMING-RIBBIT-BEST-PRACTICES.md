@@ -249,7 +249,9 @@ tuple memory families make it discoverable, and it stays with whatever side of t
   objects went.
 - The producer creates and is done: it holds no read on what became of its objects and says nothing on failover.
 - An owner deletes its object when it is done with it. What is deleted is asserted nowhere after.
-- After a split or merge each owner asserts what it owns. Unassigned objects are not brought forward.
+- After a split or merge each owner asserts what it owns, and every object has an owner. The factory owns what it has
+  not assigned: when its machine serves the RAM no longer, the factory asserts those in the RAM that is served then
+  (`RamHost::leaves`, `[A_RAM_HOST_LEAVES_V1]`), and ends.
 
 Worked example, measured to 4,000,000 tickets on seven nodes: `ribbit/examples/worldshepherd` (DESIGN.md, "The
 pattern: a factory").

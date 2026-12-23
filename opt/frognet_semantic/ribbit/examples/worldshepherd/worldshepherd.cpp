@@ -104,15 +104,16 @@ KR_API char* kr_call(void* h, const char* method, const char* path, const char* 
 // waited on, so a machine 100 ms from the RAM host made as many claims a second as it had threads.) Every body is sent
 // at once on the session (Session::call_async: any number in flight, [NOBODY_WAITS_V1]) and this returns when each
 // has been answered. bodies: one request body a line. Returns one line for each, in the same order:
-// "<milliseconds it took>\t<the reply's JSON>". A call that could not be made or whose session went fails the whole:
-// NULL and *err, and the caller makes them again (each carries its own number).
+// "<milliseconds it took>\t<the reply's JSON>", or for one that was refused or whose session went, "-\t<why, as JSON>".
+// [WHAT_WAS_ANSWERED_IS_KEPT_V1] (23 Dec 2026: the RAM moved under calls in flight, and the tickets those already
+// answered had been given were dropped with the ones that were not.) NULL and *err only when none could be made.
 KR_API char* kr_call_many(void* h, const char* method, const char* path, const char* bodies, char** err) {
     KR* k = static_cast<KR*>(h);
     try {
         std::vector<std::string> in; { std::string all(bodies ? bodies : ""); size_t a = 0;
             while (a <= all.size()) { size_t b = all.find('\n', a); if (b == std::string::npos) b = all.size();
                 if (b > a) in.push_back(all.substr(a, b - a)); a = b + 1; } }
-        struct Wait { std::mutex m; std::condition_variable cv; size_t left; std::string bad; std::vector<std::string> out; };
+        struct Wait { std::mutex m; std::condition_variable cv; size_t left; std::vector<std::string> out; };
         auto w = std::make_shared<Wait>(); w->left = in.size(); w->out.resize(in.size());
         for (size_t i = 0; i < in.size(); ++i) {
             const auto t0 = std::chrono::steady_clock::now();
@@ -120,14 +121,13 @@ KR_API char* kr_call_many(void* h, const char* method, const char* path, const c
                 const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
                 for (char& c : body) if (c == '\n') c = ' ';
                 std::lock_guard<std::mutex> g(w->m);
-                if (!e.empty()) { if (w->bad.empty()) w->bad = e; }
-                else if (status != 200) { if (w->bad.empty()) w->bad = "HTTP " + std::to_string(status) + ": " + body.substr(0, 300); }
+                if (!e.empty()) w->out[i] = "-\t" + Json::quote(e);
+                else if (status != 200) w->out[i] = "-\t" + Json::quote("HTTP " + std::to_string(status) + ": " + body.substr(0, 300));
                 else { char t[32]; snprintf(t, sizeof t, "%.3f\t", ms); w->out[i] = t + body; }
                 if (--w->left == 0) w->cv.notify_all();
             });
         }
         std::unique_lock<std::mutex> l(w->m); w->cv.wait(l, [&] { return w->left == 0; });
-        if (!w->bad.empty()) { fail(err, w->bad); return nullptr; }
         std::string all; for (auto& o : w->out) { all += o; all += '\n'; }
         return dupe(all);
     } catch (const std::exception& e) { fail(err, e.what()); return nullptr; }

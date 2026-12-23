@@ -97,6 +97,7 @@ struct RowVal { bool live = false; std::string bag; double updated = 0;
                 ribbit::BagArrP prev; Changed changed;   // [FORWARD_CHANGES_V1]
                 uint64_t writer = 0;               // [GONE_WITH_ITS_WRITER_V1] the session that wrote it (0: this process)
                 int32_t linger = 0;                // [LINGER_BY_FAMILY_V1]
+                const RowVal* replaced = nullptr;  // [A_READER_IS_GIVEN_NO_VALUE_LET_GO_V1] the value it took the place of: compared, never followed
                 std::atomic<uint64_t> vid{0}, sid{0};          // its id in its variable's log and in its service's
                 std::atomic<Chunk*> vchunk{nullptr}, schunk{nullptr};
                 RowVal(bool l, std::string b, double u, ribbit::BagArrP a, ribbit::BagArrP p, Changed c, uint64_t w, int32_t lg)
@@ -556,10 +557,15 @@ private:
             const Entry* e = c->slot[pos & (CH - 1)].load(std::memory_order_acquire);
             if (!e) return;
             const uint64_t id = ++pos;
-            const RowVal* cur = e->row->val.load(std::memory_order_acquire);
-            if (cur && (svc ? cur->sid : cur->vid).load(std::memory_order_acquire) > id) continue;   // a newer write of it is further on
+            // [A_READER_IS_GIVEN_NO_VALUE_LET_GO_V1] (audit of 11 Dec 2026, F1; and 23 Dec 2026: a RAM host ended twice in ordinary
+            // races, once by SIGSEGV here and once by bad_alloc.) A slot keeps its pointer after its value is let go, so a slot
+            // is given only for a value that cannot have been: the row's current one, or, while that one has no place in
+            // this log yet, the one it took the place of. Any older one was let go when that one landed; a newer write
+            // of the row is further on. Asking only whether the current one's place was further on gave a reader that
+            // came from behind, while a write was landing, a value let go two writes before.
+            const RowVal* cur = e->row->val.load(std::memory_order_acquire); const RowVal* x = e->val;
+            if (x != cur && ((svc ? cur->sid : cur->vid).load(std::memory_order_acquire) || x != cur->replaced)) continue;
             if (!inst.empty() && e->row->instance != inst) continue;
-            const RowVal* x = e->val;
             if (cutoff && x->updated < *cutoff) continue;
             out.push_back(cell(e->row, x, id));
         }
@@ -577,6 +583,7 @@ private:
         const RowVal* old = r->val.load(std::memory_order_acquire);
         for (;;) {
             if (!ok(old)) { delete nv; return 0; }
+            nv->replaced = old;
             if (r->val.compare_exchange_weak(old, nv, std::memory_order_acq_rel, std::memory_order_acquire)) break;
         }
         Chunk* vc = nullptr; Chunk* sc = nullptr;

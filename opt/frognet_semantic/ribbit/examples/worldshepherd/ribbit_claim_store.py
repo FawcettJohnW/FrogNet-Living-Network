@@ -84,7 +84,7 @@ import ribbit
 from worldshepherd_sara.connector_ticket_lifecycle import TicketClaim
 from worldshepherd_sara.connector_ticket_shared import SharedClaimRecord
 
-BUILD = "worldshepherd-ribbit 0.44 2026-12-12g [THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1] [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
+BUILD = "worldshepherd-ribbit 0.45 2026-12-23a [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] [A_RAM_HOST_SAYS_WHAT_IT_RAN_V1] [WHAT_WAS_ANSWERED_IS_KEPT_V1] [THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1] [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [A_CHANGE_OF_THE_CHANNEL_IS_RECORDED_V1] [ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1] [WHO_IT_SAW_GRANTED_IS_SAID_A_LOT_AT_A_TIME_V1] [A_COPY_IS_LET_GO_BY_ONE_THREAD_AT_A_TIME_V1] [THE_CREATOR_READS_FROM_ITS_FIRST_TICKET_V1] [WHAT_HAPPENED_CAN_BE_RUN_AGAIN_FROM_THE_LOGS_V1] [THE_GO_NAMES_WHO_IS_IN_THE_RUN_V1] [WHAT_IT_HOLDS_IS_SAID_AGAIN_A_LOT_AT_A_TIME_V1] [A_CALL_IS_NOT_FIRST_MADE_IN_A_MEMORY_KNOWN_GONE_V1] [A_CANDIDATE_IS_A_MACHINE_THAT_IS_UP_V1] [A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] [WHAT_IT_HOLDS_IS_KNOWN_AFTER_ITS_SESSION_ENDED_V1] [THE_SENDER_PACES_ITSELF_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [NOBODY_READS_EVERY_TICKET_V1] [THE_ISSUER_REGISTERS_IN_LOTS_V1] [A_HOLD_NOT_TAKEN_IS_SAID_AND_HELD_AT_THE_NEXT_EVENT_V1] [A_CALL_IS_FINISHED_ONCE_V1] [MANY_CALLS_ARE_IN_FLIGHT_AT_ONCE_V1] [THE_SAME_MEMORY_ON_A_NEW_SESSION_IS_READ_ON_FROM_WHERE_IT_WAS_V1] [A_SESSION_ENDED_IS_NOT_A_MEMORY_REPLACED_V1] [A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1] [A_ROLE_SAYS_WHAT_IT_IS_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SESSION_I_OPENED_AND_DROP_IS_CLOSED_V1] [AN_ANSWER_THAT_REFUSES_IS_WAITED_ON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1] [A_SARA_REASSERTS_ITS_OWN_V1] [THE_RAM_IS_A_SERVICE_V1] [A_MEMORY_GONE_WHILE_I_WRITE_MY_OWN_V1] [A_CALL_HAS_ONE_CELL_V1] [A_HELD_CLAIM_AGES_V1]"
 APP, RAM = "worldshepherd", "general"
 
 # [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] (John, 4 Dec 2026: "ALL client-server communications are from a client
@@ -159,6 +159,7 @@ class RibbitClaimStore:
         # "Keep track of your own memory outside the RAM. On failover, reassert your memory, then look for the others.
         # Assume a network event has happened. What was it?") Any other cell of this participant's own (keep): here,
         # outside the RAM, and written again in whatever memory this participant is on next, after its tickets.
+        self._late = collections.deque()                      # [WHAT_WAS_ANSWERED_IS_KEPT_V1] given by a memory as it went, not said in the next one yet
         self._cells = {}                                      # (service, variable, instance) -> (bag, goes with the session)
         self.memories = 0                                     # how many sessions this participant has had on a memory
         self.replaced = 0                                     # of those, how many were on a memory that replaced the one before
@@ -252,7 +253,7 @@ class RibbitClaimStore:
             # claimants, only on failover.") What this SARA says again is the tickets it holds, from its own copies, in
             # one call ([A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1]: a line for this SARA, then a line a ticket) -- and
             # only into a memory that replaced the one it held them in. The same memory found again after only the
-            # session ended still has them. A ticket it issued and nobody holds is said by nobody: it is not there.
+            # session ended still has them. A ticket it issued and nobody holds is the ticket manager's to say (0.45).
             same = self.memories > 0 and self._where == where and self._host_started is not None and self._started(memory) == self._host_started
             held = [b for (op, _), b in mine if op == "claim"]
             if held and not same:
@@ -335,6 +336,7 @@ class RibbitClaimStore:
         memory.number = self.replaced + 1
         event = self._what_happened(self._where, where, self._host_started, started); self._where, self._host_started = where, started
         was, self.memory = self.memory, memory                # one store, replaced whole, by this thread only
+        self._says_what_came_late(memory)                     # [WHAT_WAS_ANSWERED_IS_KEPT_V1]
         try:
             memory.write(SERVICE, "sara", self.who, dict({"build": BUILD, "own": self._how_many("claim")}, **self._says), own=True)
             self._last = max([c["id"] for c in memory.read(SERVICE, "sara")] or [0])   # where this SARA's one held read begins
@@ -503,7 +505,11 @@ class RibbitClaimStore:
                 if "ESTALE" in str(e) or memory is not self.memory or self._session_ended(memory):
                     if getattr(memory, "nothing_there", None):
                         raise NoRamManager("%s: no RAM manager at %s: %s" % (self.who, self.fixed, memory.nothing_there))
-                    raise RamNotAvailable("%s: the RAM is not available: the memory at %s went under this call (%s)" % (self.who, memory.where.split("/")[0], str(e).split(": ", 1)[-1][:200]))
+                    gone = RamNotAvailable("%s: the RAM is not available: the memory at %s went under this call (%s)" % (self.who, memory.where.split("/")[0], str(e).split(": ", 1)[-1][:200]))
+                    # [WHAT_WAS_ANSWERED_IS_KEPT_V1] of many calls made at once, those that were answered before it went, and
+                    # those its RAM host left without running ([A_RAM_HOST_SAYS_WHAT_IT_RAN_V1]); and which memory it was
+                    gone.answered, gone.not_run, gone.memory = getattr(e, "answered", {}), getattr(e, "not_run", {0} if ribbit.NOT_RUN in str(e) else set()), memory
+                    raise gone
                 if "no reply within the timeout" not in str(e):
                     raise                                     # the memory is there and refused this call: the caller's to know
                 pause = min(0.25 * (2 ** slow), 8.0)
@@ -602,6 +608,7 @@ class RibbitClaimStore:
 
     @staticmethod
     def _as_sent(own, memory):
+        own["sent"] = own.get("sent", 0) + 1
         first = own.setdefault("in", memory.number)
         b = {k: own[k] for k in ("who", "ticket", "sha", "exp", "n")}
         if memory.number != first:                            # [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1]
@@ -617,9 +624,20 @@ class RibbitClaimStore:
             self._mine.pop(("issue", own["ticket"]), None)    # another's, or not created: not this SARA's
             raise ValueError("duplicate ticket_id")
 
+    @staticmethod
+    def _was_not_sent(own):
+        """[A_RAM_HOST_SAYS_WHAT_IT_RAN_V1] the memory this ticket was first sent to left without running the call that made it,
+        the only one there was: the ticket was never created, so made again it is a new ticket in any memory"""
+        if own.get("sent") == 1:
+            own.pop("in", None); own.pop("sent", None)
+
     def register(self, *, ticket_id, ticket_sha256, expires_at):
         own = self._to_create(ticket_id, ticket_sha256, expires_at)
-        self._created(own, self._in_the_memory(lambda memory: self._ticket(memory, "issue", self._as_sent(own, memory))))
+        try:
+            self._created(own, self._in_the_memory(lambda memory: self._ticket(memory, "issue", self._as_sent(own, memory))))
+        except RamNotAvailable as e:
+            if getattr(e, "not_run", None): self._was_not_sent(own)
+            raise
         own["told"] = True
 
     def register_many(self, tickets, at_once=1000, said=None):
@@ -636,7 +654,12 @@ class RibbitClaimStore:
             lot = [self._to_create(t, sha, exp) for t, sha, exp in some]
             def call(memory):
                 return memory.call_many("POST", memory.api + "?op=issue", [json.dumps(self._as_sent(own, memory)) for own in lot])
-            for own, (ms, r) in zip(lot, self._in_the_memory(call)):
+            try:
+                answers = self._in_the_memory(call)
+            except RamNotAvailable as e:
+                for k in getattr(e, "not_run", ()): self._was_not_sent(lot[k])
+                raise
+            for own, (ms, r) in zip(lot, answers):
                 self._created(own, r)
             mine += lot
             done += len(lot)
@@ -727,7 +750,16 @@ class RibbitClaimStore:
             made[0] += 1
             return m.call_many("POST", m.api + "?op=next", [json.dumps({"who": self.who, "n": n} if made[0] == 1 else {"who": self.who, "n": n, "again": 1}) for n in ns])
         given, took = [], []
-        for ms, r in self._in_the_memory(call):
+        try:
+            answers = self._in_the_memory(call)
+        except RamNotAvailable as e:
+            # [WHAT_WAS_ANSWERED_IS_KEPT_V1] the tickets the answers gave are this SARA's: it returns with them. When
+            # none did, the call fails as any call does.
+            answers = list(getattr(e, "answered", {}).values())
+            if not any(r.get("ticket") for _, r in answers):
+                raise
+            self._keeps_from(e.memory, [dict(t, n=t["claim"], at=float(t["at"])) for t in (r.get("ticket") for _, r in answers) if t])
+        for ms, r in answers:
             if not r.get("ok"):
                 raise RuntimeError("%s refused next: %s" % (self.memory.where, r.get("error", r)))
             took.append(ms)
@@ -773,6 +805,25 @@ class RibbitClaimStore:
                 raise out[k]                                  # the session ended: this attach is done again in the memory that answers next
         self._again.append({"what": op, "lines": len(held), "calls": len(lots), "s": round(time.time() - began, 3), "not_answered_in_their_time": len(late),
                             "its_here": sum(int(r.get("held", 0)) for r in out.values() if isinstance(r, dict))})   # op=again answers how many are its own here
+
+    def _keeps_from(self, memory, copies):
+        """[WHAT_WAS_ANSWERED_IS_KEPT_V1] tickets an answer gave this SARA from a memory that is gone now. Its attach to the
+        next one may have said what it holds already, so these are said there by whichever is later: the attach
+        once its calls are made there, or this thread when they are already."""
+        for c in copies:
+            self._keeps(c)
+            self._late.append({k: c[k] for k in ("ticket", "sha", "exp", "by", "bn", "n", "at")})
+        if self.memory is not memory:
+            self._says_what_came_late(self.memory)
+
+    def _says_what_came_late(self, memory):
+        late = []
+        while True:
+            try: late.append(self._late.popleft())            # each is taken by one thread, once
+            except IndexError: break
+        if late:
+            try: self._said_in_lots(memory, "again", late, "ticket(s) it was given as the memory before went")
+            except ribbit.RibbitError: pass                   # this memory went too: they are among its own, which its next attach says
 
     def _keeps(self, copy):
         """[A_COPY_IS_KEPT_NO_LONGER_THAN_ITS_TICKET_COULD_MATTER_V1] (BABox, 3 Dec 2026: it had been given 1,200,000 tickets over
@@ -953,7 +1004,14 @@ class RibbitClaimStore:
                 bodies = [{"who": self.who, "ticket": t, "sha": sha, "n": n, "at": now + older} for t, sha, now, n in lot]
                 return bodies, memory.call_many("POST", memory.api + "?op=claim", [json.dumps(b) for b in bodies])
             if lot:
-                bodies, answers = self._in_the_memory(call)
+                try:
+                    bodies, answers = self._in_the_memory(call)
+                except RamNotAvailable as e:                  # [WHAT_WAS_ANSWERED_IS_KEPT_V1] what it won is its own: the claim made again finds it so
+                    won = [(lot[k], r) for k, (ms, r) in getattr(e, "answered", {}).items() if r.get("ok") and r.get("outcome") == "claimed"]
+                    if won:
+                        self._keeps_from(e.memory, [{"ticket": t, "sha": r["state"]["sha"], "exp": r["state"]["exp"], "by": r["state"]["by"], "bn": r["state"]["bn"], "n": n, "at": float(r["state"]["at"])}
+                                                    for (t, sha, at, n), r in won])
+                    raise
                 for (t, sha, now, n), body, (ms, r) in zip(lot, bodies, answers):
                     answered[t] = (self._claim_answered(body, r, made[-1].after_another, now)[0], ms)
             for t, sha, now in some:
