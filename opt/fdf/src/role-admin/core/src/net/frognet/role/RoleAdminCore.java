@@ -2,12 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 package net.frognet.role;
 
+import net.frognet.ram.AdminSignature;
 import net.frognet.ram.Follower;
 import net.frognet.ram.Json;
-import javax.crypto.Mac;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -15,7 +12,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -56,7 +52,7 @@ import java.util.Map;
  */
 public class RoleAdminCore {
     public interface Ui { void deliver(String json); }
-    public static final String BUILD = "role-admin-2026-12-09-r10";   // [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
+    public static final String BUILD = "role-admin-2026-12-23-r11";   // [THE_ADMIN_APP_SETS_THE_CHANNEL_V1]
     /** the RAM hosts' API on a node (fdfram.API) */
     public static final String API = "/FawcettInnovations.RINA.ram_interface.php";
     /** what `fdf-app` ranks by when a Role has no selection (fdf_select.DEFAULT) */
@@ -65,7 +61,7 @@ public class RoleAdminCore {
 
     private final Ui ui;
     protected volatile String door = "", role = "", user = "";
-    private volatile byte[] key;
+    private volatile AdminSignature key;            // [ONLY_THE_ADMINISTRATOR_SIGNS_V1] the administrator's pair, while signed in
     private volatile long last = -1, sent = 0;
     private volatile Thread watcher;
     protected volatile Map<String, Object> current = Json.o();
@@ -100,6 +96,7 @@ public class RoleAdminCore {
             if (op.equals("connect")) connect(m);
             else if (op.equals("refresh")) read(false);
             else if (op.equals("set")) set(m);
+            else if (op.equals("password")) password(m);
             else if (op.equals("follow")) { String v = Json.str(m.get("variable")); if (!v.isEmpty() && also.add(v)) followStats(servedNow); }
             else if (op.equals("changeRamHost")) changeRamHost(Json.str(m.get("ram")), Json.str(m.get("guid")));
             else if (op.equals("channel")) channel(m);
@@ -144,33 +141,24 @@ public class RoleAdminCore {
         return o;
     }
 
-    // ------------------------------------------------------------------ the admin key
-    static byte[] pbkdf2(String pw, byte[] salt, int n) throws Exception {
-        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(new PBEKeySpec(pw.toCharArray(), salt, n, 256)).getEncoded();
-    }
-    static String hmac(byte[] key, String text) throws Exception {
-        Mac h = Mac.getInstance("HmacSHA256"); h.init(new SecretKeySpec(key, "HmacSHA256"));
-        return hex(h.doFinal(text.getBytes(StandardCharsets.UTF_8)));
-    }
-    static String hex(byte[] b) { StringBuilder s = new StringBuilder(); for (byte x : b) s.append(String.format("%02x", x & 255)); return s.toString(); }
-    static byte[] unhex(String h) { byte[] b = new byte[h.length() / 2]; for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16); return b; }
-
     // ------------------------------------------------------------------ connect and read
+    private volatile Map<String, Object> admin = new HashMap<String, Object>();     // the definition signed in with
+    private void signOut() { AdminSignature k = key; key = null; if (k != null) k.close(); }
+
     private void connect(Map<String, Object> m) throws Exception {
         stopWatch(); stopStats();
         door = Json.str(m.get("door")).trim(); role = Json.str(m.get("role")).trim(); user = Json.str(m.get("user")).trim();
-        key = null;
+        signOut();
         if (door.isEmpty() || role.isEmpty()) throw new Exception("the node and the Role are needed");
         say("reading " + role + "'s configuration through the node at " + door + " (" + BUILD + ")");
         Map<String, Object> st = read(false);
         Map<String, Object> adm = Json.obj(current.get("admin"));
-        if (Json.str(adm.get("check")).isEmpty())
+        if (Json.str(adm.get("public")).isEmpty())
             throw new Exception(role + " has no admin on this network: on a node, fdf-app install " + role + " --admin USER:PASSWORD");
-        if (!Json.str(adm.get("user")).equals(user)) throw new Exception("that user and password are not " + role + "'s admin");
-        byte[] k = pbkdf2(Json.str(m.get("password")), unhex(Json.str(adm.get("salt"))), (int) Json.num(adm.get("n")));
-        if (!MessageDigest.isEqual(hmac(k, "fdf-admin-check").getBytes(StandardCharsets.UTF_8), Json.str(adm.get("check")).getBytes(StandardCharsets.UTF_8)))
-            throw new Exception("that user and password are not " + role + "'s admin");
-        key = k;
+        AdminSignature k = AdminSignature.signIn(adm, user, Json.str(m.get("password")));
+        if (k == null) throw new Exception("that user and password are not " + role + "'s admin");
+        try { current = k.configuration(role, adm, Json.obj(st.get("signed")), current); } catch (Exception e) { k.close(); throw e; }
+        key = k; admin = adm;
         // [A_ROLES_SECRET_IS_A_PHRASE_V1] (6 Dec 2026) This app holds no secret of the Role and seals nothing: its sessions
         // to the Role's RAM are plain sockets, carried by the node it is attached to. (From 4 to 6 Dec it made the
         // Role's secret from the admin key and sealed its own sockets with it.)
@@ -193,7 +181,11 @@ public class RoleAdminCore {
             if (best == null || Json.num(c.get("seq")) > Json.num(best.get("seq"))) best = c;
         }
         if (best == null) throw new Exception("the door at " + door + " found no configuration of " + role);
-        if (Json.num(best.get("seq")) >= Json.num(current.get("seq"))) current = best;   // never back to one from before what this app last sent
+        if (Json.num(best.get("seq")) >= Json.num(current.get("seq"))) {
+            AdminSignature k = key;
+            try { current = k == null ? best : k.configuration(role, admin, Json.obj(st.get("signed")), best); }
+            catch (Exception e) { out("ev", "error", "text", e.getMessage()); }
+        }   // never back to one from before what this app last sent
         if (!held && key != null) deliverState(st);
         return st;
     }
@@ -220,7 +212,7 @@ public class RoleAdminCore {
             users.put(e.getKey(), Json.o("role", Json.obj(e.getValue()).get("role"), "lead", Json.bool(Json.obj(e.getValue()).get("lead"))));
         o.put("users", users);
         Map<String, Object> a = Json.obj(c.get("admin"));
-        o.put("admin", Json.o("user", Json.str(a.get("user"))));
+        o.put("admin", Json.bool(a.get("shared")) ? Json.o("user", Json.str(a.get("user")), "shared", true) : Json.o("user", Json.str(a.get("user"))));
         return o;
     }
 
@@ -306,7 +298,7 @@ public class RoleAdminCore {
         String t = Json.write(cfg);
         long seq = Math.max(System.currentTimeMillis(), (long) Json.num(current.get("seq")) + 1);
         door("op=admin&app=" + URLEncoder.encode(role, "UTF-8"),
-             Json.write(Json.o("config", t, "seq", seq, "user", user, "mac", hmac(key, t + "\n" + seq))), 10000);
+             Json.write(Json.o("config", t, "seq", seq, "user", user, "sig", key.sign("config", role, seq, t), "admin", admin)), 10000);
         // [A_CHANGE_IS_BUILT_ON_THE_LAST_ONE_SENT_V1] (the test of this app, 4 Dec 2026, one run in two: a setting made a moment
         // before a channel change was gone after it. Each change is the whole configuration, built from the one this
         // app last READ; the second was built before the first had been read back.) What was just sent is what
@@ -316,7 +308,26 @@ public class RoleAdminCore {
         next.put("seq", seq);
         current = next;
         sent = seq;
-        say("sent to the machines (configuration " + seq + "): each checks it with its own copy of the admin key and says so");
+        say("sent to the machines (configuration " + seq + "): each checks the administrator's signature and says so");
+    }
+
+    /** [ONLY_THE_ADMINISTRATOR_SIGNS_V1] op password {password}: the administrator's password changed, here and once. The new
+     *  public key goes to the machines signed with the present one, and from then on they take only what the new one signs. */
+    private void password(Map<String, Object> m) throws Exception {
+        AdminSignature was = key;
+        if (was == null) throw new Exception("not connected as the admin");
+        Map<String, Object> adm = admin;
+        AdminSignature next = AdminSignature.of(adm, Json.str(m.get("password")));
+        long seq = Math.max(System.currentTimeMillis(), (long) Json.num(current.get("seq")) + 1);
+        Map<String, Object> now = was.handOver(adm, next, role, seq);
+        String t = Json.write(text());
+        door("op=admin&app=" + URLEncoder.encode(role, "UTF-8"),
+             Json.write(Json.o("config", t, "seq", seq, "user", user, "sig", next.sign("config", role, seq, t), "admin", now)), 10000);
+        key = next; admin = now; was.close();
+        Map<String, Object> c = new LinkedHashMap<String, Object>(current); c.put("admin", now); c.put("seq", seq);
+        current = c; sent = seq;
+        say("the administrator's password is changed (configuration " + seq + "): each machine keeps the new public key and says so");
+        read(false);
     }
 
     private void set(Map<String, Object> m) throws Exception {

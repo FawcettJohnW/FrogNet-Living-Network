@@ -53,6 +53,7 @@ os.environ["FROGNET_CHANNEL_SECRETS"] = _tf.mkdtemp(prefix="fdf-app-secrets-")
 os.environ.setdefault("FROGNET_PYTHON", sys.executable)
 os.environ.setdefault("FROGNET_CORE", os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "..", "frognet_semantic", "core")))      # [A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1] a minute, in this test
 import fdfram  # noqa: E402
+import admin_signature  # noqa: E402  [ONLY_THE_ADMINISTRATOR_SIGNS_V1]
 
 FAILS = []
 def check(ok, what):
@@ -238,7 +239,7 @@ def admin_send(pw, cfg, seq):
     text = json.dumps(cfg, sort_keys=True)
     _, bag = cfg_now()
     ctl().write("fdf-app", "config", "openeoc", {"config": text, "seq": seq, "user": "boss", "admin": bag["admin"], "at": int(time.time()),
-                                                    "mac": hmac.new(k, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest()})
+                                                    "sig": admin_signature.sign(k, "config", "openeoc", seq, text)})
     return k
 def applied(seq, ok=True):
     a = [c["bag"] for c in live(sysr(), "applied", "openeoc.")]
@@ -250,7 +251,7 @@ try:
     cf = live(ctl(), "config")
     c0, b0 = cfg_now()
     check(rc == 0 and [x["instance"] for x in cf] == ["openeoc"] and c0 and all(20000 <= c0["ports"][r] <= 65535 for r in ("general", "hospitals"))
-          and len(b0["mac"]) == 64 and "key" not in json.dumps(b0["admin"]) and not live(ctl(), "can") and not live(ctl(), "applied"),
+          and admin_signature.verified(b0["admin"]["public"], "config", "openeoc", b0["seq"], b0["config"], b0["sig"]) and set(b0["admin"]) == {"user", "salt", "n", "public"} and "mac" not in b0 and not live(ctl(), "can") and not live(ctl(), "applied"),
           "1 the first install: one configuration tuple in databasehost-control %s, signed, ports %s; nothing else of the app there: %s"
           % ([x["instance"] for x in cf], c0 and c0["ports"], out.splitlines()[-1:]))
     rcs = [run(n, "install", "openeoc", "--admin", "boss:adm-2026") for n in "bc"]
@@ -291,7 +292,7 @@ try:
           "7 the Admin's configuration adopted by a, b and c in %.0f ms (%s); alpha served on its port %s" % (dt * 1000, [(x["member"], x["ok"]) for x in ap or []], m and m.get("alpha")))
     admin_send("not-the-password", dict(new, users={}), seq + 1)
     bad, _ = wait_for(lambda: applied(seq + 1, ok=False), 15)
-    check(bad is not None and all("mac" in x["why"] for x in bad) and all(json.load(open(T + "/%s/apps/openeoc.json" % n))["seq"] == seq for n in "abc"),
+    check(bad is not None and all("signature" in x["why"] for x in bad) and all(json.load(open(T + "/%s/apps/openeoc.json" % n))["seq"] == seq for n in "abc"),
           "8 a configuration under the wrong admin password refused by every machine (%s); nothing changed" % ([x["why"][:40] for x in bad or []][:1]))
 
     oldp = new["ports"]["general"]; newp = 20000 + (oldp - 20000 + 77) % 45000
@@ -322,7 +323,7 @@ try:
 
     _, before = cfg_now()
     world["control"] = world["system"] = "127.0.0.3"; t0 = time.monotonic(); elect("split")
-    got, dt = wait_for(lambda: (lambda b: b if b and b[0]["bag"]["seq"] == before["seq"] and b[0]["bag"]["mac"] == before["mac"] else None)
+    got, dt = wait_for(lambda: (lambda b: b if b and b[0]["bag"]["seq"] == before["seq"] and b[0]["bag"]["sig"] == before["sig"] else None)
                        ([c for c in live(R["127.0.0.3"], "config") if c["instance"] == "openeoc"]), 15)
     cn, _ = wait_for(lambda: (lambda x: x if len(x) == 9 else None)(sorted(c["instance"] for c in live(R["127.0.0.3"], "can", "openeoc."))), 15)
     m, _ = wait_for(on({"general": "a", "hospitals": "a", "alpha": "a"}), 15)
@@ -407,7 +408,7 @@ try:
     steps_b = open(RH + "/steps.b").read().count("step for third")
     rcw, outw = rrun("c", "install", "third", "--admin", "boss:wrong")
     check(rc0 != 0 and none_yet and "--admin" in out0 and failed and "status 3" in outf
-          and rc1 == 0 and len(tup) == 1 and tup[0]["bag"].get("mac") and text.get("rams") == ["general"] and text.get("partition") == "fail"
+          and rc1 == 0 and len(tup) == 1 and tup[0]["bag"].get("sig") and text.get("rams") == ["general"] and text.get("partition") == "fail"
           and text.get("role") == {"colour": "green", "limit": 7} and "adm-2026" not in json.dumps(tup) and placed_a
           and rc2 == 0 and os.path.isfile(T + "/b/www/third_api.php") and json.load(open(T + "/b/apps/third.json")).get("role") == {"colour": "green", "limit": 7}
           and steps_b == 1 and rcw != 0 and not os.path.exists(T + "/c/apps/third.json") and len(live(ctl(), "config", "third")) == 1,
@@ -420,7 +421,7 @@ try:
     # node installed before the password was changed): its service says it refused. Given the admin's password with
     # `fdf-app install`, its service starts again and its answer in the SystemRam is the adoption, not the old refusal.
     cmine = json.load(open(T + "/b/apps/third.json")); cmine["seq"] = 0
-    cmine["admin"] = dict(cmine["admin"], key=hashlib.pbkdf2_hmac("sha256", b"another", hashlib.sha256(b"fdf-app-admin:third:boss").digest()[:16], 200000).hex())
+    cmine["admin"] = dict(cmine["admin"], public=admin_signature.public_key(hashlib.pbkdf2_hmac("sha256", b"another", hashlib.sha256(b"fdf-app-admin:third:boss").digest()[:16], 200000)))
     cmine.pop("signed", None); json.dump(cmine, open(T + "/c/apps/third.json", "w"))
     def c_answer():
         return next((x["bag"] for x in live(sysr(), "applied", "third.") if x["bag"].get("guid") == "guid-c"), None)
@@ -431,7 +432,7 @@ try:
     members["c/third"] = subprocess.Popen([sys.executable, fa, "serve", "third"], env=dict(renv("c"), FDF_BIN=T + "/bin"), stdout=open(T + "/c/third.log", "a"), stderr=subprocess.STDOUT)
     adopted_c, _ = wait_for(lambda: (lambda b: b if b and b["ok"] else None)(c_answer()), 15)
     stop("c/third"); os.remove(T + "/c/apps/third.json")
-    check(bool(refused_c) and "different admin key" in refused_c["why"] and rcc == 0 and bool(adopted_c) and adopted_c["seq"] == refused_c["seq"],
+    check(bool(refused_c) and "not that of the administrator" in refused_c["why"] and rcc == 0 and bool(adopted_c) and adopted_c["seq"] == refused_c["seq"],
           "15b a machine that refused a configuration (%s...) and is then given the admin's password says it adopted that same configuration: its "
           "refusal is not what the Admin app is shown any more" % (refused_c or {}).get("why", "")[:60])
 
@@ -453,7 +454,7 @@ try:
         k = hashlib.pbkdf2_hmac("sha256", b"adm-2026", hashlib.sha256(b"fdf-app-admin:third:boss").digest()[:16], 200000)
         text = json.dumps(cfg, sort_keys=True); seq = int(time.time() * 1000)
         ctl().write("fdf-app", "config", "third", {"config": text, "seq": seq, "user": "boss", "admin": bag["admin"], "at": int(time.time()),
-                                                  "mac": hmac.new(k, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest()})
+                                                  "sig": admin_signature.sign(k, "config", "third", seq, text)})
     def third_at(n):
         def f():
             c, _ = third_now(); at = "%s:%s" % (hosts().get(app_hosts.host_name("third", "general"), ""), c["ports"]["general"])
@@ -727,8 +728,8 @@ try:
             t_f = time.time(); pg.wait_for_function(in_force % "Error if none available", timeout=25000); fam_ms = int(1000 * (time.time() - t_f))
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "worldshepherd-admin-5-family-set-to-error.png"), full_page=True)
             br.close()
-        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Channel", "Tuple families", "Nodes", "Stats", "Settings", "Numbers", "Export", "Participants", "Tickets"]
-              and tabs == ["General", "Channel and RAM", "Metrics", "WorldShepherd"] and in_tab["General"] == ["Role", "Machines"] and in_tab["Channel and RAM"] == ["RAM host", "Channel", "Tuple families"]
+        check(splash == "splash.svg" and title0 == "WorldShepherd -- Admin" and not role_asked and heads == ["Role", "Machines", "RAM host", "Administrator", "Channel", "Tuple families", "Nodes", "Stats", "Settings", "Numbers", "Export", "Participants", "Tickets"]
+              and tabs == ["General", "Channel and RAM", "Metrics", "WorldShepherd"] and in_tab["General"] == ["Role", "Machines", "Administrator"] and in_tab["Channel and RAM"] == ["RAM host", "Channel", "Tuple families"]
               and in_tab["Metrics"] == ["Nodes", "Stats", "Export"] and in_tab["Role"][-3:] == ["Numbers", "Participants", "Tickets"]
               and set(platform_on_metrics) == {"sessions", "sessions_ever", "operations", "writes", "writes_refused"}
               and "tester" in doing_shown and "node-a" in nodes_shown and dropdown_kept and "tester-0123456789ab" in exported.get("said", {}).get("sara", {})
@@ -1026,6 +1027,82 @@ try:
           % (sk_rc, at1, order1, bool(f1), served_by, at2, {k: bool(v) for k, v in again.items()}, order2, (both or {}).get("members")))
     if FAILS and FAILS[-1].startswith("24 "):
         for k, v in sk_evs.items(): print("   skeleton client %s said: %s" % (k, json.dumps(v)[-1500:]))
+    # [ONLY_THE_ADMINISTRATOR_SIGNS_V1] a network installed by the release before r81 (its own fdf-app, OLD_FDF_APP), upgraded.
+    # b was compromised before the upgrade: what it held then is kept (loot) and used against the network afterwards.
+    old = os.environ.get("OLD_FDF_APP")
+    if not old:
+        q = subprocess.run(["git", "-C", H, "show", "e8c9434:opt/fdf/src/fdf-source/fdf/bin/fdf-app"], capture_output=True)
+        if q.returncode == 0:
+            old = T + "/fdf-app-r80"; open(old, "wb").write(q.stdout)
+    if not old or not os.path.isdir(os.path.join(SRC2, "role-admin", "build", "test")):
+        check(False, "25 the upgrade from the shared key: the release before r81 is not here (OLD_FDF_APP, or this tree's git history) or role-admin/build is not built")
+    else:
+        def orun(n, *a): return subprocess.run([sys.executable, old] + list(a), env=env_of(n), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120).returncode
+        rcs = [orun("a", "config", "vault", "general", "--login", "--admin", "boss:vault-2026")] + [orun(n, "install", "vault", "--admin", "boss:vault-2026") for n in "bc"]
+        copy = lambda n: json.load(open(T + "/%s/apps/vault.json" % n))
+        def vault(): return next((c["bag"] for c in live(ctl(), "config") if c["instance"] == "vault"), {})
+        def said(seq, ok, who): return lambda: (lambda x: x if len(x) == len(who) else None)([c["bag"] for c in live(sysr(), "applied", "vault.") if c["bag"]["seq"] == seq and bool(c["bag"]["ok"]) == ok and c["bag"]["guid"][-1] in who])
+        def forge(change, how):
+            """what a member writes with only what it holds: the shared key's code (how "mac") or its pair (how "sig")"""
+            b = vault(); text = json.dumps(dict(json.loads(b["config"]), **change), sort_keys=True); seq = max(int(time.time() * 1000), b["seq"] + 1); k = bytes.fromhex(loot["key"])
+            proof = ({"mac": hmac.new(k, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest()} if how == "mac"
+                     else {"sig": admin_signature.sign(k, "config", "vault", seq, text)})
+            ctl().write("fdf-app", "config", "vault", dict({"config": text, "seq": seq, "user": "boss", "admin": b["admin"], "at": int(time.time())}, **proof))
+            return seq
+        loot, was = copy("b")["admin"], vault()
+        before = rcs == [0, 0, 0] and bool(loot.get("key")) and len(was.get("mac", "")) == 64
+        for n in "ab": serve(n, "vault", n + "/vault")
+        up, _ = wait_for(lambda: vault().get("sig") and all("key" not in copy(n)["admin"] for n in "ab") and said(was["seq"], True, "ab")(), 20)
+        now = vault(); pub1 = now.get("admin", {}).get("public")
+        check(before and bool(up) and now["seq"] == was["seq"] and now["config"] == was["config"] and "mac" not in now and now["admin"].get("shared") is True
+              and admin_signature.verified(pub1, "config", "vault", now["seq"], now["config"], now["sig"]) and loot["key"] not in open(T + "/a/apps/vault.json").read()
+              and all(copy(n)["admin"]["public"] == pub1 and copy(n)["signed"].get("sig") and "mac" not in copy(n)["signed"] for n in "ab"),
+              "25a a network installed by the release before (its members held the shared key: %s), started with this one: the key is erased from a and b, the "
+              "configuration is the same one and is signed, and nobody typed anything" % before)
+        s1 = forge({"login": False}, "mac"); no1, _ = wait_for(said(s1, False, "ab"), 15)
+        s2 = forge({"login": False}, "sig"); yes2, _ = wait_for(said(s2, True, "ab"), 15)
+        check(bool(no1) and bool(yes2), "25b the bad member's old code is refused by every machine (%s); with the pair it can compute it can still sign (%s): that is what the password change is for"
+              % ([x["why"][:60] for x in no1 or []][:1], bool(yes2)))
+        d2 = subprocess.Popen(["java", "-cp", CP, "RoleDriver"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(T + "/driver2.log", "w"), text=True); procs.append(d2); e2 = []
+        def pump2():
+            for l in d2.stdout:
+                try: e2.append(json.loads(l))
+                except ValueError: pass
+        threading.Thread(target=pump2, daemon=True).start()
+        def tell2(**m): d2.stdin.write(json.dumps(m) + "\n"); d2.stdin.flush()
+        def ev2(kind, pred=lambda e: True, since=0): return next((e for e in e2[since:] if e.get("ev") == kind and pred(e)), None)
+        tell2(op="connect", door=DOOR, role="vault", user="boss", password="vault-2026")
+        told, _ = wait_for(lambda: ev2("state", lambda e: e["current"]["admin"].get("shared")), 20)
+        tell2(op="set", login=True); fixed, _ = wait_for(lambda: vault()["seq"] > s2 and said(vault()["seq"], True, "ab")(), 15)
+        tell2(op="password", password="short"); short, _ = wait_for(lambda: ev2("error", lambda e: "8 characters" in e["text"]), 15)
+        n0, s3 = len(e2), vault()["seq"]
+        tell2(op="password", password="a new one, never on a node")
+        ch, _ = wait_for(lambda: vault()["seq"] > s3 and said(vault()["seq"], True, "ab")(), 20)
+        v = vault(); pub2 = v["admin"]["public"]
+        gone, _ = wait_for(lambda: ev2("state", lambda e: e["current"].get("seq") == v["seq"] and not e["current"]["admin"].get("shared"), n0), 15)
+        check(bool(told) and bool(fixed) and bool(short) and bool(ch) and bool(gone) and pub2 != pub1 and all(copy(n)["admin"]["public"] == pub2 and "shared" not in copy(n)["admin"] for n in "ab")
+              and "never on a node" not in json.dumps([c["bag"] for c in live(ctl(), "config")]) and "never on a node" not in json.dumps(e2),
+              "25c the Admin app says the password must be changed; changed there once, a and b keep the new public key; a short one is refused; the password is in no tuple and no line")
+        s4 = forge({"login": False}, "sig"); no4, _ = wait_for(said(s4, False, "ab"), 15)
+        k = bytes.fromhex(loot["key"]); evil = admin_signature.public_key(b"e" * 32); b4 = vault(); s5 = b4["seq"] + 1
+        ctl().write("fdf-app", "config", "vault", {"config": b4["config"], "seq": s5, "user": "boss", "at": int(time.time()), "sig": admin_signature.sign(b"e" * 32, "config", "vault", s5, b4["config"]),
+                    "admin": dict(b4["admin"], public=evil, handed=[{"public": evil, "seq": s5, "sig": admin_signature.sign(k, "administrator", "vault", s5, evil)}] + b4["admin"]["handed"])})
+        no5, _ = wait_for(said(s5, False, "ab"), 15)
+        said_it, _ = wait_for(lambda: ev2("error", lambda e: "was not signed by its administrator" in e["text"]), 15)
+        check(bool(no4) and bool(no5) and bool(said_it) and all(copy(n)["login"] is True and copy(n)["admin"]["public"] == pub2 for n in "ab"),
+              "25d after it, the bad member signs a change with what it kept: every machine refuses it; it hands the Role to a key of its own: refused; the Admin app says a machine wrote it")
+        tell2(op="set", partition="fail"); good, _ = wait_for(lambda: vault()["seq"] > s5 and said(vault()["seq"], True, "ab")(), 15)
+        v = vault(); check(bool(good) and json.loads(v["config"])["login"] is True and json.loads(v["config"])["partition"] == "fail" and v["admin"]["public"] == pub2,
+              "25e the Admin's next change is built on what the Admin signed (login %s), not on what the bad member wrote, and puts the Admin's own public key back" % json.loads(v["config"])["login"])
+        serve("c", "vault", "c/vault")
+        late, _ = wait_for(said(v["seq"], True, "c"), 20)
+        rcd, outd = run("d", "install", "vault")
+        check(bool(late) and "key" not in copy("c")["admin"] and copy("c")["admin"]["public"] == pub2 and rcd == 0 and copy("d")["admin"]["public"] == pub2 and "key" not in json.dumps(copy("d")["admin"]),
+              "25f c was off through all of it: started, it erases its shared key and follows to the new public key; d joins with no password asked (%s)" % outd.splitlines()[-1:])
+        n1 = len(e2); tell2(op="connect", door=DOOR, role="vault", user="boss", password="vault-2026"); oldpw, _ = wait_for(lambda: ev2("error", lambda e: "not vault's admin" in e["text"], n1), 20)
+        n1 = len(e2); tell2(op="connect", door=DOOR, role="vault", user="boss", password="a new one, never on a node"); newpw, _ = wait_for(lambda: ev2("connected", since=n1), 20)
+        check(bool(oldpw) and bool(newpw), "25g the old password no longer signs in; the new one does")
+        for n in "abc": stop(n + "/vault")
     # (check 23, 5 Dec 2026, is gone with what it tested: the file of machines that are up, by which a RAM host ended the
     # sessions of a machine that left. A program's connection to a RAM manager on another machine is on the wire now
     # and ends when the wire's connection does: simulation/role_port_tier.py, check 5.)

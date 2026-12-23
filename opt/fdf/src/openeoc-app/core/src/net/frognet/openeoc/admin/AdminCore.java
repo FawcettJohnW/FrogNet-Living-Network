@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 package net.frognet.openeoc.admin;
 
+import net.frognet.ram.AdminSignature;
 import net.frognet.ram.Json;
 
-import javax.crypto.Mac;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -18,7 +17,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -31,11 +29,11 @@ import java.util.Map;
  * door (/dc/ram.php). Same plumbing as the client: JSON lines in (handle), JSON lines out (Ui.deliver).
  *
  * It reads every member's configuration tuple (op=admin): the app's RAMs, partition behaviour, login, roles, users
- * with their verifiers, and the admin's salt and check value. The admin's password is checked here: PBKDF2-SHA256 over
- * the salt gives the admin key, and HMAC(key, "fdf-admin-check") must be the check value. The key never leaves this
- * device. A change is the whole configuration as text, a seq (now, in ms: newer than what the members have), and
- * HMAC(key, text + "\n" + seq); the door relays it as (fdf-app, admin, <app>) and every member that has the app checks
- * the mac with its own copy of the key and adopts it, or says why not, in (fdf-app, applied, <app>.<guid>). A new
+ * with their verifiers, and the admin's salt and public key. [ONLY_THE_ADMINISTRATOR_SIGNS_V1] The admin's password is
+ * checked here: stretched (PBKDF2-SHA256 over the salt) it gives the administrator's pair, whose public key must be that
+ * one. The pair stays on this device, in memory, while the admin is signed in. A change is the whole configuration as
+ * text, a seq (now, in ms: newer than what the members have) and the administrator's signature; the door relays it, and
+ * every member that has the app checks it with the public key and adopts it, or says why not, in (fdf-app, applied, <app>.<guid>). A new
  * user's password becomes its verifier here; the password goes nowhere.
  *
  * Ops: connect {door, app, user, password}; apply {config: {rams, partition, login, roles, users}, passwords: {user: pw}}.
@@ -51,11 +49,12 @@ import java.util.Map;
  */
 public final class AdminCore {
     public interface Ui { void deliver(String json); }
-    public static final String BUILD = "openeoc-admin-2026-12-05-r21";
+    public static final String BUILD = "openeoc-admin-2026-12-23-r22";
 
     private final Ui ui;
     private volatile String door = "", app = "", user = "";
-    private volatile byte[] key;
+    private volatile AdminSignature key;            // [ONLY_THE_ADMINISTRATOR_SIGNS_V1] the administrator's pair, while signed in
+    private volatile Map<String, Object> admin = new java.util.HashMap<String, Object>();     // the definition signed in with
     private volatile long last = -1, sent = 0;
     private volatile Thread watcher;
     private volatile Map<String, Object> current = Json.o();
@@ -121,10 +120,6 @@ public final class AdminCore {
     static byte[] pbkdf2(String pw, byte[] salt, int n) throws Exception {
         return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(new PBEKeySpec(pw.toCharArray(), salt, n, 256)).getEncoded();
     }
-    static String hmac(byte[] key, String text) throws Exception {
-        Mac h = Mac.getInstance("HmacSHA256"); h.init(new SecretKeySpec(key, "HmacSHA256"));
-        return hex(h.doFinal(text.getBytes(StandardCharsets.UTF_8)));
-    }
     static String hex(byte[] b) { StringBuilder s = new StringBuilder(); for (byte x : b) s.append(String.format("%02x", x & 255)); return s.toString(); }
     static byte[] unhex(String h) { byte[] b = new byte[h.length() / 2]; for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16); return b; }
     /** a user's password as the configuration keeps it (the same as fdf-app's verifier(): PBKDF2-SHA256, 200000, its own salt) */
@@ -137,26 +132,25 @@ public final class AdminCore {
     private void connect(Map<String, Object> m) throws Exception {
         stopWatch(); stopOnNow();
         door = Json.str(m.get("door")).trim(); app = Json.str(m.get("app")).trim(); user = Json.str(m.get("user")).trim();
-        key = null;
+        { AdminSignature k = key; key = null; if (k != null) k.close(); }
         if (door.isEmpty() || app.isEmpty()) throw new Exception("the node and the app are needed");
         say("reading " + app + "'s configuration through the node at " + door + " (" + BUILD + ")");
         Map<String, Object> st = read(false);
         Map<String, Object> adm = Json.o(); double at = -1;     // the admin as the newest member with one says it
         for (Object c0 : Json.arr(st.get("configs"))) {
             Map<String, Object> c = Json.obj(c0), a = Json.obj(c.get("admin"));
-            if (!Json.str(a.get("check")).isEmpty() && Json.num(c.get("seq")) > at) { adm = a; at = Json.num(c.get("seq")); }
+            if (!Json.str(a.get("public")).isEmpty() && Json.num(c.get("seq")) > at) { adm = a; at = Json.num(c.get("seq")); }
         }
-        if (Json.str(adm.get("check")).isEmpty())
+        if (Json.str(adm.get("public")).isEmpty())
             throw new Exception(app + " has no admin on this network: on its members, fdf-app config " + app + " ... --admin USER:PASSWORD");
-        if (!Json.str(adm.get("user")).equals(user)) throw new Exception("that user and password are not " + app + "'s admin");
-        byte[] k = pbkdf2(Json.str(m.get("password")), unhex(Json.str(adm.get("salt"))), (int) Json.num(adm.get("n")));
-        if (!MessageDigest.isEqual(hmac(k, "fdf-admin-check").getBytes(StandardCharsets.UTF_8), Json.str(adm.get("check")).getBytes(StandardCharsets.UTF_8)))
-            throw new Exception("that user and password are not " + app + "'s admin");
+        AdminSignature k = AdminSignature.signIn(adm, user, Json.str(m.get("password")));
+        if (k == null) throw new Exception("that user and password are not " + app + "'s admin");
+        try { current = k.configuration(app, adm, Json.obj(st.get("signed")), current); } catch (Exception e) { k.close(); throw e; }
         // [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] this app's own sessions to the app's RAM (who is on now) are under
         // the Role's frame: the Role's secret made from the admin key just made from the password typed, as every machine
         // that was given this admin made it
         // [A_ROLES_SECRET_IS_A_PHRASE_V1] (6 Dec 2026) no secret of the Role is made from the admin key: this app's sessions are plain
-        key = k;
+        key = k; admin = adm;
         out("ev", "connected", "app", app, "user", user, "door", door, "build", BUILD);
         deliverState(st);
         startWatch();
@@ -220,7 +214,9 @@ public final class AdminCore {
             if (best == null || Json.num(c.get("seq")) > Json.num(best.get("seq"))) best = c;
         }
         if (best == null) throw new Exception("the door at " + door + " (" + Json.str(st.get("door")) + ") found no member's configuration of " + app + " in the network RAM");
-        current = best;
+        AdminSignature k = key;
+        try { current = k == null ? best : k.configuration(app, admin, Json.obj(st.get("signed")), best); }
+        catch (Exception e) { out("ev", "error", "text", e.getMessage()); }
         if (!held && key != null) deliverState(st);
         return st;
     }
@@ -342,8 +338,8 @@ public final class AdminCore {
         String text = Json.write(cfgOut);
         long seq = Math.max(System.currentTimeMillis(), (long) Json.num(current.get("seq")) + 1);
         door("op=admin&app=" + URLEncoder.encode(app, "UTF-8"),
-             Json.write(Json.o("config", text, "seq", seq, "user", user, "mac", hmac(key, text + "\n" + seq))), 10000);
+             Json.write(Json.o("config", text, "seq", seq, "user", user, "sig", key.sign("config", app, seq, text), "admin", admin)), 10000);
         sent = seq; restored = Json.o();
-        say("sent to the members (configuration " + seq + "): each checks it with its own copy of the admin key and says so");
+        say("sent to the members (configuration " + seq + "): each checks the administrator's signature and says so");
     }
 }

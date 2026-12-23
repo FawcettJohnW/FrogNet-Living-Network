@@ -18,8 +18,8 @@
 //   GET  ?op=admin&app=APP[&after=ID&wait=S]                              [ADMIN_APP_V1] for the admin app: every member's
 //        configuration tuple (verifiers, the admin's salt and check value, never a key), every member's answer to the
 //        admin (applied), the RAMs served now; with after/wait, held until a member answers newer than ID
-//   POST ?op=admin&app=APP {"config","seq","user","mac"}                   the admin's configuration, (fdf-app, admin, APP):
-//        relayed, not judged -- each member checks the mac with its own admin key and adopts it or says why not
+//   POST ?op=admin&app=APP {"config","seq","user","sig","admin"}                   the admin's configuration, (fdf-app, admin, APP):
+//        relayed, not judged -- each member checks the signature with the administrator's public key and adopts it or says why not
 //   GET  ?op=whoami                                                       {"host": the asking device's host name, or ''}
 //   POST ?op=enroll&app=APP {"user","password"}                            [ENROLL_V1] the common way a device joins a region
 //        with an app: an enrollment QR (the app's admin made it: this door's URL and the login name) is scanned, the
@@ -570,18 +570,23 @@ if ($op === 'read') {
     foreach ($all as $c) if (($c['variable'] ?? '') === 'applied' && strpos($c['instance'] ?? '', $app . '.') === 0 && is_array($c['bag'] ?? null)) $applied[] = $c['bag'];
     $configs = array_values($machines) ?: [$pub + ['guid' => '', 'member' => 'databasehost-control']];
     echo json_encode(['ok' => true, 'door' => DOOR_BUILD, 'configs' => $configs, 'applied' => $applied, 'served' => (object)$served, 'last' => $last,
+                      // [ONLY_THE_ADMINISTRATOR_SIGNS_V1] the configuration as its administrator signed it: the admin app checks it before it builds on it
+                      'signed' => ['config' => (string)($best['_bag']['config'] ?? ''), 'seq' => intval($best['_bag']['seq'] ?? 0), 'sig' => (string)($best['_bag']['sig'] ?? '')],
                       'children' => (object)children($app), 'join' => is_array($best['join'] ?? null)], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 } elseif ($op === 'admin' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // [APP_SERVICES_V1] the Admin's configuration: the app's one tuple in databasehost-control, written by the Admin (the
-    // admin app, through this door); the admin's salt and check value kept with it (never the key)
+    // admin app, through this door); the admin's salt and public key kept with it. [ONLY_THE_ADMINISTRATOR_SIGNS_V1] both come
+    // from the admin app with every change: what is in the tuple now may have been written by a machine
     $in = json_decode(file_get_contents('php://input'), true);
     $app = $_GET['app'] ?? '';
     if (!is_array($in) || !preg_match('/^[A-Za-z0-9_-]{1,40}$/', $app)) fail(400, 'app and a JSON body needed');
-    if (!is_string($in['config'] ?? null) || strlen($in['config']) > 200000 || !is_int($in['seq'] ?? null) || !preg_match('/^[0-9a-f]{64}$/', (string)($in['mac'] ?? '')))
-        fail(400, 'config (text), seq (integer) and mac (hex) needed');
+    if (!is_string($in['config'] ?? null) || strlen($in['config']) > 200000 || !is_int($in['seq'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{80,120}$/', (string)($in['sig'] ?? '')))
+        fail(400, 'config (text), seq (integer) and sig (the administrator\'s signature) needed');
+    if (!is_array($in['admin'] ?? null) || !is_string($in['admin']['public'] ?? null) || strlen(json_encode($in['admin'])) > 20000)
+        fail(400, 'admin (the administrator\'s name, salt, rounds and public key) needed');
     $cur = app_cfg($app);
     if ($in['seq'] <= intval($cur['seq'] ?? 0)) fail(409, 'seq ' . $in['seq'] . ' is not newer than the configuration in databasehost-control (' . intval($cur['seq'] ?? 0) . ')');
-    $bag = ['config' => $in['config'], 'seq' => $in['seq'], 'user' => (string)($in['user'] ?? ''), 'mac' => $in['mac'], 'admin' => $cur['admin'] ?? (object)[], 'at' => time()];
+    $bag = ['config' => $in['config'], 'seq' => $in['seq'], 'user' => (string)($in['user'] ?? ''), 'sig' => $in['sig'], 'admin' => $in['admin'], 'at' => time()];
     echo role_write(ctl_host(), 'fdf-app', 'config', $app, $bag);
 } elseif ($op === 'lead' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // [EOC_LEADS_V1] an EOC user adds a lead (its name and its password's verifier: the password is never sent here), or

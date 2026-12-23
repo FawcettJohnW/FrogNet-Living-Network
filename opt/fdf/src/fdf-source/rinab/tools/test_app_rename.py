@@ -24,6 +24,7 @@ CORE = os.path.join(FN, "core"); os.environ["FROGNET_CORE"] = CORE
 sys.path.insert(0, os.path.join(F, "lib", "python")); sys.path.insert(0, CORE)
 import fdfram  # noqa: E402
 import frognet_tuples  # noqa: E402
+import admin_signature  # noqa: E402
 
 FAILS = []
 def check(ok, what):
@@ -101,9 +102,9 @@ try:
 
     k = hashlib.pbkdf2_hmac("sha256", b"adm-2026", hashlib.sha256(b"fdf-app-admin:openeoc:boss").digest()[:16], 200000)
     pub = (cs2 and cs2[0]["bag"].get("admin")) or {}
-    check(hmac.compare_digest(hmac.new(k, b"fdf-admin-check", hashlib.sha256).hexdigest(), pub.get("check", "")) and "key" not in pub
+    check(admin_signature.public_key(k) == pub.get("public") and "key" not in pub and "check" not in pub
           and "adm-2026" not in json.dumps(cs2),
-          "4 the admin app's key for openeoc checks against the tuple's admin (%s); no key and no password in the tuple" % pub.get("user"))
+          "4 the admin app's pair for openeoc is the one the tuple's admin names (%s); no key and no password in the tuple" % pub.get("user"))
 finally:
     for p in procs:
         try: os.killpg(p.pid, 9)

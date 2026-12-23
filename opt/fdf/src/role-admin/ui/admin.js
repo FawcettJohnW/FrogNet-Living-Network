@@ -59,8 +59,8 @@ window.rtInit = rtInit; window.rtDeliver = rtDeliver
 // What the admin has typed or chosen and not yet sent is the admin's: a redraw (the state or a stat changed) keeps it.
 const DIRTY = {}
 const keyOf = el => el.id || (el.dataset.own ? 'own:' + el.dataset.own : '')
-document.addEventListener('input', e => { const k = keyOf(e.target); if (k) DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
-document.addEventListener('change', e => { const k = keyOf(e.target); if (k) DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+document.addEventListener('input', e => { const k = keyOf(e.target); if (k && e.target.type !== 'password') DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+document.addEventListener('change', e => { const k = keyOf(e.target); if (k && e.target.type !== 'password') DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
 // [A_PANEL_IS_REDRAWN_ONLY_WHEN_IT_CHANGED_V1] (John, 3 Dec 2026: "While the test is running, I don't seem to be able to change the
 // RAM host in the GUI. I select the host I want in the dropdown, but it never selects." Every event redrew the whole
 // page, and during a race there are several a second: the open dropdown was replaced under his finger.) A panel is
@@ -125,6 +125,14 @@ RA.panel('RAM host', 'Where the Role\'s memory is served now. The machine is cho
     <td><select id="host-${esc(r)}"><option value="">the calculation</option>${S.machines.map(m => `<option value="${esc(m.guid)}"${placed[r] === m.guid ? ' selected' : ''}>${esc(m.member)}</option>`).join('')}</select>
         <button data-act="host" data-ram="${esc(r)}">Change RAM host</button></td></tr>`).join('')}</table>`
 }, true, 'Channel and RAM')
+// ---- The administrator's password: [ONLY_THE_ADMINISTRATOR_SIGNS_V1] changed here, once, for every machine. "shared": the
+// machines kept what it signs with until they were upgraded, so whoever had one of them then has it too.
+RA.panel('Administrator', 'The password that signs every change to this Role. It is changed here and every machine takes the change; nothing is typed on a machine.', S => {
+  const a = S.current.admin || {}
+  return (a.shared ? '<div class="bad" id="admin-shared">Change this password. Until this release every machine kept what it signs with, so a machine that was compromised before the upgrade can still sign as the administrator. That ends when the password is changed.</div>' : '')
+    + `<div class="row"><input type="password" id="admin-new" autocomplete="new-password" placeholder="New password"> <input type="password" id="admin-again" autocomplete="new-password" placeholder="Again">
+      <button data-act="password">Change password</button></div>`
+}, true, 'General')
 // ---- Channel: [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] (John, 4 Dec 2026: "The UIs need to have the ability to change protocols and
 // ciphers, and to switch keys, added to them.") The Role's protocol, its sealing and cipher, and a new key: each is a
 // change to the Role's one configuration. The machine serving the Role's memory makes the change and says so.
@@ -230,6 +238,11 @@ document.addEventListener('click', e => { const b_ = e.target.closest('button')
       if (JSON.stringify(v) !== JSON.stringify(was)) settings[i.dataset.own] = v })
     return settings }
   const c = RA.state.current
+  if (b.dataset.act === 'password') {
+    const n = $('#admin-new'), g = $('#admin-again')
+    if (n.value !== g.value) { $('#error').textContent = 'the two passwords differ: nothing changed'; return }
+    $('#error').textContent = ''; RA.send({ op: 'password', password: n.value }); n.value = g.value = ''
+  }
   if (b.dataset.act === 'channel-protocol') { RA.send({ op: 'channel', protocol: $('#channel-protocol').value }); delete DIRTY['channel-protocol'] }
   if (b.dataset.act === 'channel-seal') { RA.send({ op: 'channel', sealed: $('#channel-sealed').checked, cipher: $('#channel-cipher').value }); delete DIRTY['channel-sealed']; delete DIRTY['channel-cipher'] }
   if (b.dataset.act === 'channel-key') RA.send({ op: 'channel', newKey: true })

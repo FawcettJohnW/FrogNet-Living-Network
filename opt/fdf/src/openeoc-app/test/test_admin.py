@@ -169,7 +169,7 @@ try:
         teams = pg.evaluate("[...document.querySelectorAll('#teams tr td:first-child b')].map(b=>b.textContent)")
         eocu = pg.evaluate("[...document.querySelectorAll('#eocUsers tr td:first-child b')].map(b=>b.textContent)")
         mem = pg.inner_text("#members")
-        check(sorted(teams) == ["alpha", "bravo"] and eocu == ["EOCAdmin"] and mem.count("current") == 3 and "no admin key" in mem and not PAGE_ERRORS,
+        check(sorted(teams) == ["alpha", "bravo"] and eocu == ["EOCAdmin"] and mem.count("current") == 3 and "no administrator's public key" in mem and not PAGE_ERRORS,
               "2 the admin's screen: Teams %s, EOC users %s, 3 members current (Vashon1 without an admin key): %s; page errors %s" % (teams, eocu, " | ".join(l for l in mem.splitlines() if l.strip())[:220], PAGE_ERRORS))
         if SHOTS: pg.screenshot(path=os.path.join(SHOTS, "admin-before.png"), full_page=True)
         pg.fill("#newTeam", "echo"); pg.fill("#newTeamPw", "echo-2026"); pg.click("#addTeam")
@@ -186,8 +186,8 @@ try:
         check("echo" in ro.get("roles", {}) and ro["roles"]["echo"]["ram"] and lg.get("role") == "echo" and bool(echo) and "echo-2026" not in txt and k not in txt,
               "3 '%s' applied: two members adopted it, on the screen; op=roles has echo (%s); echo logs in at the door as %s; echo served at %s; "
               "no password, no admin key in the network RAM" % (chg[:90], ro.get("roles", {}).get("echo"), lg.get("role") or lg.get("why"), echo))
-        check("no admin key on this member" in mem2, "4 the member installed without --admin says why it did not adopt: " +
-              [l for l in mem2.splitlines() if "refused" in l or "no admin key" in l][:2].__repr__()[:200])
+        check("no administrator's public key" in mem2, "4 the member installed without --admin says why it did not adopt: " +
+              [l for l in mem2.splitlines() if "refused" in l or "public key" in l][:2].__repr__()[:200])
 
         # 5 echo's login leads echo
         def leads_kim():   # both members with the admin key say echo's login leads it

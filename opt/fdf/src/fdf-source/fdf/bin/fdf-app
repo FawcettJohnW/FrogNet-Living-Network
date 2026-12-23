@@ -22,8 +22,8 @@ App Services -- Design", 2026-11-04, sections 5, 7 and 9; opt/fdf/docs/APP-SETUP
 Where things are [APP_SERVICES_V1]:
   databasehost-control (databasehost_control.frognet's api.php, port 80) -- the configuration tuples, and nothing else of an app:
       (fdf-app, config, <app>)          the app's ONE configuration, owned by its Admin: {config: the text (rams, ports,
-                                        roles, categories, users as verifiers, login, partition, select), seq, mac (HMAC
-                                        under the admin key), user, admin: {user, salt, n, check}, at}. Written by the
+                                        roles, categories, users as verifiers, login, partition, select), seq, sig (the
+                                        Admin's signature), user, admin: {user, salt, n, public}, at}. Written by the
                                         Admin (the first `fdf-app install`, or the admin app through the door); the
                                         installed machines read it and never write a copy of their own. When
                                         databasehost-control moves, the merge writes it again ([CONFIG_WRITTEN_AGAIN_BY_THE_MERGE_V1]).
@@ -42,8 +42,7 @@ Where things are [APP_SERVICES_V1]:
   fdf-app config APP RAM[,RAM...] [--partition relocate|fail] [--login] [--category NAME]... [--role NAME[:default][@CATEGORY]]...
                  [--user USER:PASSWORD=ROLE[+lead]]... [--join TEAMS_PASSWORD] [--serve RAM[,RAM]] [--select RAM=KEY[,-KEY]...]... [--need RAM=KEY[,KEY]...]...
                  [--host RAM=PROGRAM]... [--admin USER:PASSWORD]
-        the app's first installation by its Admin: this machine's copy (FDF_APPS/<app>.json, the admin key kept there
-        only) and the app's one configuration tuple, signed, written into databasehost-control (a port picked for every
+        the app's first installation by its Admin: this machine's copy (FDF_APPS/<app>.json) and the app's one configuration tuple, signed, written into databasehost-control (a port picked for every
         RAM). --serve: the RAMs this machine offers (default all); --select/--need: the app's selection (fdf_select.py).
         --host RAM=PROGRAM [THE_APPS_OWN_RAM_HOST_V1] (John, 2026-11-25: who may write a cell "is an app problem and the
         ram host for the app should enforce it"; "every ram server is derived from the system, but they are not bound
@@ -53,7 +52,7 @@ Where things are [APP_SERVICES_V1]:
   fdf-app rename OLD NEW --admin USER:PASSWORD
         [APP_RENAMED_V1] (RangerTrak -> OpenEOC, John 2026-11-08) the app installed here as OLD is the app NEW: this
         machine's copy carried over (its RAMs, ports, roles, categories, users' and the teams-join verifiers, what it
-        serves; the admin key derived again for NEW, from the admin's password); the first machine renamed writes NEW's
+        serves; the admin's pair is computed again for NEW, from the password); the first machine renamed writes NEW's
         one configuration tuple, every other one adopts it. OLD's copy is moved to FDF_VAR/retired-OLD.json; at the
         restart OLD's capability is withdrawn. A team that joined OLD (fdf-app, child, OLD.<team>) joins NEW again.
   fdf-app install APP [config's arguments] [--admin USER:PASSWORD]
@@ -86,7 +85,7 @@ Where things are [APP_SERVICES_V1]:
         app's RAM there, and it withdrew any capability tuple of this machine that it did not itself offer, so a
         second service could not stand beside it.
         For APP: hold this machine's capability tuple for every AppRam it offers in the SystemRam;
-        hold a read on the configuration tuples and adopt a newer one (its mac checked against the admin key), answering
+        hold a read on the configuration tuples and adopt a newer one (its signature checked with the admin's public key), answering
         in (fdf-app, applied); serve each AppRam whose AppHost /etc/hosts names this machine, on its port.
         [SERVING_SAID_V1] It says what it serves in the SystemRam, (fdf-app, serving, <app>.<ram>.<guid>) = {at: host:port, pid}:
         a program on another machine that finds nothing listening at the AppHost's address holds a read on that.
@@ -100,13 +99,26 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-14-r80"   # [A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-23-r81"   # [ONLY_THE_ADMINISTRATOR_SIGNS_V1][A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
 import fdf_select  # noqa: E402  [APP_SELECTION_V1]
 import fdf_watch  # noqa: E402  [EVENTS_NOT_TIMERS_V1]
 import fdf_role  # noqa: E402  [A_ROLE_SAYS_WHAT_IT_IS_V1]
+
+
+def _core_dir():
+    """the core's own directory: the node's, or this source tree's beside it"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (os.environ.get("FROGNET_CORE") or "", "/opt/frognet_semantic/core", os.path.normpath(os.path.join(here, "..", "..", "..", "..", "..", "frognet_semantic", "core"))):
+        if d and os.path.isfile(os.path.join(d, "admin_signature.py")):
+            return d
+    raise SystemExit("fdf-app: core/admin_signature.py is not on this machine: nothing its administrator signs can be checked")
+
+
+sys.path.append(_core_dir())
+import admin_signature  # noqa: E402  [ONLY_THE_ADMINISTRATOR_SIGNS_V1]
 
 VAR = os.environ.get("FDF_VAR", "/opt/fdf/var")
 APPS = os.environ.get("FDF_APPS", "/opt/fdf/apps")
@@ -142,7 +154,7 @@ def names_in_hosts(text):
 CHANNEL_SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 
 
-def channel_secret_here(app, key=None):
+def channel_secret_here(app):
     """[A_ROLES_SECRET_IS_A_PHRASE_V1] (John Fawcett, 6 Dec 2026: "The role's secret needs to be something a human can
     remember"; of anything computed from it kept where every machine reads it: "Why are you putting it in open
     memory?") Whether this machine holds a secret for the Role, in words, with no byte of it. Nothing is made here.
@@ -320,18 +332,42 @@ def admin_key(app, user, pw):
     return hashlib.pbkdf2_hmac("sha256", pw.encode(), admin_salt(app, user), ADMIN_N)
 
 
-def admin_check(key):
-    """what the admin app compares to know its password is this app's admin's: an HMAC of a fixed text"""
-    return hmac.new(key, b"fdf-admin-check", hashlib.sha256).hexdigest()
+def admin_of(app, user, pw):
+    """[ONLY_THE_ADMINISTRATOR_SIGNS_V1] the admin of APP as a command holds it while the password is at hand. "key" is the
+    stretched password, what the administrator signs with: it is in this command's memory only. save_installed and
+    admin_public never write it."""
+    k = admin_key(app, user, pw)
+    return {"user": user, "salt": admin_salt(app, user).hex(), "n": ADMIN_N, "public": admin_signature.public_key(k), "key": k.hex()}
 
 
 def admin_public(c):
-    """the admin definition as the network RAM may carry it: no key"""
+    """the admin definition as a machine keeps it and the network RAM carries it: the public key, nothing that signs"""
     a = c.get("admin") or {}
-    if not a.get("key"):
+    if not a.get("public"):
         return {}
-    return {"user": a.get("user", ""), "salt": a.get("salt", ""), "n": a.get("n", ADMIN_N), "check": a.get("check", "")}
+    return dict({"user": a.get("user", ""), "salt": a.get("salt", ""), "n": a.get("n", ADMIN_N), "public": a["public"]},
+                **{k: a[k] for k in ("handed", "shared") if a.get(k)})
 
+
+def handed_over(app, admin, said):
+    """[ONLY_THE_ADMINISTRATOR_SIGNS_V1] ADMIN as this machine should hold it, given what the configuration SAID of the admin.
+    The administrator changed the password in the admin app: the new public key is there, signed with the key before it
+    ("handed": [{"public", "seq", "sig"}], the oldest first). It is followed from the key this machine keeps, one
+    signature at a time; a key that nobody it knows signed is not taken."""
+    now, seen = admin.get("public") or "", set()
+    while now and now not in seen:
+        seen.add(now)
+        for h in said.get("handed") or []:
+            try:
+                if (h["public"] not in seen and admin_signature.is_public_key(h["public"])
+                        and admin_signature.verified(now, "administrator", app, h["seq"], h["public"], h["sig"])):
+                    now = h["public"]
+                    break
+            except (KeyError, TypeError):
+                continue
+    if now == admin.get("public"):
+        return admin
+    return {k: v for k, v in dict(admin, public=now, handed=said.get("handed")).items() if k != "shared"}
 
 
 # ---------------------------------------------------------------- services, names and ports [APP_SERVICES_V1]
@@ -695,22 +731,18 @@ def families_of(app, r, cfg):
 
 
 def save_installed(app, cfg):
-    """this machine's own copy of APP's configuration, FDF_APPS/<app>.json (0600: it holds the admin key); the copy the
+    """this machine's own copy of APP's configuration, FDF_APPS/<app>.json (0600); the copy the
     merge writes again into a new databasehost-control (its "signed" tuple, its "places_signed")"""
     os.makedirs(APPS, exist_ok=True)
     p = os.path.join(APPS, app + ".json")
+    if (cfg.get("admin") or {}).get("public"):        # [ONLY_THE_ADMINISTRATOR_SIGNS_V1] what signs is never in it
+        cfg = dict(cfg, admin=admin_public(cfg))
     with open(p + ".tmp", "w") as f:
         json.dump(cfg, f)
     os.chmod(p + ".tmp", 0o600)
     os.replace(p + ".tmp", p)
-    # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1] a machine that holds the Role's admin key holds the
-    # Role's channel secret from that moment: its programs' sessions to the Role's RAM are under the Role's channel.
-    key = (cfg.get("admin") or {}).get("key")
-    if key and not os.path.exists(os.path.join(CHANNEL_SECRETS, app.lower())):
-        try:
-            log("%s: its channel's secret on this machine: %s" % (app, channel_secret_here(app, bytes.fromhex(key))))
-        except (OSError, ValueError) as e:
-            log("%s: whether this machine holds its secret could not be read (%s)" % (app, e))
+    if (cfg.get("admin") or {}).get("public") and not os.path.exists(os.path.join(CHANNEL_SECRETS, app.lower())):
+        log("%s: its channel's secret on this machine: %s" % (app, channel_secret_here(app)))
 
 
 # ---------------------------------------------------------------- the one configuration tuple
@@ -729,27 +761,32 @@ def parse_text(text):
 
 
 def sign(app, c, seq):
-    """the app's one configuration tuple, as its Admin writes it: the text, its seq, the HMAC under the admin key"""
+    """the app's one configuration tuple, as its Admin writes it: the text, its seq, the Admin's signature. It is
+    made only while the password is at hand (admin_of)."""
     text = json.dumps({k: c.get(k) for k in TEXT_KEYS + (("hosts",) if c.get("hosts") else ()) + (("role",) if c.get("role") else ()) + (("placed",) if c.get("placed") else ()) + (("channel",) if c.get("channel") else ())}, sort_keys=True)   # [A_ROLE_SAYS_WHAT_IT_IS_V1] "role": the Role's own settings   # an app with none: its text as before
     a = c.get("admin") or {}
-    key = bytes.fromhex(a.get("key") or "")
-    mac = hmac.new(key, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest() if key else ""
-    return {"config": text, "seq": seq, "mac": mac, "user": a.get("user", ""), "admin": admin_public(c), "at": int(time.time())}
+    if a.get("public") and not a.get("key"):
+        raise ValueError("%s's configuration is signed by its administrator, whose password was not given" % app)
+    sig = admin_signature.sign(bytes.fromhex(a["key"]), "config", app, seq, text) if a.get("key") else ""
+    return {"config": text, "seq": seq, "sig": sig, "user": a.get("user", ""), "admin": admin_public(c), "at": int(time.time())}
 
 
 def checked(app, bag, mine):
-    """(the configuration in BAG, "") when it is this app's Admin's -- its mac under the admin key this machine keeps
-    (an app with no admin: no mac, and no key here) -- and well formed; (None, why) otherwise"""
+    """(the configuration in BAG, "") when this app's Admin signed it -- checked with the public key this machine keeps
+    (an app with no admin: no signature, and no key here) -- and well formed; (None, why) otherwise"""
     text, seq = str(bag.get("config") or ""), int(bag.get("seq") or 0)
-    key = bytes.fromhex(((mine.get("admin") or {}).get("key")) or "")
-    if key:
-        if not hmac.compare_digest(hmac.new(key, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest(), str(bag.get("mac") or "")):
-            # [ADMIN_REKEY_V1] the key kept here is another admin password's (set at this machine's install, or its copy from
-            # before r47): the Admin's change is not adopted until this machine is given the admin's password
-            return None, ("refused: this machine keeps a different admin key (another admin password than the admin app's); "
-                          "on it: fdf-app install %s --admin %s:PASSWORD" % (app, (bag.get("admin") or {}).get("user") or "USER"))
-    elif bag.get("mac"):
-        return None, "signed by an admin, and this machine has no admin key (fdf-app install %s --admin USER:PASSWORD)" % app
+    public = (mine.get("admin") or {}).get("public") or ""
+    if public:
+        try:
+            good = admin_signature.verified(public, "config", app, seq, text, bag.get("sig"))
+        except admin_signature.BadKey as e:
+            return None, "refused: %s (this machine's own copy, %s)" % (e, os.path.join(APPS, app + ".json"))
+        if not good:
+            if bag.get("mac") and not bag.get("sig"):
+                return None, "refused: it is signed the way before r81, by an admin app that is not upgraded"
+            return None, "refused: its signature is not that of the administrator this machine knows"
+    elif bag.get("sig") or bag.get("mac"):
+        return None, "signed by an admin, and this machine has no administrator's public key (fdf-app install %s)" % app
     n = parse_text(text)
     if n is None:
         return None, "the configuration is not JSON"
@@ -816,8 +853,40 @@ def hosts_ok(hosts, rams):
     return dict(hosts)
 
 
+def shared_key_replaced(app, mine, bag, rm):
+    """[ONLY_THE_ADMINISTRATOR_SIGNS_V1] Until r81 every member kept the admin's stretched password ("key") and checked a
+    configuration by making its code again: a member could sign as the Admin. This machine's copy still holds it. The
+    public key is computed from it, the configuration the app has now is signed once with it if no other machine did
+    that yet, and the key is erased here. BAG: the app's configuration in databasehost-control, or None.
+    Returns (this machine's copy, the configuration), as they are now. A configuration this key did not sign is left as
+    it is, for checked() to refuse.
+    A member that was already bad holds that key too. "shared" says so to the admin app, until the Admin has changed the
+    password there (handed_over)."""
+    a = mine["admin"]
+    key = bytes.fromhex(a["key"])
+
+    def signed_now(b):
+        text, seq = str(b.get("config") or ""), int(b.get("seq") or 0)
+        if b.get("sig") or not hmac.compare_digest(hmac.new(key, ("%s\n%d" % (text, seq)).encode(), hashlib.sha256).hexdigest(), str(b.get("mac") or "")):
+            return None
+        return dict({k: v for k, v in b.items() if k != "mac"}, sig=admin_signature.sign(key, "config", app, seq, text), admin=admin_public({"admin": admin}))
+
+    admin = {"user": a.get("user", ""), "salt": a.get("salt", ""), "n": a.get("n", ADMIN_N), "public": admin_signature.public_key(key), "shared": True}
+    new = signed_now(bag) if bag else None
+    if new:
+        rm.write(SVC, "config", app, new)             # refused or unreachable: raised, and tried again at the next event with the key still here
+        bag = new
+    own = mine.get("signed") or {}
+    mine = dict(mine, admin=admin)
+    if own:
+        mine["signed"] = new if new and int(new["seq"]) == int(own.get("seq") or 0) else signed_now(own) or own
+    save_installed(app, mine)
+    log("%s: the shared admin key is erased from this machine; it keeps the administrator's public key%s" % (app, ", and signed the configuration the app has" if new else ""))
+    return mine, bag
+
+
 def adopted(app, mine, cfg, bag):
-    """this machine's copy with the Admin's configuration in it (its admin key, what it serves and the places kept)"""
+    """this machine's copy with the Admin's configuration in it (its admin, what it serves and the places kept)"""
     keep = {k: mine[k] for k in ("admin", "serve", "places", "places_signed") if k in mine}
     return dict(cfg, app=app, seq=int(bag.get("seq") or 0), signed=bag, **keep)
 
@@ -867,11 +936,13 @@ class Server:
     # ---- the Admin's configuration, adopted
     def adopt(self):
         """[APP_SERVICES_V1] the app's one configuration tuple (and its Teams' places) from databasehost-control: a newer
-        seq, the Admin's (its mac), adopted into this machine's copy; this machine's answer in the SystemRam"""
+        seq, signed by the Admin, adopted into this machine's copy; this machine's answer in the SystemRam"""
         rm, changed = ctl_ram(), False
         cells = {c.get("instance", ""): c["bag"] for c in rm.read(SVC, "config") if not c.get("gone") and isinstance(c.get("bag"), dict) and c["bag"]}
         for a, mine in served().items():
             bag = cells.get(a)
+            if (mine.get("admin") or {}).get("key"):
+                mine, bag = shared_key_replaced(a, mine, bag, rm)
             if bag:
                 seq = int(bag.get("seq") or 0)
                 # [A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1] (John's nodes, 2026-11-30: BABox had refused a configuration, was given
@@ -880,7 +951,14 @@ class Server:
                 # machine holds now, the configuration it already has included.
                 if seq >= int(mine.get("seq") or 0) and seq != self.answered.get(a):
                     self.answered[a] = seq
-                    cfg, why = checked(a, bag, mine)
+                    was = mine.get("admin") or {}
+                    held = dict(mine, admin=handed_over(a, was, bag.get("admin") or {})) if was.get("public") else mine
+                    cfg, why = checked(a, bag, held)
+                    if cfg is not None and held is not mine and held["admin"] is not was:
+                        mine = held
+                        log("%s: its administrator's password was changed: this machine keeps the new public key, and takes nothing signed with the one before it" % a)
+                        if seq == int(mine.get("seq") or 0):
+                            save_installed(a, mine)
                     if cfg is not None and seq == int(mine.get("seq") or 0):
                         pass                              # held already (adopted by the install): only said, below
                     elif cfg is not None:
@@ -905,7 +983,7 @@ class Server:
                     if cfg is not None and (cfg.get("channel") or {}).get("sealed"):
                         # every machine that has the Role says whether it holds the Role's secret when the Role is sealed
                         try:
-                            log("%s: its Admin sealed its channel in configuration %d: %s" % (a, seq, channel_secret_here(a, bytes.fromhex(((mine.get("admin") or {}).get("key")) or ""))))
+                            log("%s: its Admin sealed its channel in configuration %d: %s" % (a, seq, channel_secret_here(a)))
                         except (OSError, ValueError) as e:
                             log("%s: whether this machine holds its secret could not be read (%s)" % (a, e))
                     if cfg is not None and cfg.get("channel") and (a, "general") in self.procs:
@@ -1161,10 +1239,10 @@ class Server:
         except fdfram.RamError as e:
             log("%s: databasehost-control did not answer (%s); adopted again when it is up or another one is named" % (why, e))
         for a, c in installed().items():           # [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1]
-            if a not in self.secret_said and (c.get("admin") or {}).get("key"):
+            if a not in self.secret_said and (c.get("admin") or {}).get("public"):
                 self.secret_said.add(a)
                 try:
-                    log("%s: its channel's secret on this machine: %s" % (a, channel_secret_here(a, bytes.fromhex(c["admin"]["key"]))))
+                    log("%s: its channel's secret on this machine: %s" % (a, channel_secret_here(a)))
                 except (OSError, ValueError) as e:
                     log("%s: whether this machine holds its secret could not be read (%s)" % (a, e))
         self.hold_capability()
@@ -1291,9 +1369,10 @@ class Server:
 # set up -- no choosing between members' tuples and no search: every member holds a read on that family already ("Just
 # the one you have"). Found: it is shown and adopted as it is (John 2026-11-04: "There is no --clone": changes are
 # the admin app's); this member keeps a local copy for failover. Not found: this is the app's first
-# install -- the args, or the questions. The admin key is never in databasehost-control (only its salt and check value): the
-# installing member asks the admin password once, checks it against the check value, and keeps the key, so it can verify
-# the admin app's later changes. Being on the network is the trust: nothing else is asked.
+# install -- the args, or the questions. [ONLY_THE_ADMINISTRATOR_SIGNS_V1] The admin's password is typed for the first
+# install, which signs the configuration. A machine that joins an app the network already has is not asked for it: it
+# keeps the public key the configuration names and checks the admin app's later changes with it, so the password is typed on no
+# member. Being on the network is the trust. --admin given is checked against that public key.
 def _ask(q, default=""):
     a = input("%s%s: " % (q, " [%s]" % default if default != "" else "")).strip()
     return a if a else default
@@ -1322,7 +1401,7 @@ def _new_password(q):
 
 
 def _admin_for(app, pub, given):
-    """the admin key for the admin PUB names: from --admin USER:PASSWORD or asked, checked against PUB's check value"""
+    """the admin key for the admin PUB names: from --admin USER:PASSWORD or asked, checked against the public key PUB names"""
     import getpass
     user = pub.get("user", "")
     for t in range(3):
@@ -1332,10 +1411,10 @@ def _admin_for(app, pub, given):
                 print("fdf-app: --admin names %s; %s's admin is %s" % (who, app, user)); return None
         else:
             pw = getpass.getpass("%s's admin password (%s): " % (app, user))
-        k = admin_key(app, user, pw)
-        if hmac.compare_digest(admin_check(k), pub.get("check", "")):
-            return {"user": user, "salt": admin_salt(app, user).hex(), "n": ADMIN_N, "key": k.hex(), "check": admin_check(k)}
-        print("fdf-app: that is not %s's admin password (its check value does not match)" % user)
+        a = admin_of(app, user, pw)
+        if a["public"] == pub.get("public"):
+            return dict(a, **{k: pub[k] for k in ("handed", "shared") if pub.get(k)})
+        print("fdf-app: that is not %s's admin password" % user)
         if given:
             return None
     return None
@@ -1441,9 +1520,8 @@ def first_install_of_a_role(app, role, given_admin, rm, tty):
             answers[q["key"]] = q["default"]
         else:
             print("fdf-app: %s asks \"%s\" and there is no terminal to ask in" % (role.name, q["ask"])); return 2
-    k = admin_key(app, user, pw)
     c = role.first_configuration(answers)
-    c["admin"] = {"user": user, "salt": admin_salt(app, user).hex(), "n": ADMIN_N, "key": k.hex(), "check": admin_check(k)}
+    c["admin"] = admin_of(app, user, pw)
     try:
         c["roles"], c["categories"] = categorize(c.get("roles") or {}, c.get("categories") or [])
         c["select"] = fdf_select.check(c.get("select") or {})
@@ -1576,15 +1654,14 @@ def rename(old, new, given, prog="fdf-app"):
     if installed().get(new):
         print("fdf-app: %s is installed on this machine already: nothing renamed" % new); return 2
     ma = mine.get("admin") or {}
-    if not ma.get("key"):
-        print("fdf-app: %s has no admin key on this machine: nothing renamed (fdf-app install %s --admin USER:PASSWORD first)" % (old, old)); return 2
+    if not ma.get("public"):
+        print("fdf-app: %s has no administrator's public key on this machine: nothing renamed (start its service once with this release first)" % old); return 2
     if ma.get("user") != who:
         print("fdf-app: --admin names %s; %s's admin is %s" % (who, old, ma.get("user"))); return 2
-    if not hmac.compare_digest(admin_key(old, who, pw).hex(), ma["key"]):   # the password is the admin's: it opens OLD's key
+    if admin_of(old, who, pw)["public"] != ma["public"]:   # the password is the admin's: it gives OLD's public key
         print("fdf-app: that is not %s's admin password: nothing renamed" % old); return 2
-    k = admin_key(new, who, pw)
     copy = {kk: mine[kk] for kk in ("rams", "ports", "partition", "login", "roles", "categories", "users", "join", "select", "serve", "hosts") if kk in mine}
-    copy.update(app=new, admin={"user": who, "salt": admin_salt(new, who).hex(), "n": ADMIN_N, "key": k.hex(), "check": admin_check(k)})
+    copy.update(app=new, admin=admin_public({"admin": admin_of(new, who, pw)}))
     save_installed(new, copy)                         # a copy with no signed tuple: install writes NEW's tuple from it, or adopts NEW's
     src, dst = os.path.join(APPS, old + ".json"), os.path.join(VAR, "retired-%s.json" % old)
     os.makedirs(VAR, exist_ok=True); os.replace(src, dst)  # out of FDF_APPS: OLD's service has nothing to serve
@@ -1662,6 +1739,15 @@ def _install(argv):
               "Install the app on a node of a network whose /etc/hosts names databasehost_control.frognet" % e); return 1
     tty = sys.stdin.isatty()
     if mine0 and not mine0.get("signed"):
+        if bag is None and given_admin and (mine0.get("admin") or {}).get("public"):    # a copy `rename` made: its admin's password is at hand
+            who, _, pw = given_admin.partition(":")
+            a = admin_of(app, who, pw)
+            if a["public"] != mine0["admin"]["public"]:
+                print("fdf-app: that is not %s's admin password: nothing changed" % app); return 2
+            mine0 = dict(mine0, admin=a)
+        if (mine0.get("admin") or {}).get("key"):     # [ONLY_THE_ADMINISTRATOR_SIGNS_V1] it signs what this command writes, then is erased
+            k = bytes.fromhex(mine0["admin"]["key"])
+            mine0 = dict(mine0, admin=dict({x: v for x, v in mine0["admin"].items() if x != "check"}, public=admin_signature.public_key(k)))
         # [APP_SERVICES_V1] a copy from before r47 (no one configuration tuple yet): the first machine upgraded writes the
         # app's one tuple from it (its admin key signs it, a port picked for every RAM); every other one adopts that tuple
         # with the admin key it keeps
@@ -1680,7 +1766,7 @@ def _install(argv):
         if cfg is None:
             print("fdf-app: the configuration in databasehost-control %s: nothing changed" % why); return 2
         save_installed(app, adopted(app, mine0, cfg, bag))
-        print("fdf-app: %s: the one configuration tuple (seq %s) adopted with this machine's admin key" % (app, bag.get("seq")))
+        print("fdf-app: %s: the one configuration tuple (seq %s) adopted" % (app, bag.get("seq")))
         return restart_service(app)
     if bag is None and role is not None:
         return first_install_of_a_role(app, role, given_admin, rm, tty)
@@ -1694,8 +1780,7 @@ def _install(argv):
         print("fdf-app: %s is not set up anywhere on this network yet: this is its first install." % app)
         c = _questions(app, {})
         user = _ask("The app's administrator (for the admin app)", "admin")
-        k = admin_key(app, user, _new_password("%s's password" % user))
-        c.update({"app": app, "admin": {"user": user, "salt": admin_salt(app, user).hex(), "n": ADMIN_N, "key": k.hex(), "check": admin_check(k)},
+        c.update({"app": app, "admin": admin_of(app, user, _new_password("%s's password" % user)),
                   "select": {}})
         rc = first_install(app, c, rm)
         return rc or restart_service(app)
@@ -1742,12 +1827,11 @@ def _install(argv):
     mine = {k: mine0[k] for k in ("serve", "places", "places_signed") if k in (mine0 or {})}
     pub = bag.get("admin") or {}
     if pub.get("user"):
-        if not given_admin and not tty:
-            print("fdf-app: %s has an admin (%s): give --admin %s:PASSWORD (its key is kept here, never in a tuple)" % (app, pub["user"], pub["user"])); return 2
-        a = _admin_for(app, pub, given_admin)
-        if a is None:
+        if not pub.get("public"):
+            print("fdf-app: %s's configuration is from before r81: start this release on a machine that has %s first, then install it here: nothing installed" % (app, app)); return 2
+        if given_admin and _admin_for(app, pub, given_admin) is None:
             print("fdf-app: nothing installed"); return 2
-        mine["admin"] = a
+        mine["admin"] = admin_public({"admin": pub})
     cfg, why = checked(app, bag, mine)
     if cfg is None:
         print("fdf-app: the configuration in databasehost-control %s: nothing installed" % why); return 2
@@ -1898,8 +1982,7 @@ def main(argv):
             who, _, pw = u.partition(":")
             if not who or not pw:
                 print("fdf-app: --admin USER:PASSWORD"); return 2
-            k = admin_key(argv[2], who, pw)
-            admin = {"user": who, "salt": admin_salt(argv[2], who).hex(), "n": ADMIN_N, "key": k.hex(), "check": admin_check(k)}
+            admin = admin_of(argv[2], who, pw)
         try:
             rm = ctl_ram()
         except fdfram.RamError as e:

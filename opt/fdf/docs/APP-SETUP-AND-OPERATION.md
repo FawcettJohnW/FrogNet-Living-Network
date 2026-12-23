@@ -45,8 +45,8 @@ they can do anything."
 
 - **The admin app** sets the app up and configures it: the steps below. It writes the app configuration tuples. It is a
   standalone app (OpenEOC's: `opt/fdf/src/openeoc-app`, `OpenEOC-Admin`) that reaches the network through any
-  member's door. Its change is the whole configuration, signed with the admin key; every member that has the app checks
-  the signature with its own copy of the key, adopts it as its own configuration and says so ([ADMIN_APP_V1]).
+  member's door. Its change is the whole configuration, signed by the administrator; every member that has the app checks
+  the signature with the administrator's public key, adopts it as its own configuration and says so ([ADMIN_APP_V1]).
 - **The client app** is one app. Its main focus follows the user's team (**John:** "They just change the main focus
   for the user. Everything else is the same"): it opens on that team's screen, writes app data into the general RAM and
   the team's RAM, and reads what the team is granted.
@@ -63,15 +63,20 @@ network is the trust; nothing else is asked for it. It asks the SystemRam for th
 `(fdf-app, config, <app>.*)`, and takes the one the read returns (no choosing between members' tuples, no search:
 every member holds a read on that family already).
 - **Found**: the app is set up. It is shown and adopted as it is; changes are made in the admin app, never at install
-  (John: "There is no --clone"). The admin key is never in the SystemRam, so the admin's
-  password is asked once (or `--admin USER:PASSWORD`), checked against the check value there, and the key kept here:
-  this member can then verify the admin app's changes. This member saves it as its own copy, the one it writes again
+  (John: "There is no --clone"). The administrator's public key is
+  in the tuple; this member keeps it and checks the admin app's later changes with it. The password is not asked for
+  (`--admin USER:PASSWORD`, when given, is checked against that public key). This member saves it as its own copy, the one it writes again
   after a failover.
-- **Refused in the admin app's Members** ([ADMIN_REKEY_V1], fdf-app r16): that member keeps a different admin key (it
-  was installed, or its copy from before r47 migrated, under another admin password than the admin app logs in
-  with), so it does not adopt the Admin's change. On that member: `fdf-app install APP --admin USER:PASSWORD` with
-  the admin app's password: checked against the check value, the key replaced, what it serves and its Teams' places
-  kept, the configuration adopted. Apply again in the admin app.
+- **Refused in the admin app's Members** ([ADMIN_REKEY_V1], fdf-app r16): that member keeps the public key of another
+  administrator than the one who signed the change, so it does not adopt it. On that member: `fdf-app install APP
+  --admin USER:PASSWORD` with the admin app's password: checked against the public key in the tuple, which replaces
+  the one kept here; what it serves and its Teams' places are kept and the configuration adopted.
+- **The administrator's password** ([ONLY_THE_ADMINISTRATOR_SIGNS_V1], fdf-app r81) is changed in the Role Admin app
+  (General, Administrator), once. The new public key goes to every member signed with the one before it. Until r81
+  every member kept the stretched password itself and could sign with it. A member's service erases it at its first
+  start with r81 and signs the configuration the app has, with nothing typed; the admin app then says to change the
+  password, because a member that was compromised before the upgrade still has what it kept. The nodes and the admin
+  apps are upgraded together: a change from an admin app older than r81's is refused.
 - **Not found**: the app's first install. The arguments (`fdf-app config`'s) if given; otherwise the questions: the
   teams (each with its own RAM), the other roles, each role's category and whether a client may take it with no login,
   users (password asked twice, kept as a verifier), login required, relocate or fail, and the app's administrator.
@@ -529,12 +534,12 @@ was said on the radio, and stays in the log.
 
 - **`fdf-app config APP RAM,RAM ... --admin USER:PASSWORD`** is the app's first install, by its Admin: a port picked
   at random between 20000 and 65535 for every RAM, the app's ONE configuration tuple `(fdf-app, config, <app>)` signed
-  (HMAC under the admin key) and written into databasehost-control, and this machine's copy in
-  `/opt/fdf/apps/<app>.json` (the admin key is kept only there). `fdf-app install APP` on every further machine reads
+  by the administrator and written into databasehost-control, and this machine's copy in
+  `/opt/fdf/apps/<app>.json` (with the administrator's public key; what signs is kept nowhere). `fdf-app install APP` on every further machine reads
   that tuple and adopts it as it is; with no `databasehost_control.frognet` named it installs nothing.
 - **`fdf-app serve APP`** (unit `fdf-app@APP.service`, one for each app since r56) runs on every installed machine (`[APP_SERVICES_V1]`, fdf-app r13):
-  - it holds a read on the configuration tuples in databasehost-control and adopts a newer seq whose mac is the admin
-    key's, answering in the SystemRam, `(fdf-app, applied, <app>.<guid>)`; a Team's own tuple,
+  - it holds a read on the configuration tuples in databasehost-control and adopts a newer seq the administrator
+    signed, answering in the SystemRam, `(fdf-app, applied, <app>.<guid>)`; a Team's own tuple,
     `(fdf-app, config, <app>.<team>)`, written by its lead through the door, is adopted when it is that Team's lead's;
   - it announces its capability for every AppRam it offers in the SystemRam, `(fdf-app, can, <app>.<ram>.<guid>)`
     (`[CAPABILITY_ANNOUNCED_V1]`): a plain write, a held read on the `can` family that writes them again if they go,

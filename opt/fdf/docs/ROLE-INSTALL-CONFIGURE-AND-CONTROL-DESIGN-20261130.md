@@ -263,7 +263,7 @@ device's own system holds them.
 | Where `fdf-app` keeps things on a node | `/opt/fdf/apps`, `var`, `bin` | one place on every node |
 | The service's unit: restart always, after 2 seconds | `UNIT_TEXT` | a Role's service is never left down |
 | The name the tuples are under | `fdf-app` | every node must agree |
-| The admin key's work factor | 200,000 rounds, kept in the tuple beside the key's check | raised in the base for every Role at once |
+| The administrator's password: its work factor | 200,000 rounds, kept in the tuple beside the public key | raised in the base for every Role at once |
 | How long a held read is held | 30 s (`fdfram`), 300 s (the channel) | the base's |
 | The door's path and its wait for a name | `/dc/ram.php`, 40 s | the base's |
 | Where a machine keeps its secrets | `/etc/frognet/channel_secrets` | never in a tuple, never in a setting |
@@ -297,7 +297,7 @@ where a line says it is from a README or from the other branch.
 | A Role needs | Done for every Role today | What WorldShepherd wrote for itself |
 |---|---|---|
 | To be put on a node | nothing | `node/package.sh`: its own tarball, one for each machine type, with its RAM host, its client library and the Python its client needs |
-| Its first setup, once | `fdf-app config ROLE RAM --host RAM=PROGRAM --admin USER:PASSWORD`: one configuration tuple, signed with the admin key, in the ControlRam | `worldshepherd config`: one line that calls it |
+| Its first setup, once | `fdf-app config ROLE RAM --host RAM=PROGRAM --admin USER:PASSWORD`: one configuration tuple, signed by the administrator, in the ControlRam | `worldshepherd config`: one line that calls it |
 | To be on every other node that may serve it | `fdf-app install ROLE`: reads that tuple and adopts it | `worldshepherd install`: one line that calls it |
 | Its own service | `fdf-app@ROLE.service`, one a Role (r56) | `worldshepherd setup`: moves a node from the one shared service |
 | A RAM host on exactly one machine | the election writes `<role>Host.frognet`; `fdf-app serve` starts the Role's program there, on a socket that outlives it | its program, `worldshepherd-ram`, a derivation of `RamHost` |
@@ -371,7 +371,7 @@ Its three files become the base's. The screens below are the base's panels, and 
 
 | Screen | Shows | Changes | From |
 |---|---|---|---|
-| Role | its name, its build, its configuration and who changed it last | the configuration, signed with the admin key | the one configuration tuple |
+| Role | its name, its build, its configuration and who changed it last | the configuration, signed by the administrator | the one configuration tuple |
 | Machines | every machine that has the Role, its build, whether it has adopted the current configuration, and a mark on the one serving the RAM | adds a machine by FrogNet QR code; a machine on a LAN with one already admitted inherits | the `can` and `applied` tuples; `/etc/hosts` |
 | RAM host | where the memory is served now and since when | **Change RAM host**: the Admin names the machine, or leaves it to the calculation; restart it | `fdf-app`; the Role's service |
 | Security | protocol, cipher, the key's fingerprint, sealed or not, and each end's report | **New key now**; seal, unseal, change cipher, change protocol; the rules for a new key by itself | the Role's setting in its own RAM |
