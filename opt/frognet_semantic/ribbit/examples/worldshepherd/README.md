@@ -11,7 +11,8 @@ none. Nobody asks for a ticket that is taken. Each machine sets how fast it send
 
 Builds 0.32 to 0.38 (11 and 12 December 2026) add the Role's second object, the job: a value produced outside the memory, at a
 provider. Its identity is the JSON data its job tuple points to. A worker asks the job for its value. A provider's adapter writes what it has seen at the provider, and the
-job takes its value from that. `JOB-INTERFACE.md` is the contract.
+job takes its value from that. `JOB-INTERFACE.md` is the contract. Since 0.46 (26 December 2026) a job has one owner, the
+adapter that claimed it, and takes its value from its owner alone; a QCRYPTO decision follows its template or is refused.
 
 Build 0.28 (4 December 2026): every session to the RAM is sealed, under WorldShepherd's own cipher and key (DESIGN.md,
 "Every session to the RAM is under the Role's channel"). The largest run, on 0.27: 2,000,000 tickets, seven claimant
@@ -130,6 +131,13 @@ workbench, unpacked and unmodified; with it, checks 12 and 13 run his mock provi
 provider's ledger to his checker. `--say` prints one job's identity, id and tag and the held read of it before and
 after its value is there.
 
+### A QCRYPTO decision held as a job (0.46, about 15 s)
+
+    python3 harness/test_a_qcrypto_decision_is_an_object.py --sara DIR
+
+`DIR` is `deployments/sara_verified_local_v1` of Sara_pro at `b65302d2e849dcad67b553378d3fce11b404f3c5`, whose own rule for a decision
+it uses. It needs `pydantic`. It prints 11 checks and `ALL PASS`.
+
 ## Test 6: a job run across machines (0.37) `[A_JOB_RUN_ACROSS_MACHINES_V1]`
 
 `harness/job_run.py` is to jobs what `harness/race.py` is to tickets. A holder asks jobs for their values, an adapter
@@ -140,7 +148,8 @@ keeps its provider's ledger in `(ws.jobrun, ledger, <who>)`. Every read is held.
 so each job is asked once by each holder, which is a replacement worker asking the same job.
 
 The verdict is PASS when every holder has a value for every job, every holder read the same values, the memory holds
-one value for each job, and no provider ran a tag twice. A memory replaced during the run fails the calls in flight (`RamNotAvailable`, 0.40); each
+one value for each job, and no provider ran a tag twice. Each job is run by the adapter that owns it, so the runs all the
+providers accepted add up to the number of jobs. A memory replaced during the run fails the calls in flight (`RamNotAvailable`, 0.40); each
 program says so, holds a read on where the RAM is served, and goes on: each holder
 asks the jobs it has no value for again, and the adapter's provider answers a tag it has already run with that run.
 

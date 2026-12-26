@@ -1,9 +1,8 @@
-# WorldShepherd on FrogNet: the job interface (0.38, 12 December 2026)
+# WorldShepherd on FrogNet: the job interface (0.46, 26 December 2026)
 
 This page is the whole contract between a job in FrogNet's shared memory and a provider adapter outside it. It is
 written for Brandon Ray Davis's offline provider workbench (v2), and it stands on its own. The code is
-`worldshepherd_ram.cpp` (the job) and `ribbit_job.py` (what a worker and an adapter call), on branch
-`worldshepherd-ribbit-20261124` of `github.com/FawcettJohnW/FrogNet-Living-Network`, under
+`worldshepherd_ram.cpp` (the job) and `ribbit_job.py` (what a worker and an adapter call), in `github.com/FawcettJohnW/FrogNet-Living-Network`, under
 `opt/frognet_semantic/ribbit/examples/worldshepherd`.
 
 ## Words used here
@@ -19,12 +18,12 @@ written for Brandon Ray Davis's offline provider workbench (v2), and it stands o
 | adapter | the program that talks to the provider. It is the only thing that submits, looks up or reads anything at the provider. |
 | manager | `worldshepherd-ram`, the program that serves the memory and holds the job and ticket objects. |
 
-## The model in five sentences
+## The model
 
 A job is a value named by its own identity. A holder asks the job for its value: the value is there, or it is not.
-When it is not there, the job's own tuple says it is to be produced, and the adapter reads that. The adapter writes
-what it has seen at the provider in its own tuple. The jobs hold one read on all the adapters' tuples; each tuple
-carries its job's tag, so the job is told directly and takes the first complete run as its value. The job keeps no
+When it is not there, the job's own tuple says it is to be produced, and the adapters read that. One adapter claims the
+job and owns it from then on. It writes what it has seen at the provider in its own tuple. The jobs hold one read on all the adapters' tuples; each tuple
+carries its job's tag, so the job is told directly and takes the first complete run its owner says as its value. The job keeps no
 submission record, no state and no acknowledgement, so there is nothing for a replacement worker to interpret:
 it asks the same job the same question.
 
@@ -32,7 +31,8 @@ it asks the same job the same question.
 
 The identity of a job is the JSON data its job tuple points to. It is one JSON object, and whoever asks for the job
 says what is in it. WorldShepherd names no field of it and reads none. Two askers that give the same data are asking
-for the same job. One more field, or one different value, is another job.
+for the same job. One more field, or one different value, is another job. A QCRYPTO decision is the one identity whose
+fields are checked (below).
 
 Anyone derives the ID and the tag from the identity, before anything runs.
 
@@ -109,6 +109,36 @@ The body of the call is the identity itself.
 value writes the job's tuple in `(worldshepherd, job)`. Asking again, by the same holder or another, is the same
 question of the same object and writes nothing more.
 
+## Its owner
+
+A job has one owner: the adapter that claimed it. When a job is asked for it makes its own ticket, named by its tag. The
+first adapter to claim that ticket owns the job. The job takes its value from its owner and from nobody else. Another
+adapter may write what it likes in its own space, and it changes nothing in the job.
+
+    op=claim {"who": <adapter>, "ticket": <tag>, "sha": <tag>, "at": <time>, "n": <a number of its own>}
+        ->  {"outcome": "claimed" or "consumed", "state": {..., "won": <the owner>}}
+
+The adapter claims before it submits anything, so with many adapters present each job is run by one of them.
+`Adapter.claim(jobs)` claims a list of jobs at once and gives back those that are this adapter's. `Adapter.says` for a job
+the adapter does not own raises `NotItsOwner`.
+
+The ticket is permission to produce this one job's value, and it carries no other authority. It has no expiry, and
+the tickets that `op=next` hands out do not include it.
+
+## A QCRYPTO decision
+
+An identity whose `schema` is `WS-QCRYPTO-CONTROL-DECISION-V1` follows that template or is refused (HTTP 400). It has every
+field below and no other. `correlation_id` may be left out.
+
+| field | what it may be |
+|---|---|
+| `schema`, `asset_id`, `echo_state`, `prime_state`, `sara_state`, `overwatch_state`, `priority`, `claim_boundary`, `correlation_id` | text, not empty, at most 128, 256, 256, 256, 256, 256, 128, 512 and 128 characters |
+| `human_approval_required` | true |
+| `migration_executed`, `execution_authority`, `live_value_authorized`, `federal_compliance_established`, `ws_cae_conformance_established` | false |
+
+The fields and limits are those of `qcrypto_audit_api.py` and `qcrypto_audit_adapter.py` in Sara_pro at `b65302d`. An
+identity of any other kind is whatever its asker says it is.
+
 ## The held read
 
 A holder that was answered `null` holds a read on `(jobmanager, value, <job ID>)`.
@@ -151,17 +181,16 @@ value. `by` ends in a random token made when the adapter opened, so it differs f
 
 1. It holds a read on `(worldshepherd, job)`. A tuple there is a job to be produced: the tuple's name gives the job ID,
    the tag is derived from that, and the tuple's value is the identity, which says what to run.
-2. It looks the tag up at the provider.
+2. It claims the job. If another adapter owns it, there is nothing more to do. If it is given the job, it looks the tag up
+   at the provider.
 3. When the provider shows a run under that tag, it writes its own tuple with the provider's ID for the run. When the
-   run is complete it writes the tuple again with the result. It writes a run once. It may also write a run it
-   already knows before any job tuple asks for it: the job keeps the first complete run said under its tag and has
-   its value as soon as a holder asks.
+   run is complete it writes the tuple again with the result. It writes a run once.
 4. When the provider shows nothing, the adapter writes nothing. Whether it may submit is the adapter's decision and
    depends on the provider: it submits where the provider keys on the tag (the workbench's atomic-dedupe mode), or
    where it has established that no run exists (the fenced-absence mode). It never submits because a lookup was empty
    (the weak-lookup mode holds).
 
-The job takes as its value the first complete run it is told of under its tag. The tag is derived from the whole
+The job takes as its value the first complete run its owner says under its tag. The tag is derived from the whole
 identity, so a run under the tag is a run of that job. A later complete run under the same tag changes nothing in
 the job. Every adapter's tuple stays in the memory, so anyone can read all of them. The job's value says
 which run the job has. It does not say how many runs the provider
@@ -177,10 +206,12 @@ says its own again:
 
 - A holder's held read ends with `RamNotAvailable`. It asks the same job again in the new memory, which writes the
   job's tuple there.
-- The adapter writes the tuples it wrote before, first, from its own copy of them (`ribbit_job.Adapter` does this).
-  A job whose run it had already written has its value as soon as a holder asks, and is never listed to be produced.
-- For a job it had not written about, the adapter reads the job's tuple there, looks the tag up at the provider, and
-  writes what the provider shows.
+- The adapter asserts what it owns before it does anything else there (`ribbit_job.Adapter` does this): that each job's
+  ticket is its own, its own tuple, and then the job. A job it had finished is there with the same value before anybody
+  asks, and is never listed to be produced. A job it had not finished is there, and is still its own.
+- An adapter says nothing about a job it does not own.
+- The owner is whoever has the job's ticket in the memory being served. If another adapter claims a job there before the
+  owner has attached, that adapter owns it in that memory.
 
 Nothing else is restored, and no worker needs to know what another worker did.
 
@@ -189,11 +220,11 @@ Nothing else is restored, and no worker needs to know what another worker did.
 Linux, g++ with C++20, `liblz4-dev`, `libssl-dev`, Python 3.10 or later.
 
     git clone https://github.com/FawcettJohnW/FrogNet-Living-Network.git
-    cd FrogNet-Living-Network && git checkout worldshepherd-ribbit-20261124
+    cd FrogNet-Living-Network
     cd opt/frognet_semantic/ribbit/examples/worldshepherd && make
     python3 harness/test_a_job_is_its_value.py --workbench DIR --say
 
-`DIR` is the unpacked workbench. The test starts its own `worldshepherd-ram`, runs 13 checks and prints the example
+`DIR` is the unpacked workbench. The test starts its own `worldshepherd-ram`, runs 13 checks (11 without the workbench) and prints the example
 above. Checks 12 and 13 put the workbench's `MockProvider` (atomic-dedupe mode) behind an adapter and replay its
 lost-acknowledgement case through the memory, then its duplicate negative control, and give the provider's ledger to
 `check_receipts.verify`. Measured on 11 December 2026: 13 of 13 pass; the checker counted
@@ -212,6 +243,7 @@ running and `PYTHONPATH` naming this directory and its `lib`:
     job.held(wait_s=1)                               # []  -- not observed
     ram.values(wait_s=1)                             # every job's value, one read; each tuple carries its job ID
     adapter.to_be_produced(wait_s=5)                 # [{"job", "tag", "identity"}]
+    adapter.claim([{"job": job.id, "tag": job.tag, "identity": job.identity}])   # those of the list that are now its own
     adapter.says(job.tag, provider_id)               # the provider has the run
     adapter.says(job.tag, provider_id, result)       # the run is complete
     job.value()                                      # the value; held until it is there

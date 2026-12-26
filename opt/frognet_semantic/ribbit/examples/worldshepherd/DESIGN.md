@@ -307,12 +307,13 @@ flowchart LR
 |---|---|---|---|
 | the job: its identity and its value | the job | one record in `worldshepherd-ram`, found by its tag; its identity and its value are each set once by one compare-and-swap | `op=job` |
 | a job to be produced | the job | `(worldshepherd, job, <id>)`, whose value is the identity and nothing else, from when it is asked for and has no value until it has one | a provider's adapter, by a read held on the family |
+| whose the job is | the job's ticket | the ticket named by the job's tag, made when the job is asked for; `(ticketmanager, <adapter>, <tag>)` once it is claimed | the job, which takes its value from that adapter alone |
 | what the provider shows under a tag | the adapter | `(provider, <adapter>, <tag>)` `{"provider_id"[,"result","result_sha256"]}` | the jobs, by the one read they hold on `(provider)`; anyone who wants to know whether the provider has the run |
 | the job's value | the job | `(jobmanager, value, <id>)` `{"job","tag","identity","provider_id","result","result_sha256","by"}`, written once | a holder, by a read held on `(jobmanager, value)`: naming one id, or the whole family for all its jobs |
 
 - **Identity** (`[A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1]`, John, 11 Dec 2026: "The identity of the job is the JSON data
   pointed to by the job tuple"). One JSON object, whatever its asker says the job is. The Role names no field of it
-  and reads none. Its canonical text is its JSON with keys in order, no spaces, ASCII. Its id is the SHA-256 of
+  and reads none, except in a QCRYPTO decision (below). Its canonical text is its JSON with keys in order, no spaces, ASCII. Its id is the SHA-256 of
   `worldshepherd.job.v1`, a newline and the canonical text; its tag is the SHA-256 of `worldshepherd.tag.v1`, a
   newline and the id. Both are derived by anyone before anything runs. The tag is what the adapter labels the run with
   at the provider. A number in it is a whole number, and its top-level keys are ASCII (a standing read hands a tuple
@@ -330,17 +331,23 @@ flowchart LR
   pool's, and each cell it is given carries its instance, the tag, and its value. The job of that tag is told. A
   waiting job holds nothing of its own. Measured on a two-core machine, 100,000 jobs waiting at once, all valued:
   one read, 23 threads in the RAM host, 528 MB.
-- **The value.** The job takes the first complete run it is told of under its tag. The job object keeps its identity
+- **Its owner** (`[A_JOB_HAS_AN_OWNER_V1]`, 0.46). The job makes a ticket for itself (`ForItsJob`, a kind of `Issue`), named by its
+  tag and not in the queue `op=next` takes from. The adapter whose claim wins it owns the job. The ticket is the same
+  object SARA's tickets are, so one owner is what it already guarantees. An adapter claims before it submits, so a job
+  is run once however many adapters are present.
+- **A QCRYPTO decision** (`[A_QCRYPTO_DECISION_FOLLOWS_ITS_TEMPLATE_V1]`, 0.46). An identity whose `schema` says it is one follows
+  the template in `against_its_template` or is refused. The template is Brandon's own rule for a decision.
+- **The value.** The job takes the first complete run its owner says under its tag. The job object keeps its identity
   and its value and nothing else: no submission, no state, no acknowledgement, no list of what was said, no note that
   it wrote its tuple. Whether it is listed to be produced is read from the memory.
-- **Told only when asked for.** A run an adapter writes about before the job is asked for in this memory was said to
-  nobody. The adapter says what the provider shows for every job it reads in `(worldshepherd, job)`.
 - **Submitting** is the adapter's, never the job's: it submits where the provider keys on the tag, or where it has
   established that no run exists.
 - **Another complete run under the tag** changes nothing in the job. Every adapter's tuple stays in the memory for
   anyone to read. How many runs a provider accepted is read from the provider's own ledger.
-- **When the memory moves.** A holder's held read ends and it asks the same job again where the memory is now. The
-  job's tuple is written there, and the adapter says what the provider shows. Nothing else is brought forward.
+- **When the memory moves.** The owner asserts what it owns before it does anything else: its claim on the job's ticket,
+  its own tuple, then the job. The job looks at its owner's tuple before it says it is to be produced, so an executed job
+  is there with its value from the first. It is a call a job, all the same size and all launched at once. A holder's
+  held read ends, and it asks the same job again.
 - **Who writes what** (`[THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]`). Only the job writes its two tuples. An adapter's
   tuple is written only by the session that owns the adapter's name, and a result whose digest is not its own is
   refused. The write rule only says yes or no; it does not call the job.
@@ -348,6 +355,8 @@ flowchart LR
   while no adapter is reading is kept for the first adapter back.
 
 `harness/test_a_job_is_its_value.py` is its test: 13 checks, two of them with Brandon's offline provider workbench.
+`harness/test_a_qcrypto_decision_is_an_object.py` holds a QCRYPTO decision as a job: identity, ownership, appearance, the RAM
+moving, the network splitting, the result, and authority.
 
 ## The job's four words (0.38, 12 Dec 2026) [A_JOB_IS_MADE_BY_WHAT_COMES_FIRST_V1]
 
@@ -358,7 +367,7 @@ at a time, decided by the object:
 | word | set | what follows |
 |---|---|---|
 | its identity | once, by the first ask | |
-| its run | once, by the first complete run an adapter says under its tag | |
+| its run | once, by the first complete run its owner says under its tag | |
 | its value | once, when it has both | the thread that set it removes the job's tuple and then writes `(jobmanager, value, <id>)`, the last write |
 | its tuple's id | taken by whoever writes `(worldshepherd, job, <id>)`; taken out by whoever removes it | as the ticket's `cell_` |
 
@@ -442,7 +451,7 @@ split owned it."
 | It stays with its owner through a split | a memory on one side of a split holds what the owners on that side say again from their own copies. A ticket whose owner is on the other side is not there. An unassigned ticket is the factory's: it stays with the factory's machine, and when that machine serves the RAM no longer the factory asserts it in the RAM that is served then |
 
 The same holds for the job: the factory makes the `Job` from the first thing that names it, and its value is the
-first complete run an adapter said; each adapter owns the tuples it wrote and says them again.
+first complete run its owner said; each adapter owns the jobs it claimed and asserts them.
 
 Brandon's contract adds one entry point to the factory, `claim` of a ticket by name, for a holder that was handed
 a specific ticket. It is the same assignment (the ticket's one compare-and-swap) asked for by name, and after it

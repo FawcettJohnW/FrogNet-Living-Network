@@ -1502,7 +1502,9 @@ outside provider, anything a program must go and get -- is an object named by it
 for its value. WorldShepherd's job is the worked example (`ribbit/examples/worldshepherd/DESIGN.md`, "A job";
 `JOB-INTERFACE.md` is its contract; `ARCHITECTURAL-HISTORY.md` entry 33 is the rule and the message-shaped build that
 was taken out). The handle the outside party uses is derived from the identity before anything runs. Its identity is its own
-data, the JSON its tuple points to; the Role names no field of it. The object's own tuple says it is to be produced
+data, the JSON its tuple points to; the Role names no field of it. It has one owner (`[A_JOB_HAS_AN_OWNER_V1]`,
+26 Dec 2026): the adapter that claimed its ticket, and it takes its value from its owner alone. An identity of a kind the
+Role has a template for (a QCRYPTO decision) follows it or is refused. The object's own tuple says it is to be produced
 (a named family, like `unassigned`); the outside party's adapter writes what it saw in its own tuple, with the
 object's key as the instance; the objects hold ONE read on that generic family (a `ramm::HeldRead`, the platform's
 held read that is an object, `[A_HELD_READ_IS_AN_OBJECT_V1]` in `ribbit/cpp/include/ram_memory.hpp`), and each cell

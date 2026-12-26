@@ -89,7 +89,7 @@
 #include <thread>
 #include <vector>
 
-#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.45 2026-12-23a [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] [THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1] [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
+#define WORLDSHEPHERD_RAM_BUILD "worldshepherd-ram 0.46 2026-12-26a [A_JOB_HAS_AN_OWNER_V1] [A_QCRYPTO_DECISION_FOLLOWS_ITS_TEMPLATE_V1] [THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1] [THE_CREATOR_DOES_NOTHING_ON_FAILOVER_V1] [A_CLAIMANT_DELETES_ITS_TICKET_WHEN_IT_IS_DONE_V1] [THE_VERDICT_IS_WHAT_THE_CLAIMANTS_OWN_V1] [TICKETS_AVAILABLE_IS_ONE_TUPLE_V1] [A_TICKET_IT_CREATES_IS_ITS_OWN_FROM_THE_FIRST_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1] [A_ROLES_PORT_RIDES_THE_WIRE_V1] [SLOW_IS_NOT_GONE_V1] [A_TICKET_IS_UNASSIGNED_UNTIL_IT_IS_ASSIGNED_V1] [A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1] [THE_CREATOR_SAYS_WHO_IT_SAW_GRANTED_V1] [THE_WINNER_IS_GRANTED_ITS_TICKET_V1] [ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1] [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] [A_TICKET_IS_AN_OBJECT_V1] [A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1] [THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1] [A_TICKET_IS_ONE_RECORD_V1] [A_SARA_BRINGS_ITS_OWN_BACK_IN_ONE_CALL_V1] [THE_ISSUER_SAYS_WHO_WON_V1] [A_SARA_WRITES_ONLY_ITS_OWN_SPACE_V1]"
 
 using frogram::Json;
 static const std::string SVC = "worldshepherd";
@@ -468,6 +468,15 @@ public:
     void made() const override { Issue::made(); g_asserted_unassigned.fetch_add(1, std::memory_order_relaxed); }
 };
 
+// [A_JOB_HAS_AN_OWNER_V1] A job's ticket. The job makes it, named by its tag. It takes the first claim made by its name, as any
+// ticket does, and it is not in the queue of tickets op=next hands out: an adapter finds the job, not the ticket.
+class ForItsJob : public IssuedHere {
+public:
+    explicit ForItsJob(const std::string& tag) : IssuedHere(tag, "job", NO_END, 1) {}
+    bool offered() const override { return false; }
+    static constexpr double NO_END = 1e15;                        // a job has no expiry
+};
+
 Ticket* Given::by_claim(const std::string& who, uint64_t claim) {
     const uint64_t top = n.load(std::memory_order_acquire);
     for (uint64_t k = top; k > 0 && top - k < 16384; --k) {
@@ -500,6 +509,10 @@ static long cpu_s() { struct rusage u; if (getrusage(RUSAGE_SELF, &u) != 0) retu
 //               programs do not write it the same way. Its top-level keys are ASCII (see op=job, below).
 //     its id    SHA-256 of  "worldshepherd.job.v1" \n canonical        (lowercase hex)
 //     its tag   SHA-256 of  "worldshepherd.tag.v1" \n id               what the provider's adapter labels the run with at the provider
+// [A_JOB_HAS_AN_OWNER_V1] (John Fawcett, 26 Dec 2026, after a decision's result was taken from a participant that was not
+// executing it, and changed when the RAM moved.) A job has its ticket (ForItsJob, above), made when the job is asked
+// for. The adapter that claims the ticket owns the job. The job takes its run from its owner and from nobody else.
+// After the RAM moves the owner asserts its ticket, its own tuple and the job's identity, and the job is there as it was.
 // There is one job object for an identity, found by its tag. It keeps two words, each set once by one compare-and-swap:
 // its identity, and its value. It keeps nothing about what was done: no submission, no state, no acknowledgement, and
 // (0.34) no note that it wrote its tuple and no list of what adapters said. What is so is read from the memory.
@@ -580,6 +593,32 @@ static bool canonical(const Json& j, std::string& out) {
     return false;
 }
 
+// [A_QCRYPTO_DECISION_FOLLOWS_ITS_TEMPLATE_V1] An identity that says it is a QCRYPTO decision (its "schema") is one, or is
+// refused. The fields and their limits are Brandon Davis's (qcrypto_audit_api.py and qcrypto_audit_adapter.py,
+// Sara_pro b65302d). Every other identity is whatever its asker says it is. "" when it follows the template.
+struct TemplateField { const char* name; Json::Type type; bool value; size_t most; bool must; };      // value: what a yes-or-no says; most: the longest text
+static std::string against_its_template(const Json& b) {
+    static const char* const QCRYPTO_DECISION = "WS-QCRYPTO-CONTROL-DECISION-V1";
+    static const TemplateField FIELDS[] = {
+        {"schema", Json::Str, false, 128, true}, {"asset_id", Json::Str, false, 256, true}, {"echo_state", Json::Str, false, 256, true},
+        {"prime_state", Json::Str, false, 256, true}, {"sara_state", Json::Str, false, 256, true}, {"overwatch_state", Json::Str, false, 256, true},
+        {"priority", Json::Str, false, 128, true}, {"claim_boundary", Json::Str, false, 512, true}, {"correlation_id", Json::Str, false, 128, false},
+        {"human_approval_required", Json::Bool, true, 0, true}, {"migration_executed", Json::Bool, false, 0, true}, {"execution_authority", Json::Bool, false, 0, true},
+        {"live_value_authorized", Json::Bool, false, 0, true}, {"federal_compliance_established", Json::Bool, false, 0, true}, {"ws_cae_conformance_established", Json::Bool, false, 0, true}};
+    if (b["schema"].type != Json::Str || b["schema"].s != QCRYPTO_DECISION) return "";
+    size_t known = 0;
+    for (const TemplateField& f : FIELDS) {
+        const Json* v = nullptr; for (const auto& kv : b.o) if (kv.first == f.name) v = &kv.second;
+        if (!v) { if (f.must) return std::string("a QCRYPTO decision says \"") + f.name + "\""; continue; }
+        ++known;
+        if (v->type != f.type) return std::string("a QCRYPTO decision's \"") + f.name + "\" is " + (f.type == Json::Str ? "text" : "true or false");
+        if (f.type == Json::Bool && v->b != f.value) return std::string("a QCRYPTO decision's \"") + f.name + "\" is " + (f.value ? "true" : "false");
+        if (f.type == Json::Str && v->s.empty()) return std::string("a QCRYPTO decision's \"") + f.name + "\" is not empty";
+        size_t characters = 0; for (unsigned char c : v->s) characters += (c & 0xC0) != 0x80;
+        if (f.type == Json::Str && characters > f.most) return std::string("a QCRYPTO decision's \"") + f.name + "\" is at most " + std::to_string(f.most) + " characters";
+    }
+    return known == b.o.size() ? "" : "a QCRYPTO decision has a field its template does not name";
+}
 struct Identity { const std::string job, json; };             // json: the identity, canonical
 struct Run { const std::string provider_id, result, sha, by; };  // a complete run an adapter said under the job's tag
 static const std::string PROVIDER = "provider";               // (provider, <adapter>, <tag>): what an adapter has seen at the provider under a tag
@@ -612,19 +651,31 @@ public:
     // and the job's tuple says it is to be produced.
     std::string asked(const Identity* mine) {
         const Identity* is = nullptr;
-        if (is_.compare_exchange_strong(is, mine, std::memory_order_acq_rel)) { is = mine; g_jobs.fetch_add(1, std::memory_order_relaxed); }
+        if (is_.compare_exchange_strong(is, mine, std::memory_order_acq_rel)) {
+            is = mine; g_jobs.fetch_add(1, std::memory_order_relaxed);
+            Ticket::named(id).issued_as(new ForItsJob(id));       // to be claimed before its tuple says it is to be produced; there already if its owner asserted it
+        }
         else delete mine;
         if (const std::string* v = has_its_value()) return *v;
+        // its owner may have said already that it is executed (it asserts that before it asserts the job): then it has
+        // its value, and at no moment does its tuple say it is to be produced
+        if (const Claim* owner = Ticket::named(id).winner()) {
+            ramm::Memory::Cursor at = MEM().cursor(PROVIDER, owner->who, id, 0); std::vector<ramm::Cell> its; MEM().read(at, its);
+            for (const ramm::Cell& c : its) if (!c.gone) told(c);
+            if (const std::string* v = has_its_value()) return *v;
+        }
         to_be_produced(*is);
         const std::string* v = value_.load(std::memory_order_acquire);
         return v ? *v : std::string();
     }
-    // An adapter said something under this job's tag: the cell the jobs' read was given. A complete run is the
-    // job's run, if it had none.
+    // An adapter said something under this job's tag: the cell the jobs' read was given. A complete run its owner said
+    // is the job's run, if it had none. What anyone else says there is theirs, and not this job's.
     void told(const ramm::Cell& c) {
         if (run_.load(std::memory_order_acquire)) return;
         Json b; try { b = Json::parse(c.text()); } catch (const std::exception&) { return; }
         if (b.type != Json::Obj || b["result"].type != Json::Str) return;                // the provider has the run; it is not complete
+        const Ticket* ticket = Ticket::find(id); const Claim* owner = ticket ? ticket->winner() : nullptr;
+        if (!owner || owner->who != c.variable) return;
         const Run* mine = new Run{b["provider_id"].s, b["result"].s, b["result_sha256"].s, c.variable}; const Run* none = nullptr;
         if (!run_.compare_exchange_strong(none, mine, std::memory_order_acq_rel)) { delete mine; return; }
         has_its_value();
@@ -806,6 +857,8 @@ public:
             // the engine carries it. Keys below the top level, and every value, are carried.
             for (const auto& kv : b.o) for (unsigned char c : kv.first) if (c >= 0x80)
                 return ribbit::error_reply(400, "job's identity has the top-level key " + Json::quote(kv.first) + ", which is not ASCII: a standing read does not carry such a key today, so an adapter could not read this job");
+            const std::string not_one = against_its_template(b);
+            if (!not_one.empty()) { said("refused a job from session " + std::to_string(ribbit::current_session()) + " at " + peer_of(ribbit::current_session()) + ": " + not_one); return ribbit::error_reply(400, not_one); }
             count(); g_job_calls.fetch_add(1, std::memory_order_relaxed);
             const std::string job = Job::id_of(identity), tag = Job::tag_of(job);
             if (MEM().no_reader_says(SVC, "job", false) == ramm::NO_READER_ERROR)
@@ -901,7 +954,7 @@ public:
         (issuing ? g_issue_calls : g_claim_calls).fetch_add(1, std::memory_order_relaxed);
         if (outcome) { const std::string o(outcome);
             if (o == "consumed") g_said_consumed.fetch_add(1, std::memory_order_relaxed); else if (o == "expired") g_said_expired.fetch_add(1, std::memory_order_relaxed);
-            else if (o == "digest") g_said_digest.fetch_add(1, std::memory_order_relaxed); else if (o == "absent") g_said_absent.fetch_add(1, std::memory_order_relaxed); }
+            else if (o == "digest") g_said_digest.fetch_add(1, std::memory_order_relaxed); else if (o == "absent" && !is_true(b["held"])) g_said_absent.fetch_add(1, std::memory_order_relaxed); }
         return ribbit::Reply{200, std::string("{\"ok\":true,") + (outcome ? std::string("\"outcome\":\"") + outcome + "\"," : std::string())
                                   + "\"state\":" + (is ? t->state(*is) : std::string("null")) + "}"};
     }

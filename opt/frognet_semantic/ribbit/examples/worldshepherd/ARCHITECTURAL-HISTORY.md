@@ -840,6 +840,35 @@ not that something did.
 it was run, or its caller cannot act on the failure.
 
 
+## A job took its value from anyone (11 Dec 2026 to 0.45, replaced in 0.46)
+
+**What was built.** The job took the first complete run any adapter said under its tag. Nothing said which adapter was
+producing it. With one adapter that is the same thing as having an owner, and every test had one, or had several that
+each stood for a different provider.
+
+**What happened.** On 26 Dec Brandon's QCRYPTO decision was put in the memory as a job and its ownership was tested. While
+one participant was executing it, another's result became its value. When the RAM moved, the participant that attached
+first decided the value, and an executed decision came back with a different result. With three adapters, 20,000 jobs
+were run 59,984 times. The RAM host also took a decision that said `execution_authority: true`, because the rule against
+it was only in his Python.
+
+**What replaced it.** `[A_JOB_HAS_AN_OWNER_V1]`: the job makes a ticket for itself and takes its value from whoever wins it. The
+ticket object already guaranteed one owner. `[A_QCRYPTO_DECISION_FOLLOWS_ITS_TEMPLATE_V1]`: the decision's template is in the RAM
+host. The same three adapters then ran 40,000 jobs 40,000 times, with the RAM moved five times.
+
+**What was wrong on the way.** Three things, each found by running it:
+
+- *What it owned was asserted in one call* (`op=again`, a line a job). That is entry 24's mistake. The session keeps a
+  template for each shape of call, and each of the thousands of small calls behind it was coded against the large one:
+  an adapter went from 144 MB to over 3 GB and was killed. It is now a call a job, all the same size.
+- *The job was asserted before its result.* For an instant an executed job said it was to be produced. Its owner now says
+  the result first, and the job looks at its owner's tuple before it says so.
+- *The version was raised in the RAM host and not in the store.* The race refuses to run on a mix of builds, and did.
+
+**The rule.** Anything that more than one participant can produce has an owner, and the object itself takes nothing from
+anyone else. If a test for it has only one participant, it has not tested that.
+
+
 ## A reader of a family's log was handed a value already freed (found 11 Dec 2026, left; fixed 23 Dec 2026)
 
 **What happened.** The audit of 11 Dec found it and showed it with a test (`cpp/tests/audit_memory.cpp freed`): a

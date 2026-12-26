@@ -17,12 +17,12 @@ What a run is. The controller reads who is there, and writes one go that names t
 holders. EVERY holder asks EVERY job of the run for its value -- N jobs, the same N identities from each holder, which
 is a replacement worker asking the same job the same question, H times over -- and reads the values with one read on
 (jobmanager, value). An adapter has a provider inside it that keys on the tag: a tag it has not run is run once and
-given a provider id and a result; a tag it has run is answered with the run it has. For each job it reads in
-(worldshepherd, job) it says what its provider shows. Each holder writes one result: how many values it has and a
+given a provider id and a result; a tag it has run is answered with the run it has. It claims the jobs it reads in
+(worldshepherd, job), and for each it owns it says what its provider shows. Each holder writes one result: how many values it has and a
 digest of them. Each adapter keeps its ledger in its own tuple: runs accepted, and tags.
 
 The verdict is PASS when every holder has a value for every job, every holder's digest is the same (they all read the
-same value of each job), the memory holds exactly N values for the run, and no provider ran a tag twice.
+same value of each job), the memory holds exactly N values for the run, and no provider ran a tag twice. Each job is executed by its owner: with more than one adapter the runs are divided among them.
 
 The tuples, each written only by its owner (service "ws.jobrun"):
     (ws.jobrun, can, <who>)             {"role": "holder" | "adapter", "build", "machine"}      who is there; gone with its session
@@ -90,7 +90,8 @@ def goes_on(ram, who, e):
     say(who, "a call failed: %s" % str(e).split(": ", 1)[-1][:200])
     ram.gone(str(e))
     if ram.fixed:
-        try: ram.session()
+        there = J.Ram(ram.fixed)                             # does anything answer there. What this program asserts there is its next call's
+        try: there.session(); there.close()
         except ribbit.RamNotAvailable as none:
             say(who, "no RAM manager at %s (%s): it ends" % (ram.fixed, none)); raise SystemExit(1)
         return
@@ -176,7 +177,7 @@ def adapter(a):
         try:
             mine.session()
             listed = ad.to_be_produced(wait_s=ribbit.HOLD_S)
-            for job in listed:                                      # for every job it reads: what its provider shows under the tag
+            for job in ad.claim(listed):                            # for every job it owns: what its provider shows under the tag
                 pid, result = provider.submit(job["tag"], job["identity"])
                 ad.says(job["tag"], pid, result); said += 1         # written once: said before, it is in this memory already
             if listed:
