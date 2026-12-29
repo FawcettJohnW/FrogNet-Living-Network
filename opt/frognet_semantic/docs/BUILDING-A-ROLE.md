@@ -180,6 +180,26 @@ Most Roles write none. Write one when the Role decides something itself. It is a
 | `far_target(ask, definition)` | the daemon | `(address, port)` to call there, or `None`: it is not handed on and the program's socket is closed. The base: the RAM manager's port on that machine. |
 | `score(cand)` | the election | How good a host one machine is, from the Role's own capability tuple. |
 
+**More than one Role on the same RAM.** The RAM a Role connects to is part of the Role's definition on each machine
+(`/etc/frognet/roles.d/<role>-<port>.json`, `core/role_stream.py`):
+
+| Field | What it says |
+|---|---|
+| `port` | what this Role's programs dial |
+| `service_host` | the name of the machine the RAM is on: another Role's (`hospitalHost.frognet`) puts this Role on that Role's RAM, and follows it when it moves |
+| `target_port` | the port called there |
+| `target_host` | an address to call there instead of that machine's own |
+
+Two Roles that name the same service host and target port are on the same RAM. This puts the Role `county` on the
+Role `hospital`'s RAM, which listens on 38100:
+
+    python3 /opt/frognet_semantic/core/role_stream.py define county 38200 38100 "" "" "" hospitalHost.frognet
+
+**A narrower interface to a RAM is a Role.** John Fawcett, 29 Dec 2026: "If you want a more restrictive interface for a
+specific thing, create a Role that uses the same RAM and deploy that." The definition above gives `county` all that the
+RAM manager on 38100 answers. To give it less, its target is a program of its own beside that RAM, which holds the
+session to the RAM and offers only its own operations.
+
 The handler never sees a key and never seals anything. A handler that raises closes that one connection, with the
 reason in the log of the proxy or daemon it ran in.
 
