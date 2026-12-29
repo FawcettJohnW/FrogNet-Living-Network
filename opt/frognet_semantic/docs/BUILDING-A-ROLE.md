@@ -196,9 +196,10 @@ Role `hospital`'s RAM, which listens on 38100:
     python3 /opt/frognet_semantic/core/role_stream.py define county 38200 38100 "" "" "" hospitalHost.frognet
 
 **A narrower interface to a RAM is a Role.** John Fawcett, 29 Dec 2026: "If you want a more restrictive interface for a
-specific thing, create a Role that uses the same RAM and deploy that." The definition above gives `county` all that the
-RAM manager on 38100 answers. To give it less, its target is a program of its own beside that RAM, which holds the
-session to the RAM and offers only its own operations.
+specific thing, create a Role that uses the same RAM and deploy that."
+The narrower Role has its own `<Role>_api.php`, named in its `role.json` (`"api"`) and placed in `/var/www/html` by its
+install. That API uses the same RAM and has only the operations the Role offers. Nothing else is written or run: no
+program, no second memory, no copy.
 
 The handler never sees a key and never seals anything. A handler that raises closes that one connection, with the
 reason in the log of the proxy or daemon it ran in.
