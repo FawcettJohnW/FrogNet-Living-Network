@@ -869,6 +869,22 @@ host. The same three adapters then ran 40,000 jobs 40,000 times, with the RAM mo
 anyone else. If a test for it has only one participant, it has not tested that.
 
 
+## A session freed under a thread still using it (29 Dec 2026, found and replaced before release)
+
+**What was built.** `qcrypto_signer.py` signs each request on its own thread, and its `end()` closed the session from whatever
+thread called it.
+
+**What happened.** The first run of its test passed. Repeated, about one in three aborted ("double free or corruption"): the
+serving thread found the session ended and closed it while `end()` was closing it too. A signing thread writing at that
+moment was open to the same thing.
+
+**What replaced it.** Any thread may end a session (`Memory.end()`): every call on it then fails. It is freed when the last
+thread that has it lets it go. There is no lock. 40 repeats passed.
+
+**The rule.** `Memory.close()` frees. Only a thread that knows nobody else has the session may call it. And a test with threads
+in it is run many times before it is believed.
+
+
 ## A reader of a family's log was handed a value already freed (found 11 Dec 2026, left; fixed 23 Dec 2026)
 
 **What happened.** The audit of 11 Dec found it and showed it with a test (`cpp/tests/audit_memory.cpp freed`): a

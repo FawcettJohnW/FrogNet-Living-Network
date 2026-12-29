@@ -1512,6 +1512,8 @@ it is given carries the instance, so the object is told directly, takes its valu
 the object from the write path, and do not give each object its own family, hook or thread. An empty read is "not observed", never
 "no such thing". Do not give the object a submitted flag, an uncertain state, an acknowledgement or a retry rule:
 recovery is another holder asking the same object the same question.
+Brandon's custody signer is an adapter on that same object (`qcrypto_signer.py`, `[A_SIGNATURE_IS_A_JOBS_VALUE_V1]`): the
+request is the job and its receipt is the value; an approval used once is a job of its own.
 
 The Admin app of any Role (`opt/fdf/src/role-admin`, 2 Dec 2026) has three tabs: Config, Tuple Config, Metrics. A
 Role's layer shows a family of its own service by `RA.follow(variable)`: the core holds a read on it as it does on the

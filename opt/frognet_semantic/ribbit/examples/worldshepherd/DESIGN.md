@@ -358,6 +358,25 @@ flowchart LR
 `harness/test_a_qcrypto_decision_is_an_object.py` holds a QCRYPTO decision as a job: identity, ownership, appearance, the RAM
 moving, the network splitting, the result, and authority.
 
+## A signature is a job's value (29 Dec 2026) [A_SIGNATURE_IS_A_JOBS_VALUE_V1]
+
+`qcrypto_signer.py` is Brandon's external custody signer on the job. The request is the job's identity, the signer is an
+adapter that claims it, and the receipt is the job's value. His checks, his key code and his receipt check are used
+unmodified. His ledger file, its lock and its "indeterminate" state are not used.
+
+- **Asked again while it is being signed.** It is the same object, so nothing changes. Everyone who asked reads the receipt
+  when it is there. In his service the second call rewrites the first one's record, and the signature is thrown away.
+- **Used once.** An approval, and a request id, is each a job of its own, owned by the signer that claims it for one request.
+  Its value is the id of that request's job. A second request with the same approval is refused, by any signer.
+- **The signer gives no answer.** The request stays its owner's and has no value. No signer signs it again.
+- **The RAM moves.** The signer asserts the requests and the used names it owns, then its receipts. A signature finished while
+  no RAM was there is asserted in the next.
+- **Not settled.** If the RAM moves while a request is being signed and another signer with the same key claims it there before
+  its owner has attached, it is signed twice. This is the job's ownership rule (JOB-INTERFACE.md, "When the memory is
+  replaced"), not something the signer can see.
+
+`harness/test_a_signature_is_a_jobs_value.py` is its test.
+
 ## The job's four words (0.38, 12 Dec 2026) [A_JOB_IS_MADE_BY_WHAT_COMES_FIRST_V1]
 
 The job is one object for a tag, made by whichever comes first: a holder asking for its value or an adapter saying a

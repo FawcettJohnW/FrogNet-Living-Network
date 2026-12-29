@@ -138,6 +138,14 @@ after its value is there.
 `DIR` is `deployments/sara_verified_local_v1` of Sara_pro at `b65302d2e849dcad67b553378d3fce11b404f3c5`, whose own rule for a decision
 it uses. It needs `pydantic`. It prints 11 checks and `ALL PASS`.
 
+### A signature held as a job's value (29 Dec 2026, about 5 s)
+
+    python3 harness/test_a_signature_is_a_jobs_value.py --signer DIR
+
+`DIR` is `deployments/qcrypto_external_signer` of Sara_pro at `2fa82d7c4279c26c14d7c58a2b0b0c02450eb167`. It needs a
+`cryptography` that has ML-DSA. It uses synthetic requests and throwaway keys. It first prints what his own service does with
+a request asked again while it is being signed, then 12 checks of `qcrypto_signer.py` and `ALL PASS`.
+
 ## Test 6: a job run across machines (0.37) `[A_JOB_RUN_ACROSS_MACHINES_V1]`
 
 `harness/job_run.py` is to jobs what `harness/race.py` is to tickets. A holder asks jobs for their values, an adapter
