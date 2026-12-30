@@ -39,3 +39,8 @@ for f in pages():
     elif f.startswith("spec-"): k = "body{overflow-wrap:anywhere}pre,table{max-width:100%;overflow-x:auto}table{display:block}"
     if k: assert "</head>" in t, f; wr(f, t.replace("</head>", PH % k + "</head>", 1))
 print("fonts from this site on %d pages" % _f)
+
+# Only the first member of a region is given a line. fdf-inherit and docs/OPERATING.md section 3
+for f in ("download.html", "run-it.html", "frognet-install-steps.html"):
+    sub(f, "hand you the one line it prints — it is a secret, carrying this node&rsquo;s WireGuard private key and the site key.</p>",
+        "hand you the one line it prints. That line is a secret: it carries this node&rsquo;s WireGuard private key and the site key.</p><p>Only the first member needs a line. A node connected to a member joins by itself. It makes its own WireGuard key, the private half never leaves it, and the region admits the public half. <code>/opt/fdf/bin/fdf-inherit status</code> shows it doing so, and <code>fdf-inherit setting deny</code> makes every node need its own invitation.</p>")
