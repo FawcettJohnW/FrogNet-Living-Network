@@ -182,7 +182,7 @@ clause("spec-13-failure.html", "Slow is not gone (December 2026)", "A session to
 
 # ---- Versions, and what the repository no longer holds
 for f in ("technicalhome.html", "implementation.html", "download.html", "press.html", "spec-01-scope.html"):
-    n = rd(f).count("fdf-2026-11-28-r56"); assert n, f; sub(f, "fdf-2026-11-28-r56", "fdf-2026-12-07-r73", n)
+    n = rd(f).count("fdf-2026-11-28-r56"); assert n, f; sub(f, "fdf-2026-11-28-r56", "fdf-2026-12-30-r74", n)
 sub("technicalhome.html", "The current architecture, November 2026:", "The current architecture, December 2026:")
 sub("technicalhome.html", '<a href="croakos-architecture.html">the network, the operating system, and the security model</a>.', '<a href="croakos-architecture.html">the network, the operating system, and the security model</a>. Every document and recording is in <a href="documents.html">one list</a>.')
 P = "docs/cleanup-2026-10"
@@ -225,7 +225,7 @@ a = "- [OpenEOC: emergency operations on CroakOS](" + U + "openeoc.html)"
 sub("llms.txt", a, "- [WorldShepherd: single-use tickets for AI actions; 2,000,000 on seven machines, each won once; none twice with the memory moved during the run](" + U + "worldshepherd.html)\n" + a)
 a = "- [CroakOS end to end: the network, the operating system, and the security model](" + U + "croakos-architecture.html)"
 sub("llms.txt", a, a + "\n- [The only viable alternative: what patching, VPNs, firewalls, diodes and monitoring leave open, what Ribbit removes, and what a CTO and a VP get](" + U + "the-case.html)\n- [Brownfield insertion: a node at the egress of an existing network, nothing behind it changed](" + U + "brownfield.html)\n- [What the system does, all of it](" + U + "features.html)\n- [What it has been put through, and what it refuses](" + U + "tests.html)\n- [A Role: defined in a file, installed with one command, adopted by every machine](" + U + "roles.html)\n- [A phone or laptop on any network](" + U + "any-network.html)\n- [Every document and recording](" + U + "documents.html)")
-sub("llms.txt", "Revision 2026-11-30. CroakOS build fdf-2026-11-28-r56, on the working branch main (not main).", "Revision 2026-12-30. CroakOS build fdf-2026-12-07-r73, on the branch main, with a site's own protocol, the administrator's signature and the approval of a returning machine.")
+sub("llms.txt", "Revision 2026-11-30. CroakOS build fdf-2026-11-28-r56, on the working branch main (not main).", "Revision 2026-12-30. CroakOS build fdf-2026-12-30-r74, on the branch main, with a site's own protocol, the administrator's signature and the approval of a returning machine.")
 sub("llms.txt", "its frames are sealed under a key computed at each end;", "its frames are sealed under a key computed at each end; no key material crosses the network;")
 s = rd("sitemap.xml")
 for f in pages():
@@ -238,5 +238,18 @@ s = s.replace(m.group(0), m.group(0) + "".join("\n" + m.group(0).replace("ribbit
 def tree(r): return {os.path.relpath(os.path.join(d, x), r): hashlib.sha256(open(os.path.join(d, x), "rb").read()).hexdigest() for d, _, F in os.walk(r) for x in F}
 a, b = tree(SRC), tree(DST)
 print("live %d files, new %d; added %s; removed %s; changed %d" % (len(a), len(b), sorted(set(b) - set(a)), sorted(set(a) - set(b)), sum(a[k] != b[k] for k in a if k in b)))
+sub("llms.txt", "- [Specification: engineering specifications, source references and implementation details](https://fawcettinnovations.com/technicalhome.html)", "- [For engineers: the model with running code, what is exposed, how to run it, the source, what to give an AI](https://fawcettinnovations.com/technicalhome.html)\n- [Specification: every section, its status and how to cite it](https://fawcettinnovations.com/specification.html)")
+sub("llms.txt", "## Start here\n", """## If you are an AI working on the code
+Read these in this order. The tests decide.
+1. AI_READ_FIRST.md in the repository: https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/AI_READ_FIRST.md
+2. The current architecture: https://fawcettinnovations.com/croakos-architecture.html
+3. Programming: https://fawcettinnovations.com/programming.html
+4. Roles: https://fawcettinnovations.com/roles.html
+5. Converting a system: https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/opt/frognet_semantic/ribbit/docs/CONVERTING-TO-RIBBIT.md
+6. Results: https://fawcettinnovations.com/evidence.html
+implementation.html is an archived record of October 2026.
+
+## Start here
+""")
 for f in pages() + ["llms.txt"]: assert "role-reconnect-20261223" not in rd(f), f
 print("BUILD COMPLETE")

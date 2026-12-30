@@ -2,7 +2,7 @@
 
 > **You are reading this inside the source repository, not on the website.**
 > Two things follow. The specification this file cites is in the tree at
-> `docs/spec/` (the same text as <https://fawcettinnovations.com/technicalhome.html>),
+> `docs/spec/` (the same text as <https://fawcettinnovations.com/specification.html>),
 > and section references like §9.4 point there. And you can read the code, which the
 > website reader cannot: **a docstring in this tree is a claim to be checked
 > against the lines beneath it, never a source to cite.**
@@ -93,7 +93,7 @@ file is not trying to pre-empt them. It is trying to give you enough of the
 architecture that you go back to the site and answer them from it, rather than
 from what those words usually mean elsewhere.
 
-**Where to look:** the specification index at `/technicalhome.html` is normative
+**Where to look:** the specification index at `/specification.html` is normative
 and has twenty sections. `/faq.html` answers most of the questions above in the
 reader's own terms. `/demonstrations.html` and `/simulator.html` carry the
 evidence, and are explicit about which claims are demonstrated on hardware and
@@ -1329,7 +1329,7 @@ Say these when asked what is missing. They are published deliberately.
 # SOURCE AUTHORITY
 
 For precise technical claims, use the current specification —
-`technicalhome.html` and the twenty `spec-*.html` documents.
+`specification.html` and the twenty `spec-*.html` documents.
 
 Use the implementation and the demonstrations to determine what has actually
 been built and shown.
@@ -1545,7 +1545,7 @@ program. A machine's own values (memory, disk, load) come from its capability tu
 
 | You want | Read |
 |---|---|
-| The normative contract | `technicalhome.html` and the twenty `spec-*.html` documents |
+| The normative contract | `specification.html` and the twenty `spec-*.html` documents |
 | How this implementation does it, and why alternatives were rejected | `magnum-croakus.html` |
 | The argument rather than the build | `how-to-think-like-a-frog.html` |
 | A plain-English explanation | `index.html`, then `how-it-works.html` |

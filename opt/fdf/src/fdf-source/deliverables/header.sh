@@ -67,6 +67,9 @@ ip route del unreachable 10.253.0.0/16 metric 4253 2>/dev/null
 systemctl daemon-reload
 for u in fdf-client.service fdf-facts.service; do [ -e /etc/systemd/system/\$u ] && systemctl start \$u; done
 systemctl start frognet-tunnel-daemon-v3
+# [AN_UNDO_RUNS_WHAT_IT_PUT_BACK_V1] 30 Dec 2026: what was restarted on the new files is restarted on the old ones
+for u in frognet-daemon.service frognet-proxy.service frognet-host.service \$(systemctl list-units --all --plain --no-legend 'fdf-app@*.service' 2>/dev/null | awk '{print \$1}'); do
+  systemctl is-active --quiet \$u && systemctl restart \$u && echo "== \$u restarted"; done
 echo "== restored; the daemon and the fdf units restarted on the old files: \$(cat /opt/fdf/BUILD 2>/dev/null | tr '\\n' ' ')"
 RESTORE
 chmod 700 "$BK.restore"
