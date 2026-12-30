@@ -87,7 +87,7 @@ page("documents.html", "Documents and recordings | FrogNet", "Every document and
 
 # ---- Home
 sub("index.html", 'This site describes the working branch, <a href="' + GH + '/tree/main"><code>main</code></a>, not <code>main</code>.',
- 'This site describes the code on <a href="' + GH + '/tree/main"><code>main</code></a>. The administrator&rsquo;s signature and the approval of a returning machine, added on 23 December 2026, are on the branch <a href="' + GH + '/tree/' + BR + '"><code>' + BR + '</code></a>.')
+ 'This site describes the code on <a href="' + GH + '/tree/main"><code>main</code></a>. A site&rsquo;s own protocol, the administrator&rsquo;s signature and the approval of a returning machine, added since 21 December 2026, are on the branch <a href="' + GH + '/tree/' + BR + '"><code>' + BR + '</code></a>.')
 sub("index.html", OLDV, V1)
 sub("index.html", '<a class="button alt" href="security.html">How it is secured</a>', '<a class="button alt" href="security.html">How it is secured</a><a class="button alt" href="the-case.html">Why nothing else does it</a><a class="button alt" href="brownfield.html">In front of an existing system</a>')
 a = '<div class="card"><h3>An Internet routing service that keeps up</h3>'
@@ -223,7 +223,7 @@ a = "- [OpenEOC: emergency operations on CroakOS](" + U + "openeoc.html)"
 sub("llms.txt", a, "- [WorldShepherd: single-use tickets for AI actions; 2,000,000 on seven machines, each won once; none twice with the memory moved during the run](" + U + "worldshepherd.html)\n" + a)
 a = "- [CroakOS end to end: the network, the operating system, and the security model](" + U + "croakos-architecture.html)"
 sub("llms.txt", a, a + "\n- [The only viable alternative: what patching, VPNs, firewalls, diodes and monitoring leave open, what Ribbit removes, and what a CTO and a VP get](" + U + "the-case.html)\n- [Brownfield insertion: a node at the egress of an existing network, nothing behind it changed](" + U + "brownfield.html)\n- [Every document and recording](" + U + "documents.html)")
-sub("llms.txt", "Revision 2026-11-30. CroakOS build fdf-2026-11-28-r56, on the working branch main (not main).", "Revision 2026-12-30. CroakOS build fdf-2026-12-07-r73, on the branch main; the administrator's signature and the approval of a returning machine are on the branch " + BR + ".")
+sub("llms.txt", "Revision 2026-11-30. CroakOS build fdf-2026-11-28-r56, on the working branch main (not main).", "Revision 2026-12-30. CroakOS build fdf-2026-12-07-r73, on the branch main; a site's own protocol, the administrator's signature and the approval of a returning machine are on the branch " + BR + ".")
 sub("llms.txt", "its frames are sealed under a key computed at each end;", "its frames are sealed under a key computed at each end; no key material crosses the network;")
 s = rd("sitemap.xml")
 for f in pages():

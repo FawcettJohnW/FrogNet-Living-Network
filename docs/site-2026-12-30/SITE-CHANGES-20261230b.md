@@ -107,7 +107,7 @@ links only
 - now: None won twice. With the memory moved five times during a run of 1,000,000, still none twice.
 - now: Fifteen systems already built on it, from AI training to emergency operations.
 - now: This site describes the code on
-- now: . The administrator’s signature and the approval of a returning machine, added on 23 December 2026, are on the branch
+- now: . A site’s own protocol, the administrator’s signature and the approval of a returning machine, added since 21 December 2026, are on the branch
 - now: role-reconnect-20261223
 
 ## learn.html
