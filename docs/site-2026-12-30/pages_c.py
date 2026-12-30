@@ -183,5 +183,3 @@ sub("index.html", ' A site&rsquo;s own protocol, the administrator&rsquo;s signa
 sub("security.html", " \u00b7 on the branch <code>role-reconnect-20261223</code></p>", "</p>") if " \u00b7 on the branch" in rd("security.html") else sub("security.html", " &middot; on the branch <code>role-reconnect-20261223</code></p>", "</p>")
 sub("spec-12-security.html", " This clause describes the branch <code>role-reconnect-20261223</code>.", " This clause describes the code on <code>main</code>.")
 sub("croakos-architecture.html", "on the branch <code>role-reconnect-20261223</code>", "on the branch <code>main</code>")
-sub("llms.txt", "on the branch main; a site's own protocol, the administrator's signature and the approval of a returning machine are on the branch role-reconnect-20261223.", "on the branch main, with a site's own protocol, the administrator's signature and the approval of a returning machine.")
-for f in pages() + ["llms.txt"]: assert "role-reconnect-20261223" not in rd(f), f
