@@ -19,7 +19,9 @@
 # setup.sh -- [SIM_SETUP_V1] make a clean Linux machine (Ubuntu 24.04 is what it is run on) ready to run the simulator
 # and the gates from this checkout. It looks first, says what is missing, asks once, then does it all itself.
 #
-#   bash opt/frognet_semantic/simulation/setup.sh            the simulator and the full gate, but the Ribbit-LISP tier
+#   bash opt/frognet_semantic/simulation/setup.sh            the simulator and the quickstart
+#   bash opt/frognet_semantic/simulation/setup.sh --gate     also what the whole gate (run_all.py) needs: the Communicator's
+#                                                            servers, built, with their audio, video and Qt libraries
 #   bash opt/frognet_semantic/simulation/setup.sh --lisp     also the Ribbit-LISP tier (lispers.net itself you bring)
 #   bash opt/frognet_semantic/simulation/setup.sh --netns    also the network-namespace tests (wireguard-go, built)
 #   --yes                                                    do not ask (an unattended machine)
@@ -39,19 +41,22 @@ set -e -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; FS="$(dirname "$HERE")"; ROOT="$(cd "$FS/../.." && pwd)"
 RINAB="$FS/../fdf/src/fdf-source/rinab"; LISP_PKG="$FS/ribbit/examples/lispers.net"
 FROGSIM_HOME=${FROGSIM_HOME:-$HOME/.frogsim}; VENV=$FROGSIM_HOME/venv; LISPV=$FROGSIM_HOME/lisp-py312
-LISP=0; NETNS=0; YES=0
-for a in "$@"; do case "$a" in --lisp) LISP=1;; --netns) NETNS=1;; --yes|-y) YES=1;;
-  -h|--help) sed -n '19,40p' "$0"; exit 0;; *) echo "setup.sh: unknown option $a (--lisp, --netns, --yes)"; exit 2;; esac; done
+LISP=0; NETNS=0; GATE=0; YES=0
+for a in "$@"; do case "$a" in --lisp) LISP=1;; --netns) NETNS=1;; --gate) GATE=1;; --yes|-y) YES=1;;
+  -h|--help) sed -n '19,39p' "$0"; exit 0;; *) echo "setup.sh: unknown option $a (--gate, --lisp, --netns, --yes)"; exit 2;; esac; done
 SUDO=""; [ "$(id -u)" = 0 ] || SUDO=sudo
 say() { echo "== $*"; }
 
 # ---- what is missing
 PKGS="g++ make file liblz4-dev libssl-dev libjemalloc-dev python3 python3-venv python3-dev mariadb-server mariadb-client
       php-cli curl iputils-ping iproute2 wireguard-tools"
+[ $GATE = 1 ] && PKGS="$PKGS socat php-mysql php-curl iptables dnsmasq-base cmake pkg-config libavcodec-dev libavformat-dev libavdevice-dev
+      libavutil-dev libswscale-dev libvpx-dev libopus-dev portaudio19-dev qt6-base-dev libgl-dev"
 [ $LISP = 1 ] && PKGS="$PKGS tcsh python3.12 python3.12-venv libffi-dev libpcap-dev"
 [ $NETNS = 1 ] && PKGS="$PKGS golang-go git iptables"
 NEED=""; for p in $PKGS; do dpkg-query -W -f='${Status}' $p 2>/dev/null | grep -q "install ok installed" || NEED="$NEED $p"; done
-SIM_MODS="lz4 mysql-connector-python lxml numpy scipy flask PyYAML"
+SIM_MODS="lz4 mysql-connector-python lxml numpy scipy flask PyYAML"; SIM_IMPORTS="lz4, mysql.connector, lxml, numpy, scipy, flask, yaml"
+[ $GATE = 1 ] && { SIM_MODS="$SIM_MODS av sounddevice"; SIM_IMPORTS="$SIM_IMPORTS, av, sounddevice"; }      # the Communicator's Python call and audio
 LISP_MODS="cheroot bottle netifaces pyOpenSSL pycryptodome requests curve25519-donna geopy ecdsa future distro"
 TODO=""
 [ -n "$NEED" ] && TODO="$TODO\n  apt-get install$NEED"
@@ -65,6 +70,9 @@ if [ $LISP = 1 ]; then
   [ -x $LISP_PKG/ribbit_cpp/lisper-ram ] || TODO="$TODO\n  build the Ribbit-LISP package (make front ram, about two minutes)"
 fi
 [ $NETNS = 1 ] && { [ -x $RINAB/build/wg/wireguard-go-$(uname -m) ] || TODO="$TODO\n  build wireguard-go from source"; }
+COMMS=$FS/ribbit/examples/communicator
+comms_there() { for p in comms-ram comms-media comms-feed libcomms_tuples.so; do [ -e $COMMS/build/$p ] || return 1; done; }
+[ $GATE = 1 ] && { comms_there || TODO="$TODO\n  build the Communicator's servers (a few minutes)"; }
 if [ -z "$TODO" ]; then say "nothing to do: this machine is set up"
 else
   printf "This machine needs:$TODO\n"
@@ -76,7 +84,7 @@ if [ -n "$NEED" ]; then say "apt-get install$NEED"; $SUDO apt-get update -q; DEB
 
 # ---- the simulator's Python: from /usr/bin/python3, so the netns tests (which bind the tree over /usr/local) keep it
 if [ ! -x $VENV/bin/python3 ]; then say "venv $VENV"; mkdir -p $FROGSIM_HOME; /usr/bin/python3 -m venv $VENV; fi
-$VENV/bin/python3 -c "import lz4, mysql.connector, lxml, numpy, scipy, flask, yaml" 2>/dev/null || { say "pip install $SIM_MODS (into $VENV)"; $VENV/bin/pip install -q $SIM_MODS; }
+$VENV/bin/python3 -c "import $SIM_IMPORTS" 2>/dev/null || { say "pip install $SIM_MODS (into $VENV)"; $VENV/bin/pip install -q $SIM_MODS; }
 
 # ---- MariaDB: running, with the simulator's user and databases
 if ! $SUDO mysql -u root -e "SELECT 1" >/dev/null 2>&1; then
@@ -126,6 +134,10 @@ if [ ! -s $FRAME ]; then
   mkdir -p $(dirname $FRAME); cp $RINAB/build/frame-$A/libchannel_frame.so $FRAME
 fi
 
+# ---- [THE_GATE_HAS_WHAT_IT_NEEDS_V1] the two-Roles tier runs the Communicator's servers. Found 30 Dec 2026: this script
+# said it made the full gate ready, and on a machine made ready by it alone that tier failed for want of them.
+if [ $GATE = 1 ] && ! comms_there; then say "building the Communicator's servers"; bash $COMMS/build.sh; fi
+
 # ---- the Ribbit-LISP tier
 if [ $LISP = 1 ]; then
   if [ ! -x $LISPV/bin/python ]; then say "venv $LISPV (Python 3.12)"; /usr/bin/python3.12 -m venv $LISPV; fi
@@ -146,4 +158,5 @@ fi
 echo
 say "ready. From the checkout's root:"
 echo "   bash opt/frognet_semantic/simulation/quickstart.sh                 # about a minute: CroakOS forming, splitting, healing"
-echo "   $VENV/bin/python3 opt/frognet_semantic/simulation/run_all.py      # the whole gate, about nine minutes"
+if [ $GATE = 1 ]; then echo "   sudo $VENV/bin/python3 opt/frognet_semantic/simulation/run_all.py      # the whole gate, an hour or two"
+else echo "   the whole gate, an hour or two: run this script again with --gate, which builds what it needs"; fi

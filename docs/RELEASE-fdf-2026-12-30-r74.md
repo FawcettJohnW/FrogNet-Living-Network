@@ -14,6 +14,13 @@ binaries both changed, so a machine is brought to it with its whole package. Bui
   administrator, as the Role says (`core/admin_signature.py`, `fdf-app` r83).
 - **A site accepts only its own messages** (`core/site_protocol.py`). Installing it enforces nothing; `docs/OPERATING.md`
   and `docs/CroakOS-End-to-End-Architecture-2026-12-30s.md` say how it is turned on.
+- **A tuple that is removed wakes the reads held on it.** Until now only one that was written did. A memory given back was
+  noticed when a read's own 30 seconds passed; it is noticed at once (`[A_REMOVED_TUPLE_FIRES_ITS_HOLDS_V1]`, `api.php`).
+- **A daemon restarted together with its proxy reports for every Role.** It asked for its reads before the proxy
+  listened, was refused, and did not ask again when the proxy came up
+  (`[THE_NODES_PROXY_STARTING_IS_AN_EVENT_V1]`, `core/frognet_held.py`, `core/channel_setting.py`).
+- **Sealing a Role does not say it failed while the seal is still being taken up** (`[REFUSED_WHILE_THE_SWITCH_IS_MADE_V1]`,
+  `core/channel_admin.py`).
 - **Devices that log in at the same moment all get in** (the Android and Windows member, `fdf-kt-2026-12-30-a28`). It is in
   the device apps, not in these packages.
 

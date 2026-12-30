@@ -48,7 +48,9 @@ From `opt/frognet_semantic`, with the simulator's Python:
 
 `--keep` on the tiers with namespaces leaves the machines up at the end, so you can go into one
 (`ip netns exec NAME bash`) and look. `--links` puts a latency, a rate and a loss on the wires. `run_all.py` runs all its
-steps and prints a summary; on two cores it takes about an hour.
+steps and prints a summary; on two cores it takes about an hour and a half. Run `setup.sh --gate` first: it also builds the Communicator's servers, which one
+tier runs. With 8 GB of memory, put `MALLOC_ARENA_MAX=2` before
+the command: without it the largest topology runs out.
 
 ## Read the result
 

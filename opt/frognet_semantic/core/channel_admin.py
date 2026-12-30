@@ -205,8 +205,18 @@ def write_and_wait(role: str, value: dict, ends: int = 1, wait_s: float = 60.0) 
         while True:
             # [A_ROLES_SETTING_IS_IN_THE_ROLES_OWN_RAM_V1] the ends' reports for a Role are in the Role's memories (each
             # end writes its report into every one of them): the read is held on one
-            rows = H.holder().wait_until(C.SERVICE, (list(C.memories(role)) or [C.CONTROL_RAM])[0], done, name_like=pre + "%",
-                                         wait_s=max(0.0, until - time.monotonic()))
+            try:
+                rows = H.holder().wait_until(C.SERVICE, (list(C.memories(role)) or [C.CONTROL_RAM])[0], done, name_like=pre + "%",
+                                             wait_s=max(0.0, until - time.monotonic()))
+            except Exception as e:
+                # [REFUSED_WHILE_THE_SWITCH_IS_MADE_V1] 30 Dec 2026 (simulator, two of five runs): the memory's machine took the
+                # new seal first and refused this read, which this node's proxy still sent unsealed; the command said
+                # "NOT every end is on it after 0 s" of a change that every end made a moment later. This node's proxy
+                # is one of the ends waited for: the read is held again until it is on the setting too, or the bound.
+                if "SEALED_AT_NUMBER" not in str(e) or time.monotonic() >= until:
+                    raise
+                time.sleep(0.2)
+                continue
             finished = done(rows)
             if finished or time.monotonic() >= until:
                 break
