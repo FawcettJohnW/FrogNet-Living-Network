@@ -154,6 +154,10 @@ t = rd("croakos-architecture.html"); assert 'href="ANY-NETWORK.md"' in t and 'hr
 wr("croakos-architecture.html", t.replace('href="ANY-NETWORK.md"', 'href="any-network.html"').replace('href="FEATURES.md"', 'href="' + NEW + 'docs/FEATURES.md"'))
 sub("index.html", '<a class="button alt" href="the-case.html">Why nothing else does i', '<a class="button alt" href="features.html">Everything it does</a><a class="button alt" href="tests.html">What it has been put through</a><a class="button alt" href="the-case.html">Why nothing else does i')
 
+# Three pages load these and are blank or half drawn without them. They were left behind when the site moved; from the
+# repository's history: the-13-shifts, frognet-living-network, frognet-for-farsight-ugvs
+for x in ("shifts-video.jsx", "deck-stage.js", "deck-scenes.jsx"): shutil.copy(os.path.join(REPO, "docs/site-2026-12-30/files", x), os.path.join(DST, x))
+
 # John, 30 December 2026: the one line that is added to the privacy page
 sub("privacy.html", "and I've built it that way on purpose.", "and I've built it that way on purpose. I do run site analytics based on the Apache server logs, and nothing more.")
 
