@@ -11,8 +11,8 @@
     try { fetch('assets/count.txt?what=' + what + '&page=' + encodeURIComponent(page) + (which ? '&which=' + encodeURIComponent(which) : ''),
       { keepalive: true, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(function () {}); } catch (e) {}
   }
-  var end = document.querySelector('footer') || document.body.lastElementChild;
-  if (end && window.IntersectionObserver) new IntersectionObserver(function (es, o) { if (es[0].isIntersecting) { o.disconnect(); count('read'); } }).observe(end);
+  function end() { if (innerHeight + scrollY >= document.documentElement.scrollHeight - 700) { removeEventListener('scroll', end); count('read'); } }
+  addEventListener('scroll', end, { passive: true }); addEventListener('load', function () { setTimeout(end, 3000); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { if (since) open += Date.now() - since; since = 0; } else since = Date.now(); });
   addEventListener('pagehide', function () { var s = (open + (since ? Date.now() - since : 0)) / 1000; count('time', s < 10 ? 'under 10 s' : s < 60 ? '10 to 60 s' : s < 300 ? '1 to 5 min' : 'over 5 min'); });
   document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href^="http"]'); if (a && a.host !== location.host) count('out', (a.host + a.pathname).slice(0, 150)); });
