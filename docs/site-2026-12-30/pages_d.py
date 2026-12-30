@@ -1,7 +1,7 @@
 # 20261230m -- what a machine records and playing it back; a protocol and a cipher of your own; LeapFrog; NetworkWatch; and,
 # on the Roles page, the two Roles every network has and the Roles that ship. Run by pages_c.py, in its names.
 OWN = "opt/frognet_semantic/ribbit/examples/own-channel"
-pre = lambda t: '<div class="code" style="white-space:pre;overflow-x:auto;overflow-wrap:normal">' + html.escape(t) + "</div>"
+pre = lambda t: '<div class="code" style="white-space:pre;overflow-x:auto;overflow-wrap:normal;margin-bottom:22px">' + html.escape(t) + "</div>"
 
 # ---- What a machine records, and playing it back
 page("logging.html", "Logging and playback: what every machine records, and running it again | CroakOS",
@@ -18,10 +18,10 @@ page("logging.html", "Logging and playback: what every machine records, and runn
   + '<p>A thread of its own writes the file, so a busy disk does not hold up the work. The cost at the ordinary level is too small to see: four machines racing for tickets took 3.6 seconds with the record on and 3.8 with it off.</p>')
  + sec("What is never recorded", "No secrets, and nothing anybody said.", "<p>The bytes a program sends are counted and never written down. A value that could be a secret is recorded as its type and its length. A password on a command line is recorded as its length.</p>")
  + sec("One switch", "Four levels, changed while the machine runs.", pre("echo io > /etc/frognet/flight") + table(["level", "what is written"], [
-   ["<code>off</code>", "that the program started, and that recording was off"],
-   ["<code>events</code>", "the ordinary level: everything in the table above"],
-   ["<code>io</code>", "also every send and every receive, with its size, its time and its place in the connection"],
-   ["<code>calls</code>", "also every function call in the system&rsquo;s own code, for seconds at a time"]]) + "<p>It takes effect within a second. Nothing is restarted.</p>")
+   ["<code style=\"white-space:nowrap\">off</code>", "that the program started, and that recording was off"],
+   ["<code style=\"white-space:nowrap\">events</code>", "the ordinary level: everything in the table above"],
+   ["<code style=\"white-space:nowrap\">io</code>", "also every send and every receive, with its size, its time and its place in the connection"],
+   ["<code style=\"white-space:nowrap\">calls</code>", "also every function call in the system&rsquo;s own code, for seconds at a time"]]) + "<p>It takes effect within a second. Nothing is restarted.</p>")
  + sec("Reading it", "Any number of machines, one record.", "<p>Copy the folders from the machines you care about. One command puts every line from all of them in true time order, whatever time zone each one is in.</p>"
   + pre("cd /opt/frognet_semantic/core\npython3 flight_show.py --trouble SEATTLE NEW-YORK      only what went wrong\npython3 flight_show.py --from 15:23:00 --to 15:24:30 SEATTLE NEW-YORK\npython3 flight_show.py --pair SEATTLE NEW-YORK         every byte, sent and received")
   + "<p>The last one puts the two ends of every connection side by side. It says how long each byte took to arrive, what was sent and never received, and where each end stood when the connection closed.</p>")
@@ -36,7 +36,7 @@ $ flight_feed.py replay pump-house
 [PASS] recorded run pump-house (4 machine(s), 1 recorded fault(s),
        120 s of record): REPRODUCED""")
   + "<p><b>Reproduced</b> has an exact meaning. The real discovery and routing code runs on the rebuilt network, the recorded faults are applied in order, and after each one every machine reaches exactly the machines its real counterpart still heard. If it does not, the difference is printed with both sides.</p></section>"
- + sec("Then change it", "Ask what would have happened.", "<p>Once a failure is reproduced, leave a fault out or add one of your own. Here the link between C and D is cut as well:</p>"
+ + sec("Then change it", "Ask what would have happened.", "<p>Once a failure is reproduced, leave a fault out or add one of your own. Here the link between C and D is cut as well. This is the output, shortened:</p>"
   + pre("""$ flight_feed.py replay pump-house --show --add drop_link:C:D
 before any fault:           A reaches B, C, D    C reaches A, B, D
 after fault 1 (kill B):     A reaches C, D       C reaches A, D
@@ -159,9 +159,8 @@ _two = (sec("Two that are always there", "The ControlRam and the SystemRam.", "<
    ["what is in it", "each Role&rsquo;s configuration, signed by its administrator; what each machine is made of, from which the SystemRam is chosen; how each machine can be reached", "what each machine can do for each Role; which machine serves each Role now; what each machine answered its administrator; what is written by ordinary programs with no Role of their own"],
    ["which machine holds it", "the one with the highest address. Every machine works that out alone, so there is nothing to ask and nobody to ask.", "the best equipped: installed memory, kind of disk, processors. Every machine reads the same facts and gets the same answer. How busy a machine is does not count, so it does not move about."],
    ["its name", "<code>databasehost_control.frognet</code>", "<code>databasehost.frognet</code>"],
-   ["when its machine is gone", "the next highest address holds it, and the configurations are written into it again", "the next best holds it, and each machine writes again what it owns"],
-   ["when a machine leaves", "", "what that machine wrote is removed, so a machine that is gone is not chosen for anything"]])
-  + "<p>There are two because of the order things happen in. A machine that has just been switched on cannot look up where the SystemRam is, because the answer depends on facts it does not have yet. It can always work out the ControlRam from the addresses it sees. The ControlRam gives it those facts, and then it can find everything else.</p>")
+   ["when its machine is gone", "the next highest address holds it, and the configurations are written into it again", "the next best holds it, and each machine writes again what it owns"]])
+  + "<p>When any machine leaves, what it wrote in the SystemRam is removed, so a machine that is gone is not chosen for anything.</p><p>There are two because of the order things happen in. A machine that has just been switched on cannot look up where the SystemRam is, because the answer depends on facts it does not have yet. It can always work out the ControlRam from the addresses it sees. The ControlRam gives it those facts, and then it can find everything else.</p>")
  + sec("Both at work", "What happens when you install a Role.", table(["", "what happens", "where"], [
    ["1", "The first machine writes the Role&rsquo;s signed configuration.", "the ControlRam"],
    ["2", "Every machine that takes part writes what it can do for the Role.", "the SystemRam"],
@@ -172,7 +171,7 @@ _two = (sec("Two that are always there", "The ControlRam and the SystemRam.", "<
   + "<p>The traffic of these two is sealed the same way as a Role&rsquo;s, with a secret of its own, and its key is changed while the network runs. A Role that has to be beside the SystemRam says so in one line, as the Communicator and FrogTorch do.</p>"))
 _R = lambda d: '<a href="' + GH + "/tree/" + C + "/" + d + '">code</a>'
 _X = "opt/frognet_semantic/ribbit/examples/"
-_ships = (sec("Examples", "Seven Roles, from the smallest up.", table(["the Role", "what it shows", ""], [
+_ships = (sec("Examples", "Six that ship, and yours.", table(["the Role", "what it shows", ""], [
    ["<b>The skeleton</b>", "The smallest Role there is, and the one to copy. It uses the system&rsquo;s own memory host. Its program writes one value, holds a read and reads the others.", _R(_X + "skeleton-role")],
    ['<b><a href="worldshepherd.html">WorldShepherd</a></b>', "A memory with rules of its own. A ticket is given to one claimant, whoever else asks at the same moment. It names the values it writes and what to do when nobody is reading.", _R(_X + "worldshepherd")],
    ['<b><a href="communicator.html">The Communicator</a></b>', "A finished product made into a Role without changing its apps. It has two ports, a second program beside its memory, and it stays with the SystemRam.", _R(_X + "communicator")],
@@ -218,3 +217,9 @@ t = t[:_i] + "".join("<tr><td>%s</td><td>%s</td><td><a href=\"%s\">%s</a></td></
    ("Carry a job across machines", "A script&rsquo;s next step starts when the last one&rsquo;s result appears, on whichever machine can do it.", "leapfrog.html", "LeapFrog"))) + t[_i:]
 _k2 = '<a class="button alt" href="tests.html">Everything that must be refused, with its test</a>'; assert t.count(_k2) == 1
 wr("technicalhome.html", t.replace(_k2, '<a class="button alt" href="own-protocol.html">Your own protocol and cipher</a>' + _k2 + '<a class="button alt" href="networkwatch.html">NetworkWatch</a>'))
+
+# The bar and the footer as technical.py left them on the other pages
+for f in ("logging.html", "own-protocol.html", "leapfrog.html", "networkwatch.html"):
+    t = rd(f).replace('<a href="technicalhome.html">Specification</a>', '<a href="technicalhome.html">Technical</a>')
+    a = '<a href="technicalhome.html">Technical</a><a href="magnum-croakus.html">Magnum Croakus</a>'; assert t.count(a) == 1, f
+    wr(f, t.replace(a, '<a href="technicalhome.html">For engineers</a><a href="specification.html">Specification</a><a href="magnum-croakus.html">Magnum Croakus</a>'))
