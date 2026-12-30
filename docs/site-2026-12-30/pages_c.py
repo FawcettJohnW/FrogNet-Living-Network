@@ -183,3 +183,6 @@ sub("index.html", ' A site&rsquo;s own protocol, the administrator&rsquo;s signa
 sub("security.html", " \u00b7 on the branch <code>role-reconnect-20261223</code></p>", "</p>") if " \u00b7 on the branch" in rd("security.html") else sub("security.html", " &middot; on the branch <code>role-reconnect-20261223</code></p>", "</p>")
 sub("spec-12-security.html", " This clause describes the branch <code>role-reconnect-20261223</code>.", " This clause describes the code on <code>main</code>.")
 sub("croakos-architecture.html", "on the branch <code>role-reconnect-20261223</code>", "on the branch <code>main</code>")
+
+# The scene's name in deck-scenes.jsx is SwarmScene; rewording the page had renamed it there
+sub("frognet-living-network.html", 'component="fleetScene"', 'component="SwarmScene"')
