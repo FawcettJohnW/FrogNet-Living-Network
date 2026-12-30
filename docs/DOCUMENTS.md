@@ -12,6 +12,11 @@ differ, the architecture document and the code are right.
 | [Claims](../CLAIMS.md) | each claim, the measurement or test behind it, and the file that holds it | 2026-12-30 |
 | [CroakOS: the network, the operating system, and the security model](CroakOS-End-to-End-Architecture-2026-12-30s.md) | the whole system end to end; the document to read for a security evaluation | 2026-12-30 |
 | [Operating FrogNet](OPERATING.md) | installing, joining, upgrading and removing a node; running a region | 2026-12-21 |
+| [What the system does](FEATURES.md) | each thing it does, the code that does it, the test that names it, and what it refuses | 2026-12-30 |
+| [A phone or a laptop on any network](ANY-NETWORK.md) | cafés, cellular and home routers: how it works, Android and Windows set-up, and what was tested | 2026-12-30 |
+| [The simulator, and how to use it](SIMULATOR.md) | set it up, see it work, run one part, bring your own network or recording | 2026-12-30 |
+| [Every test](TESTS.md) | what each test written for the system checks, by directory | 2026-12-30 |
+| [Every named feature](FEATURE-INDEX.md) | the 2,000 and more names in the code, each linked to where it is | 2026-12-30 |
 | [How to Think Like a Frog](how-to-think-like-a-frog.md) | the way of thinking the system asks of a programmer | 2026-12-21 |
 | [Magnum Croakus](../opt/frognet_semantic/docs/magnum_croakus/Magnum%20Croakus.html) | the book: the reasoning, the mechanism and the history in one place (also as Magnum_Croakus.docx) | 2026-12-30 |
 | [AI read first](../AI_READ_FIRST.md) | the orientation for an AI working on this code | 2026-12-30 |

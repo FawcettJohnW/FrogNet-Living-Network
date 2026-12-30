@@ -1,5 +1,12 @@
 # Simulator status (last full run 2026-12-05)
 
+## 30 December 2026: phones and laptops from a café
+
+`opt/fdf/src/fdf-source/rinab/tools/netns-public-wifi-test.sh` is new: 9 checks, 9 of 9 in each of nine runs. It found a
+fault in the device's login (`[A_KNOCK_BEGINS_WITH_ITS_OWN_HANDSHAKE_V1]`), fixed the same day; `netns-admit-kt-test.sh`
+and `netns-join-kt-test.sh` pass with the fix. What it shows is in `docs/ANY-NETWORK.md`. `quickstart.sh` passes. How to
+use the simulator is in `docs/SIMULATOR.md`.
+
 ## 30 December 2026: a site's own protocol
 
 `brownfield_insertion_tier.py` has nine more checks, for the second site under a protocol of its own

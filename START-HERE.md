@@ -51,6 +51,9 @@ The same idea runs serious software, each piece checked against the original's o
   its machines make to another site, carries it sealed to the node there, and delivers it to the real destination. The
   machines and their programs are not touched, and they run no CroakOS software
   ([the run, 47 of 47 checks](opt/frognet_semantic/simulation/brownfield_insertion_tier.py)).
+- **Phones and laptops, from anywhere.** On a café's Wi-Fi or on cellular a device joins its own network through one
+  outward UDP port. Nothing is opened on the router, and the person at the next table can record it all and read none of
+  it ([how, and what was tested](docs/ANY-NETWORK.md)).
 - **A security profile the owner changes while it runs.** Each service has its own protocol, cipher and key on the
   wire, and its owner changes any of them in use, with no key exchanged
   ([the architecture and security model](docs/CroakOS-End-to-End-Architecture-2026-12-30s.md)).

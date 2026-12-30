@@ -4,6 +4,13 @@
 **Build described:** `fdf-2026-10-12-r20`; Appendix S, `fdf-2026-10-16-r21` (`fdf-source/rinab/src/fdf_version.hpp:4`), public repository `FawcettJohnW/FrogNet-Living-Network` at commit `989225c` (2026-10-14).
 **Author:** Fawcett Innovations LLC. **Status:** technical design of the code as built, derived from the code. **This is very early code; the security model is designed but not yet fully implemented (§9).**
 
+> **30 December 2026: what has changed since the build this describes.** This document is the design of October's build,
+> r20 and r21, kept as it was written. Three things it says are no longer so. A Role's traffic is sealed, and so are the
+> SystemRam's and the ControlRam's (§9.2 says tuple traffic is not encrypted). The memory host listens inside the
+> region's tunnel, and the tunnel's UDP port is the only one a region host opens to the Internet. Android and Windows
+> have been run on real devices (§11 lists them as not run). The system as it is now is in
+> [the architecture document](../../../docs/CroakOS-End-to-End-Architecture-2026-12-30s.md).
+
 The main document (§1–§12) is the technical design: the CroakOS client, then region mode. The reference appendices (A–O) hold the detail, with every statement traced to the code. The last four appendices (P–S) show additional capabilities: preloading a region with data, extending the RAM API and the semantic message handling, and John Day's DAF model built as a region.
 
 **Contents**

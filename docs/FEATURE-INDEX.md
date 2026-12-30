@@ -1,0 +1,2146 @@
+# Every named feature
+
+Generated on 30 December 2026 from the names in the code (`python3 docs/features/mkfeatures.py`). A name is a sentence: what the
+code beside it does. The link is to the first place it is written, where the reason for it is. T marks a name that a test
+uses; D marks one another document uses.
+
+## A node's own services (158)
+
+- [aiconnect is a tuned service](../usr/local/bin/frognet-system-tune.sh#L337)
+- [alive one target](../usr/local/bin/frognet_alive.bash#L29)
+- [all in the region](../etc/systemd/system/frogtorch-ram.service#L18) T D
+- [an arm keeps its number](../usr/local/frognet-ai/hookrun.sh#L192)
+- [an extrapolation is not a measurement](../usr/local/frognet-ai/netbench1.py#L713)
+- [applier walks the world](../usr/local/bin/frognet_apply_license.py#L269)
+- [ap unmanaged persists](../usr/local/bin/frognet-netstart#L209)
+- [ascii safe output](../usr/local/bin/pipe_workload.py#L53)
+- [ask the store the question you have](../usr/local/frognet-ai/netbench1.py#L399)
+- [a file must name what is in it](../usr/local/frognet-ai/netbench1.py#L965)
+- [a gate that did not open must not say it did](../usr/local/frognet-ai/gate.py#L125)
+- [a guard that trips on its own harness is not a guard](../usr/local/frognet-ai/netbench1.py#L406)
+- [a job s data lives for the job](../usr/local/frognet-ai/job_archive.py#L26)
+- [a lost rank must not cost half an hour](../usr/local/frognet-ai/netbench1.py#L483)
+- [a missing thing must never look like an answer](../usr/local/bin/frognet-roam#L62) T
+- [a node records what it was doing](../etc/systemd/system/frognet-recorder.service#L3)
+- [a result must name its run](../usr/local/frognet-ai/netbench1.py#L971)
+- [a roles port rides the wire](../etc/setup_iptables#L90) T D
+- [a runid is used once](../usr/local/frognet-ai/netbench1.py#L391)
+- [a run must own its names](../usr/local/frognet-ai/netbench1.py#L377)
+- [a setting that is not on the command line is not in the result](../usr/local/frognet-ai/netbench1.py#L903)
+- [a site accepts only its own messages](../etc/setup_iptables#L97) T D
+- [a swallowed nameerror looks like a dead sensor](../usr/local/bin/pipe_workload.py#L46)
+- [a table must name its arm](../usr/local/frognet-ai/netbench1.py#L681)
+- [a zombie rank is still a peer](../usr/local/frognet-ai/runme.sh#L123)
+- [baselines survive the wipe](../usr/local/bin/runMerge.bash#L103) D
+- [boot gate](../etc/systemd/system/frognet-discovered.target#L19)
+- [boot merge is the hook](../etc/NetworkManager/dispatcher.d/90-frognet-merge#L50)
+- [build gate mirrors install](../usr/local/bin/frognet_build_release.sh#L374)
+- [burst failures said](../usr/local/bin/pipe_workload.py#L275)
+- [burst small stacks](../usr/local/bin/pipe_workload.py#L254)
+- [code is the tree](../usr/local/bin/frognet_prune_removed.sh#L48)
+- [control is marked](../usr/local/bin/frognet_monitor_py/draw_dashboard.py#L265)
+- [control is the highest one](../usr/local/bin/selectNewDatabaseHost#L22)
+- [credential failure is fatal](../etc/systemd/system/frognet-daemon.service#L25)
+- [dbhost is marked](../usr/local/bin/frognet_monitor_py/draw_dashboard.py#L81)
+- [dbhost remote grant](../usr/local/bin/install_databasehost.sh#L111)
+- [db restore bulk](../usr/local/bin/frognet_build_release.sh#L271)
+- [db secret scan](../usr/local/bin/frognet_build_release.sh#L544)
+- [db secret scramble](../usr/local/bin/frognet_build_release.sh#L109)
+- [db secret scrub](../usr/local/bin/frognet_build_release.sh#L148)
+- [dc apps](../etc/apache2/sites-available/000-default.conf#L38) D
+- [dead units removed](../etc/systemd/system/frognet-discovered.target#L30)
+- [deps are installed not shipped](../usr/local/lib/frognet_world_manifest.sh#L50)
+- [dhcp exclude future ifaces](../usr/local/bin/setup_lillypad_v4.bash#L401)
+- [dhcp served if only](../usr/local/bin/setup_lillypad_v4.bash#L354)
+- [dnsmasq identity out](../usr/local/bin/frognet_make_build_tar.sh#L152)
+- [dns nexthop only](../etc/dnsmasq.d/upstream_fallback.conf#L19)
+- [do not clobber the caller s counter](../usr/local/frognet-ai/hookrun.sh#L187)
+- [do not queue behind yourself](../usr/local/frognet-ai/netbench1.py#L189)
+- [do not show another run s error](../usr/local/frognet-ai/showerr.py#L40)
+- [do not wait for a corpse](../usr/local/frognet-ai/netbench1.py#L625)
+- [dump bulk](../usr/local/bin/frognet_build_release.sh#L264)
+- [elector on lan only](../usr/local/bin/frognet_prune_removed.sh#L616)
+- [eth0 reap by ifname](../usr/local/bin/setup_lillypad_v4.bash#L286)
+- [everyone arrives before anyone starts](../usr/local/frognet-ai/hookrun.sh#L172)
+- [every component logs its build](../usr/local/bin/frognet-netstart#L252)
+- [every file says what it is](../usr/local/frognet-ai/runme.sh#L175)
+- [exit backup ladder](../usr/local/bin/fixDefaultRoute#L81)
+- [fq codel everywhere](../usr/local/bin/frognet-system-tune.sh#L272) D
+- [frognethost admin](../etc/systemd/system/frognet-host.service#L18) T
+- [frognet plane is ten](../etc/NetworkManager/dispatcher.d/90-frognet-merge#L41)
+- [frogtorch venv](../usr/local/frognet-ai/hookrun.sh#L64)
+- [full tar says its release](../usr/local/bin/full_tar.bash#L158)
+- [full tar says what it is doing](../usr/local/bin/full_tar.bash#L123)
+- [gps leaflet local](../usr/local/lib/frognet_world_manifest.sh#L209)
+- [held read in api](../etc/tmpfiles.d/frognet-held.conf#L5) T D
+- [held sockets survive the wipe](../usr/local/bin/runMerge.bash#L161) T D
+- [hold inside the rpc budget](../usr/local/frognet-ai/gate.py#L165)
+- [hold the lock for the whole campaign](../usr/local/frognet-ai/repeat.sh#L92)
+- [hold the lock that stops the ground moving](../usr/local/frognet-ai/netbench1.py#L165)
+- [hook asks the watcher](../etc/NetworkManager/dispatcher.d/90-frognet-merge#L96)
+- [inherited admission](../etc/systemd/system/fdf-inherit.service#L18) T D
+- [installer lives in installer dir](../usr/local/bin/frognet_build_release.sh#L58)
+- [in place install](../usr/local/frognet-ai/install.sh#L170)
+- [keep the samples](../usr/local/frognet-ai/netbench1.py#L529)
+- [lease asks the watcher](../usr/local/bin/dhcp_tracking.bash#L67) T D
+- [lib manifest autodiscover](../usr/local/bin/frognet_build_release.sh#L466) T
+- [lillypad rename teardown](../usr/local/bin/setup_lillypad_v4.bash#L99)
+- [makehostjson always rebuild](../usr/local/bin/mergeHostsAndResolv.bash#L263)
+- [match the house style](../usr/local/bin/frognet_apply_license.py#L163) T
+- [merge accumulator](../usr/local/bin/frognet-merge-watcher.sh#L22)
+- [merge is visible](../usr/local/bin/frognet_monitor_cpp/src/dashboard.cpp#L317) T
+- [merge runs from root](../usr/local/bin/runMerge.bash#L53)
+- [merge says who](../usr/local/bin/runMerge.bash#L88)
+- [monitor hosts one source](../usr/local/bin/runPingEverything#L122)
+- [mysqli throws since php81](../usr/local/bin/frognet_postinstall_20260912.sh#L161)
+- [neighbors only](../usr/local/bin/propogateNotificationInternal#L98)
+- [netstart always applies](../usr/local/bin/frognet-netstart#L304)
+- [netstart one at a time](../usr/local/bin/frognet-netstart#L254)
+- [netstart owns the identity](../usr/local/bin/frognet_prune_removed.sh#L178)
+- [netstart scopes dhcp](../usr/local/bin/frognet-netstart#L183)
+- [never delete on someone else s filter](../usr/local/frognet-ai/job_archive.py#L100)
+- [nm dispatch on real delta](../etc/NetworkManager/dispatcher.d/90-frognet-merge#L22)
+- [notify fanout only](../usr/local/bin/propogateNotificationInternal#L116)
+- [no cache garbage](../usr/local/bin/getFrogNet.bash#L53) T
+- [no crawl cache in region](../usr/local/bin/runMerge.bash#L194) D
+- [no dns fallback](../etc/dnsmasq.d/upstream_fallback.conf#L18)
+- [no hardcoded credential](../usr/local/bin/install_databasehost.sh#L83)
+- [no manifest](../usr/local/bin/full_tar.bash#L21)
+- [no memory](../usr/local/bin/frognet_discovery_cache.sh#L67)
+- [no nested world tar](../usr/local/bin/frognet_build_release.sh#L495)
+- [no network service bounce](../usr/local/bin/frognet_up_clean.sh#L159)
+- [no noop replace](../usr/local/bin/fixDefaultRoute#L178)
+- [no set x](../usr/local/bin/setup_lillypad_v4.bash#L34)
+- [no staging dirs under opt](../usr/local/lib/frognet_world_manifest.sh#L406)
+- [offlan dedup sweep](../usr/local/bin/fixDefaultRoute#L546)
+- [offlan metric aware skip](../usr/local/bin/fixDefaultRoute#L523)
+- [one bracket per flush interval](../usr/local/bin/pipe_workload.py#L158)
+- [one conf](../usr/local/lib/frognet/conf.sh#L20) T
+- [one db unit](../usr/local/bin/frognet_backup_world.bash#L418)
+- [one implementation](../usr/local/bin/frognet_transit_boot.sh#L129)
+- [one license header](../usr/local/bin/frognet_apply_license.py#L3) T
+- [one manifest](../usr/local/bin/frognet_build_release.sh#L422) T
+- [one monitor truth](../etc/sudoers.d/frognet-snapshot#L1) T D
+- [one package list](../usr/local/bin/install_databasehost.sh#L70)
+- [one place sets them all](../usr/local/frognet-ai/runme.sh#L94)
+- [one tpv with its fix](../usr/local/bin/get_gps_data.bash#L19)
+- [one web root](../usr/local/bin/install_databasehost.sh#L54)
+- [propagate on converged](../usr/local/bin/runMerge.bash#L268)
+- [region mode once](../usr/local/bin/runMerge.bash#L92) D
+- [report the hole do not refuse the tar](../usr/local/bin/frognet_build_release.sh#L431)
+- [reset ships in release root](../usr/local/bin/frognet_build_release.sh#L69)
+- [retired versions](../usr/local/lib/frognet_world_manifest.sh#L400)
+- [say what you ran before you run it](../usr/local/frognet-ai/netbench1.py#L469)
+- [say where the time went](../usr/local/frognet-ai/ddpbench.py#L201) D
+- [say where you are](../usr/local/frognet-ai/ddpbench.py#L188)
+- [segrelay inherit](../usr/local/bin/sync_interfaces.sh#L370)
+- [sensor fetch name only](../usr/local/bin/frognet_monitor_py/sensors.py#L61)
+- [sentinel is a claim not a lock](../usr/local/bin/frognet_monitor_py/main_loop.py#L353) T
+- [setup helper calls v4](../usr/local/bin/frognet_setup_helper.bash#L39)
+- [ship the code tokenize the secret](../usr/local/lib/frognet_world_manifest.sh#L382)
+- [slow worker merge](../usr/local/bin/discovery_slow_worker.sh#L345)
+- [ssid switch keeps the conf](../usr/local/bin/frognet-ssid-projection#L59)
+- [stable offlan metric](../usr/local/bin/fixDefaultRoute#L431)
+- [stage matches gate](../usr/local/bin/frognet_make_build_tar.sh#L144)
+- [stale is not current](../usr/local/bin/frognet_monitor_cpp/src/dashboard.cpp#L207)
+- [stand somewhere that exists](../usr/local/frognet-ai/install.sh#L51)
+- [start failure is seen](../usr/local/bin/install_databasehost.sh#L79) D
+- [sweep only release dirs](../usr/local/bin/frognet_prune_removed.sh#L650)
+- [template table is required](../etc/systemd/system/frognet-daemon.service#L22) T
+- [the bootstrap is not steady state](../usr/local/bin/pipe_workload.py#L333)
+- [the matrix is symmetric or it is nothing](../usr/local/frognet-ai/netbench1.py#L49)
+- [the monitor shows the protocol](../usr/local/bin/frognet_monitor_py/channel.py#L6)
+- [the plane binds where it advertises](../usr/local/frognet-ai/netbench1.py#L421)
+- [the primary says go through the store](../usr/local/frognet-ai/runme.sh#L210)
+- [the run id is the campaign](../usr/local/frognet-ai/gate.py#L209)
+- [the transport file is watched](../etc/systemd/system/frognet-daemon.service.d/transport-watch.conf#L5) T
+- [tooling not in world](../usr/local/bin/frognet_build_release.sh#L503)
+- [torch asked then installed](../usr/local/frognet-ai/install.sh#L244)
+- [transit no shadow](../usr/local/bin/frognet_transit_boot.sh#L238)
+- [units are part of the world](../usr/local/lib/frognet_world_manifest.sh#L113)
+- [unit after is one line](../etc/systemd/system/dnsmasq.service.d/override.conf#L19)
+- [upstream devips](../usr/local/bin/getWlan0IP#L21)
+- [verify the credential works](../usr/local/bin/frognet_postinstall_20260912.sh#L137)
+- [we do not own the distribution](../usr/local/lib/frognet_world_manifest.sh#L65)
+- [wipe then reopen](../usr/local/bin/runMerge.bash#L133) D
+- [wired lan is not the served lan](../usr/local/bin/mapInterfaces#L290)
+
+## Android and Windows (111)
+
+- [abort pad ends with the sentinel](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Fnav.java#L15) D
+- [abort sentinel](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L300) D
+- [address change ends session](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/MemberService.kt#L79) D
+- [address is the one it has](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/Identity.kt#L15) T D
+- [after the memory moves the other must be seen there](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L380)
+- [an end that has just started learns the number](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L588) T D
+- [audio degrades to video](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/AudioEngine.java#L37) D
+- [audio drop is loud](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/AudioEngine.java#L56) D
+- [audio is opus](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/AudioEngine.java#L32) D
+- [audio seconds not frames](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Fnav.java#L97) D
+- [a broken plane is closed](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L245) D
+- [a call is answered at this ends address](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L445) D
+- [a hang is the worst report](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/CallCore.java#L76) D
+- [a key from a secret that has moved is computed again](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L827)
+- [a knock begins with its own handshake](../opt/fdf/src/frognet-android/member/src/main/kotlin/com/fawcettinnovations/fdf/member/Join.kt#L168) T D
+- [a node stores its secrets encoded](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L1078) T D
+- [a refused call says why](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L464) D
+- [a repeat once announced is sent whole](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L783) D
+- [a roles own secret moves forward](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Channel.java#L388) T D
+- [a sealed role takes no unsealed message](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L1118) D
+- [a second at the cameras rate is a full second](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Bearer.java#L39)
+- [a secret is shown to be scanned](../opt/fdf/src/frognet-android/app/build.gradle.kts#L27) D
+- [a sequence named unsealed says who sends it](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L704) T D
+- [a setting proves itself](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L448) T D
+- [a slow path sheds it does not end the call](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L281) D
+- [a slow path walks the ladder down](../opt/fdf/src/frognet-android/communicator-test/Probe.java#L245)
+- [a switch states the senders number](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L594) T D
+- [a whole unit says so](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L31) D
+- [base app](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/BaseState.kt#L4) D
+- [bottom rung shrinks](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/CallCore.java#L13) T D
+- [bridge one tun](../opt/fdf/src/frognet-android/tun/engine.go#L4)
+- [bridge rewrite](../opt/fdf/src/frognet-android/tun/rewrite.go#L4)
+- [bridge windows](../opt/fdf/src/frognet-android/member-cli/src/main/kotlin/com/fawcettinnovations/fdf/cli/Main.kt#L187) D
+- [camera says which](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CameraGl.java#L377) D
+- [cgnat is not an alias](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/BridgeVpn.kt#L49)
+- [comms from the pond](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L63) T D
+- [comms opened for a call](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/AudioEngine.java#L105) D
+- [comms test in this tree](../opt/fdf/src/frognet-android/communicator-test/run_tests.sh#L21)
+- [device row](../opt/fdf/src/frognet-android/member-cli/src/main/kotlin/com/fawcettinnovations/fdf/cli/Main.kt#L202) T D
+- [everyone publishes their own capability](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Ladder.java#L28) D
+- [fdf member kt](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/MemberService.kt#L4) T
+- [fdf protect hook](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/BridgeVpn.kt#L12)
+- [fnwp raw member](../opt/fdf/src/frognet-android/member/src/main/kotlin/com/fawcettinnovations/fdf/member/Session.kt#L4)
+- [frog qr](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/SecretQr.java#L7) T D
+- [gone is gone](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/MemberService.kt#L248) D
+- [held read](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/MemberService.kt#L304)
+- [hold the read](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Room.java#L22) T D
+- [icmp inner rewritten](../opt/fdf/src/frognet-android/tun/engine.go#L22)
+- [join from another app](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/JoinActivity.kt#L4)
+- [join line](../opt/fdf/src/frognet-android/member-cli/src/main/kotlin/com/fawcettinnovations/fdf/cli/Main.kt#L517) T
+- [keyframe interval is bounded](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/VideoEncoder.java#L60) D
+- [keyframe on request](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/VideoEncoder.java#L23) D
+- [key and check use sha 384](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L420) D
+- [ladder rate](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Bearer.java#L8) D
+- [leaf from the region](../opt/fdf/src/frognet-android/member/src/main/kotlin/com/fawcettinnovations/fdf/member/Leaf.kt#L4) D
+- [leaf tunnel from region](../opt/fdf/src/frognet-android/member/src/main/kotlin/com/fawcettinnovations/fdf/member/Hubs.kt#L4) D
+- [login in line order](../opt/fdf/src/frognet-android/member/src/main/kotlin/com/fawcettinnovations/fdf/member/Join.kt#L136) T D
+- [login is an invitation](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/Identity.kt#L31) T D
+- [log you can grab](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/MainActivity.kt#L36)
+- [member writes tuples](../opt/fdf/src/frognet-android/communicator-test/TelemTupleTest.kt#L4)
+- [mixer damage is counted](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Mixer.java#L10) D
+- [not my own vpn](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/MemberService.kt#L82)
+- [not opened is said at once when nothing opens](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L973) D
+- [no answer is said](../opt/fdf/src/frognet-ram-java/src/net/frognet/ram/Enroll.java#L143)
+- [no catch up burst](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CameraGl.java#L302) D
+- [no lock in the session](../opt/fdf/src/frognet-android/member/src/main/kotlin/com/fawcettinnovations/fdf/member/Session.kt#L46) D
+- [no loop on windows](../opt/fdf/src/frognet-android/tun/main_windows.go#L10) D
+- [one announcement per participant](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Room.java#L337) D
+- [one bridge per computer](../opt/fdf/src/frognet-android/member-cli/src/main/kotlin/com/fawcettinnovations/fdf/cli/Main.kt#L248)
+- [one ewouldblock is not a verdict](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L19) D
+- [one plugin classloader](../opt/fdf/src/frognet-android/build.gradle.kts#L1)
+- [one writer per plane](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L24) D
+- [package revision](../opt/fdf/src/frognet-android/windows/make_package.sh#L34)
+- [phone scope is 10 8](../opt/fdf/src/frognet-android/member/src/main/kotlin/com/fawcettinnovations/fdf/member/Bridge.kt#L18)
+- [plan under the bridge lock](../opt/fdf/src/frognet-android/member-cli/src/main/kotlin/com/fawcettinnovations/fdf/cli/Main.kt#L393) T
+- [ram follower](../opt/fdf/src/frognet-ram-java/src/net/frognet/ram/Follower.java#L10)
+- [rate is measured at this rung](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/CallCore.java#L324) D
+- [read your own writes](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Room.java#L24) D
+- [receive is measured](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/CallCore.java#L233) D
+- [region events on my session](../opt/fdf/src/frognet-android/member/src/main/kotlin/com/fawcettinnovations/fdf/member/Member.kt#L38) D
+- [rejoin every 5s](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/MemberService.kt#L12) T
+- [rt diag](../opt/fdf/src/frognet-ram-java/src/net/frognet/ram/Follower.java#L78) T D
+- [rx is per source](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/RemoteVideo.java#L28) D
+- [rx says where](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L387) D
+- [set outside the packet lock](../opt/fdf/src/frognet-android/tun/engine.go#L19) T
+- [smallest wire wins](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CameraGl.java#L47) D
+- [stamp the picture](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L321) D
+- [start on boot](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/BootReceiver.kt#L4)
+- [stdout is the control channel](../opt/fdf/src/frognet-android/tun/engine.go#L373)
+- [switched from the call](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L117) T
+- [team host](../opt/fdf/src/frognet-android/app/src/main/kotlin/com/fawcettinnovations/fdf/android/MemberService.kt#L259) T D
+- [team join](../opt/fdf/src/frognet-ram-java/src/net/frognet/ram/Enroll.java#L67) T
+- [the buffer is the latency](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L22) D
+- [the call ends when the other leaves](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L378) D
+- [the frame is a library](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L29) D
+- [the guard must work where the client runs](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L21) D
+- [the length is never padded](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Plane.java#L300) D
+- [the link is symmetric](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L598) D
+- [the memory moves](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L247) T D
+- [the mic is not the link](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/AudioEngine.java#L56) D
+- [the overlay shows the channel](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L682) D
+- [the phone is reset](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L924) D
+- [the phone speaks the frame](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/CommunicatorActivity.java#L155) D
+- [the picture comes back](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/CallCore.java#L155) T D
+- [the read that is ended is the old one](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/Room.java#L104) D
+- [two planes](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/CallCore.java#L11) D
+- [two settings ahead is not a stranger](../opt/fdf/src/frognet-android/app/src/main/java/net/frognet/communicator/core/ChannelFrame.java#L1069) D
+- [up is configures](../opt/fdf/src/frognet-android/tun/engine.go#L57) D
+- [watch before read](../opt/fdf/src/frognet-android/member/src/main/kotlin/com/fawcettinnovations/fdf/member/Member.kt#L127) D
+- [windows setup](../opt/fdf/src/frognet-android/windows/setup.cmd#L2)
+- [wintun shipped](../opt/fdf/src/frognet-android/windows/make_package.sh#L27)
+
+## Discovery, routes and tunnels (191)
+
+- [admin alias route](../opt/frognet_semantic/frognet_route/committer.py#L94)
+- [alive 9009 retry](../opt/frognet_semantic/discovery/discovery.py#L265) T D
+- [alive gate vouch](../opt/frognet_semantic/discovery/discovery.py#L850) T
+- [alive is the session](../opt/frognet_semantic/discovery/live.py#L365) T D
+- [alive nondestructive](../opt/frognet_semantic/discovery/discovery.py#L905) T
+- [applied is the kernel](../opt/frognet_semantic/internet_tunnels_v3/graph_apply.py#L216) T D
+- [attached onlink src](../opt/frognet_semantic/discovery/discovery.py#L627) T D
+- [a controlram back at the same address is given the configurations](../opt/frognet_semantic/discovery/elect.py#L135)
+- [a read that ended is held again at the next network event](../opt/frognet_semantic/internet_tunnels_v3/gen.py#L32)
+- [blank auth name guard](../opt/frognet_semantic/discovery/hosts.py#L139) T
+- [bringup install routes](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L59)
+- [bringup is the daemons in region](../opt/frognet_semantic/discovery/live.py#L539) D
+- [bringup own subnet only](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L135)
+- [bringup route repair](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1093)
+- [broker teardown](../opt/frognet_semantic/frognet_route/planner.py#L41)
+- [build in the log](../opt/frognet_semantic/internet_tunnels_v3/__main__.py#L61)
+- [chained cmd parse](../opt/frognet_semantic/discovery/sim/install_plane.py#L155)
+- [child keeps own map](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1429)
+- [dbhost ballot freshness](../opt/frognet_semantic/discovery/hosts.py#L253) T
+- [dbhost baseline highest](../opt/frognet_semantic/discovery/hosts.py#L525)
+- [dbhost capability election](../opt/frognet_semantic/discovery/hosts.py#L543)
+- [dbhost completeness barrier](../opt/frognet_semantic/discovery/live.py#L814)
+- [dbhost control](../opt/frognet_semantic/discovery/orchestrate.py#L180)
+- [dbhost exclude reserved](../opt/frognet_semantic/discovery/hosts.py#L374)
+- [dbhost floor control ip](../opt/frognet_semantic/discovery/orchestrate.py#L172)
+- [dbhost floor trace](../opt/frognet_semantic/discovery/hosts.py#L406)
+- [dbhost incumbency hold](../opt/frognet_semantic/discovery/hosts.py#L486) T D
+- [default is frognets](../opt/frognet_semantic/internet_tunnels_v3/graph_apply.py#L202) D
+- [default route is always a resolver](../opt/frognet_semantic/oracles/oracle_default_route_resolver.sh#L20)
+- [derive domain none guard](../opt/frognet_semantic/discovery/hosts.py#L68)
+- [descend children diag](../opt/frognet_semantic/discovery/descend.py#L97)
+- [descend frontier from known](../opt/frognet_semantic/discovery/descend.py#L479) T
+- [descend name](../opt/frognet_semantic/discovery/descend.py#L264)
+- [diag tunnel dark](../opt/frognet_semantic/discovery/discovery.py#L333) D
+- [discovery on dot2 only](../opt/frognet_semantic/discovery/descend.py#L214) T D
+- [dnsmasq forwarders](../opt/frognet_semantic/discovery/live.py#L1229)
+- [dnsmasq reload](../opt/frognet_semantic/discovery/live.py#L1240)
+- [dnsmasq restart on content](../opt/frognet_semantic/discovery/live.py#L1022)
+- [dnsmasq signal on its own inputs](../opt/frognet_semantic/discovery/live.py#L1246)
+- [dnsmasq template is the spec](../opt/frognet_semantic/oracles/oracle_opts_only_interface_lines.sh#L20)
+- [downstream via src less](../opt/frognet_semantic/discovery/routes.py#L390) T
+- [echo somark direct](../opt/frognet_semantic/discovery/real_backends.py#L108)
+- [echo upstream from the rows](../opt/frognet_semantic/discovery/real_backends.py#L539) T D
+- [election off the loop](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1466) D
+- [election sees no hold down](../opt/frognet_semantic/discovery/elect.py#L84)
+- [elector arm](../opt/frognet_semantic/discovery/live.py#L1171)
+- [elect in process](../opt/frognet_semantic/discovery/elect.py#L18) D
+- [elect nodes only](../opt/frognet_semantic/discovery/elect.py#L56) T D
+- [event substance gate](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1398)
+- [event timed](../opt/frognet_semantic/internet_tunnels_v3/graph_apply.py#L66)
+- [exit from the graph](../opt/frognet_semantic/discovery/live.py#L333) D
+- [fallback metric](../opt/frognet_semantic/frognet_route/planner.py#L544) T
+- [frognethost is not loopback](../opt/frognet_semantic/discovery/hosts.py#L46) T
+- [frognet alive 9009](../opt/frognet_semantic/discovery/real_backends.py#L267) T
+- [gethosts somark direct](../opt/frognet_semantic/discovery/real_backends.py#L162)
+- [graph apply](../opt/frognet_semantic/internet_tunnels_v3/graph_apply.py#L18) D
+- [graph loop](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1320)
+- [graph says what changed](../opt/frognet_semantic/internet_tunnels_v3/graph_apply.py#L312)
+- [handshake grace](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L967) T D
+- [handshake poll 100ms](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L582)
+- [health on dot2](../opt/frognet_semantic/discovery/healthcheck.py#L24) T D
+- [hops clear every merge](../opt/frognet_semantic/discovery/runmerge.py#L61)
+- [hop via](../opt/frognet_semantic/discovery/descend.py#L446) T
+- [hostjson from the region](../opt/frognet_semantic/internet_tunnels_v3/graph_apply.py#L404) T D
+- [hosts authoritative name](../opt/frognet_semantic/discovery/discovery.py#L642)
+- [hosts dedup](../opt/frognet_semantic/discovery/orchestrate.py#L158)
+- [hosts format](../opt/frognet_semantic/discovery/hosts.py#L29)
+- [hosts name change runagain](../opt/frognet_semantic/discovery/live.py#L653)
+- [hosts need route](../opt/frognet_semantic/discovery/orchestrate.py#L85) T
+- [hosts order is not a change](../opt/frognet_semantic/discovery/live.py#L1194) T D
+- [hosts single writer](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1081)
+- [hub health is the handshake](../opt/frognet_semantic/discovery/live.py#L594) D
+- [identity fails loud](../opt/frognet_semantic/oracles/oracle_identity_fails_loud.sh#L20) T D
+- [immediate echo no rtt](../opt/frognet_semantic/discovery/descend.py#L431) D
+- [immediate parallel](../opt/frognet_semantic/discovery/descend.py#L336)
+- [keep dead tunnels](../opt/frognet_semantic/frognet_route/committer.py#L234)
+- [kernel cmd deadline](../opt/frognet_semantic/discovery/discovery.py#L337) D
+- [kernel read once per event](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L410) D
+- [ladder dedup](../opt/frognet_semantic/frognet_route/planner.py#L680)
+- [lan frognet via](../opt/frognet_semantic/frognet_route/planner.py#L308)
+- [lan gw dot1](../opt/frognet_semantic/discovery/fixdefault.py#L164)
+- [lan neighbor is a resolver](../opt/frognet_semantic/discovery/live.py#L327) D
+- [lan only no region](../opt/frognet_semantic/discovery/live.py#L530)
+- [lan transitive via](../opt/frognet_semantic/frognet_route/planner.py#L312)
+- [lan via no onlink](../opt/frognet_semantic/discovery/routes.py#L398)
+- [leaf src pin](../opt/frognet_semantic/discovery/fixdefault.py#L82) T D
+- [lease is not a node](../opt/frognet_semantic/oracles/oracle_routing_topology.py#L19)
+- [leaves named by every writer](../opt/frognet_semantic/discovery/elect.py#L57) T
+- [legacy names are detected](../opt/frognet_semantic/oracles/oracle_mapinterfaces_names.sh#L20)
+- [live hubs from tunnels](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1431)
+- [loop memo](../opt/frognet_semantic/discovery/discovery.py#L129) D
+- [maps from graph](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1205) D
+- [me by guid](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1420)
+- [mutated dest trace](../opt/frognet_semantic/discovery/routes.py#L160)
+- [nameless host skip](../opt/frognet_semantic/discovery/hosts.py#L126) T
+- [neighbor client dot1](../opt/frognet_semantic/discovery/neighbors.py#L93) T D
+- [neighbor frognet addr](../opt/frognet_semantic/discovery/discovery.py#L100) T
+- [neighbor scope](../opt/frognet_semantic/discovery/neighbors.py#L19) T D
+- [neighbor tunnel route gate](../opt/frognet_semantic/discovery/neighbors.py#L107) T
+- [nf contract](../opt/frognet_semantic/discovery/discovery.py#L270) T D
+- [nf fail detail](../opt/frognet_semantic/discovery/real_backends.py#L319) D
+- [not frognet skip](../opt/frognet_semantic/discovery/discovery.py#L382) T
+- [not frognet](../opt/frognet_semantic/discovery/discovery.py#L415)
+- [no crawl in region](../opt/frognet_semantic/discovery/live.py#L492) D
+- [no dnsmasq signal](../opt/frognet_semantic/discovery/live.py#L316)
+- [no lifecycle at install](../opt/frognet_semantic/discovery/sim/proof_plane.py#L108)
+- [no merge on region events](../opt/frognet_semantic/internet_tunnels_v3/gen.py#L23) D
+- [no plan no withdraw](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1200)
+- [no stderr from a sourced file](../opt/frognet_semantic/oracles/oracle_mapinterfaces_names.sh#L184)
+- [offline tuples gate](../opt/frognet_semantic/discovery/hosts.py#L238) T
+- [one write per event](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1745)
+- [onlink retry](../opt/frognet_semantic/discovery/kernel.py#L235) T
+- [orphan dup by channel](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L872)
+- [own map while tunnel up](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1435) T
+- [own subnet is dot1](../opt/frognet_semantic/internet_tunnels_v3/region.py#L47)
+- [peer primary is a resolver](../opt/frognet_semantic/discovery/live.py#L327) D
+- [pingpong fastpath](../opt/frognet_semantic/discovery/discovery.py#L474) T
+- [pingpong gate](../opt/frognet_semantic/discovery/discovery.py#L400) T
+- [pingpong health](../opt/frognet_semantic/discovery/healthcheck.py#L49) T D
+- [pingpong return dev](../opt/frognet_semantic/discovery/discovery.py#L523) T D
+- [pin must name a real device](../opt/frognet_semantic/oracles/oracle_mapinterfaces_names.sh#L160)
+- [prewarm per pip serial](../opt/frognet_semantic/discovery/discovery.py#L233) T
+- [probe failure removal](../opt/frognet_semantic/frognet_route/__main__.py#L91) T
+- [probe no del between candidates](../opt/frognet_semantic/discovery/discovery.py#L543)
+- [promote why](../opt/frognet_semantic/discovery/discovery.py#L868)
+- [prover failure guard](../opt/frognet_semantic/frognet_route/planner.py#L739) D
+- [prove dot1](../opt/frognet_semantic/discovery/descend.py#L215) T D
+- [prune dest extras](../opt/frognet_semantic/discovery/discovery.py#L887) T
+- [publish before elect](../opt/frognet_semantic/discovery/live.py#L760)
+- [publish evidence](../opt/frognet_semantic/discovery/live.py#L781)
+- [pycache purge](../opt/frognet_semantic/discovery/run_discovery_all.py#L53) T D
+- [rank num guard](../opt/frognet_semantic/discovery/hosts.py#L199) T D
+- [reach plane tuple](../opt/frognet_semantic/discovery/live.py#L687)
+- [reach plane](../opt/frognet_semantic/discovery/discovery.py#L120)
+- [read failure is not an empty pool](../opt/frognet_semantic/discovery/hosts.py#L225)
+- [reap nonauthoritative hold](../opt/frognet_semantic/discovery/routes.py#L464)
+- [reap not convergence](../opt/frognet_semantic/discovery/routes.py#L256) T
+- [reap stale winners](../opt/frognet_semantic/discovery/discovery.py#L1055) T
+- [record via](../opt/frognet_semantic/frognet_route/planner.py#L256)
+- [reflect expunged](../opt/frognet_semantic/discovery/real_backends.py#L455)
+- [reflect failcache](../opt/frognet_semantic/discovery/descend.py#L164)
+- [reflect probe](../opt/frognet_semantic/discovery/sim/loopcheck.py#L22) T
+- [reflect vouch gate](../opt/frognet_semantic/discovery/discovery.py#L715) T
+- [reflect vouch gate](../opt/frognet_semantic/discovery/discovery.py#L930) T
+- [region backends](../opt/frognet_semantic/discovery/descend.py#L429) T D
+- [region hub routes](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L154)
+- [region loss is a transition](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1696) D
+- [region merge writes no store](../opt/frognet_semantic/discovery/live.py#L722) D
+- [region src is my dot1](../opt/frognet_semantic/internet_tunnels_v3/graph_apply.py#L60) D
+- [request kept until its merge starts](../opt/frognet_semantic/discovery/live.py#L906) T D
+- [resolv local upstream google](../opt/frognet_semantic/discovery/resolv.py#L22) D
+- [resolv local upstream](../opt/frognet_semantic/discovery/live.py#L278) T D
+- [return ip dev only](../opt/frognet_semantic/discovery/real_backends.py#L334) T
+- [role barrier per role](../opt/frognet_semantic/discovery/hosts.py#L302)
+- [route incumbency hold](../opt/frognet_semantic/discovery/discovery.py#L783) T D
+- [runagain is external only](../opt/frognet_semantic/discovery/live.py#L900)
+- [runagain on mutation](../opt/frognet_semantic/discovery/routes.py#L250) T
+- [runagain on real delta](../opt/frognet_semantic/discovery/live.py#L668) T
+- [self ip is a resolver](../opt/frognet_semantic/discovery/live.py#L326) D
+- [sentinel isolation](../opt/frognet_semantic/discovery/run_discovery_all.py#L49) T D
+- [service hosts election](../opt/frognet_semantic/discovery/live.py#L754)
+- [service hosts no sync](../opt/frognet_semantic/discovery/live.py#L1185) T
+- [service host loss is a failure](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1446)
+- [sim offline tuples](../opt/frognet_semantic/discovery/sim/system.py#L89)
+- [sim root redirect](../opt/frognet_semantic/discovery/neighbors.py#L42) T
+- [space probe tunnel](../opt/frognet_semantic/internet_tunnels_v3/region.py#L311)
+- [split is lan only](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1700) T D
+- [stale probe filter](../opt/frognet_semantic/frognet_route/iproute.py#L246)
+- [sticky winner only](../opt/frognet_semantic/frognet_route/planner.py#L78)
+- [stop is an event](../opt/frognet_semantic/internet_tunnels_v3/config.py#L191) D
+- [sweep metric](../opt/frognet_semantic/discovery/routes.py#L54)
+- [sync on route mutation](../opt/frognet_semantic/discovery/live.py#L679) T
+- [transient guard](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L288)
+- [transit from winners](../opt/frognet_semantic/discovery/discovery.py#L110) T
+- [tunnel channel map](../opt/frognet_semantic/discovery/discovery.py#L601)
+- [tunnel dev route](../opt/frognet_semantic/frognet_route/planner.py#L272)
+- [tunnel peer health emit](../opt/frognet_semantic/discovery/descend.py#L375) T D
+- [tunnel peer is known at walk time](../opt/frognet_semantic/discovery/orchestrate.py#L114)
+- [tunnel src hint](../opt/frognet_semantic/frognet_route/iproute.py#L185)
+- [uplink by function](../opt/frognet_semantic/discovery/live.py#L649)
+- [upstream lease dot1](../opt/frognet_semantic/discovery/discovery.py#L1167) T D
+- [verify route](../opt/frognet_semantic/discovery/discovery.py#L96) T D
+- [view fact on substance](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L1295)
+- [vouch incumbency](../opt/frognet_semantic/discovery/discovery.py#L841) T D
+- [vouch route](../opt/frognet_semantic/discovery/descend.py#L446) T D
+- [vouch ts gate](../opt/frognet_semantic/discovery/discovery.py#L84) T D
+- [wave parallel](../opt/frognet_semantic/discovery/discovery.py#L131) T
+- [wg teardown by its owner](../opt/frognet_semantic/frognet_route/iproute.py#L306)
+- [winner hysteresis](../opt/frognet_semantic/discovery/discovery.py#L43) T D
+- [world read once per event](../opt/frognet_semantic/internet_tunnels_v3/poll.py#L833) D
+- [write only real changes](../opt/frognet_semantic/discovery/routes.py#L166) T
+
+## FrogNet Kart (39)
+
+- [app exit](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/GameView.java#L38) T D
+- [a held read ends at once](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/core/RamSession.java#L259) D
+- [a standing read is suspended by its reader](../opt/fdf/src/fdf-source/rinab/kart/kartram.cpp#L141) D
+- [bound port said](../opt/fdf/src/fdf-source/rinab/kart/kart_server.py#L41) D
+- [fdf autoclient](../opt/fdf/src/fdf-source/rinab/kart/kartdemo.py#L301) D
+- [fdf gated](../opt/fdf/src/fdf-source/rinab/kart/kartdemo.py#L232) D
+- [follow stream](../opt/fdf/src/fdf-source/rinab/kart/kartram.cpp#L141) D
+- [kartram glibc 2 35](../opt/fdf/src/fdf-source/rinab/kart/kartram_glibc.cpp#L1)
+- [kart android](../opt/fdf/src/fdf-source/rinab/kart/android/build.gradle.kts#L1) T D
+- [kart arm64](../opt/fdf/src/fdf-source/rinab/kart/build_kartram.sh#L14)
+- [kart autodrive](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/core/Kart.java#L12)
+- [kart banner in the log](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/GameView.java#L313) T
+- [kart calls in the game](../opt/fdf/src/fdf-source/rinab/kart/android/build.gradle.kts#L1) T D
+- [kart chat box](../opt/fdf/src/fdf-source/rinab/kart/kartdemo.py#L361)
+- [kart frame](../opt/fdf/src/fdf-source/rinab/kart/kartdemo.py#L496)
+- [kart held reads](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/core/Region.java#L10) D
+- [kart home](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/GameView.java#L49) T D
+- [kart host member name](../opt/fdf/src/fdf-source/rinab/kart/kart_host.py#L35) T
+- [kart host region address](../opt/fdf/src/fdf-source/rinab/kart/kart_host.py#L30) T
+- [kart is a member](../opt/fdf/src/fdf-source/rinab/kart/android/build.gradle.kts#L6) T D
+- [kart lobby](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/core/Game.java#L16)
+- [kart on the session](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/core/Region.java#L14) D
+- [kart party](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/GameView.java#L159)
+- [kart race invite](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/GameView.java#L180) T D
+- [kart race server](../opt/fdf/src/fdf-source/rinab/kart/kart_server.py#L2) T
+- [kart rotates](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/GameView.java#L32) T
+- [kart says its build](../opt/fdf/src/fdf-source/rinab/kart/kartdemo.py#L57)
+- [kart says no tunnel](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/GameView.java#L308)
+- [kart says the arch](../opt/fdf/src/fdf-source/rinab/kart/kart_host.py#L51)
+- [kart start is one click](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/core/Game.java#L158)
+- [kart window](../opt/fdf/src/fdf-source/rinab/kart/kartdemo.py#L44)
+- [kart writes on change](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/kart/core/Kart.java#L12) D
+- [many calls are in flight at once](../opt/fdf/src/fdf-source/rinab/kart/kartram.cpp#L96) D
+- [member identity](../opt/fdf/src/fdf-source/rinab/kart/kart_host.py#L35) D
+- [newest id](../opt/fdf/src/fdf-source/rinab/kart/kartram.cpp#L134)
+- [nobody waits](../opt/fdf/src/fdf-source/rinab/kart/kartram.cpp#L99) D
+- [ribbit py says why](../opt/fdf/src/fdf-source/rinab/kart/ribbit.py#L17)
+- [rings only while offered](../opt/fdf/src/fdf-source/rinab/kart/android/src/net/frognet/communicator/GameCalls.java#L206) T D
+- [the kart is a role](../opt/fdf/src/fdf-source/rinab/kart/node/install.sh#L4) T D
+
+## OpenEOC (98)
+
+- [admin on now](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/admin/AdminCore.java#L160) T D
+- [admin phone app](../opt/fdf/src/openeoc-app/android/admin/build.gradle.kts#L1)
+- [admin tree](../opt/fdf/src/openeoc-app/ui-admin/admin.js#L129) T D
+- [app is self contained](../opt/fdf/src/openeoc-app/android/shared/build.gradle.kts#L5) D
+- [app logs what it says](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L420)
+- [assignments save](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/admin/AdminCore.java#L44) T D
+- [back closes first](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L883) D
+- [chat call tab](../opt/fdf/src/openeoc-app/ui/app.css#L197) T D
+- [chat notice](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L187)
+- [claim on the nodes wifi](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L756) D
+- [connect qr first](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L524) T D
+- [dm to anyone present](../opt/fdf/src/openeoc-app/ui/base.js#L749)
+- [door answer said](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L173)
+- [door refusal logged](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L243) D
+- [door refusal said](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/admin/AdminCore.java#L87)
+- [door unreachable says where from](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L233)
+- [eocadmin no sensors](../opt/fdf/src/openeoc-app/ui/layers/paper.js#L11) D
+- [eoc user qr](../opt/fdf/src/openeoc-app/ui-admin/admin.js#L295) T D
+- [eoc user says the fix](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L338) D
+- [everyone tab has all](../opt/fdf/src/openeoc-app/ui/base.js#L758)
+- [fema eoc](../opt/fdf/src/openeoc-app/android/eocadmin/build.gradle.kts#L1) T D
+- [gateway is a node](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L264) D
+- [groups now](../opt/fdf/src/openeoc-app/ui-admin/admin.js#L93) T D
+- [header fits a phone](../opt/fdf/src/openeoc-app/ui/app.css#L77)
+- [hotspot seen](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L610) D
+- [joined is done](../opt/fdf/src/openeoc-app/ui/app.css#L9) T D
+- [layers line read](../opt/fdf/src/openeoc-app/android/studio_project.sh#L21) D
+- [lead hosts its team](../opt/fdf/src/openeoc-app/ui/base.js#L545) T D
+- [lead host choices](../opt/fdf/src/openeoc-app/ui/app.css#L201) T D
+- [lead hotspot](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L171) D
+- [lead says its answer](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L146) D
+- [lead starts asked](../opt/fdf/src/openeoc-app/ui/base.js#L543) T D
+- [legend is the map](../opt/fdf/src/openeoc-app/ui/base.js#L650) T D
+- [map fills its pane](../opt/fdf/src/openeoc-app/ui/base.js#L513)
+- [map kinds discovered](../opt/fdf/src/openeoc-app/ui/base.js#L38) T D
+- [map no 3d in javafx](../opt/fdf/src/openeoc-app/ui/index.html#L78)
+- [member passwords optional](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L794) T D
+- [names are the convention](../opt/fdf/src/openeoc-app/desktop/src/net/frognet/openeoc/desktop/AdminMain.java#L77) D
+- [node is the asked gateway](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L327) D
+- [nothing until asked](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L512) T D
+- [one bundle](../opt/fdf/src/openeoc-app/desktop/package_windows.sh#L2) D
+- [one communicator](../opt/fdf/src/openeoc-app/desktop/package_windows.sh#L10) D
+- [one dialog](../opt/fdf/src/openeoc-app/ui/base.js#L842) T D
+- [on the lan no tunnel](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L258) D
+- [openeoc brand](../opt/fdf/src/openeoc-app/desktop/package_windows.sh#L37) D
+- [page errors are said](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L486) D
+- [password not logged](../opt/fdf/src/openeoc-app/ui/base.js#L376)
+- [picker scrolls](../opt/fdf/src/openeoc-app/ui/app.css#L144) D
+- [qr save](../opt/fdf/src/openeoc-app/android/admin/src/main/java/net/frognet/openeoc/admin/android/AdminActivity.java#L44) T D
+- [rt android shared](../opt/fdf/src/openeoc-app/android/app/build.gradle.kts#L27)
+- [rt android stable root](../opt/fdf/src/openeoc-app/android/settings.gradle.kts#L29) D
+- [rt android studio project](../opt/fdf/src/openeoc-app/android/studio_project.sh#L2)
+- [rt android update applies itself](../opt/fdf/src/openeoc-app/android/settings.gradle.kts#L9) D
+- [rt android update in place](../opt/fdf/src/openeoc-app/android/studio_update.sh#L2) D
+- [rt apk no gradle](../opt/fdf/src/openeoc-app/android/build_apk.sh#L2)
+- [rt app android](../opt/fdf/src/openeoc-app/android/app/build.gradle.kts#L1)
+- [rt app core](../opt/fdf/src/openeoc-app/build.sh#L2)
+- [rt app desktop](../opt/fdf/src/openeoc-app/desktop/package_windows.sh#L7)
+- [rt app picker](../opt/fdf/src/openeoc-app/ui/app.css#L141) T D
+- [rt app settings apart](../opt/fdf/src/openeoc-app/desktop/src/net/frognet/openeoc/desktop/Main.java#L241) D
+- [rt app ui](../opt/fdf/src/openeoc-app/ui/base.js#L2)
+- [rt at its node](../opt/fdf/src/openeoc-app/desktop/src/net/frognet/openeoc/desktop/Main.java#L211) T D
+- [rt call](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L112) T D
+- [rt category is the view](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L322) T D
+- [rt compliance](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L895) T D
+- [rt compliance words](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L900) T D
+- [rt eoc app](../opt/fdf/src/openeoc-app/android/eoc/build.gradle.kts#L1)
+- [rt follow me](../opt/fdf/src/openeoc-app/ui/base.js#L919) T D
+- [rt header menu](../opt/fdf/src/openeoc-app/ui/app.css#L167) T D
+- [rt hosts always](../opt/fdf/src/openeoc-app/ui/base.js#L522) T D
+- [rt hosts](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L945)
+- [rt ics boards](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/layer/IcsLayer.java#L16)
+- [rt is a member](../opt/fdf/src/openeoc-app/android/build.gradle.kts#L3) D
+- [rt layers](../opt/fdf/src/openeoc-app/android/ambulance/build.gradle.kts#L5) T D
+- [rt locked app says so](../opt/fdf/src/openeoc-app/ui/base.js#L174)
+- [rt map says](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L74) D
+- [rt marker info](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L848) T D
+- [rt mission](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L252) T D
+- [rt no gps](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L73) T D
+- [rt public app](../opt/fdf/src/openeoc-app/android/build_apk.sh#L17) T D
+- [rt public home](../opt/fdf/src/openeoc-app/ui/app.css#L87) T
+- [rt radio log in the app](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L642) T D
+- [rt sensors](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L391)
+- [rt standing mission](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L615) T D
+- [rt suite apps](../opt/fdf/src/openeoc-app/android/ambulance/build.gradle.kts#L1)
+- [rt teams are the networks](../opt/fdf/src/openeoc-app/ui/base.js#L31) T D
+- [rt team app](../opt/fdf/src/openeoc-app/android/build_apk.sh#L14) T D
+- [rt telecom not phone](../opt/fdf/src/openeoc-app/ui/layers/units.js#L13) D
+- [shared tunnel](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L217) D
+- [systemram teams in diag](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L707) D
+- [teams authorized](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/admin/AdminCore.java#L298) T D
+- [teams from the door](../opt/fdf/src/openeoc-app/core/src/net/frognet/openeoc/AppCore.java#L526) T D
+- [team split](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L316) T D
+- [team view is the team](../opt/fdf/src/openeoc-app/ui/base.js#L525)
+- [team wifi](../opt/fdf/src/openeoc-app/android/shared/src/main/java/net/frognet/openeoc/android/MainActivity.java#L589) D
+- [typecheck is the compilers](../opt/fdf/src/openeoc-app/android/typecheck.sh#L34)
+- [update in settings](../opt/fdf/src/openeoc-app/android/settings.gradle.kts#L6) D
+- [window says its view](../opt/fdf/src/openeoc-app/desktop/src/net/frognet/openeoc/desktop/AdminMain.java#L77) D
+
+## Other (27)
+
+- [addin holds its tuple](../opt/fdf/src/bundles/addins/lib/addin.sh#L12) T
+- [admission with the hub](../opt/fdf/src/fdf-source/deliverables/etc-droplet/systemd/system/fdf-hub@.service#L7) T D
+- [admitted by invite](../opt/fdf/src/fdf-source/deliverables/header.sh#L10) T D
+- [an update runs what it laid](../opt/fdf/src/fdf-source/deliverables/header.sh#L111)
+- [backup before install](../opt/fdf/src/fdf-source/deliverables/header.sh#L48)
+- [core bundle linux](../opt/fdf/src/bundles/make_core_linux.sh#L2) T
+- [core install looks first](../opt/fdf/src/bundles/core/install#L2)
+- [core on wsl](../opt/fdf/src/bundles/core/install#L52)
+- [core starts what this machine is](../opt/fdf/src/bundles/core/fdf-start#L2)
+- [each app its own service](../opt/fdf/src/fdf-source/deliverables/header.sh#L104) T D
+- [everything is recorded](../opt/fdf/src/fdf-source/deliverables/header.sh#L99) T D
+- [fdf install](../opt/fdf/src/fdf-source/deliverables/header.sh#L2) D
+- [identity from any member](../opt/fdf/src/fdf-source/deliverables/etc-droplet/systemd/system/fdf-identity@.service#L1) T
+- [kart memory where the control ram is](../opt/fdf/src/bundles/addins/kart/start#L18) T
+- [kart service unit](../opt/fdf/src/fdf-source/deliverables/etc-droplet/systemd/system/fdf-kart.service#L1)
+- [node has the base](../opt/fdf/src/fdf-source/deliverables/header.sh#L42)
+- [node has the venv](../opt/fdf/src/fdf-source/deliverables/header.sh#L39)
+- [nothing listens outside](../opt/fdf/src/bundles/addins/kart/start#L20) T D
+- [one file update](../opt/fdf/src/fdf-source/deliverables/header.sh#L4)
+- [only this machines region](../opt/fdf/src/fdf-source/deliverables/etc-droplet/systemd/system/fdf-hub@.service#L17)
+- [org levels](../opt/fdf/src/fdf-source/deliverables/etc-droplet/systemd/system/fdf-org@.service#L1) T
+- [org node join](../opt/fdf/src/fdf-source/deliverables/header.sh#L3) T D
+- [post 309](../opt/fdf/src/bundles/addins/dc/start#L11) T
+- [regions per machine](../opt/fdf/src/fdf-source/deliverables/etc-droplet/systemd/system/fdf-hub@.service#L1) T D
+- [rt sim](../opt/fdf/src/bundles/make_addin.sh#L39) D
+- [services on the venv](../opt/fdf/src/fdf-source/deliverables/header.sh#L40)
+- [watcher has inotify](../opt/fdf/src/fdf-source/deliverables/header.sh#L36)
+
+## PyTorch and distributed computing (221)
+
+- [adaptive pool](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L583) D
+- [aiconnect in the region](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L810) T
+- [aiconnect on the drivers](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L190) T D
+- [allocate once not once per frame](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L872)
+- [an address is the identity of a link](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2539)
+- [an address means nothing without an incarnation](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L454)
+- [an incarnation is not a name](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L216)
+- [an understood filter or none at all](../opt/frognet_semantic/agent_workload/tuplespace/store_server.py#L79)
+- [ask before you need it](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L690)
+- [ask for it before you need it](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1067)
+- [ask once and wait](../opt/frognet_semantic/agent_workload/tuplespace/list_store.py#L301)
+- [ask once](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2492)
+- [ask the cheap question](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L409)
+- [ask the code that already knows](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1000)
+- [avoided means not fetched](../opt/frognet_semantic/agent_workload/experiment/analyze.py#L120)
+- [a buffer belongs to a link not a peer](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2377)
+- [a cache of views cannot outlive its buffer](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2742)
+- [a cell cannot be read in two directions](../opt/frognet_semantic/agent_workload/tuplespace/frogtrain.py#L203)
+- [a comparison must qualify itself](../opt/frognet_semantic/agent_workload/experiment/analyze.py#L22)
+- [a complex tensor is not a list of floats](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L578)
+- [a connect must outlast tcp s own retries](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2243)
+- [a contribution outlives its last reader](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L517)
+- [a conversation needs its own link](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1640)
+- [a copy the caller cannot share](../opt/frognet_semantic/agent_workload/tuplespace/list_store.py#L156)
+- [a dead prefetcher must say so](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1597)
+- [a departure is an observation](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch.py#L304)
+- [a digest is an integrity check not a signature](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L329)
+- [a digest is computed when it is asked for](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L753)
+- [a drop is not a card error](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1343) T
+- [a group must be named by its members](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L2341)
+- [a kept connection must not wait for an ack](../opt/frognet_semantic/agent_workload/tuplespace/store_server.py#L96)
+- [a length is a claim not a fact](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L234)
+- [a lifecycle record is not a status field](../opt/frognet_semantic/agent_workload/tuplespace/policy.py#L185)
+- [a link is closed when it is done not when it is quiet](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L264)
+- [a mechanism nobody calls is not a mechanism](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L494)
+- [a pair keeps its own clock](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L324)
+- [a peer is also a path](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L185) T
+- [a peer is not gone until every peer says so](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram_client.py#L352) T
+- [a peer that came back never left](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L555)
+- [a peer that is behind is not a peer that is gone](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L416)
+- [a peer that vanished is absent not an error](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L238)
+- [a policy still owes the counters](../opt/frognet_semantic/agent_workload/tuplespace/policy.py#L163)
+- [a prefetcher is bound to a shape](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L363)
+- [a producer on a plane outlives its readers](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1762)
+- [a read is held until the write](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L180) T D
+- [a read that expires still says what is there](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py#L335)
+- [a reference says where](../opt/frognet_semantic/agent_workload/tuplespace/ram_plane.py#L26) D
+- [a rung is n simultaneous](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L405) T
+- [a rung measures the buffer not the wire](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L975) T
+- [a rung that moved nothing is not a measurement](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1125)
+- [a safety net is not a schedule](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1471)
+- [a scoped read costs what it reads](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L476)
+- [a server that dies quietly is worse than one that crashes](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L1578)
+- [a session ends with its connection](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py#L548) T D
+- [a shadowed definition is not a definition](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L411)
+- [a skip is a decision about the future](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L164)
+- [a stable name is what makes same possible](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1695)
+- [a state is what it says it is](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L249)
+- [a stat declares its own aggregation](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L363)
+- [a throughput number needs a line rate](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L647) T
+- [a transfer is memory](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L578) T
+- [a type name is not a cause](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L534) T
+- [a wait cap must follow the deadline](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L718)
+- [a wait is one held read](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L2361) T D
+- [a wait that expired is not an answer](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L105)
+- [a write is not a conversation](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L344) T D
+- [a wrong guess must cost nothing](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1152)
+- [blast it all at ram](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L356)
+- [bookkeeping belongs to observation](../opt/frognet_semantic/agent_workload/tuplespace/policy.py#L267)
+- [bulk does not ride the semantic path](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L854)
+- [callers fan in](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L2330)
+- [ceiling raised](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L86) T
+- [coalesce takers](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L1477)
+- [completion is a rank set not a count](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1915)
+- [control lives with the role](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram_client.py#L200)
+- [copy once not twice](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L434)
+- [core on the path](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram_client.py#L60) D
+- [count the work not done](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L148) T
+- [delivery is counted where it lands](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L325)
+- [departure is intent not presence](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L304)
+- [diag psy stall](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L955)
+- [do not scan what you can index](../opt/frognet_semantic/agent_workload/tuplespace/list_store.py#L103)
+- [do not write what nobody reads](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1749)
+- [drain the queue every time you wake](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L1935)
+- [drops must be attributable](../opt/frognet_semantic/agent_workload/aiconnect/resources.py#L301)
+- [envelope ts](../opt/frognet_semantic/agent_workload/tuplespace/list_store.py#L85) T
+- [exit ends the wait](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L585)
+- [extend only for pending never for failing](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L667) T
+- [failure breakdown](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L472)
+- [first non finite](../opt/frognet_semantic/agent_workload/tuplespace/finite.py#L23)
+- [four stop rules](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1179)
+- [frame without copying the payload](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram_drivers.py#L75)
+- [freeze once not twice](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L1673)
+- [frogtorch is a role](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py#L92) T D
+- [held for the callers deadline](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py#L93) D
+- [held read on the family](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1356)
+- [hook on the family link](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L167) D
+- [import guard](../opt/frognet_semantic/agent_workload/tuplespace/finite.py#L66) T
+- [improving needs a real margin](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1224)
+- [in flight is not failure](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1132)
+- [is the fact worth anything](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L734) T
+- [it is a read not a fetch](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2538)
+- [library calls](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch.py#L22)
+- [list backend substitutes the backend not the store](../opt/frognet_semantic/agent_workload/tuplespace/list_store.py#L22)
+- [load is the one cpu cannot see](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1272)
+- [logical is not wire](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1451) T
+- [lookahead costs memory and bandwidth](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L636)
+- [lz4 when it shrinks](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L649)
+- [materialise on demand](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L71)
+- [memory is not a transport](../opt/frognet_semantic/agent_workload/tuplespace/frogtrain.py#L22)
+- [move ring bytes without becoming a ring](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L648)
+- [native link](../opt/frognet_semantic/agent_workload/tuplespace/frognet_link.cpp#L5)
+- [never two things in one cell](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L97) T
+- [nothing is overwritten so nothing needs a lock](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L481)
+- [no flight recorder on a python backend](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L2377)
+- [no peers is a decision not a detail](../opt/frognet_semantic/agent_workload/tuplespace/policy.py#L419)
+- [no rendezvous per transfer](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L698)
+- [one agreement not two](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L297)
+- [one assembly not n questions](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L153)
+- [one build per group](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L547)
+- [one fact one address](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch.py#L190)
+- [one failure is noise](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1234)
+- [one field means one thing](../opt/frognet_semantic/agent_workload/tuplespace/policy.py#L230)
+- [one held read](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch.py#L260)
+- [one multiplexed question beats n serial ones](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1947)
+- [one number is the identity](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1723)
+- [one place knows the key](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2265)
+- [one question per poll](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L485)
+- [one ram](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L92) D
+- [one read per reduce](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L503)
+- [one rule for the port](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram_drivers.py#L21)
+- [one runtime not two](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L23)
+- [one socket per peer one reader at a time](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1610)
+- [outstanding means stuck not busy](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L499) T
+- [outstanding only counts under load](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1215)
+- [overlap needs a core to overlap onto](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L378)
+- [participation is peers not a headcount](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L356)
+- [payload is not line rate](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1416) T
+- [persistent link needs framing](../opt/frognet_semantic/agent_workload/aiconnect/service.py#L59)
+- [per peer timing](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L179)
+- [point at the bytes do not copy them](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1038)
+- [poll at the speed of the answer](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L558)
+- [presence has one authority](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L478)
+- [presence is not usability](../opt/frognet_semantic/agent_workload/tuplespace/policy.py#L167)
+- [primed means nothing without an age](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L177) T
+- [provenance before cleverness](../opt/frognet_semantic/agent_workload/tuplespace/policy.py#L85) T
+- [prove the port is live](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L210)
+- [prove the request landed](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L211)
+- [publishing is not on the critical path](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L438)
+- [publish your address once](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L485)
+- [pull link](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L1732)
+- [queueing is not an error](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L839) T
+- [read wait](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L1995)
+- [read where the answer goes](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L911)
+- [reduce by read](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L22)
+- [reduce in place do not stack](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L615)
+- [reduce is a policy not the primitive](../opt/frognet_semantic/agent_workload/tuplespace/policy.py#L22)
+- [reduction order is rank order](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L537) T
+- [region ops run in the memory](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py#L353)
+- [retry is not a fallback](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2487)
+- [same diff on the link](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L763)
+- [same is about content not about names](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L349)
+- [same ramp three transports](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L236)
+- [saturation is its own reason](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L831) T
+- [say what the start cost](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L214)
+- [say which buffer](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2475)
+- [say which interface carried it](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1469) T
+- [say who is missing](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L994)
+- [say who refused](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L978)
+- [semantic ceiling is the wire field](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L74) T
+- [send each reader only what it asked for](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L2168)
+- [session tensors](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py#L92)
+- [staleness is a distance not a direction](../opt/frognet_semantic/agent_workload/tuplespace/policy.py#L332)
+- [the announcement is read back](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py#L92)
+- [the bits stay where they are](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py#L51) T D
+- [the ceiling is only clean if the client was](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1369)
+- [the deployed package stands alone](../opt/frognet_semantic/agent_workload/aiconnect/resources.py#L19)
+- [the depth is the key](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1705)
+- [the descriptor does not need the values](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L130)
+- [the descriptor has a data plane](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch.py#L109)
+- [the digest was carried and never checked](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2670)
+- [the driver is not the subject](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L86) T
+- [the error must name the actual reason](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L661)
+- [the failed column missed the warm up](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1022) T
+- [the generation is per cell](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L140)
+- [the hook is where the contract changes](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L23)
+- [the instrument is not the instrumented](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L464)
+- [the interface counters are the witness](../opt/frognet_semantic/agent_workload/aiconnect/resources.py#L208)
+- [the link is permanent](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L341) T
+- [the lock protects the cell not the wire](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L1978)
+- [the measurement must not overflow before the data does](../opt/frognet_semantic/agent_workload/tuplespace/finite.py#L104)
+- [the name must mean the same thing on both ends](../opt/frognet_semantic/agent_workload/tuplespace/ddp_hook.py#L372)
+- [the peak is a fraction of something](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1408) T
+- [the plane outlives the group](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L277)
+- [the ram session is a drivers connection](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch_ram.py#L41) T D
+- [the rationale must match the measurement](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L165)
+- [the raw record is never rewritten](../opt/frognet_semantic/agent_workload/experiment/capture.py#L23)
+- [the report decides nothing](../opt/frognet_semantic/agent_workload/experiment/report.py#L23)
+- [the semantic arm sends what it carries](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L245)
+- [the sequence is the collective s name](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L271)
+- [the server does not model the reader](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L54)
+- [the socket must outlast the wait it asked for](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2341)
+- [the state should already be here](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L358)
+- [the store is for finding not for telling](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L354)
+- [the store is the space](../opt/frognet_semantic/agent_workload/tuplespace/torch_store.py#L22)
+- [the store must cross a process](../opt/frognet_semantic/agent_workload/tuplespace/store_server.py#L22)
+- [the suite tests the interface not the model](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L23)
+- [the table must know every dtype](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L391)
+- [the tensors are in the ram](../opt/frognet_semantic/agent_workload/tuplespace/frogtorch.py#L114) T D
+- [the test store must be able to forget](../opt/frognet_semantic/agent_workload/tuplespace/store_server.py#L235)
+- [the threshold was where the penalty is worst](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L94)
+- [the timeout is shaping the data](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L298) T
+- [time each peer separately](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L369)
+- [torch 2 15 names](../opt/frognet_semantic/agent_workload/tuplespace/torch_backend.py#L774)
+- [two efficiencies](../opt/frognet_semantic/agent_workload/aiconnect/producer.py#L1497) T
+- [two questions at once need two links](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L2549)
+- [two reads not one pretending](../opt/frognet_semantic/agent_workload/tuplespace/reduce_by_read.py#L205)
+- [waiting is not transferring](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L2248)
+- [we own both ends of this](../opt/frognet_semantic/agent_workload/tuplespace/tensor_plane.py#L1598)
+- [when is part of what](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L352)
+- [write where the answer goes](../opt/frognet_semantic/agent_workload/tuplespace/psychedelic_backend.py#L1190)
+
+## Regions, admission and Role services (196)
+
+- [adjacency is a lease pair](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_graph.py#L94) D
+- [admin app](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L332) T D
+- [admin rekey](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L1883) D
+- [alias quarantine](../opt/fdf/src/fdf-source/fdf/bin/fdf-reach#L32) T D
+- [app access](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L292) T D
+- [app droplet](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L233) T D
+- [app focus](../opt/fdf/src/fdf-source/fdf/www/openeoc/index.html#L3) T D
+- [app host election](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L36) D
+- [app install](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L59) D
+- [app renamed](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L53) T D
+- [app says its build](../opt/fdf/src/fdf-source/fdf/bin/fdf-identity#L48) D
+- [app selection](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L113) T D
+- [app services](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L22) T D
+- [avcap cache schema](../opt/fdf/src/fdf-source/fdf/bin/frognet_capability_probe.sh#L45)
+- [a command names the ram host](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L73) T
+- [a device is given its roles secret sealed](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T
+- [a hold that ended is held again](../opt/fdf/src/fdf-source/fdf/bin/fdf-inherit#L325) T D
+- [a machine reasserts its capability every minute](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T D
+- [a machine says it is the systemram](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109)
+- [a machine says what it holds now](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T
+- [a machine that comes back waits for its admin](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L77) T D
+- [a name already on the network](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L1913) T
+- [a program waits for its ram by events](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_appram.py#L66)
+- [a ram hosts log has all it says](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) D
+- [a ram host leaves](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) D
+- [a ram host that ended is said](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109)
+- [a rate is news at a factor of two](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L290)
+- [a roles secret is a phrase](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T D
+- [a roles secret is made from what its machines already hold](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109)
+- [a role names its ports](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109)
+- [a role says it shares the transport](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109)
+- [a role says what it is](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L62) T
+- [a watch is closed when its wait ends](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) D
+- [capability announced](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) D
+- [capability does not age](../opt/fdf/src/fdf-source/fdf/bin/frognet_capability_probe.sh#L67) T
+- [children join](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L2164) T D
+- [child remote routes](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_graph.py#L283)
+- [command center](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L52) D
+- [comms are on the systemram](../opt/fdf/src/fdf-source/fdf/bin/fdf-comms.sh#L14) D
+- [comms on a node](../opt/fdf/src/fdf-source/fdf/bin/fdf-comms.sh#L7) T D
+- [config written again by the merge](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L29) T D
+- [covered is not a destination](../opt/fdf/src/fdf-source/fdf/bin/fdf-reach#L278)
+- [daemon owns its key](../opt/fdf/src/fdf-source/fdf/bin/fdf-login#L185) T
+- [device position](../opt/fdf/src/fdf-source/fdf/www/openeoc/log.html#L57)
+- [door says its build](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L51) D
+- [door says its node](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L514) T D
+- [door sensors from hosts](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L55)
+- [eoc leads](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L52) T D
+- [events not timers](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L115) D
+- [every ram session is under its roles channel](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L193) T
+- [exit carries or self](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L277)
+- [exit rank](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_graph.py#L228) T D
+- [exposed is listening and allowed](../opt/fdf/src/fdf-source/fdf/bin/fdf-invisible-check#L139)
+- [facts few execs](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L82) D
+- [facts ignore own routes](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L356) D
+- [facts one writer at a time](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L64) D
+- [facts wake on event](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L333) D
+- [family log](../opt/fdf/src/fdf-source/fdf/bin/fdf-identity#L128) T D
+- [fdf arch check](../opt/fdf/src/fdf-source/fdf/bin/fdf-join#L15)
+- [fdf browser](../opt/fdf/src/fdf-source/fdf/bin/fdf-browser#L2) D
+- [fdf chat](../opt/fdf/src/fdf-source/fdf/www/fdf/chat.html#L7) T D
+- [fdf dashboard](../opt/fdf/src/fdf-source/fdf/www/fdf/fdf_dashboard.html#L7) T D
+- [fdf direct](../opt/fdf/src/fdf-source/fdf/bin/fdf-member.sh#L9) D
+- [fdf facts](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L2) D
+- [fdf hub](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L6) T D
+- [fdf join](../opt/fdf/src/fdf-source/fdf/bin/fdf-join#L2) D
+- [fdf ls](../opt/fdf/src/fdf-source/fdf/bin/fdf-ls#L2) D
+- [fdf monitor](../opt/fdf/src/fdf-source/fdf/bin/fdf-monitor#L2)
+- [fdf region join](../opt/fdf/src/fdf-source/fdf/bin/fdf-region-join#L2) D
+- [fdf setup ui](../opt/fdf/src/fdf-source/fdf/bin/fdf-setup-ui#L6) T
+- [fdf setup](../opt/fdf/src/fdf-source/fdf/bin/fdf-setup#L6) T D
+- [fdf term](../opt/fdf/src/fdf-source/fdf/bin/fdf-term-serve#L2) D
+- [fdf version](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L38) D
+- [fdf where](../opt/fdf/src/fdf-source/fdf/bin/fdf-services.sh#L34) D
+- [forward is a fact](../opt/fdf/src/fdf-source/fdf/bin/fdf-pond-add#L30) D
+- [forward switch in place](../opt/fdf/src/fdf-source/fdf/bin/fdf-forward#L2) D
+- [group place](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L1012) T D
+- [hold ends with now](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L213) D
+- [host route is a slash 32](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L161)
+- [http front](../opt/fdf/src/fdf-source/fdf/lib/python/fdfram.py#L1) D
+- [hub address from its host](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L21) T D
+- [hub has no memory](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L311) T D
+- [hub is where it runs](../opt/fdf/src/fdf-source/fdf/bin/fdf-org#L962) T D
+- [hub prefixes from graph](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L252) T
+- [hub row is the region edge](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L254)
+- [hub says its peers](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L435) T D
+- [identity ask is said](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L394) T
+- [identity is owned truths](../opt/fdf/src/fdf-source/fdf/bin/fdf-identity#L29) D
+- [identity wait is said](../opt/fdf/src/fdf-source/fdf/bin/fdf-identity#L16) T
+- [install customize run](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L62) T
+- [ipcp facts](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L12) D
+- [kart calls](../opt/fdf/src/fdf-source/fdf/bin/fdf-comms.sh#L2) D
+- [kart host agent](../opt/fdf/src/fdf-source/fdf/bin/fdf-kart-host.sh#L2) T
+- [kart posted write](../opt/fdf/src/fdf-source/fdf/lib/python/fnw1.py#L180)
+- [kart service](../opt/fdf/src/fdf-source/fdf/bin/fdf-kart-ram.sh#L3) T
+- [keepalive 5s](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L69) T D
+- [leaf row from addr](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_graph.py#L74) T D
+- [listening socket outlives the host](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L1235) T D
+- [login at all at once](../opt/fdf/src/fdf-source/fdf/bin/fdf-login#L133) T D
+- [login restricted first](../opt/fdf/src/fdf-source/fdf/bin/fdf-login#L19) T D
+- [login where it can](../opt/fdf/src/fdf-source/fdf/bin/fdf-login#L10) T D
+- [map prefix locator set](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L14) T D
+- [mark per handler](../opt/fdf/src/fdf-source/fdf/www/openeoc/openeoc.js#L10) T
+- [member is a tuple](../opt/fdf/src/fdf-source/fdf/bin/fdf-browser#L50) D
+- [migrate only own region](../opt/fdf/src/fdf-source/fdf/bin/fdf-region-create#L35) T D
+- [name from key](../opt/fdf/src/fdf-source/fdf/bin/fdf-org#L322) D
+- [not this memory](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_watch.py#L145) D
+- [nowhere yet says why](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L1677)
+- [no avcap cache](../opt/fdf/src/fdf-source/fdf/bin/frognet_capability_probe.sh#L45)
+- [no broker](../opt/fdf/src/fdf-source/fdf/bin/fdf-leave#L2) T
+- [no fallback](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L257) T D
+- [no flap](../opt/fdf/src/fdf-source/fdf/lib/python/fdfspace.py#L17) T D
+- [no push](../opt/fdf/src/fdf-source/fdf/bin/fdf-browser#L50) D
+- [no stranded member](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_graph.py#L169) T D
+- [one follow per family](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L445)
+- [one held read per page](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L8)
+- [one key per region](../opt/fdf/src/fdf-source/fdf/bin/fdf-region-create#L111) D
+- [one level per host](../opt/fdf/src/fdf-source/fdf/bin/fdf-login#L157) T D
+- [one org on every target](../opt/fdf/src/fdf-source/fdf/bin/fdf-org#L736) D
+- [one owner](../opt/fdf/src/fdf-source/fdf/bin/fdf-comms.sh#L65) D
+- [one tarball for each machine type](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L1704)
+- [onlink direct](../opt/fdf/src/fdf-source/fdf/bin/fdf-inherit#L37)
+- [only the administrator signs](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T D
+- [org owned](../opt/fdf/src/fdf-source/fdf/bin/fdf-org#L26) T D
+- [owned cell goes with the session](../opt/fdf/src/fdf-source/fdf/bin/openeoc-sim#L12) T D
+- [own truth again](../opt/fdf/src/fdf-source/fdf/www/openeoc/openeoc.js#L57) D
+- [own truth kept](../opt/fdf/src/fdf-source/fdf/www/openeoc/openeoc.js#L59) T
+- [own tunnel carries own](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_graph.py#L279) T
+- [permanent cell](../opt/fdf/src/fdf-source/fdf/bin/fdf-kart-ram.sh#L6) T D
+- [ponds are listed](../opt/fdf/src/fdf-source/fdf/bin/fdf-pond-add#L21) D
+- [ports bound to admission](../opt/fdf/src/fdf-source/fdf/bin/fdf-org#L383) T
+- [ram in the tunnel](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L388) T D
+- [ram is said](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L34) D
+- [ram library py](../opt/fdf/src/fdf-source/fdf/lib/python/fnw1.py#L5)
+- [ram manager is fdf ram](../opt/fdf/src/fdf-source/fdf/bin/fdf-ram-sockets#L35)
+- [ram on its own tunnel](../opt/fdf/src/fdf-source/fdf/bin/fdf-login#L68) T D
+- [ram port configurable](../opt/fdf/src/fdf-source/fdf/lib/python/fdfram.py#L41)
+- [reach is a leaf here](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_graph.py#L72) T D
+- [reach one at a time](../opt/fdf/src/fdf-source/fdf/bin/fdf-reach#L37)
+- [reach per edge](../opt/fdf/src/fdf-source/fdf/bin/fdf-org#L247) T D
+- [reach self alias](../opt/fdf/src/fdf-source/fdf/bin/fdf-reach#L47) T D
+- [refusal says what it got](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L374)
+- [region never on the underlay](../opt/fdf/src/fdf-source/fdf/bin/fdf-leave#L35)
+- [resolve ambiguous refused](../opt/fdf/src/fdf-source/fdf/bin/fdf-reach#L15) T D
+- [revoked everywhere](../opt/fdf/src/fdf-source/fdf/bin/fdf-org#L34) T D
+- [roles on api](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L31) T D
+- [role admin pages](../opt/fdf/src/fdf-source/fdf/www/roles_exercise/AssessmentAdmin.html#L3) D
+- [role admin](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L52) T D
+- [room is the family](../opt/fdf/src/fdf-source/fdf/bin/fdf-region-create#L227) T D
+- [rt 213](../opt/fdf/src/fdf-source/fdf/bin/openeoc-post309#L11) T
+- [rt 214](../opt/fdf/src/fdf-source/fdf/www/openeoc/aar.html#L3) T
+- [rt facility](../opt/fdf/src/fdf-source/fdf/bin/openeoc-sim#L129) T D
+- [rt field](../opt/fdf/src/fdf-source/fdf/bin/openeoc-sim#L388) T D
+- [rt help](../opt/fdf/src/fdf-source/fdf/bin/openeoc-sim#L335) T
+- [rt pages](../opt/fdf/src/fdf-source/fdf/www/openeoc/board.html#L3) T D
+- [rt summary](../opt/fdf/src/fdf-source/fdf/www/openeoc/rules.js#L72) T
+- [rt transport](../opt/fdf/src/fdf-source/fdf/bin/openeoc-sim#L129) T
+- [sealed enroll](../opt/fdf/src/fdf-source/fdf/lib/python/enrollseal.py#L3) T D
+- [sealed to its key](../opt/fdf/src/fdf-source/fdf/bin/fdf-identity#L34) D
+- [sensors by the door](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L53) T D
+- [serving said](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L97) D
+- [settings are tuples](../opt/fdf/src/fdf-source/fdf/bin/fdf-monitor#L14) T D
+- [sh failures said](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L43)
+- [space by capability](../opt/fdf/src/fdf-source/fdf/bin/fdf-org#L458) T D
+- [space failover](../opt/fdf/src/fdf-source/fdf/lib/python/fdfspace.py#L5) T
+- [standby in the line](../opt/fdf/src/fdf-source/fdf/bin/fdf-org#L880)
+- [station is hostname](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L47) T
+- [store units off in region](../opt/fdf/src/fdf-source/fdf/bin/fdf-leave#L37) D
+- [subnet fallback row](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_graph.py#L80) T
+- [system ram followed](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_watch.py#L103)
+- [system space](../opt/fdf/src/fdf-source/fdf/bin/fdf-join#L38) T
+- [team delete](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L271) T D
+- [team on systemram](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L52) T D
+- [team ram](../opt/fdf/src/fdf-source/fdf/www/dc/ram.php#L40) T D
+- [telemetry is a tuple](../opt/fdf/src/fdf-source/fdf/bin/fdf-monitor#L12) T
+- [the admin app sets the channel](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T D
+- [the admin changes the ram host](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T
+- [the apps own ram host](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L47) T D
+- [the door asks a root helper](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L474) T
+- [the handler handles the role](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T
+- [the ram connection has no unsealed state](../opt/fdf/src/fdf-source/fdf/lib/python/roleframe.py#L12)
+- [the ram host is given the setting the admin wrote](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T
+- [the role looks up its service host](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T
+- [the secret is advanced until its key opens](../opt/fdf/src/fdf-source/fdf/lib/python/roleframe.py#L20) T D
+- [unreachable in 10s](../opt/fdf/src/fdf-source/fdf/bin/fdf-login#L36) T D
+- [uplink dead is three misses](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L194) D
+- [uplink is not a parent](../opt/fdf/src/fdf-source/fdf/lib/python/fdf_graph.py#L143)
+- [uplink judged locally](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L12)
+- [uplink off the write](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L172)
+- [uplink rate damped](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L288)
+- [watch failure says so](../opt/fdf/src/fdf-source/fdf/bin/fdf-facts#L347)
+- [wg impl recorded](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L116) T D
+- [when no reader](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109) T D
+- [why a ram moved is said](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L109)
+- [world in one read](../opt/fdf/src/fdf-source/fdf/bin/fdf-hub#L426) D
+- [writer gone](../opt/fdf/src/fdf-source/fdf/bin/fdf-app#L34) T D
+
+## The Role Admin app (8)
+
+- [a change is built on the last one sent](../opt/fdf/src/role-admin/core/src/net/frognet/role/RoleAdminCore.java#L368)
+- [a panel is redrawn only when it changed](../opt/fdf/src/role-admin/ui/admin.js#L64) T
+- [a ram host says how it is doing](../opt/fdf/src/role-admin/core/src/net/frognet/role/RoleAdminCore.java#L301) T D
+- [four tabs](../opt/fdf/src/role-admin/ui/admin.js#L13) T D
+- [role admin base](../opt/fdf/src/role-admin/android/src/net/frognet/role/android/RoleAdminActivity.java#L21) T
+- [the app says what it does](../opt/fdf/src/role-admin/core/src/net/frognet/role/RoleAdminCore.java#L78)
+- [the page follows a family](../opt/fdf/src/role-admin/core/src/net/frognet/role/RoleAdminCore.java#L70)
+- [three tabs](../opt/fdf/src/role-admin/ui/admin.js#L72)
+
+## The channel, the Roles and the wire (176)
+
+- [absent is a decidable state](../opt/frognet_semantic/core/frognet_service_hosts.py#L399) T
+- [an admins write is the newest](../opt/frognet_semantic/core/channel_setting.py#L597) D
+- [an attached subnet](../opt/frognet_semantic/core/attached_subnet.py#L20) T D
+- [an end holding the role unsealed that is told its number is behind](../opt/frognet_semantic/core/channel_setting.py#L270) D
+- [an end reports what it runs](../opt/frognet_semantic/core/channel_setting.py#L982)
+- [an end says its build](../opt/frognet_semantic/core/channel_setting.py#L935) D
+- [an end says what it ignored](../opt/frognet_semantic/core/channel_admin.py#L188) D
+- [an end says what it runs](../opt/frognet_semantic/core/channel_setting.py#L942)
+- [an end that is behind is told where the role is](../opt/frognet_semantic/core/channel_frame.py#L779)
+- [an end that is behind takes what it learned](../opt/frognet_semantic/core/channel_frame_lib.py#L263) T D
+- [an end that is not in the controlram is not there](../opt/frognet_semantic/core/channel_admin.py#L175) T
+- [an event during the attempt is not lost](../opt/frognet_semantic/core/channel_setting.py#L1023) D
+- [a 500 is not unreachable](../opt/frognet_semantic/core/frognet_tuples.py#L620)
+- [a change is a point in the stream](../opt/frognet_semantic/core/channel_frame.py#L714)
+- [a connections wire has one owner](../opt/frognet_semantic/core/channel_frame.py#L76) D
+- [a connection is of its driver](../opt/frognet_semantic/core/homa_transport.py#L121)
+- [a conversation has a name](../opt/frognet_semantic/core/channel_chat.py#L32) D
+- [a driver registers its word](../opt/frognet_semantic/core/channel_setting.py#L1298)
+- [a handler knows ram not a hostname](../opt/frognet_semantic/core/frognet_ram.py#L22)
+- [a hold names its role](../opt/frognet_semantic/core/channel_setting.py#L1092)
+- [a hold not taken is held when its machine answers](../opt/frognet_semantic/core/channel_carrier.py#L125) D
+- [a hold says why it was taken again](../opt/frognet_semantic/core/frognet_held.py#L50)
+- [a hosts event is not the answer](../opt/frognet_semantic/core/channel_admin.py#L202) D
+- [a line is put on the disk by one thread of its own](../opt/frognet_semantic/core/flight.py#L71) D
+- [a machine on another carrier has not left](../opt/frognet_semantic/core/homa_transport.py#L415)
+- [a memory host keeps the newest setting](../opt/frognet_semantic/core/channel_setting.py#L44) T D
+- [a missing cell changes nothing](../opt/frognet_semantic/core/channel_setting.py#L279)
+- [a node turned away does not keep dialling](../opt/frognet_semantic/core/channel_carrier.py#L200) T
+- [a plain message for a sealed role is not taken and not answered](../opt/frognet_semantic/core/channel_frame.py#L100) T D
+- [a port no role names crosses as port 80 does](../opt/frognet_semantic/core/role_stream.py#L449) T D
+- [a protection is registered](../opt/frognet_semantic/core/channel_protection.py#L4)
+- [a refusal states the number](../opt/frognet_semantic/core/channel_setting.py#L414) D
+- [a refused hold says who refused it](../opt/frognet_semantic/core/frognet_held.py#L50) D
+- [a refused write says why to its caller](../opt/frognet_semantic/core/frognet_tuples.py#L448)
+- [a report ends with its process](../opt/frognet_semantic/core/channel_setting.py#L785) T D
+- [a report names its role](../opt/frognet_semantic/core/channel_admin.py#L167) T
+- [a report not written is written at the next event](../opt/frognet_semantic/core/channel_setting.py#L927) D
+- [a report refused for the seal is written again](../opt/frognet_semantic/core/channel_setting.py#L991) T D
+- [a request handed to an ended connection is refused](../opt/frognet_semantic/core/channel_carrier.py#L411) D
+- [a return of the hold is an event](../opt/frognet_semantic/core/homa_liveness.py#L164) D
+- [a roles setting is in the roles own ram](../opt/frognet_semantic/core/channel_admin.py#L206) T D
+- [a role may use the port 80 channel](../opt/frognet_semantic/core/role_stream.py#L25) T
+- [a role reads its own secret and no other](../opt/frognet_semantic/core/channel_frame.py#L252) T
+- [a role with a setting travels in the frame](../opt/frognet_semantic/core/homa_transport.py#L313) T D
+- [a sealed role is never sent unsealed](../opt/frognet_semantic/core/homa_transport.py#L352) D
+- [a secret is not read while it is being replaced](../opt/frognet_semantic/core/channel_frame.py#L259) T D
+- [a secret reaches a machine by qr or by hand](../opt/frognet_semantic/core/channel_admin.py#L466) T
+- [a server arriving is an event](../opt/frognet_semantic/core/homa_liveness.py#L219) D
+- [a session ending ends its own holds](../opt/frognet_semantic/core/frognet_held.py#L50) T
+- [a setting is not written from behind](../opt/frognet_semantic/core/channel_admin.py#L36) T D
+- [a setting per ram connection](../opt/frognet_semantic/core/channel_setting.py#L90)
+- [a side is plain until its senders switch is read](../opt/frognet_semantic/core/channel_frame.py#L1011) T D
+- [a switch is completed where it is read](../opt/frognet_semantic/core/channel_frame.py#L85) T D
+- [a timeout is not a departure](../opt/frognet_semantic/core/frognet_tuples.py#L657)
+- [a wake is handed on and the read is held again](../opt/frognet_semantic/core/channel_setting.py#L1039) D
+- [a word per ram connection](../opt/frognet_semantic/core/homa_transport.py#L48) T D
+- [a write the store took is taken](../opt/frognet_semantic/core/channel_setting.py#L334)
+- [ballot admissibility](../opt/frognet_semantic/core/frognet_role_elect.py#L39) T D
+- [base build](../opt/frognet_semantic/core/codec.py#L671)
+- [build updates say so](../opt/frognet_semantic/core/build_id.py#L26)
+- [bytes on the connection](../opt/frognet_semantic/core/channel_carrier.py#L121) T
+- [capability in the control ram](../opt/frognet_semantic/core/homa_liveness.py#L68) D
+- [capability is a fact](../opt/frognet_semantic/core/role_publish.py#L61) D
+- [capability read no age](../opt/frognet_semantic/core/frognet_role_elect.py#L44) T
+- [capability tuples off in region](../opt/frognet_semantic/core/role_publish.py#L60) D
+- [carrier per hop](../opt/frognet_semantic/core/homa_liveness.py#L161) T D
+- [channel setting is a tuple](../opt/frognet_semantic/core/channel_setting.py#L15)
+- [cleanup failure is not cleanup](../opt/frognet_semantic/core/frognet_tuples.py#L568)
+- [cleanup must not provoke a merge](../opt/frognet_semantic/core/frognet_tuples.py#L561)
+- [client deadline must exceed proxy budget](../opt/frognet_semantic/core/frognet_tuples.py#L143)
+- [client range timeout definitive](../opt/frognet_semantic/core/not_frognet.py#L466)
+- [core imports](../opt/frognet_semantic/core/frognet_service_hosts.py#L45) T
+- [dbhost deterministic row](../opt/frognet_semantic/core/frognet_role_elect.py#L105)
+- [dbhost no load](../opt/frognet_semantic/core/database_handler.py#L119)
+- [dbhost static rank](../opt/frognet_semantic/core/database_handler.py#L56) T D
+- [db config from one place](../opt/frognet_semantic/core/store.py#L188) T
+- [diagnostics say it](../opt/frognet_semantic/core/homa_socket.py#L179) T
+- [do not widen a call nobody asked to widen](../opt/frognet_semantic/core/frognet_tuples.py#L1067)
+- [election from facts](../opt/frognet_semantic/core/frognet_role_elect.py#L110) T D
+- [elect evidence](../opt/frognet_semantic/core/frognet_role_elect.py#L168)
+- [ensure table once](../opt/frognet_semantic/core/store.py#L230)
+- [eval isolate](../opt/frognet_semantic/core/database_handler.py#L189) T
+- [eval isolate](../opt/frognet_semantic/core/frognet_service_hosts.py#L221)
+- [everything in the data segment is sealed](../opt/frognet_semantic/core/channel_frame.py#L617)
+- [every end of the network is waited for](../opt/frognet_semantic/core/channel_admin.py#L168) T
+- [every frognethost is a candidate](../opt/frognet_semantic/core/frognet_service_hosts.py#L79)
+- [every python program is recorded](../opt/frognet_semantic/core/flight_site.py#L6) T
+- [flush has a caller](../opt/frognet_semantic/core/not_frognet.py#L31) T
+- [frames go in pieces](../opt/frognet_semantic/core/homa_socket.py#L33) T D
+- [gather not silent](../opt/frognet_semantic/core/frognet_role_elect.py#L197)
+- [homa counters](../opt/frognet_semantic/core/homa_socket.py#L231)
+- [homa transport](../opt/frognet_semantic/core/homa_socket.py#L10) T D
+- [hosts is watched](../opt/frognet_semantic/core/homa_liveness.py#L25) D
+- [hosts only](../opt/frognet_semantic/core/frognet_diag.py#L146) T D
+- [link potential ping](../opt/frognet_semantic/core/homa_transport.py#L297)
+- [liveness is a held read](../opt/frognet_semantic/core/homa_liveness.py#L8) T D
+- [lrc batch invalidate](../opt/frognet_semantic/core/tuple_key.py#L86) T
+- [lrc upsert batch is a write](../opt/frognet_semantic/core/tuple_key.py#L42)
+- [lz4 floor](../opt/frognet_semantic/core/codec.py#L61) D
+- [mark expires on its own](../opt/frognet_semantic/core/not_frognet.py#L223)
+- [member is not marked](../opt/frognet_semantic/core/not_frognet.py#L267) T D
+- [mirror only when it is a different machine](../opt/frognet_semantic/core/unrest_handler.py#L152)
+- [neg cache ttl](../opt/frognet_semantic/core/store.py#L167)
+- [nothing shown says why](../opt/frognet_semantic/core/flight_show.py#L308)
+- [no ack no resend](../opt/frognet_semantic/core/channel_frame.py#L95) T D
+- [no dead store read](../opt/frognet_semantic/core/frognet_role_elect.py#L94) D
+- [no host meets criteria](../opt/frognet_semantic/core/frognet_service_hosts.py#L239)
+- [no local by definition](../opt/frognet_semantic/core/frognet_service_hosts.py#L124) T
+- [no proactive ping](../opt/frognet_semantic/core/store.py#L100)
+- [no reachability cull](../opt/frognet_semantic/core/frognet_service_hosts.py#L179) T
+- [no row means highest ip](../opt/frognet_semantic/core/frognet_service_hosts.py#L164)
+- [no silent filter drop](../opt/frognet_semantic/core/template.py#L150)
+- [no sqlmode lookup](../opt/frognet_semantic/core/store.py#L103)
+- [no worker for a marked host](../opt/frognet_semantic/core/not_frognet.py#L165)
+- [number delta](../opt/frognet_semantic/core/codec.py#L89) T D
+- [one connection per destination](../opt/frognet_semantic/core/channel_carrier.py#L13) D
+- [one connection per peer not per question](../opt/frognet_semantic/core/frognet_tuples.py#L83)
+- [one credential one source](../opt/frognet_semantic/core/db_credentials.py#L20)
+- [one frame under every protocol](../opt/frognet_semantic/core/channel_frame.py#L13) D
+- [one input one rule](../opt/frognet_semantic/core/homa_transport.py#L58) D
+- [one port the frame says the protocol](../opt/frognet_semantic/core/chorus.py#L72) D
+- [one role](../opt/frognet_semantic/core/frognet_role_elect.py#L87) T
+- [one row per host](../opt/frognet_semantic/core/frognet_tuples.py#L996)
+- [one state](../opt/frognet_semantic/core/not_frognet.py#L116) T D
+- [openqasm codex](../opt/frognet_semantic/core/codec.py#L94) D
+- [openqasm driver](../opt/frognet_semantic/core/homa_transport.py#L556) D
+- [openqasm driver](../opt/frognet_semantic/core/openqasm.py#L14)
+- [per call conn](../opt/frognet_semantic/core/store.py#L21)
+- [pool is the live block](../opt/frognet_semantic/core/frognet_service_hosts.py#L200)
+- [pure rtt](../opt/frognet_semantic/core/homa_transport.py#L25) D
+- [put failure is loud](../opt/frognet_semantic/core/frognet_ram.py#L118)
+- [put failure names the host](../opt/frognet_semantic/core/frognet_tuples.py#L525)
+- [read failed is not empty](../opt/frognet_semantic/core/app_hosts.py#L21)
+- [records are their own level](../opt/frognet_semantic/core/pace.py#L30) D
+- [region switch one file](../opt/frognet_semantic/core/role_publish.py#L38) D
+- [request ref complete](../opt/frognet_semantic/core/template.py#L152) D
+- [role election uncoupled](../opt/frognet_semantic/core/frognet_service_hosts.py#L332)
+- [sealed is sealed](../opt/frognet_semantic/core/channel_frame.py#L1005)
+- [sentinel dir honoured](../opt/frognet_semantic/core/frognet_tuples.py#L798) T
+- [service elect reachable](../opt/frognet_semantic/core/frognet_role_elect.py#L48) T
+- [soft homa carrier](../opt/frognet_semantic/core/homa_transport.py#L40) T D
+- [soft homa is had when its library is](../opt/frognet_semantic/core/homa_transport.py#L258) D
+- [stat is not free](../opt/frognet_semantic/core/not_frognet.py#L160)
+- [strikes must span time](../opt/frognet_semantic/core/not_frognet.py#L386)
+- [string splice](../opt/frognet_semantic/core/codec.py#L89) T D
+- [template store ensure](../opt/frognet_semantic/core/store.py#L163)
+- [the algorithm is part of the setting](../opt/frognet_semantic/core/channel_protection.py#L113) D
+- [the controlram and a memory on one node are one store](../opt/frognet_semantic/core/channel_setting.py#L508)
+- [the failure says why](../opt/frognet_semantic/core/homa_socket.py#L119) D
+- [the file says what a node sends](../opt/frognet_semantic/core/homa_transport.py#L276) T D
+- [the fire rides the holders connection](../opt/frognet_semantic/core/channel_carrier.py#L216) T D
+- [the frame rides the wire socket](../opt/frognet_semantic/core/channel_carrier.py#L54) D
+- [the frame says its field order](../opt/frognet_semantic/core/semcache_wire.py#L112) D
+- [the header is a difference](../opt/frognet_semantic/core/chorus.py#L13) T D
+- [the key is computed](../opt/frognet_semantic/core/channel_admin.py#L33) T D
+- [the key is the roles secret](../opt/frognet_semantic/core/channel_frame.py#L449)
+- [the key that opens is the current one](../opt/frognet_semantic/core/channel_frame.py#L70) D
+- [the lock is not a limiter](../opt/frognet_semantic/core/frognet_tuples.py#L687)
+- [the memories are read at once](../opt/frognet_semantic/core/channel_setting.py#L565)
+- [the memory is where the role is](../opt/frognet_semantic/core/homa_liveness.py#L165) D
+- [the newest cell is the setting](../opt/frognet_semantic/core/channel_admin.py#L273) T D
+- [the node of a subnet](../opt/frognet_semantic/core/subnet_node.py#L3) D
+- [the sender paces itself](../opt/frognet_semantic/core/pace.py#L3) T D
+- [the setting is read by the memorys name](../opt/frognet_semantic/core/homa_transport.py#L347) T D
+- [the setting is the roles](../opt/frognet_semantic/core/channel_setting.py#L743)
+- [the systems own channel is sealed](../opt/frognet_semantic/core/channel_admin.py#L220) T
+- [the whole message is a difference](../opt/frognet_semantic/core/openqasm.py#L22) D
+- [three strikes](../opt/frognet_semantic/core/not_frognet.py#L360)
+- [tuple key](../opt/frognet_semantic/core/tuple_key.py#L19) T
+- [tuple warnings are timestamped](../opt/frognet_semantic/core/frognet_tuples.py#L58)
+- [unreachable triggers a merge](../opt/frognet_semantic/core/frognet_tuples.py#L541)
+- [wait time trigger](../opt/frognet_semantic/core/adaptive_pool.py#L3) D
+- [we own the wire](../opt/frognet_semantic/core/chorus.py#L3) T D
+- [what comes in over a socket is cracked](../opt/frognet_semantic/core/crack.py#L18) D
+- [where the time goes](../opt/frognet_semantic/core/wire_metrics.py#L3) D
+- [wire field is uint16](../opt/frognet_semantic/core/codec.py#L72)
+
+## The installer (44)
+
+- [apache logdir](../usr/local/bin/installer/frognet_install.sh#L790)
+- [apache log to journal](../usr/local/bin/installer/frognet_install.sh#L1333)
+- [ap managed by netstart](../usr/local/bin/installer/frognet_install.sh#L1917)
+- [a broken venv is not a warning](../usr/local/bin/installer/frognet_install.sh#L1154)
+- [a checkout makes a new node](../usr/local/bin/installer/frognet_install.sh#L1507)
+- [a missing unit must never look like an answer](../usr/local/bin/installer/frognet_install.sh#L2062)
+- [checkout is a first node](../usr/local/bin/installer/frognet_install.sh#L269)
+- [connectivity ui removed](../usr/local/bin/installer/frognet_install.sh#L2049)
+- [db drop plain](../usr/local/bin/installer/frognet_reset.sh#L174)
+- [dnsmasq no unbound](../usr/local/bin/installer/frognet_install.sh#L1401)
+- [dnsmasq use existing tracker](../usr/local/bin/installer/frognet_install.sh#L1390)
+- [extract progress](../usr/local/bin/installer/frognet_install.sh#L859)
+- [find the root do not assume it](../usr/local/bin/installer/frognet_install.sh#L280)
+- [frognethost on every node](../usr/local/bin/installer/frognet_install.sh#L2082) T D
+- [frognet does not own the os](../usr/local/bin/installer/frognet_install.sh#L598)
+- [ham out](../usr/local/bin/installer/frognet_install.sh#L636)
+- [installer dir lands](../usr/local/bin/installer/frognet_install.sh#L879)
+- [install db pass prompt](../usr/local/bin/installer/frognet_install.sh#L363)
+- [install quiesce merge](../usr/local/bin/installer/frognet_install.sh#L339)
+- [leak scan no tree walk](../usr/local/bin/installer/frognet_install.sh#L1061)
+- [license travels with the work](../usr/local/bin/installer/frognet_install.sh#L848) T
+- [mariadb only when missing](../usr/local/bin/installer/frognet_install.sh#L663)
+- [nat64 removed](../usr/local/bin/installer/frognet_install.sh#L2043)
+- [node guid](../usr/local/bin/installer/frognet_install.sh#L960)
+- [no restart before reboot](../usr/local/bin/installer/frognet_install.sh#L1465)
+- [no self install](../usr/local/bin/installer/frognet_install.sh#L898)
+- [one template](../usr/local/bin/installer/frognet_install.sh#L1864)
+- [os before frognet](../usr/local/bin/installer/frognet_install.sh#L542)
+- [pip build deps](../usr/local/bin/installer/frognet_install.sh#L630)
+- [preserve is an upgrade](../usr/local/bin/installer/frognet_install.sh#L1474) T
+- [preserve knows itself](../usr/local/bin/installer/frognet_install.sh#L452)
+- [region from the installer](../usr/local/bin/installer/frognet_install.sh#L251)
+- [reinstall reset](../usr/local/bin/installer/frognet_install.sh#L510)
+- [reset release symmetry](../usr/local/bin/installer/frognet_install.sh#L890) T
+- [self relocate](../usr/local/bin/installer/frognet_install.sh#L133)
+- [setup lillypad norestart](../usr/local/bin/installer/frognet_install.sh#L1814)
+- [sim needs yaml](../usr/local/bin/installer/frognet_install.sh#L625)
+- [skip satisfied](../usr/local/bin/installer/frognet_install.sh#L651)
+- [tree files are the files](../usr/local/bin/installer/frognet_install.sh#L751)
+- [tunnel daemon is v3](../usr/local/bin/installer/frognet_reset.sh#L147)
+- [unbound one step](../usr/local/bin/installer/frognet_install.sh#L1412)
+- [venv matches the python](../usr/local/bin/installer/frognet_install.sh#L1115)
+- [venv survives reset](../usr/local/bin/installer/frognet_install.sh#L521)
+- [wifi psk required](../usr/local/bin/installer/frognet_install.sh#L1263)
+
+## The memory (95)
+
+- [announce port](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L1625)
+- [an opening session watches its other sockets](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L478) D
+- [api plus plus](../opt/frognet_semantic/ribbit/cpp/include/ribbit_pp.hpp#L4) T D
+- [auto install build deps](../opt/frognet_semantic/ribbit/cpp/ensure_build_deps.sh#L5)
+- [a calls time is counted from when it is sent](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L306) D
+- [a call is finished once](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L459) T
+- [a connection is a sealed stream](../opt/frognet_semantic/ribbit/cpp/include/sealed_stream.hpp#L4) T
+- [a drain gives its core up](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L226) D
+- [a held read is an object](../opt/frognet_semantic/ribbit/cpp/include/ram_memory.hpp#L138) T D
+- [a held read is read as fast as it is sent](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L712) D
+- [a here ends the connection at both ends](../opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp#L1080) D
+- [a memory gone while i write my own](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L513) D
+- [a ram host says what it ran](../opt/frognet_semantic/ribbit/cpp/include/frogram.hpp#L42) D
+- [a ram host started is said to the microsecond](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L384)
+- [a reader is given no value let go](../opt/frognet_semantic/ribbit/cpp/include/ram_memory.hpp#L100) D
+- [a read after an id is answered in pieces](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L106) D
+- [a session hands the thread back](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L950) D
+- [a session says why it ended](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L134) D
+- [a stored bag is ascii](../opt/frognet_semantic/ribbit/cpp/include/bagtext.hpp#L18) T D
+- [canonical body](../opt/frognet_semantic/ribbit/cpp/include/frogram.hpp#L57) D
+- [capability methods](../opt/frognet_semantic/ribbit/cpp/qualify.sh#L170)
+- [cell write](../opt/frognet_semantic/ribbit/cpp/include/cellwire.hpp#L18) T
+- [decode once](../opt/frognet_semantic/ribbit/cpp/include/bagarr.hpp#L4) D
+- [duplicate names last wins](../opt/frognet_semantic/ribbit/cpp/include/semcodec.hpp#L656) D
+- [encode changed](../opt/frognet_semantic/ribbit/cpp/include/semcodec.hpp#L641) D
+- [every roles keys are tried at once](../opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp#L829) D
+- [every write on the semantic wire](../opt/frognet_semantic/ribbit/cpp/include/frogram.hpp#L95) D
+- [extract precomputed](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L383)
+- [family hooks](../opt/frognet_semantic/ribbit/cpp/include/frogram.hpp#L187) T
+- [fields found in place](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L158)
+- [fields not text](../opt/frognet_semantic/ribbit/cpp/include/cellwire.hpp#L106)
+- [field order without leaf types](../opt/frognet_semantic/ribbit/cpp/include/cellwire.hpp#L72) T D
+- [forward changes](../opt/frognet_semantic/ribbit/cpp/include/bagarr.hpp#L55) T D
+- [gone with its writer](../opt/frognet_semantic/ribbit/cpp/include/frogram.hpp#L135) T D
+- [hashed engine maps](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L100) D
+- [inline region op](../opt/frognet_semantic/ribbit/cpp/include/ram_host.hpp#L78)
+- [in flight by seq](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L325) D
+- [json parse linear](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L234)
+- [json quote runs](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L183)
+- [json surrogate pairs](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L219)
+- [lf live height](../opt/frognet_semantic/ribbit/cpp/include/lf/lfmap.hpp#L41)
+- [lf platform](../opt/frognet_semantic/ribbit/cpp/include/lf/ebr.hpp#L4) D
+- [lf primitives](../opt/frognet_semantic/ribbit/cpp/include/lf/primitives.hpp#L4) T D
+- [linger by family](../opt/frognet_semantic/ribbit/cpp/include/cellwire.hpp#L34) T D
+- [lockfree reads](../opt/frognet_semantic/ribbit/cpp/include/ram_memory.hpp#L93) D
+- [moving window reference](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L121) T D
+- [nobody is asked](../opt/frognet_semantic/ribbit/cpp/include/ebr.hpp#L23) D
+- [node is its own ram](../opt/frognet_semantic/ribbit/cpp/include/ram_host.hpp#L146)
+- [no lock in the reaper](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L1290) D
+- [no write ack](../opt/frognet_semantic/ribbit/cpp/include/fnwp_client.hpp#L77) D
+- [obsvis bt](../opt/frognet_semantic/ribbit/experiments/obsvis/agent.py#L224)
+- [obsvis venv](../opt/frognet_semantic/ribbit/experiments/obsvis/build.sh#L13)
+- [one copy](../opt/frognet_semantic/ribbit/cpp/qualify.sh#L19) D
+- [origin once per session](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L414) T
+- [pairing is an event](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L481) D
+- [positional decode](../opt/frognet_semantic/ribbit/cpp/include/rowcodec.hpp#L269) D
+- [positional write](../opt/frognet_semantic/ribbit/cpp/include/cellwire.hpp#L60) T D
+- [qualify exit is the verdict](../opt/frognet_semantic/ribbit/cpp/qualify.sh#L200)
+- [queue hysteresis](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L440)
+- [raw rows](../opt/frognet_semantic/ribbit/cpp/include/frogram.hpp#L136) D
+- [readers in parallel](../opt/frognet_semantic/ribbit/cpp/include/ram_memory.hpp#L439) D
+- [reads after in binary](../opt/frognet_semantic/ribbit/cpp/include/frogram.hpp#L104) D
+- [reads coalesce](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L973) D
+- [read requests by reference](../opt/frognet_semantic/ribbit/cpp/include/rowcodec.hpp#L407)
+- [receives gathered](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L130)
+- [receive window not clamped](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L1618)
+- [region hooks](../opt/frognet_semantic/ribbit/cpp/include/ram_host.hpp#L95)
+- [relay ready before fanin](../opt/frognet_semantic/ribbit/cpp/qualify.sh#L115)
+- [repeat replays values](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L692) D
+- [req hash in place](../opt/frognet_semantic/ribbit/cpp/include/fnwp_client.hpp#L36)
+- [rows on the semantic wire](../opt/frognet_semantic/ribbit/cpp/include/frogram.hpp#L69) T D
+- [row record compact](../opt/frognet_semantic/ribbit/cpp/include/rowcodec.hpp#L32) D
+- [row reference of k](../opt/frognet_semantic/ribbit/cpp/include/rowcodec.hpp#L85) D
+- [same names a held answer](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L329) D
+- [same only when both move](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L585) T D
+- [say what came back](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L433)
+- [seen is what was read](../opt/frognet_semantic/ribbit/cpp/include/ram_memory.hpp#L441) T D
+- [sends gathered](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L575)
+- [session holders said](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L746) D
+- [session of the call](../opt/frognet_semantic/ribbit/cpp/include/ram_host.hpp#L54)
+- [shape needs an object](../opt/frognet_semantic/ribbit/cpp/include/semtpl.hpp#L351) D
+- [shared encode](../opt/frognet_semantic/ribbit/cpp/include/bagarr.hpp#L56) T D
+- [socket says what held it](../opt/frognet_semantic/ribbit/cpp/include/tcpdiag.hpp#L4) D
+- [standing watch](../opt/frognet_semantic/ribbit/cpp/include/ribbit_space.hpp#L71) D
+- [the apps ram host decides its writes](../opt/frognet_semantic/ribbit/cpp/include/ram_host.hpp#L108) D
+- [the reply template is the one in wire order](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L312) T D
+- [the secret is at the later step](../opt/frognet_semantic/ribbit/cpp/src/channel_frame.cpp#L562) D
+- [the watch takes no signal of the programs](../opt/frognet_semantic/ribbit/cpp/src/flight.cpp#L389)
+- [tuple interface pp](../opt/frognet_semantic/ribbit/cpp/include/ribbit_pp.hpp#L94) D
+- [wake only a sleeper](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L378)
+- [window references released](../opt/frognet_semantic/ribbit/cpp/include/fnwp_engine.hpp#L425)
+- [writer order in the row](../opt/frognet_semantic/ribbit/cpp/include/cellwire.hpp#L27)
+- [writer sends its own](../opt/frognet_semantic/ribbit/cpp/src/ram_host.cpp#L1274)
+- [writes keep their order](../opt/frognet_semantic/ribbit/cpp/src/frogram.cpp#L653)
+- [write body skimmed](../opt/frognet_semantic/ribbit/cpp/include/bagtext.hpp#L28)
+
+## The proxy and the daemon (97)
+
+- [adaptive timeout](../opt/frognet_semantic/proxy/transport_semantic.py#L92) D
+- [an end holds the settings from its start](../opt/frognet_semantic/daemon/engine/server.py#L146) D
+- [api php wire types](../opt/frognet_semantic/daemon/engine/data_cache.py#L328)
+- [a connection is for a memory](../opt/frognet_semantic/daemon/engine/session.py#L1663) T D
+- [a daemon that starts is a network event](../opt/frognet_semantic/daemon/engine/server.py#L128)
+- [a frame connection that ended ends its session](../opt/frognet_semantic/proxy/transport_semantic.py#L1486) D
+- [a reply with nowhere to go does not end the loop](../opt/frognet_semantic/daemon/engine/server_homa.py#L463) T
+- [a retry after a miss is its own frame](../opt/frognet_semantic/proxy/transport_semantic.py#L646) D
+- [a sealed role is not taken unsealed](../opt/frognet_semantic/daemon/engine/server_homa.py#L84) T D
+- [a session starting is not dead](../opt/frognet_semantic/proxy/transport_semantic.py#L2333) D
+- [bootstrap miss must clear seen](../opt/frognet_semantic/proxy/transport_semantic.py#L3364)
+- [bootstrap on missing template](../opt/frognet_semantic/proxy/transport_semantic.py#L2868)
+- [both ends learn a remotes template](../opt/frognet_semantic/daemon/engine/session.py#L1603) D
+- [budget floor fix](../opt/frognet_semantic/proxy/transport_semantic.py#L157)
+- [budget mult](../opt/frognet_semantic/proxy/transport_semantic.py#L162)
+- [coalesced callers share the answer](../opt/frognet_semantic/proxy/transport_semantic.py#L596) D
+- [coalesce per peer](../opt/frognet_semantic/daemon/engine/session.py#L209) T D
+- [connect dial budget](../opt/frognet_semantic/proxy/transport_semantic.py#L190)
+- [connect timeout split](../opt/frognet_semantic/proxy/transport_real.py#L53)
+- [connect tries retire](../opt/frognet_semantic/proxy/transport_semantic.py#L186)
+- [connect tries retire](../opt/frognet_semantic/proxy/transport_semantic.py#L1967) T
+- [counters are readable when asked](../opt/frognet_semantic/proxy/proxy_main.py#L566)
+- [datacache like fallthrough](../opt/frognet_semantic/daemon/engine/data_cache.py#L568) T
+- [data cache gen](../opt/frognet_semantic/daemon/engine/data_cache.py#L19) T D
+- [data cache gen](../opt/frognet_semantic/daemon/engine/data_cache.py#L87) T
+- [driver keeps wire order](../opt/frognet_semantic/daemon/engine/server_homa.py#L14) T D
+- [dynamic key set is part of the identity](../opt/frognet_semantic/proxy/templates.py#L213) D
+- [dynamic limit order](../opt/frognet_semantic/proxy/templates.py#L97)
+- [engine error not template miss](../opt/frognet_semantic/proxy/transport_semantic.py#L3171)
+- [engine error preserve reason](../opt/frognet_semantic/daemon/engine/session.py#L993) T D
+- [error answer is raw](../opt/frognet_semantic/daemon/engine/execution.py#L461)
+- [first connect grace](../opt/frognet_semantic/proxy/transport_semantic.py#L979) D
+- [game origin removed](../opt/frognet_semantic/proxy/proxy_main.py#L273)
+- [ham accept encoding](../opt/frognet_semantic/proxy/transport_real.py#L264) T
+- [keepalive parity](../opt/frognet_semantic/proxy/transport_semantic.py#L1827)
+- [link potential ping bug fix](../opt/frognet_semantic/daemon/engine/server.py#L455)
+- [local read cache](../opt/frognet_semantic/proxy/local_read_cache.py#L19)
+- [lrc no cache empty](../opt/frognet_semantic/proxy/local_read_cache.py#L141) T
+- [mapinterfaces in bin root](../opt/frognet_semantic/proxy/netutil.py#L89) D
+- [max active is a knob](../opt/frognet_semantic/proxy/constants.py#L83)
+- [metrics coalesce](../opt/frognet_semantic/daemon/daemon_metrics.py#L718)
+- [metrics interval consistent](../opt/frognet_semantic/proxy/constants.py#L72)
+- [metrics stagger](../opt/frognet_semantic/daemon/daemon_metrics.py#L786)
+- [miss retry must rebuild the frame](../opt/frognet_semantic/proxy/transport_semantic.py#L3303)
+- [never let the accept queue build](../opt/frognet_semantic/daemon/engine/server.py#L119)
+- [node heartbeat ts](../opt/frognet_semantic/daemon/daemon_metrics.py#L755) D
+- [nonblock connect](../opt/frognet_semantic/proxy/transport_semantic.py#L194)
+- [no caches](../opt/frognet_semantic/daemon/engine/session.py#L399) T D
+- [no ping per call](../opt/frognet_semantic/daemon/cache/semcache_db.py#L148)
+- [no same from an empty array](../opt/frognet_semantic/proxy/transport_semantic.py#L3460) T
+- [no session kill](../opt/frognet_semantic/proxy/transport_semantic.py#L1689)
+- [no silent send failure](../opt/frognet_semantic/daemon/engine/session.py#L1930)
+- [no template from an empty array](../opt/frognet_semantic/proxy/templates.py#L362) T
+- [one row is the sample](../opt/frognet_semantic/proxy/templates.py#L344) T
+- [one writer owns the wire](../opt/frognet_semantic/proxy/transport_homa.py#L380) T D
+- [op selects the template](../opt/frognet_semantic/proxy/templates.py#L105) T
+- [peer link quality](../opt/frognet_semantic/daemon/daemon_metrics.py#L127)
+- [per target cap restored](../opt/frognet_semantic/proxy/transport_semantic.py#L2715) D
+- [publish in all contexts](../opt/frognet_semantic/daemon/daemon_main.py#L73)
+- [reader exit reason](../opt/frognet_semantic/daemon/engine/session.py#L1898)
+- [reader exit signal](../opt/frognet_semantic/proxy/transport_semantic.py#L2239)
+- [rebuild takes pairs](../opt/frognet_semantic/proxy/transport_semantic.py#L3729) D
+- [reconnect serialize](../opt/frognet_semantic/proxy/transport_semantic.py#L1790)
+- [ref incomplete is a req miss](../opt/frognet_semantic/daemon/engine/execution.py#L268) D
+- [reload is single flight](../opt/frognet_semantic/daemon/engine/data_cache.py#L242)
+- [retry budget is one setting](../opt/frognet_semantic/proxy/transport_semantic.py#L2949)
+- [return diag](../opt/frognet_semantic/proxy/transport_semantic.py#L1364)
+- [return only](../opt/frognet_semantic/daemon/engine/server.py#L25) T D
+- [rotate quiet](../opt/frognet_semantic/proxy/transport_semantic.py#L1440)
+- [route get cache](../opt/frognet_semantic/proxy/netutil.py#L357)
+- [same cache is memory only](../opt/frognet_semantic/daemon/engine/session.py#L921) T D
+- [same compares the body](../opt/frognet_semantic/daemon/engine/session.py#L396) T D
+- [same is back](../opt/frognet_semantic/daemon/engine/session.py#L62) D
+- [same miss autoretry](../opt/frognet_semantic/proxy/transport_semantic.py#L3040) T D
+- [same says why not](../opt/frognet_semantic/daemon/engine/session.py#L1417)
+- [seen cache bounded](../opt/frognet_semantic/proxy/cache/semcache_db.py#L470)
+- [semcache local mysql](../opt/frognet_semantic/daemon/cache/semcache_db.py#L49)
+- [semcache lru](../opt/frognet_semantic/daemon/cache/semcache_db.py#L239)
+- [semcache proxy lru](../opt/frognet_semantic/proxy/cache/semcache_db.py#L334)
+- [semcache proxy lz4](../opt/frognet_semantic/proxy/cache/semcache_db.py#L43)
+- [sensor upsert key has its body shape](../opt/frognet_semantic/proxy/templates.py#L291)
+- [serve before publish](../opt/frognet_semantic/proxy/proxy_main.py#L864) T
+- [session token](../opt/frognet_semantic/proxy/transport_semantic.py#L989)
+- [slash normalize](../opt/frognet_semantic/proxy/templates.py#L137)
+- [space ts](../opt/frognet_semantic/proxy/cache/semcache_db.py#L473)
+- [stale peer ageout](../opt/frognet_semantic/proxy/proxy_metrics.py#L200)
+- [stuck sock ceiling](../opt/frognet_semantic/daemon/engine/server.py#L210)
+- [ten net is semantic](../opt/frognet_semantic/proxy/proxy_main.py#L330)
+- [the address dialed is the destination](../opt/frognet_semantic/proxy/dialed.py#L7) T
+- [the frame says the remote](../opt/frognet_semantic/daemon/engine/execution.py#L360) D
+- [the new session is up before the old one ends](../opt/frognet_semantic/proxy/transport_semantic.py#L2575) T D
+- [the rpcs are already open](../opt/frognet_semantic/daemon/engine/server_homa.py#L109) T D
+- [the tcp driver seals](../opt/frognet_semantic/daemon/engine/session.py#L1664) D
+- [the wire manager sends](../opt/frognet_semantic/daemon/engine/server_homa.py#L110) T D
+- [unknown rtt fast default](../opt/frognet_semantic/proxy/decision.py#L347)
+- [what arrives here is for this node](../opt/frognet_semantic/daemon/engine/resolver.py#L23)
+- [worker exit reason](../opt/frognet_semantic/daemon/cache/semcache_db.py#L389) T
+
+## The region and its memory host (320)
+
+- [accept says so](../opt/fdf/src/fdf-source/rinab/tools/apply_accept_says_so.py#L1)
+- [addin owns its cell](../opt/fdf/src/fdf-source/rinab/src/fdf_where.cpp#L15)
+- [agent is local only](../opt/fdf/src/fdf-source/rinab/src/rina_node.cpp#L87) D
+- [agent logs kept](../opt/fdf/src/fdf-source/rinab/run.sh#L85) D
+- [agent reasserts](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L419) D
+- [agent survives the region](../opt/fdf/src/fdf-source/rinab/src/rina_node.cpp#L142) D
+- [alloc only when needed](../opt/fdf/src/fdf-source/rinab/tools/apply_alloc_once.py#L1) D
+- [all cleans first](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/dist/day-claims#L44)
+- [all host log](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/dist/day-claims#L49)
+- [all waits on its own](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/dist/day-claims#L69)
+- [ann goes with the session](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L923) T D
+- [applied cell has one writer](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L865) D
+- [area host registers itself](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp5b-host-moves.sh#L4) D
+- [area mapping in the region](../opt/fdf/src/fdf-source/rinab/experiments/retired/expD5-lisp-name.sh#L2) T D
+- [area name is a lisp eid](../opt/fdf/src/fdf-source/rinab/experiments/retired/expD5-lisp-name.sh#L4) D
+- [attention is a tuple](../opt/fdf/src/fdf-source/rinab/src/fdf_attention.cpp#L4) D
+- [await on the mark](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L814) D
+- [a nodes glibc is older than the build machines](../opt/fdf/src/fdf-source/rinab/tools/build_frame_lib.sh#L13)
+- [a process names the role of its ram connections](../opt/fdf/src/fdf-source/rinab/tools/build_comms_static.sh#L25)
+- [a server says why it ended](../opt/fdf/src/fdf-source/rinab/tools/build_comms_static.sh#L30) D
+- [body field set is part of the identity](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/semtpl.hpp#L334) D
+- [body plan](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L158) T D
+- [boundary never waits](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L1691) T D
+- [boundary no locks](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_handler.hpp#L90) D
+- [bounded probe](../opt/fdf/src/fdf-source/rinab/src/daf_memory.hpp#L47)
+- [bytes as text](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L56) D
+- [call text over session](../opt/fdf/src/fdf-source/rinab/src/fdf_region_client.hpp#L172)
+- [call text](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/frogram.cpp#L586) D
+- [channel sets](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L322) D
+- [client applier](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L189) D
+- [client coalesces](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/frogram.cpp#L242) T D
+- [client coalesce lockless](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/frogram.cpp#L319) T D
+- [client known shape](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L237) T D
+- [client landing lockless](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/frogram.cpp#L315) D
+- [client lockless](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/frogram.cpp#L214) D
+- [close keeps writes](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L460) D
+- [connect bounded](../opt/fdf/src/fdf-source/rinab/tools/apply_connect_timeout.py#L2)
+- [coverage on term](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L707) D
+- [co remove once](../opt/fdf/src/fdf-source/rinab/tools/apply_client_coalesce_lockless.py#L16) D
+- [credit by quarters](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L367) D
+- [credit is contiguous](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L370) D
+- [credit is state](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L517) D
+- [credit on demand](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L365) D
+- [ctl at the memory](../opt/fdf/src/fdf-source/rinab/src/ctl_host.cpp#L4) D
+- [daf ae object set](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L249)
+- [daf agent wait held](../opt/fdf/src/fdf-source/rinab/examples/sim/daf_agent.cpp#L30)
+- [daf allocator](../opt/fdf/src/fdf-source/rinab/src/daf_client.hpp#L63)
+- [daf check point](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L227)
+- [daf claims as tuples](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L188)
+- [daf diag](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L1012) D
+- [daf exists by its claim](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L204)
+- [daf file](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L84) D
+- [daf flows](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L615)
+- [daf frog](../opt/fdf/src/fdf-source/rinab/examples/sim/daf_agent.cpp#L5) T D
+- [daf lockless](../opt/fdf/src/fdf-source/rinab/examples/hcm/hcm_incident.cpp#L133) T
+- [daf member claims](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L469)
+- [daf memory](../opt/fdf/src/fdf-source/rinab/src/daf_memory.hpp#L1)
+- [daf model](../opt/fdf/src/fdf-source/rinab/examples/hcm/hcm_board.cpp#L1) T D
+- [daf more connections](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L222)
+- [daf needs a session](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L1003)
+- [daf not found is one answer](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L215) D
+- [daf no state cache](../opt/fdf/src/fdf-source/rinab/src/daf_client.hpp#L60)
+- [daf preallocated numbers](../opt/fdf/src/fdf-source/rinab/src/daf_memory.hpp#L86)
+- [daf published order](../opt/fdf/src/fdf-source/rinab/src/daf_memory.hpp#L17)
+- [daf request](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L513)
+- [daf resolve](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L410)
+- [daf session is liveness](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L1016)
+- [daf sim agent](../opt/fdf/src/fdf-source/rinab/examples/sim/daf_agent.cpp#L1)
+- [daf start](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L697)
+- [daf subscriptions](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L649)
+- [daf synonym claims](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L290)
+- [daf wait](../opt/fdf/src/fdf-source/rinab/examples/hcm/hcm_board.cpp#L75)
+- [data marker](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L415) D
+- [data through the ram manager](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L160) D
+- [day claims all](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/dist/day-claims#L5)
+- [day claims dist](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/dist/day-claims#L2)
+- [day e1 select](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e1_select.cpp#L1)
+- [day e2 common](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_common.hpp#L1)
+- [day e2 compare](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_compare.py#L2)
+- [day e2 dist](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L1)
+- [day e2 ref](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_ref.py#L2)
+- [day e2 report](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_report.py#L2)
+- [day e2 tree](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_tree.cpp#L1)
+- [ddt referral](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_handler.hpp#L149) D
+- [decode alloc once](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L155) D
+- [deferred answer](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L524) D
+- [deliver in arrival order](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L419) D
+- [disk speed said](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L116)
+- [dist in the tree](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L189)
+- [due not tick](../opt/fdf/src/fdf-source/rinab/src/daf_memory.hpp#L121) D
+- [e2d agent says why](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L126)
+- [e2d call times](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L69)
+- [e2d hold what the answer reads](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L95)
+- [e2d membership is discovered](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L7)
+- [e2d node moves](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L82)
+- [e2d report posted](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L77)
+- [e2d says where](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L185)
+- [e2d state in the wake](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L98)
+- [e2d step stamp](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_dist.cpp#L75)
+- [e2 edmonds by max branching](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/e2_ref.py#L139) D
+- [earlier run put back](../opt/fdf/src/fdf-source/rinab/experiments/scale/scale-series#L20) T
+- [ebr owned readers](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/ebr.hpp#L43) D
+- [ebr reader per instance](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/ebr.hpp#L32) D
+- [ecm map request](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_handler.hpp#L494) D
+- [endpoint once](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L135) D
+- [engines in the session](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L76) D
+- [engine lockless](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L338) D
+- [exact diff](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/semcodec.hpp#L30) D
+- [exact extraction](../opt/fdf/src/fdf-source/rinab/tools/apply_exact_extract.py#L2) T
+- [exit trace](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L259)
+- [exp3 frognet topologies](../opt/fdf/src/fdf-source/rinab/tools/retired/export_frognet_topos.py#L2)
+- [exp3 topology rig](../opt/fdf/src/fdf-source/rinab/tools/retired/exp3-run.sh#L2) D
+- [exp4 counts what rinaperf did](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp4-diag.sh#L51) D
+- [exp4 diag waits for its event](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp4-diag.sh#L42) D
+- [exp4 reliable flow](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp4-diag.sh#L11) D
+- [exp4 shows the gap was hit](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp4-readdress.sh#L13) D
+- [exp5b move shows host fds](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp5b-host-moves.sh#L46) D
+- [exp5b shows its routes](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp5b-full.sh#L10) D
+- [exp capture has a control](../opt/fdf/src/fdf-source/rinab/experiments/retired/expD5-region-mapping.sh#L20) D
+- [facts baseline is what was announced](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L491) D
+- [fail once loudly](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L1810) T D
+- [fault reattach delay](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp5b-late-program.sh#L2) D
+- [fdf address release](../opt/fdf/src/fdf-source/rinab/src/rlite_ctl.cpp#L86) D
+- [fdf arm64](../opt/fdf/src/fdf-source/rinab/tools/build_arm64.sh#L2)
+- [fdf crash altstack](../opt/fdf/src/fdf-source/rinab/src/fdf_crash.hpp#L80)
+- [fdf crash handler](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L457) T D
+- [fdf discovery](../opt/fdf/src/fdf-source/rinab/src/fdf_participants.cpp#L1) T D
+- [fdf e2 derived address](../opt/fdf/src/fdf-source/rinab/src/rlite_ctl.cpp#L78) D
+- [fdf events](../opt/fdf/src/fdf-source/rinab/src/fdf_events.cpp#L1)
+- [fdf policy is the dif](../opt/fdf/src/fdf-source/rinab/src/rlite_ctl.cpp#L76)
+- [fdf prime](../opt/fdf/src/fdf-source/rinab/tools/bldc-compare.py#L2) D
+- [fdf ram on platform](../opt/fdf/src/fdf-source/rinab/src/fdf_ram.cpp#L3) D
+- [fdf windows client](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L1) D
+- [files only tar](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L156) D
+- [fire keys once](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/ram_memory.hpp#L66) D
+- [flat send](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L733) D
+- [flow delivery](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L78) D
+- [flow order](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L97) D
+- [fork keeps registrations](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L295) D
+- [frognet runtime whole](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L133) D
+- [frognet tree tarball](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L178)
+- [frr all static](../opt/fdf/src/fdf-source/rinab/tools/build_frr.sh#L75)
+- [frr no interp](../opt/fdf/src/fdf-source/rinab/tools/build_frr.sh#L55)
+- [frr static](../opt/fdf/src/fdf-source/rinab/tools/build_frr.sh#L2)
+- [frr vtysh define](../opt/fdf/src/fdf-source/rinab/tools/build_frr.sh#L59)
+- [futex portable](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/frogram.cpp#L206) D
+- [held reads end with the session](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L883) D
+- [held tuples](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L87) D
+- [high speed data socket](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L285) T D
+- [holder per arch](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L167)
+- [hop limit](../opt/fdf/src/fdf-source/rinab/src/rmt.hpp#L19) D
+- [host allocator](../opt/fdf/src/fdf-source/rinab/tools/build.sh#L26) D
+- [host announces itself](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L700) D
+- [host change by neighbour propagation](../opt/fdf/src/fdf-source/rinab/src/rina_node.cpp#L142) D
+- [host coalesce](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L476) T D
+- [host fanout](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L288) D
+- [host restarts in a run](../opt/fdf/src/fdf-source/rinab/run.sh#L101) D
+- [http front delete](../opt/fdf/src/fdf-source/rinab/tools/apply_http_delete.py#L2)
+- [hub resolves to its tunnel address](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L646)
+- [identity in tuples](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L630) T D
+- [info request](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_handler.hpp#L468) D
+- [instance references](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/fnwp_engine.hpp#L35) T D
+- [join refused waits](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L488) T D
+- [keepalive 20s](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L627) T D
+- [keyed site requires auth](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L1587) D
+- [known shape](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L768) D
+- [l2 delay no offload](../opt/fdf/src/fdf-source/rinab/tools/l2delay.py#L10) T
+- [l2 delay](../opt/fdf/src/fdf-source/rinab/tools/l2delay.py#L2)
+- [lan join answers name](../opt/fdf/src/fdf-source/rinab/src/rina_node.cpp#L110) D
+- [lan join broadcast enroll](../opt/fdf/src/fdf-source/rinab/experiments/retired/expD5-lan-join.sh#L30) D
+- [lan join proof](../opt/fdf/src/fdf-source/rinab/experiments/retired/expD5-lan-join.sh#L21)
+- [lan join test member knows name](../opt/fdf/src/fdf-source/rinab/experiments/retired/expD5-lan-join.sh#L8) D
+- [lan join](../opt/fdf/src/fdf-source/rinab/src/fdf_region_client.hpp#L109) D
+- [lazy cleanup](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L301) D
+- [lcaf instance id](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L270) D
+- [lcaf locator](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L159) D
+- [leaf addr from the region](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L601) T D
+- [leaf by invite](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L431) T
+- [library reasserts](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp5b-full.sh#L4) D
+- [lispers logs start empty](../opt/fdf/src/fdf-source/rinab/lisp-mapping/lisp-up.sh#L8) D
+- [lisp rlocs in the region](../opt/fdf/src/fdf-source/rinab/src/rina_node.cpp#L55)
+- [locate cached](../opt/fdf/src/fdf-source/rinab/src/fdf_region_client.hpp#L84) D
+- [locator any afi](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L509) D
+- [long leaf one pass](../opt/fdf/src/fdf-source/rinab/tools/apply_long_leaf.py#L1) T D
+- [loop detect 9009](../opt/fdf/src/fdf-source/rinab/tools/apply_host_coalesce.py#L10) T
+- [lz4 never smaller skipped](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/semcodec.hpp#L464) D
+- [machine identity](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L54) D
+- [mapping matches lispers](../opt/fdf/src/fdf-source/rinab/tools/map-expiry-compare.sh#L2) T D
+- [maps asserted](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L261) D
+- [map from facts](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L12) D
+- [map notify must be signed with our key](../opt/fdf/src/fdf-source/rinab/src/lisp_area.hpp#L86) D
+- [map register encryption](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L648) D
+- [map removal is permanent](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L165) T D
+- [map watch](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L484) T D
+- [matrix discovery](../opt/fdf/src/fdf-source/rinab/src/rina_node.cpp#L70) D
+- [member to member data](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L702) D
+- [mirror is the tree](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L15) T D
+- [mr address from name](../opt/fdf/src/fdf-source/rinab/src/fdf_region_client.hpp#L42) T D
+- [mr elected from capability](../opt/fdf/src/fdf-source/rinab/experiments/retired/expD5-mr-capability.sh#L5) D
+- [mr from the area name](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L983) T D
+- [mr is a capability](../opt/fdf/src/fdf-source/rinab/experiments/retired/expD5-mr-capability.sh#L4) D
+- [mr ranked by capability](../opt/fdf/src/fdf-source/rinab/src/rina_elect.hpp#L1) T D
+- [ms policy](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L1727) D
+- [multicast sg](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L278) D
+- [named locators](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L1745) D
+- [name lookup ecm inner ipv4](../opt/fdf/src/fdf-source/rinab/src/lisp_area.hpp#L103)
+- [name rev covers answer](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L397) D
+- [nat is measured](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp-nat.sh#L3) T D
+- [negative prefix](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L1717) D
+- [net config is a tuple](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L991) T D
+- [net config is the ram managers](../opt/fdf/src/fdf-source/rinab/src/fdf_ram.cpp#L99) T D
+- [net cut](../opt/fdf/src/fdf-source/rinab/tools/netcut.py#L5)
+- [nonfinite copy only if needed](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/semtpl.hpp#L336) D
+- [no answer hash](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L500) D
+- [no fallback error reply](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/semcodec.hpp#L733) D
+- [no lock in the client](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L151) D
+- [one agent per machine](../opt/fdf/src/fdf-source/rinab/src/rina_node.cpp#L290)
+- [one name bootstrap](../opt/fdf/src/fdf-source/rinab/src/fdf_region_client.hpp#L101) D
+- [one request per sdu](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L457) D
+- [one set of views per participant](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L698) D
+- [one tarball per machine](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L2) D
+- [openssl no atexit](../opt/fdf/src/fdf-source/rinab/src/fdf_region_client.hpp#L97) D
+- [operator settings survive an update](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L13)
+- [owned mapping is not restored](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L589) T D
+- [own flag decides](../opt/fdf/src/fdf-source/rinab/src/fdf_ram.cpp#L8) D
+- [own writes held](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L158) D
+- [permanent envelope](../opt/fdf/src/fdf-source/rinab/src/ctl_host.hpp#L24) D
+- [precise resend](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L114) D
+- [prefix overlap refused](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L399) D
+- [primed learned once](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L192) D
+- [primed templates](../opt/fdf/src/fdf-source/rinab/bench.sh#L88) T D
+- [prior from the held view](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L2456) D
+- [proof bytes first](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L595) D
+- [proxy reply ttl](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L1723) D
+- [publish in id order](../opt/fdf/src/fdf-source/rinab/tools/apply_publish_order.py#L1) T D
+- [quiet direct](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L979) D
+- [ram interface is the vendors](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L144) T D
+- [ram manager registers itself](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L973) T D
+- [ram read request template](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/fnwp_engine.hpp#L109) D
+- [raw answer is cached for repeat](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/fnwp_engine.hpp#L424) D
+- [raw get](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L191) D
+- [raw held read](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L201) D
+- [raw signal](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/fnwp_engine.hpp#L422) T D
+- [read your own write](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L165) T D
+- [recv says why](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/frogram.cpp#L105) D
+- [references move in wire order](../opt/fdf/src/fdf-source/rinab/tools/apply_wire_order.py#L3) T D
+- [refusal says why](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/frogram.cpp#L631) D
+- [region answer is data](../opt/fdf/src/fdf-source/rinab/src/fdf_region_client.hpp#L163) D
+- [region coalesce per session](../opt/fdf/src/fdf-source/rinab/src/fdf_ram.cpp#L94) T D
+- [region fast path](../opt/fdf/src/fdf-source/rinab/tools/make_host.sh#L30) D
+- [region file](../opt/fdf/src/fdf-source/rinab/bench.sh#L2) T D
+- [register any afi](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L1987) D
+- [register once with its own ttl](../opt/fdf/src/fdf-source/rinab/src/lisp_area.hpp#L14) D
+- [register strands](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_handler.hpp#L117) D
+- [reliable flows](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L110) D
+- [reply extraction proven](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L588) D
+- [resend on host change](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp5b-late-program.sh#L3) D
+- [resend on route change](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp5a-member-dies.sh#L8) D
+- [resident region](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L152) D
+- [resolve only for udp4](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L670) D
+- [rina memory](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L233) T D
+- [rina records](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L40) D
+- [rina region](../opt/fdf/src/fdf-source/rinab/tools/make_host.sh#L12)
+- [rina resident](../opt/fdf/src/fdf-source/rinab/src/door/fdf_region.h#L15) D
+- [rmt over dif links](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L523) D
+- [round trips](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/frogram.cpp#L341) D
+- [route held](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L774) D
+- [row locks](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L128) T D
+- [rtr is a capability](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp-nat.sh#L3) T D
+- [rtr link says why](../opt/fdf/src/fdf-source/rinab/src/rina_node.cpp#L83) D
+- [rtr link](../opt/fdf/src/fdf-source/rinab/experiments/retired/exp-nat.sh#L4) D
+- [s4 dist](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/dist/day-claims#L21) T
+- [same as last answer](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L456) D
+- [same keeps last answer](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/repro_stale_diff.cpp#L41) D
+- [same miss from cache](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L185) D
+- [same moves both references](../opt/fdf/src/fdf-source/rinab/tools/apply_same_moves_reference.py#L1) D
+- [same moves reference](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/fnwp_engine.hpp#L265) T D
+- [scale in day claims](../opt/fdf/src/fdf-source/rinab/tools/make_day_claims.sh#L5)
+- [scale series](../opt/fdf/src/fdf-source/rinab/experiments/scale/scale-series#L2)
+- [sdu by reference](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L196) D
+- [send trace](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L486) D
+- [service where is a tuple](../opt/fdf/src/fdf-source/rinab/src/fdf_where.cpp#L4) D
+- [session epoch](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L366) D
+- [session frees its sockets](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L370)
+- [session is liveness](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L36) D
+- [session order](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L376) D
+- [session peer](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L40) T D
+- [session sweep always](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L904) D
+- [session trace](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/frogram.cpp#L175)
+- [site options](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L655) D
+- [snapshot over held session](../opt/fdf/src/fdf-source/rinab/src/fdf_events.cpp#L6) T
+- [static clients](../opt/fdf/src/fdf-source/rinab/tools/build_static_clients.sh#L2)
+- [static host](../opt/fdf/src/fdf-source/rinab/tools/build_static_host.sh#L2) D
+- [s day model](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/s_day_model.py#L2)
+- [s plot](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/s_plot.py#L2)
+- [s scale tier](../opt/fdf/src/fdf-source/rinab/experiments/scale/scale-series#L2) T D
+- [s topology families](../opt/fdf/src/fdf-source/rinab/experiments/day-claims/s_day_model.py#L14)
+- [template by pointer](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L186) D
+- [template precomputed](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L60) D
+- [term reaches exit](../opt/fdf/src/fdf-source/rinab/src/daf_region.cpp#L989)
+- [the call is under the frame](../opt/fdf/src/fdf-source/rinab/tools/build_comms_static.sh#L21) T D
+- [the ceiling is a time not a size](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L285) D
+- [the comms servers are in the node bundle](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L106)
+- [the daemon calls the frame library](../opt/fdf/src/fdf-source/rinab/tools/build_frame_lib.sh#L2) T D
+- [transport interface](../opt/fdf/src/fdf-source/rinab/src/fdf_region_client.hpp#L82) T D
+- [tree is what git tracks](../opt/fdf/src/fdf-source/rinab/tools/make_deliverables.sh#L183)
+- [urldec as ram php](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L112) D
+- [vendor api](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L149) D
+- [wait answer is text](../opt/fdf/src/fdf-source/rinab/src/fdf_region.cpp#L339) D
+- [wait word seq cst](../opt/fdf/src/fdf-source/rinab/src/daf_memory.hpp#L93) D
+- [wg go both arches](../opt/fdf/src/fdf-source/rinab/tools/build_wireguard_go.sh#L2)
+- [wg go on distro go](../opt/fdf/src/fdf-source/rinab/tools/build_wireguard_go.sh#L14)
+- [where only while a member](../opt/fdf/src/fdf-source/rinab/src/fdf_where.cpp#L80) D
+- [windows portable](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/fnwp_engine.hpp#L32) D
+- [wire order turns](../opt/fdf/src/fdf-source/rinab/platform/ribbit_cpp/frogram.cpp#L244) D
+- [wire stats](../opt/fdf/src/fdf-source/rinab/src/librina_region.cpp#L105)
+- [wire xtr id](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/lisp_engine.hpp#L1576) D
+- [work moved not copied](../opt/fdf/src/fdf-source/rinab/platform/ramsrv/ram_server.cpp#L419) D
+- [write window](../opt/fdf/src/fdf-source/rinab/platform/ribbit-v0.63/ribbit_cpp/ram_memory.hpp#L85) T D
+- [written when it changes](../opt/fdf/src/fdf-source/rinab/src/fdf_client.cpp#L279)
+
+## The web service (24)
+
+- [an object is not a list](../var/www/html/api.php#L141) T
+- [api limit honoured](../var/www/html/api.php#L522)
+- [atomic upsert](../var/www/html/api.php#L653)
+- [a deadlock is issued again](../var/www/html/api.php#L212) D
+- [a row is resolved by its whole address](../var/www/html/api.php#L21)
+- [a viewer is not told how a connection is protected](../var/www/html/fln_dashboard32.html#L1405) T
+- [batch sensornetwork](../var/www/html/api.php#L1115)
+- [batch upsert](../var/www/html/api.php#L1072)
+- [clean shutdown](../var/www/html/config.php#L32)
+- [echo from the region](../var/www/html/frognet_echo.php#L19) D
+- [history append](../var/www/html/api.php#L1157)
+- [history write all](../var/www/html/api.php#L1176)
+- [idempotent create](../var/www/html/api.php#L398) D
+- [idempotent create](../var/www/html/api.php#L466)
+- [logical is not physical](../var/www/html/fln_dashboard32.html#L1250)
+- [map from the snapshot](../var/www/html/fln_dashboard32.html#L786)
+- [notify guid dedup](../var/www/html/propogateNotification.php#L20)
+- [no empty body fallback](../var/www/html/api.php#L112)
+- [one alive](../var/www/html/frognet_node.inc.php#L137)
+- [roles in the machines box](../var/www/html/fln_dashboard32.html#L829)
+- [say what failed](../var/www/html/api.php#L716)
+- [sensor meta backfill](../var/www/html/api.php#L411) D
+- [the dashboard shows roles](../var/www/html/fln_dashboard32.html#L1401) T
+- [tuple address](../var/www/html/api.php#L674) T
+
+## The conversion or application: communicator (57)
+
+- [absence is not a measurement](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.cpp#L185) D
+- [aim is counted once](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.cpp#L352) D
+- [all nonblocking](../opt/frognet_semantic/ribbit/examples/communicator/src/fnav/plane.cpp#L174) D
+- [announce is the hosts row](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/room.cpp#L261)
+- [an offer carries an address](../opt/frognet_semantic/ribbit/examples/communicator/src/app/main.cpp#L1338) D
+- [ask the camera for mjpeg](../opt/frognet_semantic/ribbit/examples/communicator/python/frogcomms/media.py#L117) D
+- [ask the device not the default](../opt/frognet_semantic/ribbit/examples/communicator/python/frogcomms/audio.py#L116) D
+- [audio backpressure](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/call.cpp#L180) D
+- [audio drives the resolution](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/call.cpp#L108) D
+- [audio error names the cause](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/devices.cpp#L238) D
+- [a device is not the call](../opt/frognet_semantic/ribbit/examples/communicator/python/comms_app.py#L605) D
+- [a failed step does not end the window](../opt/frognet_semantic/ribbit/examples/communicator/src/app/main.cpp#L1367) T D
+- [a failed watch opens its session again](../opt/frognet_semantic/ribbit/examples/communicator/python/frogcomms/room.py#L135) D
+- [a failure says what failed](../opt/frognet_semantic/ribbit/examples/communicator/python/comms_app.py#L970)
+- [a frame is one shed](../opt/frognet_semantic/ribbit/examples/communicator/src/fnav/segment.hpp#L10) D
+- [a hold is not forever](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.cpp#L358) D
+- [a new size needs a new keyframe](../opt/frognet_semantic/ribbit/examples/communicator/src/media/transcode.hpp#L14) D
+- [a swallowed setting is a mystery later](../opt/frognet_semantic/ribbit/examples/communicator/python/frogcomms/media.py#L105) T D
+- [build by content](../opt/frognet_semantic/ribbit/examples/communicator/build.sh#L30)
+- [diag is ungated](../opt/frognet_semantic/ribbit/examples/communicator/python/comms_app.py#L164) D
+- [do not commit to a frame that will not fit](../opt/frognet_semantic/ribbit/examples/communicator/python/frogcomms/fnav.py#L343) D
+- [drop the frame not the caller](../opt/frognet_semantic/ribbit/examples/communicator/src/fnav/plane.hpp#L118) D
+- [fan is per session](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.cpp#L88) D
+- [four tuples](../opt/frognet_semantic/ribbit/examples/communicator/python/frogcomms/room.py#L278) D
+- [full range is said not assumed](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/devices.cpp#L105) T D
+- [growth is earned](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/call.cpp#L259) D
+- [headless publisher](../opt/frognet_semantic/ribbit/examples/communicator/src/feed/main.cpp#L8) D
+- [jitter is the link](../opt/frognet_semantic/ribbit/examples/communicator/python/comms_app.py#L365) T D
+- [keyframe anchor](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.cpp#L363) D
+- [keyframe survives ewouldblock](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.hpp#L14) D
+- [keyreq needs room](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.hpp#L15) D
+- [leave withdraws the offer](../opt/frognet_semantic/ribbit/examples/communicator/python/frogcomms/room.py#L310) T D
+- [mediahold is memory](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/room.hpp#L62) D
+- [no video is a state](../opt/frognet_semantic/ribbit/examples/communicator/python/comms_app.py#L137) D
+- [one converter per picture](../opt/frognet_semantic/ribbit/examples/communicator/src/app/main.cpp#L91)
+- [probe backoff](../opt/frognet_semantic/ribbit/examples/communicator/src/fnav/bearer.hpp#L9) D
+- [read a counter nobody else drains](../opt/frognet_semantic/ribbit/examples/communicator/src/fnav/plane.hpp#L51) D
+- [real size unless too big](../opt/frognet_semantic/ribbit/examples/communicator/python/comms_app.py#L48) D
+- [scaler writes aligned rows](../opt/frognet_semantic/ribbit/examples/communicator/src/app/main.cpp#L82) D
+- [settle before you climb](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.cpp#L215) D
+- [shrinking only helps if the wire is the limit](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/call.cpp#L258) D
+- [shutdown not close](../opt/frognet_semantic/ribbit/examples/communicator/src/fnav/plane.cpp#L123) D
+- [source cannot sustain](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/call.cpp#L250) D
+- [switch it from the call](../opt/frognet_semantic/ribbit/examples/communicator/python/comms_app.py#L377) D
+- [teardown is per session](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.cpp#L403) D
+- [the channel is reset](../opt/frognet_semantic/ribbit/examples/communicator/src/app/main.cpp#L589) D
+- [the climb back is a climb](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/call.cpp#L260) D
+- [the communicator is a role](../opt/frognet_semantic/ribbit/examples/communicator/node/communicator-host#L4) T D
+- [the phone finds the communicator](../opt/frognet_semantic/ribbit/examples/communicator/node/communicator-host#L32)
+- [the room is joined again](../opt/frognet_semantic/ribbit/examples/communicator/src/comms/room.cpp#L39) D
+- [the shared secret is set here](../opt/frognet_semantic/ribbit/examples/communicator/src/app/main.cpp#L596) D
+- [the slider is smooth](../opt/frognet_semantic/ribbit/examples/communicator/python/comms_app.py#L365) D
+- [the two numbers are not the same units](../opt/frognet_semantic/ribbit/examples/communicator/src/fnav/plane.cpp#L184) D
+- [the whole use as a script](../opt/frognet_semantic/ribbit/examples/communicator/python/comms_app.py#L844) T D
+- [vbv or the budget is a wish](../opt/frognet_semantic/ribbit/examples/communicator/python/frogcomms/media.py#L47) D
+- [video in carries the rung](../opt/frognet_semantic/ribbit/examples/communicator/src/media/server.cpp#L353) D
+- [whole frame send](../opt/frognet_semantic/ribbit/examples/communicator/python/frogcomms/fnav.py#L379) D
+
+## The conversion or application: frogtastic-ram (14)
+
+- [frogtastic shm transport](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/harness/ft-transport.sh#L5) D
+- [mt app library](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/harness/mesh_app_demo.cpp#L4) D
+- [mt dump reads cells](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/ribbit/mt_ribbit.cpp#L29) D
+- [mt fact changes to clients](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/ribbit/mt_ribbit.cpp#L29) D
+- [mt messages by family](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/ribbit/mt_ribbit.cpp#L29) D
+- [mt mqtt edge](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/harness/mqtt-edge.sh#L5) D
+- [mt nodedb is a held view](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/ribbit/mt_ribbit.cpp#L29) D
+- [mt other nodes are cells](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/ribbit/mt_ribbit.cpp#L29) D
+- [mt own facts on change](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/ribbit/mt_ribbit.cpp#L29) D
+- [mt own facts](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/ribbit/mt_ribbit.cpp#L29) D
+- [mt packets on the ram](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/harness/step1-mesh-e2e.sh#L5) D
+- [mt peer marks](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/ribbit/mt_ribbit.cpp#L29) D
+- [mt radio edge](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/harness/mixed-mesh.sh#L5) D
+- [mt read marks](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/ribbit/mt_ribbit.cpp#L29) D
+
+## The conversion or application: homa (4)
+
+- [a peer is there when its cell is](../opt/frognet_semantic/ribbit/examples/homa/src/softhoma.cpp#L379) D
+- [soft homa fast](../opt/frognet_semantic/ribbit/examples/homa/src/softhoma.cpp#L92) D
+- [soft homa](../opt/frognet_semantic/ribbit/examples/homa/src/softhoma.cpp#L4) D
+- [the memory can come back where it was](../opt/frognet_semantic/ribbit/examples/homa/src/softhoma.cpp#L218) D
+
+## The conversion or application: lispers.net (43)
+
+- [agent says what it does](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L1563)
+- [agent session retried](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L1605) D
+- [arming waits on the word](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L1541) D
+- [audit follows the tree](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/matched_audit.py#L112)
+- [build parallel](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/qualify.sh#L80)
+- [build progress](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/qualify.sh#L79)
+- [capabilities held](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/lisp_service.cpp#L31) T D
+- [capability registration](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/lisp_service.cpp#L24) T D
+- [config written once](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_handler.hpp#L113) D
+- [front announces itself](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_handler.hpp#L531) D
+- [front decides](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L102) D
+- [front sanitizes](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L1835) D
+- [front that dies stops the run](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L437)
+- [gone cells skipped](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L1621)
+- [keys are configuration](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L789) D
+- [lispers api port chosen](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L268)
+- [lispers shell on debian](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L295) D
+- [lisp service](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/qualify.sh#L253) T D
+- [live while its session is](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L176) T D
+- [load processes](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L1919) D
+- [many in flight](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L1866) T
+- [mixed builds refused](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L2017) D
+- [monitor rows](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L1775) D
+- [one read feeds the views](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L731) D
+- [perf integrated](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L2380)
+- [per operation timing](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/compare_timings.py#L19) T D
+- [preload fails its step](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L1209)
+- [preload without acks](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L2022)
+- [region version checked](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L396)
+- [registers in flight](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L2045) D
+- [register asked](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_handler.hpp#L71)
+- [retransmits as an xtr](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L228)
+- [ribbit only](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L2214)
+- [run lisp says what it did](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L291)
+- [scale from fresh](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L2230) D
+- [space session reopened](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L1164)
+- [step settles](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L1993)
+- [stop wakes the receive](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_handler.hpp#L286) D
+- [vendor client](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/qualify.sh#L123)
+- [version banner](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/qualify.sh#L132)
+- [wait on the event word](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L1973) D
+- [wire watch](../opt/frognet_semantic/ribbit/examples/lispers.net/tools/acceptance.py#L220) D
+- [writes back off](../opt/frognet_semantic/ribbit/examples/lispers.net/ribbit_cpp/lisp_engine.hpp#L2114) D
+
+## The conversion or application: mqtt (29)
+
+- [ask when consumed](../opt/frognet_semantic/ribbit/examples/mqtt/tools/bench_across.py#L53)
+- [async puback](../opt/frognet_semantic/ribbit/examples/mqtt/tools/two_boxes.sh#L79) D
+- [batched wake](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.cpp#L441) D
+- [batch on the wire](../opt/frognet_semantic/ribbit/examples/mqtt/tools/bench.sh#L16)
+- [client on the memory](../opt/frognet_semantic/ribbit/examples/mqtt/harness/mqtt_load_lib.cpp#L5)
+- [co resident front](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.hpp#L102) D
+- [drain count](../opt/frognet_semantic/ribbit/examples/mqtt/harness/load_table.py#L42) D
+- [drain flush](../opt/frognet_semantic/ribbit/examples/mqtt/harness/mqtt_load.cpp#L19) D
+- [front counts](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.cpp#L402) D
+- [hang dump](../opt/frognet_semantic/ribbit/examples/mqtt/harness/load_compare.py#L10) D
+- [held wait](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.cpp#L449)
+- [hold for room](../opt/frognet_semantic/ribbit/examples/mqtt/harness/hold_limits.py#L5) D
+- [lazy message](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.cpp#L469) D
+- [memory is memory](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_ram.cpp#L4) D
+- [mqtt stream](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.hpp#L87) D
+- [one memory](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.hpp#L163) D
+- [paced publish](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.hpp#L207) D
+- [posted pipeline](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.hpp#L85)
+- [publisher paced by readers](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.hpp#L206)
+- [qos0 backlog](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.cpp#L385) D
+- [qos0 paced](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.cpp#L395)
+- [remote pacing](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.hpp#L185)
+- [run logs kept](../opt/frognet_semantic/ribbit/examples/mqtt/harness/load_compare.py#L217)
+- [sessions per client](../opt/frognet_semantic/ribbit/examples/mqtt/tools/bench.sh#L16)
+- [session handover](../opt/frognet_semantic/ribbit/examples/mqtt/region/mqtt_region.hpp#L84) D
+- [subs by filter](../opt/frognet_semantic/ribbit/examples/mqtt/region/sub_address.hpp#L4) T D
+- [test leaves nothing](../opt/frognet_semantic/ribbit/examples/mqtt/harness/run_suite.py#L76)
+- [topic is the address](../opt/frognet_semantic/ribbit/examples/mqtt/libram/libmosquitto_ram.cpp#L7)
+- [two boxes](../opt/frognet_semantic/ribbit/examples/mqtt/harness/mqtt_load.cpp#L45)
+
+## The conversion or application: redis (34)
+
+- [api plus plus](../opt/frognet_semantic/ribbit/examples/redis/src/blocking.hpp#L28)
+- [append on the value](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_string.cpp#L226) D
+- [built from this](../opt/frognet_semantic/ribbit/examples/redis/package/run.sh#L30)
+- [bytes as code points](../opt/frognet_semantic/ribbit/examples/redis/src/bytes_text.hpp#L4) D
+- [claim outlives the try](../opt/frognet_semantic/ribbit/examples/redis/src/blocking.hpp#L31) D
+- [ends are walked](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_list.cpp#L86) D
+- [fold mark](../opt/frognet_semantic/ribbit/examples/redis/src/db.cpp#L67) D
+- [lan bench on the ram](../opt/frognet_semantic/ribbit/examples/redis/tools/build.sh#L76)
+- [lan bench together](../opt/frognet_semantic/ribbit/examples/redis/tools/lan.sh#L67)
+- [many clients](../opt/frognet_semantic/ribbit/examples/redis/tools/accept.sh#L134)
+- [metrics venv](../opt/frognet_semantic/ribbit/examples/redis/package/run.sh#L22)
+- [never before the deadline](../opt/frognet_semantic/ribbit/examples/redis/src/region.cpp#L86)
+- [one cell serialised](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_zset.cpp#L169) D
+- [one keyspace](../opt/frognet_semantic/ribbit/examples/redis/package/make.sh#L14) T D
+- [one order](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_server.cpp#L454)
+- [parked in the order](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_stream.cpp#L270)
+- [parked not waiting](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_list.cpp#L349)
+- [payload in cells](../opt/frognet_semantic/ribbit/examples/redis/src/chunks.hpp#L57) D
+- [payload in fields](../opt/frognet_semantic/ribbit/examples/redis/src/chunks.hpp#L4) D
+- [push positions are unique](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_list.cpp#L103) D
+- [removal is the answer](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_list.cpp#L145) D
+- [rename one batch](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_keyspace.cpp#L54) D
+- [repeated measure](../opt/frognet_semantic/ribbit/examples/redis/tools/accept.sh#L101)
+- [replace in one step](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_keyspace.cpp#L100) D
+- [replies as truth](../opt/frognet_semantic/ribbit/examples/redis/src/front.cpp#L119) D
+- [replies before the block](../opt/frognet_semantic/ribbit/examples/redis/src/front.cpp#L130)
+- [replies in order](../opt/frognet_semantic/ribbit/examples/redis/src/front.cpp#L65)
+- [runs sized by the link](../opt/frognet_semantic/ribbit/examples/redis/tools/lan.sh#L69)
+- [same allocator as stock](../opt/frognet_semantic/ribbit/examples/redis/tools/build.sh#L31)
+- [says why](../opt/frognet_semantic/ribbit/examples/redis/tools/lan.sh#L36)
+- [sum of the nodes](../opt/frognet_semantic/ribbit/examples/redis/tools/lan.sh#L117)
+- [the memory decides](../opt/frognet_semantic/ribbit/examples/redis/src/cmd_hash.cpp#L54) D
+- [warm reads](../opt/frognet_semantic/ribbit/examples/redis/tools/accept.sh#L144) T
+- [woken by the write](../opt/frognet_semantic/ribbit/examples/redis/src/memory.hpp#L249) D
+
+## The conversion or application: worldshepherd (88)
+
+- [an answer that refuses is waited on](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87)
+- [a call fails when the ram is not available](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/acceptance_sara.py#L58) T D
+- [a call has one cell](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [a call is not first made in a memory known gone](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [a candidate is a machine that is up](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L248) T D
+- [a change of the channel is recorded](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L479) D
+- [a claimant deletes its ticket when it is done](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L362) T D
+- [a claimant without progress shows its threads](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L268)
+- [a consumed ticket is its claimants](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [a copy is kept no longer than its ticket could matter](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87)
+- [a copy is let go by one thread at a time](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) T D
+- [a count is of a copy of the keys](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L444) T D
+- [a held claim ages](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [a hold not taken is said and held at the next event](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) T
+- [a jobs identity is its tuples json](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [a job has an owner](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_job.py#L41) D
+- [a job is its value](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/job_run.py#L5) T D
+- [a job is made by what comes first](../opt/frognet_semantic/ribbit/examples/worldshepherd/worldshepherd_ram.cpp#L626) D
+- [a job run across machines](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/job_run.py#L4) T D
+- [a machine gone is said by the platform](../opt/frognet_semantic/ribbit/examples/worldshepherd/node/ribbit.py#L225)
+- [a node has no internet](../opt/frognet_semantic/ribbit/examples/worldshepherd/node/install.sh#L6)
+- [a participant keeps its own outside the ram](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/job_run.py#L54) T
+- [a qcrypto decision follows its template](../opt/frognet_semantic/ribbit/examples/worldshepherd/worldshepherd_ram.cpp#L92) D
+- [a read that ends says so](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L700)
+- [a registration made again in another memory is not a new ticket](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [a sara brings its own back in one call](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87)
+- [a sara reasserts its own](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L39) D
+- [a sara that left is waited for](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L56) D
+- [a sara without one of its threads ends](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L428) D
+- [a sara writes only its own space](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [a session ended is not a memory replaced](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [a session i opened and drop is closed](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87)
+- [a signature is a jobs value](../opt/frognet_semantic/ribbit/examples/worldshepherd/qcrypto_signer.py#L4) D
+- [a test says what it is doing](../opt/frognet_semantic/ribbit/examples/worldshepherd/admin/role.js#L21) T
+- [a thread starts when the machine can start it](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L43)
+- [a thread when one is needed](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L79) D
+- [a ticket already won is not claimed again](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L302) D
+- [a ticket brought back is not granted again](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L668) T D
+- [a ticket is an object](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [a ticket is one record](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L4)
+- [a ticket is unassigned until it is assigned](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L309) T D
+- [a ticket it creates is its own from the first](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) T D
+- [a ticket lives from its own creation](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L601)
+- [a ticket not there after a failover is not known absent](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L959) T D
+- [a wait says what it waits for](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L908)
+- [a write back is applied line by line](../opt/frognet_semantic/ribbit/examples/worldshepherd/worldshepherd_ram.cpp#L800) D
+- [each fact its own cell](../opt/frognet_semantic/ribbit/examples/worldshepherd/worldshepherd_ram.cpp#L40)
+- [its own is said again all at once](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [many creations at once](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L532)
+- [nobody reads every ticket](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [node binaries](../opt/frognet_semantic/ribbit/examples/worldshepherd/node/glibc_shim.cpp#L4)
+- [not one build says what differs](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L466)
+- [no thread of a sara waits on another](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L152) T D
+- [only a ticket somebody holds is brought forward](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) T
+- [slow is not gone](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L133) D
+- [then learn the world again](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L56) D
+- [the claimants are the ones that are there](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L435)
+- [the controller says who it waits for](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L439)
+- [the creator does nothing on failover](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) T
+- [the creator reads from its first ticket](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [the creator says who it saw granted](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [the go names who is in the run](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L292) T D
+- [the holder asks at once and holds one read](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_job.py#L213)
+- [the issuer registers in lots](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L590)
+- [the issuer says who won](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [the jobs hold one read](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [the page is a held read](../opt/frognet_semantic/ribbit/examples/worldshepherd/sara_ui.py#L32)
+- [the ram is a service](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L32) T D
+- [the same memory on a new session is read on from where it was](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [the setting is read where the role is now](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L494)
+- [the sql calls are cells](../opt/frognet_semantic/ribbit/examples/worldshepherd/ticket_sql.py#L4)
+- [the ticket manager asserts its unassigned tickets](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) T D
+- [the tuple that says it is there is written last](../opt/frognet_semantic/ribbit/examples/worldshepherd/worldshepherd_ram.cpp#L383) D
+- [the verdict is what the claimants own](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L176) D
+- [the winner is granted its ticket](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) T D
+- [tickets are registered at once](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/race.py#L540)
+- [tickets available is one tuple](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [what brandon asked to see](../opt/frognet_semantic/ribbit/examples/worldshepherd/worldshepherd_ram.cpp#L183)
+- [what happened can be run again from the logs](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/replay_scenario.py#L5) D
+- [what it holds is known after its session ended](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [what it holds is said again a lot at a time](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) T D
+- [what it said again is not read back](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L261) D
+- [what was answered is kept](../opt/frognet_semantic/ribbit/examples/worldshepherd/node/ribbit.py#L178) D
+- [who it saw granted is said a lot at a time](../opt/frognet_semantic/ribbit/examples/worldshepherd/ribbit_claim_store.py#L87) D
+- [worldshepherd glibc 2 35](../opt/frognet_semantic/ribbit/examples/worldshepherd/worldshepherd_glibc.cpp#L3)
+- [worldshepherd on a node](../opt/frognet_semantic/ribbit/examples/worldshepherd/node/worldshepherd#L6)
+- [worldshepherd on the session](../opt/frognet_semantic/ribbit/examples/worldshepherd/node/ribbit.py#L7)
+- [ws acceptance](../opt/frognet_semantic/ribbit/examples/worldshepherd/harness/acceptance_sara.py#L4) T
+

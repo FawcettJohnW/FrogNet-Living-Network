@@ -140,6 +140,10 @@ the design, with what failed first, is the section "Brownfield" in [AI_READ_FIRS
 a site's normal traffic become the site's own protocol (`core/site_protocol.py`): the node in front of the site passes
 the messages the site uses and refuses every other, and the machine behind is not given one byte of what is refused.
 
+**Phones and laptops join from any network.** Android and Windows run the same member and packet engine. In a café or on
+cellular a device reaches its region through one outward UDP port, keeps its address when it changes networks, and is cut
+off when it is revoked: [docs/ANY-NETWORK.md](docs/ANY-NETWORK.md).
+
 **A Role's administrator decides who comes back.** Each Role says what happens to a machine that returns to it after a
 restart or a split: it is let in, or it waits until the administrator approves it. Only the administrator can sign a
 Role's configuration; every member checks the signature and none can make one
@@ -148,6 +152,10 @@ Role's configuration; every member checks the signature and none can make one
 **The whole of it in one document:** [docs/CroakOS-End-to-End-Architecture-2026-12-30s.md](docs/CroakOS-End-to-End-Architecture-2026-12-30s.md),
 from a physical device to the security model, with every point an owner can customize (Appendix A) and how a
 brownfield site is brought in (Appendix B).
+
+**Everything it does, and every test:** [docs/FEATURES.md](docs/FEATURES.md) ties each thing the system does to the code
+and the test, with a table of what is refused; [docs/TESTS.md](docs/TESTS.md) lists the tests;
+[docs/SIMULATOR.md](docs/SIMULATOR.md) is how to run them.
 
 ## Where to start
 
