@@ -1,5 +1,18 @@
 # Simulator status (last full run 2026-12-05)
 
+## 30 December 2026: a site's own protocol
+
+`brownfield_insertion_tier.py` has nine more checks, for the second site under a protocol of its own
+(`core/site_protocol.py`): 47 of 47. It and `core/test_site_protocol.py` are steps of `run_all.py` from here on. With the
+proxy and the daemon changed, these were run, each passing: `role_port_tier.py --tickets 4000`,
+`roles_exercise_tier.py --step test`, `door_semantic_tier.py`, `homa_door_tier.py`, and 19 of the 20 hardware topologies
+of `wire_between_machines_tier.py --transport chorus`. On the twentieth, `topo_multilan_shared_wg_transit`, the machine
+(8 GB) ran out of memory and the kernel ended the database; three of its 240 checks failed for that, and the same three
+fail there on the code before this change. `run_all.py` as a whole was not finished on that machine.
+
+`door_semantic_tier.py` had failed since 12 December: its stand-in web server did not take the `dest_ip` the daemon
+passes. `core/test_crack.py` compared a rebuilt message with the wrong one in its last three rows. Both are fixed.
+
 ## 12 to 14 December 2026: the brownfield tier, run by itself
 
 `brownfield_insertion_tier.py` is new: two ordinary TCP subnets, each behind a node, with hosts that run no FrogNet

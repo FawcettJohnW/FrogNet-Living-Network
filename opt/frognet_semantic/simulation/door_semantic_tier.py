@@ -198,7 +198,7 @@ def run_one(root, seq):
         return st, text
 
     class Origin:                    # the daemon's HTTP client on Seattle7: port 80 is Seattle7's proxy, else the door
-        def request(self, peer_ip, upstream_port, method, path, body_text, headers, host_header):
+        def request(self, peer_ip, upstream_port, method, path, body_text, headers, host_header, dest_ip=None):
             if int(upstream_port or 0) == 80:
                 st, text = origin_proxy_serves(method, path, body_text, headers)
             else:

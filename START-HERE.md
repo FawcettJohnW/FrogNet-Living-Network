@@ -50,7 +50,7 @@ The same idea runs serious software, each piece checked against the original's o
 - **Existing sites, unchanged.** A node placed where an ordinary network meets the outside takes every connection
   its machines make to another site, carries it sealed to the node there, and delivers it to the real destination. The
   machines and their programs are not touched, and they run no CroakOS software
-  ([the run, 48 of 48 checks](opt/frognet_semantic/simulation/brownfield_insertion_tier.py)).
+  ([the run, 47 of 47 checks](opt/frognet_semantic/simulation/brownfield_insertion_tier.py)).
 - **A security profile the owner changes while it runs.** Each service has its own protocol, cipher and key on the
   wire, and its owner changes any of them in use, with no key exchanged
   ([the architecture and security model](docs/CroakOS-End-to-End-Architecture-2026-12-30s.md)).
