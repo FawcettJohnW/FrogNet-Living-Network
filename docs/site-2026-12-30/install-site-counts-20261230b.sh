@@ -1,5 +1,5 @@
 #!/bin/bash
-# install-site-counts-20261230a.sh -- run as root on the web server for fawcettinnovations.com.
+# install-site-counts-20261230b.sh -- run as root on the web server for fawcettinnovations.com.
 # Lays a program that adds up the site's own web log by the day, a timer that runs it every hour, and runs it once.
 # It keeps totals only: no address and no identifier of a person. It changes nothing in Apache and no page of the site.
 set -e
@@ -8,9 +8,9 @@ for x in python3 systemctl; do command -v $x >/dev/null || { echo "$x is not on 
 mkdir -p /opt/site-counts
 cat > /opt/site-counts/site_counts.py <<'SITE_COUNTS_PY_END'
 #!/usr/bin/env python3
-"""site_counts.py -- site-counts-v1-20261230a. Daily totals for fawcettinnovations.com, made from the web server's own log.
+"""site_counts.py -- site-counts-v2-20261230b. Daily totals for fawcettinnovations.com, made from the web server's own log.
 
-What is kept is numbers for a day: how many visitors, which pages, how far they were read, where people came from. No
+What is kept is numbers for a day: how many visitors, which pages, where people came from. No
 address, name, cookie or identifier of a person is written anywhere by this program. An address is used in memory while a
 day is being added up, so that one visitor is counted once, and is gone when the program ends.
 
@@ -19,12 +19,11 @@ Kept:    /var/lib/site-counts/days.json   one entry for each day
 Written: DOCUMENT_ROOT/counts-<random>.html, which nothing links to
 """
 import sys, os, re, gzip, glob, json, html, socket, subprocess, secrets, datetime, collections, urllib.parse
-BUILD = "site-counts-v1-20261230a"; SITE = "fawcettinnovations.com"; STATE = os.environ.get("SITE_COUNTS_STATE", "/var/lib/site-counts")
+BUILD = "site-counts-v2-20261230b"; SITE = "fawcettinnovations.com"; STATE = os.environ.get("SITE_COUNTS_STATE", "/var/lib/site-counts")
 LINE = re.compile(r'^(\S+) \S+ \S+ \[(\d\d)/(\w{3})/(\d{4}):(\d\d)[^\]]*\] "(\S+) (\S+)[^"]*" (\d{3}) \S+(?: "([^"]*)" "([^"]*)")?')
 BOT = re.compile(r"bot|crawl|spider|slurp|scan|curl|wget|python|go-http|headless|monitor|preview|fetch|feed|http-client|libwww|okhttp|java/|^-?$", re.I)
 MON = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
 FILES = re.compile(r"\.(tgz|gz|zip|run|pdf|docx|md|mp4|webm|apk|exe)$", re.I)
-WHAT = {"read", "time", "out", "play"}
 
 def die(m): print("[SITE-COUNTS] %s STOPPED: %s" % (BUILD, m), file=sys.stderr); sys.exit(1)
 
@@ -62,16 +61,12 @@ def page(u):
 
 def add_up(rows, root, final):
     """one day's lines -> its totals. Addresses live in `seen` and end with this call."""
-    C = collections.Counter; T = {k: C() for k in "pages finished time from first last next depth device hours missing files out plays networks".split()}
-    seen = collections.defaultdict(lambda: {"real": False, "pages": [], "dev": ""}); events = []; known = set(os.listdir(root))
+    C = collections.Counter; T = {k: C() for k in "pages from first last next depth device hours missing files networks".split()}
+    seen = collections.defaultdict(lambda: {"real": False, "pages": [], "dev": ""})
     for a, hour, meth, url, st, ref, ua in rows:
         if BOT.search(ua): continue
         v = seen[(a, ua)]; path = urllib.parse.urlsplit(url).path
-        if path.endswith(("/assets/site.js", "/assets/site.css")): v["real"] = True; v["dev"] = "phone or tablet" if re.search(r"Mobi|Android|iPhone|iPad", ua) else "computer"; continue
-        if path.endswith("/assets/count.txt"):
-            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
-            if q.get("what") in WHAT and q.get("page") in known: events.append(((a, ua), q["what"], q["page"], q.get("which", "")[:160]))
-            continue
+        if re.search(r"\.(css|js|woff2?|png|svg|jpg|webp)$", path): v["real"] = True; v["dev"] = "phone or tablet" if re.search(r"Mobi|Android|iPhone|iPad", ua) else "computer"; continue
         if meth != "GET": continue
         rh = (urllib.parse.urlsplit(ref).hostname or "").lower() if ref and ref != "-" else ""; own = rh.removeprefix("www.") == SITE
         p = page(url)
@@ -90,12 +85,6 @@ def add_up(rows, root, final):
             if prev and prev != p: T["next"][prev + " > " + p] += 1
         for x in v.get("miss", []): T["missing"][x] += 1
         for x in v.get("files", []): T["files"][x] += 1
-    for k, what, p, which in events:
-        if k not in people: continue
-        if what == "read": T["finished"][p] += 1
-        elif what == "time" and which in ("under 10 s", "10 to 60 s", "1 to 5 min", "over 5 min"): T["time"][p + " | " + which] += 1
-        elif what == "out" and re.fullmatch(r"[\w./:%()+-]+", which): T["out"][which] += 1
-        elif what == "play" and re.fullmatch(r"[\w./ -]+", which): T["plays"][which] += 1
     if final:                                   # what kind of network, by the last word of its name; the name is not kept
         socket.setdefaulttimeout(3)
         for a in {k[0] for k in people}:
@@ -111,15 +100,14 @@ def report(days):
             if isinstance(v, dict): S[k].update(v)
     def t(h, head, rows): return "<h2>%s</h2>" % e(h) + ("<table><tr>%s</tr>%s</table>" % ("".join("<th>%s</th>" % e(x) for x in head), "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % e(str(x)) for x in r) for r in rows)) if rows else "<p>None yet.</p>")
     top = lambda k, n=25: S[k].most_common(n)
-    B = ("under 10 s", "10 to 60 s", "1 to 5 min", "over 5 min")
-    pages = [(p, n, S["first"][p], "%d%%" % round(100 * min(S["finished"][p], n) / n) if S["finished"][p] else "-") + tuple(S["time"][p + " | " + b] or "-" for b in B) + (S["last"][p],) for p, n in top("pages", 80)]
+    pages = [(p, n, S["first"][p], S["last"][p]) for p, n in top("pages", 80)]
     return ("<!doctype html><meta charset=utf-8><meta name=robots content=noindex><meta name=viewport content='width=device-width'><title>Counts</title><style>body{font:15px system-ui;margin:20px;max-width:1100px}table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border-bottom:1px solid #ccc;padding:4px 12px 4px 0;text-align:left}h2{margin-top:28px}</style>"
         "<h1>fawcettinnovations.com, the last 30 days</h1><p>%s, written %s. Totals only: no address or identifier is kept.</p>" % (BUILD, datetime.datetime.now().strftime("%d %b %Y %H:%M"))
         + t("By day", ["day", "visitors", "pages"], [(d, days[d]["visitors"], days[d]["views"]) for d in ds])
-        + t("Pages", ["page", "times opened", "arrived here first", "read to the end"] + list(B) + ["left from here"], pages)
+        + t("Pages", ["page", "times opened", "arrived here first", "left from here"], pages)
         + t("Where they came from", ["site", "visitors"], top("from")) + t("How many pages a visitor read", ["pages", "visitors"], [(k, S["depth"][k]) for k in ("1", "2 to 4", "5 to 9", "10 or more")])
-        + t("From one page to the next", ["", "times"], top("next", 40)) + t("Links followed out of the site", ["to", "times"], top("out", 40))
-        + t("Videos started", ["", "times"], top("plays")) + t("Files taken", ["", "times"], top("files")) + t("Device", ["", "visitors"], top("device"))
+        + t("From one page to the next", ["", "times"], top("next", 40))
+        + t("Files taken", ["", "times"], top("files")) + t("Device", ["", "visitors"], top("device"))
         + t("Kind of network", ["", "visitors"], top("networks")) + t("Hour they arrived (the server's clock)", ["hour", "visitors"], sorted(S["hours"].items())) + t("Pages asked for that are not there", ["", "times"], top("missing", 40)))
 
 def main():
@@ -141,7 +129,7 @@ main()
 SITE_COUNTS_PY_END
 cat > /etc/systemd/system/site-counts.service <<'UNIT_END'
 [Unit]
-Description=Daily totals for fawcettinnovations.com from the web server's log (site-counts-v1-20261230a)
+Description=Daily totals for fawcettinnovations.com from the web server's log (site-counts-v2-20261230b)
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/env python3 /opt/site-counts/site_counts.py

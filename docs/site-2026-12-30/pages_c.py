@@ -1,5 +1,5 @@
 # 20261230c -- what the system does and what tests it; a Role from definition to running; a device on any network; the
-# simulator's page brought to date; what the site counts. Run by build_site.py, in its names.
+# simulator's page brought to date. Run by build_site.py, in its names.
 import json as _j, runpy as _rp
 _f = _rp.run_path(os.path.join(REPO, "docs/features/features.py")); _N, _NG, _IDX, _R, _T = _j.load(open("/tmp/fcount.json"))
 q2 = lambda x: html.escape(x, quote=False).replace("'", "&rsquo;")
@@ -146,19 +146,6 @@ sub(R_, "opt/fdf/windows/bridge/</td>", "opt/fdf/src/frognet-android/windows/</t
 sub("how-it-works.html", '<p class="reveal" style="color:var(--mist-dim, #aec1bd)">Also: ', '<p class="reveal" style="color:var(--mist-dim, #aec1bd)">Each part, in full: ' + ", ".join('<a href="%s" style="color:var(--amber, #3DBA6A)">%s</a>' % x for x in (("features.html", "everything it does"), ("roles.html", "a Role, from a file to a running service"), ("any-network.html", "phones and laptops from a caf&eacute;"), ("brownfield.html", "existing sites"), ("tests.html", "what it has been put through"))) + '.</p>\n<p class="reveal" style="color:var(--mist-dim, #aec1bd)">Also: ')
 for f, a, b in (("programming.html", "</main>", sec("As a service", "Put it in a Role.", '<p>A program that shares memory this way becomes a service by being made a Role: a memory of its own, a protocol, cipher and key of its own, and one command to install it anywhere. <a href="roles.html">A Role, from a file to a running service</a>.</p>') + "</main>"),
  ("communicator.html", "</main>", sec("From anywhere", "A call from a caf&eacute;.", '<p>The phone and the laptop reach the Communicator from any Wi-Fi or on cellular, through one outward port. <a href="any-network.html">How, and what a stranger on the same Wi-Fi can see</a>.</p>') + "</main>")): sub(f, a, b)
-
-# ---- What the site counts
-P = "privacy.html"
-sub(P, "No accounts, no analytics, no trackers, no cookies that follow you, no profile with your name on it.", "No accounts, no trackers, no cookies, no profile with your name on it.", 3)
-sub(P, "There is no analytics script, no advertising pixel, no third-party tracker, and no cookie that identifies you. I don't know who you are, what else you've looked at, or where you go next — and I've built it that way on purpose.", "There is no advertising pixel, no third-party tracker, no analytics company and no cookie. I don't know who you are or what else you've looked at, and I've built it that way on purpose.")
-sub(P, "<h3>No tracking, no analytics, no ads</h3><p>The site loads no analytics, no ad networks, and no social pixels. Nothing here is watching you read.</p>", '<h3>No trackers, no ads</h3><p>The site loads nothing from an analytics company, an ad network or a social network.</p></li>\n<li><h3>What is counted</h3><p>Totals for each day: how many people came and from which site, which pages were opened, whether a page was read to its end, roughly how long it was open, which links out of the site were followed, which videos were started, which files were taken, whether it was a phone or a computer, and whether the network it came from is military, government or a university. The totals hold no address and nothing that says who anybody is. Your browser stores nothing for it. If your browser asks not to be tracked, the page sends none of it. <a href="' + NEW + 'docs/site-2026-12-30/site_counts.py">The program that does the counting</a> is public.</p>')
-sub(P, "If that ever changes</h2>", "If that ever changes</h2>\n<p><b>30 December 2026.</b> The daily totals above are new. Until then this page said that nothing was counted.</p>")
-js = open(os.path.join(REPO, "docs/site-2026-12-30/count.js"), encoding="utf-8").read()
-wr("assets/site.js", rd("assets/site.js").rstrip("\n") + "\n" + js); wr("assets/count.txt", "")
-for f in pages():
-    t = rd(f)
-    if "assets/site.js" in t or 'http-equiv="refresh"' in t: continue
-    k = t.rfind("</body>"); wr(f, t[:k] + '<script src="assets/site.js"></script>' + t[k:] if k > 0 else t.rstrip("\n") + '\n<script src="assets/site.js"></script>\n')
 
 wr("assets/site.css", rd("assets/site.css").rstrip() + "\n/* 30 Dec 2026: a block of commands keeps its lines */\ndiv.code{white-space:pre-wrap;overflow-wrap:anywhere}\npre.code{overflow-x:auto}\n")
 
