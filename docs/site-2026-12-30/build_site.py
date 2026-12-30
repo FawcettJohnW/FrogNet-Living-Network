@@ -60,6 +60,10 @@ page("brownfield.html", "Brownfield insertion: a network that already exists, un
   ["First it only listens", "All traffic passes as before while the node learns it. You read the list of what your site says before anything is refused."],
   ["Then you decide", "You make the list the site&rsquo;s protocol, add what is rare, set limits, and enforce it."],
   ["What can go wrong", "A legitimate operation nobody ran while it was learning is refused. The log names it and one command adds it, with nothing restarted."],
+  ["Who decides what is on the list", "The administrator of the node in front of the site, with a command on that node."],
+  ["What is not TCP", "Once the list is enforced, UDP and ping from outside do not enter the site. What the site sends out still goes, and its answers come back."],
+  ["A program that encrypts its own traffic", "The node cannot read its messages. The administrator opens that one port for it, by address."],
+  ["If the node goes down", "It is the site&rsquo;s way out, so traffic to other sites stops until it is back. Connections it was holding end, and the programs open them again. Machines on the site go on talking to each other."],
   ["How you back out", "One command ends it and traffic passes as before. Taking the node out leaves the site as it was."],
   ["What it costs", 'The software is free. My time is on <a href="work-with-us.html#rates">the rates table</a>.']]) + '<div class="cta"><a class="button" href="contact.html">Ask about a trial</a><a class="button alt" href="' + NEW + 'opt/frognet_semantic/docs/BUILDING-A-ROLE.md">The commands</a></div>'))
 

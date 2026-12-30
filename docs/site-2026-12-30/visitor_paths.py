@@ -46,3 +46,11 @@ _ai = ('<section class="section" id="ai"><div class="sectionhead"><div class="ki
  + '<p>One AI writes, others review, and the tests decide. <a href="ai-velocity.html">How John works with AI</a> &middot; <a href="llms.txt">llms.txt</a>, the same list for an AI reading the site</p></section>')
 sub("technicalhome.html", '<section class="section" id="spec">', _ai + '<section class="section" id="spec">')
 sub("ai-velocity.html", "</main>", '<section class="section"><div class="cta"><a class="button" href="technicalhome.html#ai">What to give an AI, in order</a></div></section></main>')
+
+# What a split costs: the history, not the other side's present state, which its owners write again
+t = rd("how-it-works.html"); t2, k = re.subn(r"you lose what the other side did while you were apart\.", "the history of what the other side did while you were apart is not kept. What is true there now is not lost: each participant writes it again when you meet.", t); assert k == 1, k
+wr("how-it-works.html", t2)
+
+# One first run, the same on every page
+t = rd("get-started.html"); a = t.index("Build the binaries once, then run the gate.</p></div>"); b = t.index("What each tier exercises, and how to run one on its own", a)
+wr("get-started.html", t[:a] + "The first command asks before it installs anything. The second takes about a minute once it has built the programs.</p></div>" + code("git clone https://github.com/FawcettJohnW/FrogNet-Living-Network\ncd FrogNet-Living-Network\nbash opt/frognet_semantic/simulation/setup.sh --netns\nbash opt/frognet_semantic/simulation/quickstart.sh") + "<p>" + t[b:])
