@@ -70,7 +70,7 @@ Also: [CroakOS, the whole machine](https://fawcettinnovations.com/croakos.html) 
 
 ## The specification keeps its full mechanism record.
 
-All twenty detailed specification documents, author walkthroughs, clause ids and citations remain available below. Each now includes current implementation clauses for r19-a15 (October 12, 2026; the CroakOS build now is fdf-2026-12-30-r74) and the modern Ribbit surface, while retaining the full existing technical explanation.
+Every section, author walkthrough, clause id and citation is below. A section opens with what is in force now, in CroakOS fdf-2026-12-30-r74, and the detail follows it.
 
 [FD&F ownership and graph](https://fawcettinnovations.com/fdf.html) · [Ribbit programming discipline](https://fawcettinnovations.com/programming.html) · [Exact implementation baseline](https://fawcettinnovations.com/implementation.html) · [Current acceptance gates](https://fawcettinnovations.com/evidence.html#fdf-evidence)
 
