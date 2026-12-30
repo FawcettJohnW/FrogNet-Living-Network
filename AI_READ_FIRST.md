@@ -1712,6 +1712,12 @@ is `opt/fdf/src/frognet-android/docs/COMMUNICATOR-ANDROID-r6.md`. The Android AP
     `core/test_crack.py` prints the sizes side by side, with the same binary record as ASCII (hex, base64, and as
     JSON parts, which John proposed): for a 59-byte record the ASCII forms are larger than the runs on bytes.
     `crack.as_text` / `from_text` write a binary object as ASCII in parts, for a message that is text.
+  - **A site's own protocol** (30 Dec 2026, `[A_SITE_ACCEPTS_ONLY_ITS_OWN_MESSAGES_V1]`, `core/site_protocol.py`; how to run it is
+    `docs/BUILDING-A-ROLE.md` section 11a). It is asked at the two places this node's daemon writes to a machine of its site:
+    `core/role_stream.py arrived()` / `_open_far()` and `daemon/upstream/client.py _request()`. A new way to reach a site's machine
+    must ask there too. Learning parses JSON and XML; enforcing does not: it compares bytes, so there is no second reading
+    for the machine behind to disagree with. A message is held until it is whole. FAILED FIRST: a Modbus transaction number
+    was a fixed byte until it was seen to change, so a site's own reads would have been refused when the count rolled over.
   - A request for a Remote is always sent whole or as a template's values; references (REQ_DIFF, REQ_REPEAT) are not
     kept per Remote. A binary HTTP body on port 80 is still decoded as text by the semantic path: `crack.as_text` is
     there for it and is not used yet.

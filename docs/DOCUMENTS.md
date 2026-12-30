@@ -28,6 +28,8 @@ differ, the architecture document and the code are right.
 | [A program’s own port is a Role](../opt/frognet_semantic/docs/A-PROGRAMS-PORT-IS-A-ROLE-RULINGS-20261130.md) | how a program that is not changed is put under a Role’s channel | 2026-11-30 |
 | [Protocol layer demonstration: walkthrough and design](../opt/frognet_semantic/docs/PROTOCOL-LAYER-DEMONSTRATION-WALKTHROUGH-AND-DESIGN-v0.5.md) | what the recorded demonstration shows, step by step (November) | 2026-12-21 |
 | [Protocol layer demonstration: requirements and design](../opt/frognet_semantic/docs/PROTOCOL-LAYER-DEMONSTRATION-REQUIREMENTS-AND-DESIGN-v0.2.md) | what that demonstration had to do (November) | 2026-12-21 |
+| [What a listener sees](../opt/frognet_semantic/core/test_what_a_listener_sees.py) | one message from three Roles on one wire, printed as it is recorded; run it | 2026-12-30 |
+| [A site’s own protocol, attacked](../opt/frognet_semantic/core/test_site_protocol.py) | what passes and what is refused, with 20,000 damaged messages; run it | 2026-12-30 |
 | [What can hold up the rest of a node](../opt/frognet_semantic/docs/BLOCKING-AUDIT-20261201.md) | an audit of the proxy, the daemon and the other services | 2026-12-01 |
 
 ## Building and running a Role

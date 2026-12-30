@@ -135,10 +135,10 @@ locally, carries the content to the other site's node inside the framed channel,
 connection to the address and port the host dialed. The hosts run no FrogNet software. While it carries the traffic
 the node learns its shape (web requests, JSON, XML, fixed binary records) and sends a template once and then only the
 values that change. A port with a Role defined for it uses that Role's channel; any other port uses the channel of
-the node's own port 80. The run is `opt/frognet_semantic/simulation/brownfield_insertion_tier.py`, 38 of 38 checks;
-the design, with what failed first, is the section "Brownfield" in [AI_READ_FIRST.md](AI_READ_FIRST.md). The template
-set a site's normal traffic produces is what a protocol for that site is written from: one that accepts the messages
-the site uses and refuses the rest.
+the node's own port 80. The run is `opt/frognet_semantic/simulation/brownfield_insertion_tier.py`, 48 of 48 checks;
+the design, with what failed first, is the section "Brownfield" in [AI_READ_FIRST.md](AI_READ_FIRST.md). The shapes of
+a site's normal traffic become the site's own protocol (`core/site_protocol.py`): the node in front of the site passes
+the messages the site uses and refuses every other, and the machine behind is not given one byte of what is refused.
 
 **A Role's administrator decides who comes back.** Each Role says what happens to a machine that returns to it after a
 restart or a split: it is let in, or it waits until the administrator approves it. Only the administrator can sign a

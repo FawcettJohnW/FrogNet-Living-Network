@@ -37,6 +37,7 @@ import http.client
 import threading
 from typing import Dict, Optional, Tuple
 
+from core import site_protocol as _site
 from core import pace as _pace          # [THE_SENDER_PACES_ITSELF_V1]
 
 HDR_ORIGIN_LOCAL = "X-FrogNet-Origin-Local"
@@ -249,6 +250,15 @@ class HttpClient:
             # fwd[HDR_CONTROL_PLANE] = "1"
 
         body_bytes = (body_text or "").encode("utf-8", "replace")
+
+        # [A_SITE_ACCEPTS_ONLY_ITS_OWN_MESSAGES_V1] a request for a machine of this node's site is one of the site's
+        # messages, or it is not sent and the machine is not connected to (core/site_protocol.py)
+        if dest_ip:
+            try:
+                _site.request(dest_ip, port, method, path, fwd, body_bytes, peer_ip)
+            except _site.Refused:                        # why is in this node's log; the sender is not told what would pass
+                said = "refused by the site's protocol\n"
+                return 403, {"Content-Type": "text/plain", "Content-Length": str(len(said.encode()))}, said.encode(), said
 
         # Try with existing connection, retry once with fresh connection
         for attempt in range(2):

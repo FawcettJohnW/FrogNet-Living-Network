@@ -20,6 +20,8 @@ DOCS=[
  (D+'A-PROGRAMS-PORT-IS-A-ROLE-RULINGS-20261130.md','A program’s own port is a Role','how a program that is not changed is put under a Role’s channel'),
  (D+'PROTOCOL-LAYER-DEMONSTRATION-WALKTHROUGH-AND-DESIGN-v0.5.md','Protocol layer demonstration: walkthrough and design','what the recorded demonstration shows, step by step (November)'),
  (D+'PROTOCOL-LAYER-DEMONSTRATION-REQUIREMENTS-AND-DESIGN-v0.2.md','Protocol layer demonstration: requirements and design','what that demonstration had to do (November)'),
+ ('opt/frognet_semantic/core/test_what_a_listener_sees.py','What a listener sees','one message from three Roles on one wire, printed as it is recorded; run it'),
+ ('opt/frognet_semantic/core/test_site_protocol.py','A site’s own protocol, attacked','what passes and what is refused, with 20,000 damaged messages; run it'),
  (D+'BLOCKING-AUDIT-20261201.md','What can hold up the rest of a node','an audit of the proxy, the daemon and the other services'),
 ]),
 ("Building and running a Role",[

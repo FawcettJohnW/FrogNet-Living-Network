@@ -312,6 +312,29 @@ A Role adds nothing to the app to get its tab. To name its numbers or add a pane
 (`RA.statLabel(key, label)`, `RA.panel(title, why, draw)`); WorldShepherd's is the example. On a node the same channel changes are `core/channel_admin.py set <role> --seal | --unseal | --new-key |
 --algorithm NAME | --protocol NAME`.
 
+## 11a. A site's own protocol
+
+For a site that already exists, on the node in front of it (`core/site_protocol.py`,
+`[A_SITE_ACCEPTS_ONLY_ITS_OWN_MESSAGES_V1]`). `eth1` stands for that node's LAN device.
+
+    cd /opt/frognet_semantic
+    python3 core/role_stream.py divert-lan eth1        # every TCP port of the LAN crosses in the channel
+    python3 core/site_protocol.py learn                # let everything through and learn it
+    python3 core/site_protocol.py show                 # what has been learned
+    python3 core/site_protocol.py make --instances 3   # what was seen three times or more is the protocol
+    python3 core/site_protocol.py enforce eth1         # only that from here on
+    python3 core/site_protocol.py off eth1             # as it was before
+
+`limit` sets a value's limits, `add` puts in one rare operation from a file, `select` names the bytes of a binary record
+that say what kind it is (Modbus/TCP's function code is known), and `remove` takes a message out. Each takes effect at the
+next message, with nothing restarted. Refusals are in the daemon's log with the reason; the sender is told only that it
+was refused. A protocol that is enforced and whose file is lost accepts nothing until the administrator puts it back.
+
+What is asked is what other sites send to this one, on TCP. Answers to requests this site made are not asked. Enforcing also
+stops what is not carried by the node from being forwarded into the LAN: ping, UDP, and TCP sent around it. HTTPS and other
+traffic a program has encrypted itself has no shape to learn and is refused, unless `open IP PORT` lets anything through to
+that port.
+
 ## 12. What is not built yet
 
 - The Role's capability tuples are in the SystemRam, where every machine reads them. The design has them per Role.
