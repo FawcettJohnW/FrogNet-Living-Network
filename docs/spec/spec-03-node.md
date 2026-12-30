@@ -14,7 +14,7 @@ What must be hardware, and what only must be software
 
 frognet_install, the prompts, and the pond
 
-## Current implementation clauses: November 29, 2026 (r56)
+## In force now: CroakOS r74, 30 December 2026
 
 ## Identity
 
@@ -26,17 +26,17 @@ A Linux node publishes its addresses, served and held leases, uplink, region tun
 
 ## Device placement
 
-A PC or phone already inside a live member’s served /24 is on-mesh. Outside it, the region assigns a leaf address and the bridge constructs its hub path. This assignment and alias ledger are real mechanisms; do not describe every address as an allocator-free GUID calculation.
+A PC or phone already inside a live member’s served /24 is on-mesh. Outside it, the region assigns a leaf address and the bridge constructs its hub path. Those two kinds of address are assigned and recorded. They are not computed from the GUID.
 
 ## Install boundary
 
-A clean node is installed with `frognet_install.sh --from-repo`, LAN-only or, with `--invite`, into a region (`docs/OPERATING.md` §2–3). The `fdf-install-<arch>.run` file joins an installed node to a region with its invitation and, re-run with a newer build, updates it. The broker was removed on 12 October 2026. A node’s WireGuard key arrives in its invitation (`fdf-region-join` writes it to `/var/lib/frognet-tunnel/node_private.key`); Windows generates keys on first run.
+A clean node is installed with `frognet_install.sh --from-repo`, LAN-only or, with `--invite`, into a region (`docs/OPERATING.md` §2–3). The `fdf-install-<arch>.run` file joins an installed node to a region with its invitation and, re-run with a newer build, updates it. A node’s WireGuard key arrives in its invitation (`fdf-region-join` writes it to `/var/lib/frognet-tunnel/node_private.key`); Windows generates keys on first run.
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

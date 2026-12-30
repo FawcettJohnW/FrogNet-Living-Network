@@ -6,7 +6,7 @@ Specification §1
 
 The first section of the [FrogNet specification](https://fawcettinnovations.com/technicalhome.html). The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED, NOT RECOMMENDED, MAY and OPTIONAL in this document are to be interpreted as described in BCP 14 \[RFC2119\] \[RFC8174\] when, and only when, they appear in all capitals.
 
-## Current implementation clauses: October 12, 2026
+## In force now: CroakOS r74, 30 December 2026
 
 ## Network Shared RAM
 
@@ -14,7 +14,7 @@ An addressable shared-state surface. Participants publish their own truth and re
 
 ## Ribbit and semantic transport
 
-Ribbit exposes memory operations to applications. Semantic transport reduces repeated representation below the application. Do not use UnREST as a synonym for every current protocol or infer semantic compression in the Kotlin RAW member.
+Ribbit exposes memory operations to applications. Semantic transport reduces repeated representation below the application. UnREST is the programming model, not a name for the protocols under it. The Kotlin member sends its requests uncompressed.
 
 ## Lillypad, pond and DIF
 
@@ -22,13 +22,13 @@ A lillypad is a local network context. A pond is a scoped membership context, co
 
 ## Implemented scope
 
-r19-a15 (October 12, 2026; now CroakOS fdf-2026-12-30-r74) includes region-driven nodes and device bridges, one forward pond and reach into other permitted ponds. Arbitrary recursive-depth qualification is not established by those tests.
+CroakOS fdf-2026-12-30-r74 runs nodes and device bridges from a region, with one forward pond and reach into the other permitted ponds. It carries Roles, each with its own protocol, cipher and secret (§12), and can stand at the edge of a site whose machines have none of it ([existing sites](https://fawcettinnovations.com/brownfield.html)). The recorded tests cover several overlapping ponds; they do not cover every depth of nesting.
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

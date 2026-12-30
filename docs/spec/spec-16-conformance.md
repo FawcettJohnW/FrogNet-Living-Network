@@ -12,11 +12,11 @@ The author walking through this material on camera. It is commentary, not specif
 
 Attack the mechanics under arbitrary topologies
 
-## Current implementation clauses: November 29, 2026 (r56)
+## In force now: CroakOS r74, 30 December 2026
 
 ## Red before green
 
-The r19-a15 hosts regression failed against a14 before it passed against the corrected code. The check makes the failure mechanism concrete.
+A test for a fault is run first on the code that has the fault, where it must fail, and then on the corrected code, where it must pass.
 
 ## Real services and kernels
 
@@ -24,7 +24,7 @@ Region-loop, graph, hub, placement, reach and packet-engine suites use real mana
 
 ## Keep suites distinct
 
-fdf-tun 20/20 and reach 68/68 are separate r19-a14 suites. Their counts are not a single synthetic acceptance total, and they do not establish all physical-device behavior.
+Each suite tests its own part and reports its own count. The counts are not added together. The suites, and what each one has to refuse, are in the [test catalog](https://fawcettinnovations.com/tests.html).
 
 ## Between machines
 
@@ -32,13 +32,13 @@ fdf-tun 20/20 and reach 68/68 are separate r19-a14 suites. Their counts are not 
 
 ## Recorded operations
 
-The October 12 video adds observed Windows/Android use. Tests and measurements reproduced in this site are checkpoint records; the website edit has not rerun those network or compute campaigns.
+Every program and every machine records what it does, and a recorded run is played back in the simulator, which must reproduce it ([logging and playback](https://fawcettinnovations.com/logging.html)). The recordings of the system in use, on Windows and Android among others, are in the [catalog](https://fawcettinnovations.com/documents.html). A measurement on this site is given with its date and conditions.
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup ([docs/cleanup-2026-10](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)/).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

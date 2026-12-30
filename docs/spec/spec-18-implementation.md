@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 Root cause, instrument, prove — and where FrogNet came from
 
-## Current implementation clauses: October 12, 2026
+## In force now: CroakOS r74, 30 December 2026
 
 ## Current trees
 
@@ -20,21 +20,21 @@ opt/fdf/src/fdf-source contains region, graph, node integration and release/test
 
 ## Application trees
 
-The C++ Communicator and servers are under opt/frognet_semantic/ribbit/examples/communicator. Android’s one current Communicator is inside the membership app. The old standalone tree is superseded.
+The C++ Communicator and servers are under opt/frognet_semantic/ribbit/examples/communicator. On Android the Communicator is inside the membership app. It replaced a separate app.
 
 ## Workload membership
 
-A process or isolated workload can have an identity and scoped state. Network namespaces supply packet-path qualification. This is not evidence of a shipped Kubernetes CNI, orchestration control plane or every container deployment.
+A process or isolated workload can have an identity and scoped state. Its packet path is tested in network namespaces. There is no Kubernetes network plug-in in the tree.
 
-## Transition
+## What was removed
 
-The October 11 tree retained broker runtime and installer coupling. The October 2026 cleanup removed them; its final gates ran on 13 October ([`docs/cleanup-2026-10/FINAL-GATES.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md)).
+The broker, its installer steps and its enrolment were in the tree until October 2026. They were removed on 12 October, and the final gates ran on the 13th ([`docs/cleanup-2026-10/FINAL-GATES.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md)).
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup ([docs/cleanup-2026-10](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)/).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

@@ -14,11 +14,11 @@ Watching the pond think
 
 Insertion into a brownfield enterprise
 
-## Current implementation clauses: November 29, 2026 (r56)
+## In force now: CroakOS r74, 30 December 2026
 
 ## Communicator
 
-Presence and call control live in application RAM; media uses comms-media. The desktop app is at r14 and the Android app at r16. The Communicator runs in its Role’s sealed channel, and the cipher, the key and the protocol are switched during a call.
+Presence and call control live in application RAM; media uses comms-media. The desktop app is `comms-app r14`, the memory `comms-ram r9`, and the Android app `a19`. The Communicator runs in its Role’s sealed channel, and the cipher, the key and the protocol are switched during a call.
 
 ## Network construction
 
@@ -28,15 +28,15 @@ FD&F is an application of owned facts, held events and deterministic derivation.
 
 FrogTorch, Redis, lispers.net and RINA conversions preserve specific external or numerical contracts. Deliberate semantic differences, errors and controls are recorded separately.
 
-## Historical experiments
+## Earlier applications
 
-Earlier household apps, game integrations and Python mediahost work remain part of the project’s history. They are not represented as a supported current product suite merely because files remain.
+The household apps, the first game integrations and the Python media host came before Roles. They are part of the project’s history and are not in the product.
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup ([docs/cleanup-2026-10](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)/).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

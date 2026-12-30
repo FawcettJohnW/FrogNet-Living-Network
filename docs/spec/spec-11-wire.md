@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 BLDC-1 and FNWP-1, with live measurements
 
-## Current implementation clauses: November 29, 2026 (r56)
+## In force now: CroakOS r74, 30 December 2026
 
 ## FULL, SAME and DIFF
 
@@ -20,25 +20,25 @@ A semantic engine retains learned structure and prior values. A full representat
 
 ## Frame accounting
 
-The historical 21-byte SAME figure names the protocol frame. TCP/IP headers, framing, acknowledgments and the concrete exchange add wire cost. Published workload ratios use the harness’s accounting and payload conditions.
+An unchanged answer is a SAME frame of 21 bytes. That is the frame alone: TCP/IP headers, the channel frame around it and acknowledgments add to it. Published workload ratios use the harness’s accounting and payload conditions.
 
 ## Transport drivers and the frame
 
-A transport is a driver of six calls: connect, send, receive, pack, unpack and close (`core/transport_driver.py`). Above the driver, one frame carries every Role’s traffic on one connection to each destination, and three protocols run under it: `tcp`, `chorus` and `openqasm`. A Role’s frames are sealed or plain by the Role’s setting (§12). The semantic engine’s FNWP-1 messages are what the protocol packs.
+A transport is a driver of six calls: connect, send, receive, pack, unpack and close (`core/transport_driver.py`). Above the driver, one frame carries every Role’s traffic on one connection to each destination, and a Role’s messages are packed by its own protocol. Three ship: `tcp`, `chorus` and `openqasm`. A protocol and a cipher can be added ([your own protocol and cipher](https://fawcettinnovations.com/own-protocol.html)). A Role’s frames are sealed or plain by the Role’s setting (§12). The semantic engine’s FNWP-1 messages are what the protocol packs.
 
 ## Session paths
 
-The TCP driver has request, return and data sockets, with markers and segmented responses. Do not mix the older FNWP-1 HTTP intercept description with FNW1 session framing as if they were one byte layout.
+A program’s session with a memory (FNW1) has request, return and data sockets, with markers and segmented responses. The messages between two nodes’ semantic engines (FNWP-1) have a different byte layout. The clauses below say which one they describe.
 
 ## Independent member
 
-Kotlin’s member sends REQ_RAW and reads RESP_RAW or OP_ERROR and the session’s marker/data behavior. Its interoperability is evidence of the raw wire contract, not evidence that Kotlin runs the semantic compression engine.
+Kotlin’s member sends REQ_RAW and reads RESP_RAW or OP_ERROR and the session’s marker/data behavior. It was written from the wire contract alone and does not run the semantic engine.
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 
@@ -224,7 +224,7 @@ A template is **deterministic by the key**: the same key yields the same templat
 
 **Retention.** Once learned, a template persists. The reference implementation never ages one out; the tables are emptied only by hand (`clear_tables.sh`). Volume is not an expiry condition.
 
-PENDING SOURCE — the disuse interval before a template is discarded. Stated by the author as “a while” and not located as a constant in the source available for this pass. Named here rather than given a plausible figure.
+There is no disuse interval. Nothing in the code discards a template because it has not been used.
 
 **The reference cache is keyed by `(destination, templateId)`**, and is filled on receipt: the message arrives, the template is loaded, the difference is computed. Keying on the destination is what makes the cache per-peer and per-direction; the template itself is neither.
 

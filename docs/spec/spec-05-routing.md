@@ -12,15 +12,15 @@ The author walking through this material on camera. It is commentary, not specif
 
 How a node finds neighbours and installs routes
 
-## Current implementation clauses: October 12, 2026
+## In force now: CroakOS r74, 30 December 2026
 
 ## Graph inputs
 
-Addresses and matching DHCP lease observations establish local relationships. Uplink observations and hub state affect exits and remote paths. Read the current fdf_graph implementation for the exact ranking and forest rules.
+Addresses and matching DHCP lease observations establish local relationships. Uplink observations and hub state affect exits and remote paths. The exact ranking and forest rules are in `fdf_graph`.
 
 ## Apply the local slice
 
-The daemon installs routes, defaults and names for its identity. Region traffic is sourced from the node’s own .1. A planned hub route is not usable merely because a row exists; it is gated on the handshake.
+The daemon installs routes, defaults and names for its identity. Region traffic is sourced from the node’s own .1. A planned route through the hub is used only when the tunnel’s handshake is live.
 
 ## Mappings
 
@@ -28,13 +28,13 @@ The manager refuses overlapping served prefixes and refuses transfer of a mappin
 
 ## Aliases
 
-The bridge gives reached scopes separate aliases from 100.64.0.0/10. Each scope’s packet device carries its own assigned address. The engine updates IPv4/TCP/UDP checksums and quoted ICMP headers. Addresses embedded in payloads remain a limitation.
+The bridge gives reached scopes separate aliases from 100.64.0.0/10. Each scope’s packet device carries its own assigned address. The engine updates IPv4/TCP/UDP checksums and quoted ICMP headers. An address written inside a payload is not translated.
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; the LAN-only and region paths remain separately identified.
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

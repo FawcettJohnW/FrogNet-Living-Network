@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 Linda, 1985 — addressing memory by three keys
 
-## Current implementation clauses: October 12, 2026
+## In force now: CroakOS r74, 30 December 2026
 
 ## Coordinates
 
@@ -20,25 +20,25 @@ service.variable.instance identifies a JSON bag. A write replaces it and receive
 
 ## Read surface
 
-Read, held read after an id, read-fresh, write and remove are the conceptual verbs. Exact binding support and names come from its implementation. The modern C++/Python surface and supplied JavaScript guide must not be confused with every legacy wrapper.
+The verbs are read, held read after an id, read-fresh, write and remove. Each language’s binding gives them its own names ([programming](https://fawcettinnovations.com/programming.html)). A removal wakes the reads held on that tuple, as a write does.
 
 ## Collections and visibility
 
-Collections use one cell per element. A container owner publishes parts before a header visibility marker. This convention is not a claim of arbitrary cross-cell transactional isolation.
+Collections use one cell per element. A container owner publishes parts before a header visibility marker. This is a convention of the owner’s. It is not a transaction across cells.
 
 ## World changes
 
 The transient store is not replicated application history. A changed memory host invalidates assumptions about the old world. Vendor Internet regions define their own persistence and restart policy.
 
-## A write nobody reads (December 2026)
+## A write nobody reads
 
 A Role names the tuple families it sets, and its administrator sets what a write into each does when no read is held on it: no action (the default, and every family not named), hold, drop, or error. The memory counts the reads held on a family and applies the policy; the writer does not learn who reads. Writing into memory that nobody reads is not an error.
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; the local path remains separately identified.
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

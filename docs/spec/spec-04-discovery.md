@@ -14,7 +14,7 @@ How a node finds neighbours and installs routes
 
 First boot: routes appear, and the node is on the network
 
-## Current implementation clauses: October 12, 2026
+## In force now: CroakOS r74, 30 December 2026
 
 ## Fact ownership
 
@@ -22,21 +22,21 @@ fdf-facts observes the node; fdf-client announces its facts and signed mappings.
 
 ## Watch before read
 
-Register event watches before the first world read. The world operation supplies participants and mappings in one response. This removes the startup gap that earlier builds missed.
+Event watches are registered before the first world read, so nothing that happens between the two is missed. The world operation supplies participants and mappings in one response.
 
 ## Aliveness
 
-r19 uses the session as member aliveness. A lease pair supplies adjacency evidence. The graph applier sends no admission echo for live region members; non-member gateways and handshake health have different checks.
+A member is alive while its session is. A lease pair supplies adjacency evidence. The graph applier sends no admission echo for live region members; non-member gateways and handshake health have different checks.
 
 ## Local discovery remains
 
-LAN-only discovery uses the existing local discovery/merge machinery. Its recursive crawl and negative-cache behavior should not be described as the region membership algorithm.
+LAN-only discovery is separate from region membership. It crawls from neighbor to neighbor and remembers which addresses are not FrogNet (§4).
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

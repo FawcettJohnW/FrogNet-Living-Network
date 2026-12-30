@@ -12,11 +12,11 @@ The author walking through this material on camera. It is commentary, not specif
 
 Registering your own wire protocol in two functions
 
-## Current implementation clauses: October 12, 2026
+## In force now: CroakOS r74, 30 December 2026
 
 ## Participants
 
-A participant holds the state it needs, performs its work and publishes the result. Give long participants clearer boundaries rather than recreating a private messaging framework.
+A participant holds the state it needs, performs its work and publishes the result. A participant that has grown long is divided at a boundary in the state, not by adding messages between its parts.
 
 ## Held views
 
@@ -28,13 +28,13 @@ Use separate contender claim cells and write-order arithmetic. A Want is publish
 
 ## Binding and host policy
 
-The vendor can reshape schema and host operations for the domain. An API extension may perform a query or aggregate in the host. Its consistency, permissions and recovery remain explicit contracts.
+The vendor can reshape schema and host operations for the domain. An API extension may perform a query or aggregate in the host. Its consistency, its permissions and its recovery are stated as part of the contract.
 
-## Related current material.
+## Related
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; the local path remains separately identified.
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 
