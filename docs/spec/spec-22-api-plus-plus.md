@@ -1,25 +1,12 @@
-<!-- Generated from the site page spec-22-api-plus-plus.html (https://fawcettinnovations.com/spec-22-api-plus-plus.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-22-api-plus-plus.html (https://fawcettinnovations.com/spec-22-api-plus-plus.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §22 · Ribbit reference
 
 # API++: convenience functions over the shared RAM.
 
-Companion to [§22 of the specification](README.md#s22). The platform's convenience layer: publish and subscribe that is not a broker, cells gone with their writer, linger by family, held reads that watch and follow, and what the in-process primitives are not. Source: [`ribbit/docs/API-PLUS-PLUS.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/opt/frognet_semantic/ribbit/docs/API-PLUS-PLUS.md), rendered as it stands in the tree; the same text is Part XII¾ of [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html#ribbit-from-its-own-pages-anchor).
+Companion to [§22 of the specification](https://fawcettinnovations.com/technicalhome.html#s22). The platform's convenience layer: publish and subscribe that is not a broker, cells gone with their writer, linger by family, held reads that watch and follow, and what the in-process primitives are not. Source: [`ribbit/docs/API-PLUS-PLUS.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/opt/frognet_semantic/ribbit/docs/API-PLUS-PLUS.md), rendered as it stands in the tree; the same text is Part XII¾ of [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html#ribbit-from-its-own-pages-anchor).
 
 Ribbit reference — rendered from the source tree, revision 2026-11-15. These sections are descriptive: the key words of §1.2 do not apply, and the code is the contract.
-
-In this document
-
-1.  [1Read this first: publish/subscribe here is not a broker](#r22-1)
-2.  [2The functions](#r22-2)
-3.  [3Gone with its writer (platform) \[GONE_WITH_ITS_WRITER_V1\]](#r22-3)
-4.  [4Linger, by family: the writer's choice \[LINGER_BY_FAMILY_V1\]](#r22-4)
-5.  [5Held reads: watch and follow \[STANDING_WATCH_V1\]](#r22-5)
-6.  [6Redis and MQTT on API++](#r22-6)
-7.  [7The in-process primitives are not API++](#r22-7)
-8.  [8Tests](#r22-8)
-9.  [9Tuple base class and named capability operations \[TUPLE_INTERFACE_PP_V1\]](#r22-9)
-10. [10Tuple helpers: Exists, WaitUntil and SetMany](#r22-10)
 
 The base API (`ribbit_space.hpp`, `frogram.hpp`) writes a value, reads one, and holds a read on a family. API++ (`cpp/include/ribbit_pp.hpp`, `cpp/src/ribbit_pp.cpp`) is a small set of convenience functions built only from those. It adds nothing to the memory and nothing to any host. Every function does one of two things:
 
@@ -203,14 +190,12 @@ Both tests run in `cpp/qualify.sh` (stages `build`, `lockfree`).
 
 These are additions to `ribbit_pp.hpp`/`ribbit_pp.cpp`, not changes to the base memory, wire, `Space`, or existing `announce`/`capable` functions.
 
-``` cpp
-ribbit::pp::TupleName name{"equipment", "capability", "sensor-42"};
-ribbit::pp::Capability capabilities(space);
-capabilities.SetCapability(name, ribbit::pp::Tuple::ParseBag(
-    R"({"temperature":true,"unit":"C"})"));
-bool available = capabilities.CheckCapability(name);
-auto result = capabilities.GetCapability(name); // JSON bag
-```
+    ribbit::pp::TupleName name{"equipment", "capability", "sensor-42"};
+    ribbit::pp::Capability capabilities(space);
+    capabilities.SetCapability(name, ribbit::pp::Tuple::ParseBag(
+        R"({"temperature":true,"unit":"C"})"));
+    bool available = capabilities.CheckCapability(name);
+    auto result = capabilities.GetCapability(name); // JSON bag
 
 `TupleName` is exactly three independent strings: `indexA`, `indexB`, `indexC`. They map directly to the existing base API's space/service, variable/topic, and instance. An empty B or C leaves that coordinate open on a read. A names a space; empty A is rejected, as the existing binary read requires a service. Strings are never concatenated and separators inside a coordinate carry no special meaning. Set and withdrawal require a complete name, never a family.
 
@@ -231,17 +216,15 @@ auto result = capabilities.GetCapability(name); // JSON bag
 
 All reads and callbacks return a JSON bag with the same result shape:
 
-``` json
-{
-  "rows": [{
-    "name": {"indexA":"equipment","indexB":"capability","indexC":"sensor-42"},
-    "bag": {"temperature":true,"unit":"C"},
-    "id": 17,
-    "gone": false
-  }],
-  "after": 17
-}
-```
+    {
+      "rows": [{
+        "name": {"indexA":"equipment","indexB":"capability","indexC":"sensor-42"},
+        "bag": {"temperature":true,"unit":"C"},
+        "id": 17,
+        "gone": false
+      }],
+      "after": 17
+    }
 
 Absent tuples and held-read timeouts have empty `rows`. A present empty bag has one row with `bag:{}`. A session-ended row has `gone:true` and `bag:null` and is reported by a held read/watch, not a current snapshot. Explicit withdrawal is `bag:{"_capability_active":false}`; that key is reserved by `SetCapability`. Malformed state, such as the string `"false"`, is never an available capability. The other fields are application-owned metadata. There is no built-in device registry, provider naming scheme, business calculation, or topology dependency.
 
@@ -251,10 +234,8 @@ A write returning means it was handed to the base write path, not that another c
 
 ### Focused test gate
 
-``` sh
-cd opt/frognet_semantic/ribbit/cpp
-./tools/check_capabilities.sh
-```
+    cd opt/frognet_semantic/ribbit/cpp
+    ./tools/check_capabilities.sh
 
 The gate runs local-memory and actual-session positive/negative cases, the existing API++ regression suite, and three deliberate semantic mutants. Mutants must fail behavior assertions and reach their failure summary; a timeout/crash is not accepted as detection. Standard platform qualification also builds and runs `test-capabilities` (`STAGES="build capabilities"`).
 
@@ -274,16 +255,14 @@ The focused gate includes snapshot-to-hold writes, full-family predicates, timeo
 
 `RibbitConnection` owns the base `Space` session:
 
-``` cpp
-ribbit::pp::RibbitConnection connection;
-connection.ConnectRibbit("127.0.0.1:8959", "myapp");
-{
-    ribbit::pp::Tuple tuples(connection.GetSpace());
-    tuples.Set({"devices", "desired", "sensor-42"},
-               ribbit::pp::Tuple::ParseBag(R"({"interval":30})"));
-}
-connection.DisconnectRibbit();
-```
+    ribbit::pp::RibbitConnection connection;
+    connection.ConnectRibbit("127.0.0.1:8959", "myapp");
+    {
+        ribbit::pp::Tuple tuples(connection.GetSpace());
+        tuples.Set({"devices", "desired", "sensor-42"},
+                   ribbit::pp::Tuple::ParseBag(R"({"interval":30})"));
+    }
+    connection.DisconnectRibbit();
 
 `ConnectRibbit(where, vendor)` accepts the same location modes as `Space`: `HOST:PORT`, `here`, or `here:HOST:PORT`. A second connect without disconnect throws `std::logic_error` and preserves the current session. Empty or NUL-bearing arguments throw `std::invalid_argument`; base connection errors propagate and leave the object disconnected. There is no implicit retry or global session.
 
@@ -293,4 +272,4 @@ connection.DisconnectRibbit();
 
 Finish concurrent operations and destroy objects borrowing `GetSpace()` before disconnect or connection destruction. The base watch API has no cancellation handle: keep a watched session alive for the watch's lifetime. These helpers do not make disconnect safe during an active watch or held read. Connection lifetime operations require caller serialization; the wrapper introduces no locks.
 
-[← §21 Converting](spec-21-converting.md) [Index](README.md) [Index](README.md)
+[← §21 Converting](spec-21-converting.md) [Index](https://fawcettinnovations.com/technicalhome.html) [Index](https://fawcettinnovations.com/technicalhome.html)

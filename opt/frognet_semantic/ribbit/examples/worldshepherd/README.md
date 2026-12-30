@@ -11,11 +11,14 @@ none. Nobody asks for a ticket that is taken. Each machine sets how fast it send
 
 Builds 0.32 to 0.38 (11 and 12 December 2026) add the Role's second object, the job: a value produced outside the memory, at a
 provider. Its identity is the JSON data its job tuple points to. A worker asks the job for its value. A provider's adapter writes what it has seen at the provider, and the
-job takes its value from that. `JOB-INTERFACE.md` is the contract.
+job takes its value from that. `JOB-INTERFACE.md` is the contract. Since 0.46 (26 December 2026) a job has one owner, the
+adapter that claimed it, and takes its value from its owner alone; a QCRYPTO decision follows its template or is refused.
 
-Build 0.28 (4 December 2026): every session to the RAM is sealed, under WorldShepherd's own cipher and key (DESIGN.md,
-"Every session to the RAM is under the Role's channel"). The largest run, on 0.27: 2,000,000 tickets, seven claimant
-machines in Seattle and New York, each won exactly once (`RESULTS.md`).
+Since build 0.31 (6 December 2026) the RAM manager takes plain connections on its own machine, and between machines its
+traffic crosses on the nodes' one framed connection, sealed under WorldShepherd's own cipher and key (DESIGN.md, "How a
+program reaches WorldShepherd's RAM manager"). The largest run, on 0.27: 2,000,000 tickets, seven claimant
+machines in Seattle and New York, each won exactly once. On 0.43, 1,000,000 with the RAM moved five times and the
+channel changed as it ran: none claimed twice (`RESULTS.md`).
 
 | read | for |
 |---|---|
@@ -56,7 +59,7 @@ machines in Seattle and New York, each won exactly once (`RESULTS.md`).
 Needs Linux, g++ with C++20, `liblz4-dev`, `libssl-dev`, Python 3.10 or later with `pytest` and `fastapi`.
 
     git clone https://github.com/FawcettJohnW/FrogNet-Living-Network.git
-    cd FrogNet-Living-Network && git checkout worldshepherd-ribbit-20261124
+    cd FrogNet-Living-Network
     (cd opt/frognet_semantic/ribbit/examples/worldshepherd && make)      # worldshepherd-ram and the session library
 
     git clone https://github.com/Bdavis1390/Sara_pro.git
@@ -130,6 +133,21 @@ workbench, unpacked and unmodified; with it, checks 12 and 13 run his mock provi
 provider's ledger to his checker. `--say` prints one job's identity, id and tag and the held read of it before and
 after its value is there.
 
+### A QCRYPTO decision held as a job (0.46, about 15 s)
+
+    python3 harness/test_a_qcrypto_decision_is_an_object.py --sara DIR
+
+`DIR` is `deployments/sara_verified_local_v1` of Sara_pro at `b65302d2e849dcad67b553378d3fce11b404f3c5`, whose own rule for a decision
+it uses. It needs `pydantic`. It prints 11 checks and `ALL PASS`.
+
+### A signature held as a job's value (29 Dec 2026, about 5 s)
+
+    python3 harness/test_a_signature_is_a_jobs_value.py --signer DIR
+
+`DIR` is `deployments/qcrypto_external_signer` of Sara_pro at `2fa82d7c4279c26c14d7c58a2b0b0c02450eb167`. It needs a
+`cryptography` that has ML-DSA. It uses synthetic requests and throwaway keys. It first prints what his own service does with
+a request asked again while it is being signed, then 12 checks of `qcrypto_signer.py` and `ALL PASS`.
+
 ## Test 6: a job run across machines (0.37) `[A_JOB_RUN_ACROSS_MACHINES_V1]`
 
 `harness/job_run.py` is to jobs what `harness/race.py` is to tickets. A holder asks jobs for their values, an adapter
@@ -140,7 +158,8 @@ keeps its provider's ledger in `(ws.jobrun, ledger, <who>)`. Every read is held.
 so each job is asked once by each holder, which is a replacement worker asking the same job.
 
 The verdict is PASS when every holder has a value for every job, every holder read the same values, the memory holds
-one value for each job, and no provider ran a tag twice. A memory replaced during the run fails the calls in flight (`RamNotAvailable`, 0.40); each
+one value for each job, and no provider ran a tag twice. Each job is run by the adapter that owns it, so the runs all the
+providers accepted add up to the number of jobs. A memory replaced during the run fails the calls in flight (`RamNotAvailable`, 0.40); each
 program says so, holds a read on where the RAM is served, and goes on: each holder
 asks the jobs it has no value for again, and the adapter's provider answers a tag it has already run with that run.
 

@@ -59,8 +59,8 @@ window.rtInit = rtInit; window.rtDeliver = rtDeliver
 // What the admin has typed or chosen and not yet sent is the admin's: a redraw (the state or a stat changed) keeps it.
 const DIRTY = {}
 const keyOf = el => el.id || (el.dataset.own ? 'own:' + el.dataset.own : '')
-document.addEventListener('input', e => { const k = keyOf(e.target); if (k) DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
-document.addEventListener('change', e => { const k = keyOf(e.target); if (k) DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+document.addEventListener('input', e => { const k = keyOf(e.target); if (k && e.target.type !== 'password') DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+document.addEventListener('change', e => { const k = keyOf(e.target); if (k && e.target.type !== 'password') DIRTY[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value })
 // [A_PANEL_IS_REDRAWN_ONLY_WHEN_IT_CHANGED_V1] (John, 3 Dec 2026: "While the test is running, I don't seem to be able to change the
 // RAM host in the GUI. I select the host I want in the dropdown, but it never selects." Every event redrew the whole
 // page, and during a race there are several a second: the open dropdown was replaced under his finger.) A panel is
@@ -114,8 +114,16 @@ RA.panel('Machines', 'Every machine that has the Role, and its answer to the cur
   return `<table id="machines"><tr><th>Machine</th><th>Address</th><th>Configuration</th></tr>${S.machines.map(m => {
     const a = S.applied.filter(x => x.guid === m.guid).sort((x, y) => y.seq - x.seq)[0]
     const said = !a ? '<span class="mu">as installed</span>' : a.ok ? `<span class="ok">adopted ${esc(a.seq)}</span>` : `<span class="bad">${esc(a.why)}</span>`
-    return `<tr><td><b>${esc(m.member)}</b>${serving.has(m.addr) ? '<span class="pill">serving</span>' : ''}</td><td class="mu">${esc(m.addr)}</td><td>${said}</td></tr>` }).join('')}</table>`
+    return `<tr><td><b>${esc(m.member)}</b>${serving.has(m.addr) ? '<span class="pill">serving</span>' : ''}${m.waits ? ' <span class="wait">waits for approval</span>' : ''}</td><td class="mu">${esc(m.addr)}</td><td>${said}</td></tr>` }).join('')}</table>`
 }, false, 'General')
+// ---- Machines that come back: [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] (John, 23 Dec 2026) a setting of each Role
+RA.panel('Machines that come back', 'What happens to a machine that comes back to this Role after a restart or a split. A machine that waits can read and write nothing in this Role, and cannot serve its RAM, until it is approved here.', S => {
+  const q = S.current.reconnect === 'quarantine', w = S.machines.filter(m => m.waits)
+  return `<div class="row"><select id="reconnect"><option value="admit"${q ? '' : ' selected'}>is let in</option><option value="quarantine"${q ? ' selected' : ''}>waits for approval</option></select> <button data-act="reconnect">Apply</button></div>`
+    + (!q ? '' : !w.length ? '<div class="mu">No machine is waiting.</div>' : `<table id="waiting"><tr><th></th><th>Machine</th><th>Address</th><th>ID</th><th>Said it is here</th></tr>${w.map(m => `<tr>
+      <td><input type="checkbox" id="approve-${esc(m.guid)}" data-approve="${esc(m.guid)}"></td><td><b>${esc(m.member)}</b></td><td class="mu">${esc(m.addr)}</td><td class="mu">${esc(m.guid)}</td><td class="mu">${esc((m.node || {}).written ? new Date(m.node.written * 1000).toLocaleString() : '')}</td></tr>`).join('')}</table>
+    <div class="row"><button class="go" data-act="approve">Approve selected</button> <button data-act="approve-all">Approve all</button></div>`)
+}, true, 'General')
 // ---- RAM host
 RA.panel('RAM host', 'Where the Role\'s memory is served now. The machine is chosen by the calculation unless its admin names one.', S => {
   const c = S.current, placed = c.placed || {}
@@ -125,6 +133,14 @@ RA.panel('RAM host', 'Where the Role\'s memory is served now. The machine is cho
     <td><select id="host-${esc(r)}"><option value="">the calculation</option>${S.machines.map(m => `<option value="${esc(m.guid)}"${placed[r] === m.guid ? ' selected' : ''}>${esc(m.member)}</option>`).join('')}</select>
         <button data-act="host" data-ram="${esc(r)}">Change RAM host</button></td></tr>`).join('')}</table>`
 }, true, 'Channel and RAM')
+// ---- The administrator's password: [ONLY_THE_ADMINISTRATOR_SIGNS_V1] changed here, once, for every machine. "shared": the
+// machines kept what it signs with until they were upgraded, so whoever had one of them then has it too.
+RA.panel('Administrator', 'The password that signs every change to this Role. It is changed here and every machine takes the change; nothing is typed on a machine.', S => {
+  const a = S.current.admin || {}
+  return (a.shared ? '<div class="bad" id="admin-shared">Change this password. Until this release every machine kept what it signs with, so a machine that was compromised before the upgrade can still sign as the administrator. That ends when the password is changed.</div>' : '')
+    + `<div class="row"><input type="password" id="admin-new" autocomplete="new-password" placeholder="New password"> <input type="password" id="admin-again" autocomplete="new-password" placeholder="Again">
+      <button data-act="password">Change password</button></div>`
+}, true, 'General')
 // ---- Channel: [THE_ADMIN_APP_SETS_THE_CHANNEL_V1] (John, 4 Dec 2026: "The UIs need to have the ability to change protocols and
 // ciphers, and to switch keys, added to them.") The Role's protocol, its sealing and cipher, and a new key: each is a
 // change to the Role's one configuration. The machine serving the Role's memory makes the change and says so.
@@ -223,15 +239,25 @@ document.addEventListener('click', e => { const b_ = e.target.closest('button')
   const b = e.target.closest('[data-act]'); if (!b) return
   if (b.dataset.act === 'export') { RA.exportText = JSON.stringify(RA.exported(RA.state), null, 1); draw(); const x = $('#exported'); if (x) x.select(); return }
   const sent = () => { for (const k of Object.keys(DIRTY)) if (b.dataset.act === 'families' ? k.startsWith('family-') : b.dataset.act === 'own' ? k.startsWith('own:')
-    : b.dataset.act === 'set' ? !k.startsWith('host-') && !k.startsWith('family-') && !k.startsWith('channel-') && !k.startsWith('own:') : k === 'host-' + b.dataset.ram) delete DIRTY[k] }
+    : b.dataset.act === 'set' ? !k.startsWith('host-') && !k.startsWith('family-') && !k.startsWith('channel-') && !k.startsWith('own:') && k !== 'reconnect' && !k.startsWith('approve-') : k === 'host-' + b.dataset.ram) delete DIRTY[k] }
   const ownChanged = () => { const settings = {}
     document.querySelectorAll('[data-own]').forEach(i => { const was = (c.role || {})[i.dataset.own]; let v = i.value
       if (typeof was !== 'string') { try { v = JSON.parse(i.value) } catch (x) { } }
       if (JSON.stringify(v) !== JSON.stringify(was)) settings[i.dataset.own] = v })
     return settings }
   const c = RA.state.current
+  if (b.dataset.act === 'password') {
+    const n = $('#admin-new'), g = $('#admin-again')
+    if (n.value !== g.value) { $('#error').textContent = 'the two passwords differ: nothing changed'; return }
+    $('#error').textContent = ''; RA.send({ op: 'password', password: n.value }); n.value = g.value = ''
+  }
   if (b.dataset.act === 'channel-protocol') { RA.send({ op: 'channel', protocol: $('#channel-protocol').value }); delete DIRTY['channel-protocol'] }
   if (b.dataset.act === 'channel-seal') { RA.send({ op: 'channel', sealed: $('#channel-sealed').checked, cipher: $('#channel-cipher').value }); delete DIRTY['channel-sealed']; delete DIRTY['channel-cipher'] }
+  if (b.dataset.act === 'reconnect') { RA.send({ op: 'reconnect', how: $('#reconnect').value }); delete DIRTY.reconnect }
+  if (b.dataset.act === 'approve' || b.dataset.act === 'approve-all') {
+    const guids = b.dataset.act === 'approve-all' ? RA.state.machines.filter(m => m.waits).map(m => m.guid) : [...document.querySelectorAll('[data-approve]')].filter(i => i.checked).map(i => i.dataset.approve)
+    if (guids.length) RA.send({ op: 'approve', guids }); for (const k of Object.keys(DIRTY)) if (k.startsWith('approve-')) delete DIRTY[k]
+  }
   if (b.dataset.act === 'channel-key') RA.send({ op: 'channel', newKey: true })
   if (b.dataset.act === 'host') { RA.send({ op: 'changeRamHost', ram: b.dataset.ram, guid: document.getElementById('host-' + b.dataset.ram).value }); sent() }
   if (b.dataset.act === 'families') {                    // every family's policy, as chosen: the Role's own setting `families`

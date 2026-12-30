@@ -101,7 +101,7 @@ def parts_flow(name, make, enc, width):
             unit = json.dumps({"part%d.txt" % (i + 1): c.decode() for i, c in enumerate(cut)}, separators=(",", ":")).encode(); known = cut
         else:
             unit = json.dumps({str(i + 1): c.decode() for i, c in enumerate(cut) if c != known[i]}, separators=(",", ":")).encode()
-            back = b"".join(c if c == known[i] else cut[i] for i, c in enumerate(known))
+            back = b"".join(known[i] if c == known[i] else c for i, c in enumerate(cut))
             if back != q: bad += 1
         sent += len(unit); nsz += len(sz.compress(unit))
     nrz += len(rz.flush()); nsz += len(sz.flush())

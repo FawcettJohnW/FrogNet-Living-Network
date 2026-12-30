@@ -858,13 +858,12 @@ is not drawn. Each device's `via` matches a host's `SensorAddress`. openeoc-sim'
 - Teams and roles (a team is a role with its own RAM; "no login" is a default screen), users (role, new password: the
   verifier is made on the admin's computer), login required, relocate or fail, other RAMs.
 - Members: every member with the app, whether its configuration is the current one, and its answer to the last change.
-- The admin's password is checked on the admin's computer: PBKDF2 over the salt in the configuration tuples gives the
-  admin key, and HMAC(key, "fdf-admin-check") must be the check value there. A change is the whole configuration as
-  text, a seq and HMAC(key, text + "\n" + seq), written by the door as `(fdf-app, admin, <app>)`. Every member's
-  `fdf-app serve` checks the mac with its own copy of the key (from `fdf-app config ... --admin USER:PASSWORD`, kept
-  only in `/opt/fdf/apps/<app>.json`), adopts a newer seq as its configuration and says so in
-  `(fdf-app, applied, <app>.<guid>)`; a member with no key says that. Neither the key nor any password is in the
-  network RAM.
+- The admin's password is checked on the admin's computer: stretched (PBKDF2 over the salt in the
+  configuration tuple) it gives the administrator's pair, whose public key must be the one there. A change is the whole
+  configuration as text, a seq and the administrator's signature, written by the door as `(fdf-app, config, <app>)`.
+  Every member's `fdf-app serve` checks the signature with the public key it keeps in `/opt/fdf/apps/<app>.json`,
+  adopts a newer seq as its configuration and says so in `(fdf-app, applied, <app>.<guid>)`. No member keeps anything
+  that signs, and no password is in the network RAM ([ONLY_THE_ADMINISTRATOR_SIGNS_V1], fdf-app r81).
 - The client's connect screen offers the teams the admin defined (door `op=roles`).
 
 Door (`/dc/ram.php`): `op=roles`, `op=admin` (GET: configurations, answers, RAMs served; held with after/wait; POST:

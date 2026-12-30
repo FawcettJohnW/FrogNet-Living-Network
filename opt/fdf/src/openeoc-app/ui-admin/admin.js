@@ -272,7 +272,7 @@ function members(m) {
     else if (sent) ans = '<span class="wait">waiting…</span>'
     const cur = sig(c) === sig(m.current || {}) ? '<span class="ok">current</span>' : `<span class="wait">differs</span>`
     return `<tr><td><b>${esc(c.member || c.guid)}</b><div class="mu" style="font-size:12px">${esc(c.guid)}</div></td><td class="hide-s">${esc(c.addr || '')}</td>
-      <td>${cur} <span class="mu">${(c.rams || []).length} RAMs · ${Object.keys(c.roles || {}).length} roles · ${Object.keys(c.users || {}).length} users${c.admin && c.admin.check ? '' : ' · <span class="bad">no admin key</span>'}</span></td><td>${ans}</td></tr>`
+      <td>${cur} <span class="mu">${(c.rams || []).length} RAMs · ${Object.keys(c.roles || {}).length} roles · ${Object.keys(c.users || {}).length} users${c.admin && c.admin.public ? '' : ' · <span class="bad">no administrator\'s public key</span>'}</span></td><td>${ans}</td></tr>`
   }).join('') || '<tr><td colspan="4" class="mu">no member has written the configuration</td></tr>'
   const sv = Object.entries(m.served || {})
   $('#served').textContent = sv.length ? 'Served now (as this node sees it): ' + sv.map(([r, w]) => r + ' at ' + w).join(' · ') : 'No RAM of the app is served now, as this node sees it.'

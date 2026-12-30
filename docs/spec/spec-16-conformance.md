@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-16-conformance.html (https://fawcettinnovations.com/spec-16-conformance.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-16-conformance.html (https://fawcettinnovations.com/spec-16-conformance.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §16
 
@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 Attack the mechanics under arbitrary topologies
 
-## Current implementation clauses: October 12, 2026
+## Current implementation clauses: November 29, 2026 (r56)
 
 ## Red before green
 
@@ -26,6 +26,10 @@ Region-loop, graph, hub, placement, reach and packet-engine suites use real mana
 
 fdf-tun 20/20 and reach 68/68 are separate r19-a14 suites. Their counts are not a single synthetic acceptance total, and they do not establish all physical-device behavior.
 
+## Between machines
+
+`wire_between_machines_tier` runs each transport driver between machines on all twenty hardware topologies. `roles_exercise_tier` runs a Role’s protocol, key and cipher switched under a running exercise, and the channel’s full test passing and failing. Any tier of this layer is run twice: with machines told `chorus` and with machines told `auto`.
+
 ## Recorded operations
 
 The October 12 video adds observed Windows/Android use. Tests and measurements reproduced in this site are checkpoint records; the website edit has not rerun those network or compute campaigns.
@@ -34,20 +38,9 @@ The October 12 video adds observed Windows/Android use. Tests and measurements r
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup (docs/cleanup-2026-10/).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup ([docs/cleanup-2026-10](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)/).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Principle](#c1)
-2.  [2Tiers](#c2)
-3.  [3Coverage is proven from output, not asserted](#c3)
-4.  [4Isolation](#c4)
-5.  [5Correspondence with hardware](#c5)
-6.  [6Pre-activation](#c6)
-7.  [7What is not modelled](#c7)
-8.  [8References](#c8)
 
 ## 1. Principle
 
@@ -70,17 +63,15 @@ Only four things may be substituted:
 
 Fidelity increases with tier, and a conforming suite MUST gate on all tiers it claims:
 
-``` code
-1  model        algorithm, topologies, bug regressions, lifecycle.
-                pure model; the fast pre-flight
-2  real-engine  the REAL planner and committer over every topology
-3  fdf-memory   FD&F discovery from memory: a real rina-host and a
-                real fdf-client per node; complete verification plan
-4  real-kernel  the same convergence over real kernel routing and
-                tunnel tooling, in namespaces.  Box only
-5  data-plane   the REAL proxy and daemon pushing real traffic over
-                the namespace mesh.  Box only
-```
+    1  model        algorithm, topologies, bug regressions, lifecycle.
+                    pure model; the fast pre-flight
+    2  real-engine  the REAL planner and committer over every topology
+    3  fdf-memory   FD&F discovery from memory: a real rina-host and a
+                    real fdf-client per node; complete verification plan
+    4  real-kernel  the same convergence over real kernel routing and
+                    tunnel tooling, in namespaces.  Box only
+    5  data-plane   the REAL proxy and daemon pushing real traffic over
+                    the namespace mesh.  Box only
 
 A container runs tiers 1–3 and tier 4 as a dry-run plan; a box run executes tier 4. Tier 5's in-process data-plane checks run in both; its real proxy/daemon round trip is box-only. **A suite MUST state which tiers it ran**, because a green result at tier 1 and a green result at tier 4 are different claims.
 
@@ -139,6 +130,6 @@ A failure that reproduces only under loss, jitter, or concurrent merges is outsi
 
 ## 8. References
 
-Specification [§3.5](spec-03-node.md#n5), [§4.4](spec-04-discovery.md#d4), [§4a](spec-04a-triggering.md), [§5](spec-05-routing.md), [§14.6](spec-14-performance.md#a6), [§17.11](spec-17-limits.md#k11). Source: `simulation/run_all.py`, `simulation/regression_baselines.py`, `simulation/model_feedback.py`, `simulation/frognet_sim.py`, `simulation/netns_backend.py`. Oracles are not in one place: `discovery/` holds the largest set, with further ones under `simulation/`, `oracles/`, `proxy/` and `core/`. Build manual: Croakus [§12](https://fawcettinnovations.com/magnum-croakus.html#12-validate-it-in-the-simulator), [§38b](https://fawcettinnovations.com/magnum-croakus.html#38b-the-simulator-is-a-shared-instrument), [§39](https://fawcettinnovations.com/magnum-croakus.html#39-never-change-a-live-mesh-blind), Appendix E. Findings: [the simulator page](https://fawcettinnovations.com/simulator.html).
+Specification [§3.5](https://fawcettinnovations.com/spec-03-node.html#n5), [§4.4](https://fawcettinnovations.com/spec-04-discovery.html#d4), [§4a](spec-04a-triggering.md), [§5](spec-05-routing.md), [§14.6](https://fawcettinnovations.com/spec-14-performance.html#a6), [§17.11](https://fawcettinnovations.com/spec-17-limits.html#k11). Source: `simulation/run_all.py`, `simulation/regression_baselines.py`, `simulation/model_feedback.py`, `simulation/frognet_sim.py`, `simulation/netns_backend.py`. Oracles are not in one place: `discovery/` holds the largest set, with further ones under `simulation/`, `oracles/`, `proxy/` and `core/`. Build manual: Croakus [§12](https://fawcettinnovations.com/magnum-croakus.html#12-validate-it-in-the-simulator), [§38b](https://fawcettinnovations.com/magnum-croakus.html#38b-the-simulator-is-a-shared-instrument), [§39](https://fawcettinnovations.com/magnum-croakus.html#39-never-change-a-live-mesh-blind), Appendix E. Findings: [the simulator page](https://fawcettinnovations.com/simulator.html).
 
-[← §15 Reference Applications](README.md#s15) [Index](README.md) [§17 Known Limits →](spec-17-limits.md)
+[← §15 Reference Applications](https://fawcettinnovations.com/technicalhome.html#s15) [Index](https://fawcettinnovations.com/technicalhome.html) [§17 Known Limits →](spec-17-limits.md)

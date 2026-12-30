@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-03-node.html (https://fawcettinnovations.com/spec-03-node.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-03-node.html (https://fawcettinnovations.com/spec-03-node.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §3
 
@@ -14,7 +14,7 @@ What must be hardware, and what only must be software
 
 frognet_install, the prompts, and the pond
 
-## Current implementation clauses: October 12, 2026
+## Current implementation clauses: November 29, 2026 (r56)
 
 ## Identity
 
@@ -36,20 +36,9 @@ A clean node is installed with `frognet_install.sh --from-repo`, LAN-only or, wi
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; docs/cleanup-2026-10/T3b.md); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1The node](#n1)
-2.  [2Identity](#n2)
-3.  [2aThe `.frognet` namespace](#n2a)
-4.  [3Gateway and child](#n3)
-5.  [4Bootstrap inputs](#n4)
-6.  [5Install-time requirements](#n5)
-7.  [6What runs on a timer, and what does not](#n6)
-8.  [7References](#n7)
 
 ## 1. The node
 
@@ -72,13 +61,11 @@ A node carries **two distinct identities**. They are unrelated, they are used by
 
 Machine identity is an install-time GUID and **MUST NOT be a MAC address**. A GUID is stable across a NIC swap and across `eth0`/`wlan0` failover; a MAC is not, and a node whose identity moves with its hardware does not return to the region as itself (the GUID is the identity the node announces in its facts: `internet_tunnels_v3/region.py` `register_node`).
 
-``` code
-value     32 hex chars — a UUID with dashes stripped, or 16 random bytes
-          (uuidgen, else openssl rand -hex 16)
-path      /etc/fnid
-mode      0444
-lifetime  allocated ONCE, generate-if-absent, NEVER regenerated automatically
-```
+    value     32 hex chars — a UUID with dashes stripped, or 16 random bytes
+              (uuidgen, else openssl rand -hex 16)
+    path      /etc/fnid
+    mode      0444
+    lifetime  allocated ONCE, generate-if-absent, NEVER regenerated automatically
 
 The file lives at `/etc/fnid`, **outside `/etc/frognet`**, and MUST do so: a reinstall wipes `/etc/frognet`, and identity that a reinstall destroys is not identity. Mode 0444 makes the file readable but not casually overwritten. Removal MUST be a deliberate act.
 
@@ -92,7 +79,7 @@ Three operations, and they are not interchangeable:
 
 **A read MUST NOT mint an identity.** A freshly minted GUID announces a new node under this node's name: its facts (name, guid, subnet, pubkey) are what the region and its members know it by (`region.py` `register_node`). The correct response to a missing GUID is to fail and say so, naming both remedies — restore the prior value, or rotate deliberately. This is the general rule of §18 applied to identity: a fallback that guesses is the system deciding on the operator's behalf.
 
-In the region the session is the enrolment and the GUID in `/etc/fnid` is the identity (`region.py`: “The session is enrollment; the guid is the identity”). A member’s facts live as long as its session; when the session ends they go with it (§7.1). There is no registration row to revive and none to retire: a returning node announces the same GUID through a new session and is itself again, and rotation is one write to `/etc/fnid` followed by a daemon restart — nothing is posted anywhere. The broker’s `retire-guid` call, which this clause once required, went with the broker on 12 October 2026 (`frognet_prune_removed.sh`: `frognet-guid` removed; `docs/cleanup-2026-10/T3b.md`).
+In the region the session is the enrolment and the GUID in `/etc/fnid` is the identity (`region.py`: “The session is enrollment; the guid is the identity”). A member’s facts live as long as its session; when the session ends they go with it (§7.1). There is no registration row to revive and none to retire: a returning node announces the same GUID through a new session and is itself again, and rotation is one write to `/etc/fnid` followed by a daemon restart — nothing is posted anywhere. The broker’s `retire-guid` call, which this clause once required, went with the broker on 12 October 2026 (`frognet_prune_removed.sh`: `frognet-guid` removed; [`docs/cleanup-2026-10/T3b.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)).
 
 Identity allocation failure at install is **fatal**. It MUST NOT be masked, retried silently, or worked around: a node without identity cannot announce itself in a region (`config.py` logs `CRITICAL: No GUID at /etc/fnid`), and an install that continues past it produces a node that appears healthy and cannot join anything.
 
@@ -167,7 +154,7 @@ The install ends in an unconditional reboot, so a mid-install service restart bu
 
 ### 5.6 Joining a region is by invitation, not polled \[ADMITTED_BY_INVITE_V1\]
 
-The install joins a region only with `--invite fdfinv1.<...>`, the line `fdf-invite NAME` printed on the region host, and only after F6 passed: phase R then runs `fdf-install-<arch>.run` with it (`frognet_install.sh`: “F6 found N failure(s): NOT joining the region on a node that did not verify”). Without an invitation phase R runs the same file with no argument: `/opt/fdf` and its units are laid and nothing is joined, and the node is in no region until a member it is connected to vouches for it (\[INHERITED_ADMISSION_V1\], [§7.3.1](spec-07-broker.md)). `--region`, `--site-key` and `--area` are refused (`frognet_install.sh:199-201`). A node in no region joins later with the same file and an invitation, or by inheriting.
+The install joins a region only with `--invite fdfinv1.<...>`, the line `fdf-invite NAME` printed on the region host, and only after F6 passed: phase R then runs `fdf-install-<arch>.run` with it (`frognet_install.sh`: “F6 found N failure(s): NOT joining the region on a node that did not verify”). Without an invitation phase R runs the same file with no argument: `/opt/fdf` and its units are laid and nothing is joined, and the node is in no region until a member it is connected to vouches for it (\[INHERITED_ADMISSION_V1\], [§7.3.1](spec-07-broker.md)). `--region`, `--site-key` and `--area` are refused (`frognet_install.sh:199-201`). A node already installed joins later with the same file and the invitation.
 
 Deferred broker enrolment \[DEFERRED_BROKER_SETUP_V1\] and its bootstrap timer, which this subsection once described, were removed on 12 October 2026 (`frognet_prune_removed.sh`: `frognet-pond-bootstrap.sh`, `.service`, `.timer` gone). When a joined node cannot reach its region, the tunnel daemon withdraws what the region gave it and asks again every 5 s (`poll.py` `run_region_loop` \[REJOIN_EVERY_5S_V1\]; §7.5).
 
@@ -185,6 +172,6 @@ The distinction is that the advertisers **publish a fact about this node**; they
 
 ## 7. References
 
-Specification [§1](spec-01-scope.md), [§2](spec-02-invariants.md), [§4a (Triggering)](spec-04a-triggering.md), [§5 (Addressing and routing)](README.md#s5), [§7 (Region)](README.md#s7), [§8 (Election)](README.md#s8), [§11.9 (SAME identifier)](spec-11-wire.md#w9), [§16 (Simulator)](README.md#s16). Source: `usr/local/bin/frognet-node-guid.sh`, `usr/local/bin/installer/frognet_install.sh`. Build manual: Croakus [§8](https://fawcettinnovations.com/magnum-croakus.html#8-the-world-and-the-installer), [§9](https://fawcettinnovations.com/magnum-croakus.html#9-what-the-installer-does), [§10](https://fawcettinnovations.com/magnum-croakus.html#10-configuring-from-the-browser), Appendix I (Machine Identity), Appendix J (From Clean to the Communicator).
+Specification [§1](spec-01-scope.md), [§2](spec-02-invariants.md), [§4a (Triggering)](spec-04a-triggering.md), [§5 (Addressing and routing)](https://fawcettinnovations.com/technicalhome.html#s5), [§7 (Region)](https://fawcettinnovations.com/technicalhome.html#s7), [§8 (Election)](https://fawcettinnovations.com/technicalhome.html#s8), [§11.9 (SAME identifier)](https://fawcettinnovations.com/spec-11-wire.html#w9), [§16 (Simulator)](https://fawcettinnovations.com/technicalhome.html#s16). Source: `usr/local/bin/frognet-node-guid.sh`, `usr/local/bin/installer/frognet_install.sh`. Build manual: Croakus [§8](https://fawcettinnovations.com/magnum-croakus.html#8-the-world-and-the-installer), [§9](https://fawcettinnovations.com/magnum-croakus.html#9-what-the-installer-does), [§10](https://fawcettinnovations.com/magnum-croakus.html#10-configuring-from-the-browser), Appendix I (Machine Identity), Appendix J (From Clean to the Communicator).
 
-[← §2 Architectural Invariants](spec-02-invariants.md) [Index](README.md) [§4 Discovery and Membership →](README.md#s4)
+[← §2 Architectural Invariants](spec-02-invariants.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§4 Discovery and Membership →](https://fawcettinnovations.com/technicalhome.html#s4)

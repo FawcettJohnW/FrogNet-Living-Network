@@ -39,6 +39,8 @@
 
 namespace frogram {
 
+// [A_RAM_HOST_SAYS_WHAT_IT_RAN_V1] what a call is told when the RAM host left without running it: it had no effect there
+inline const std::string NOT_RUN = "the RAM host left before it ran this request";
 struct Unreachable : std::runtime_error { using std::runtime_error::runtime_error; };
 struct Refused     : std::runtime_error { using std::runtime_error::runtime_error; };
 

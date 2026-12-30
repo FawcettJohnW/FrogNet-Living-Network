@@ -61,6 +61,12 @@ What is checked, and what each check is evidence of:
      own. The node's tool, core/attached_subnet.py, is run on the node: what it says of the device and of the
      LAN's ordinary hosts, the route it makes, and whether the hosts below are then reached.
 
+  7  [A_SITE_ACCEPTS_ONLY_ITS_OWN_MESSAGES_V1] the second site's node learns what the first site asks of it, the
+     administrator makes that the site's protocol and enforces it (core/site_protocol.py, run on that node). The same
+     traffic then passes, answered as before. A path, a query, a body, a JSON message, a binary message and a port the
+     site does not use are each sent, and for each the machine behind is asked whether anything reached it: its own
+     log must show no request and no byte. Ping into the site stops. Then the administrator adds one, and it passes.
+
 A check that fails is printed with what was seen. Nothing is retried and nothing is excused.
 
 Needs what wire_between_machines_tier needs (root, network namespaces, php, socat, MariaDB, the simulator's
@@ -540,7 +546,111 @@ def router_shape(W, node, lan_hosts, far_host, tmp, check, note):
             router_gone(node)
 
 
+def say_to(ip, port, blob):
+    """a client that sends exactly these bytes to a port and says what came back: --say IP PORT HEX"""
+    import socket
+    out = b""
+    try:
+        s = socket.create_connection((ip, port), timeout=6)
+        s.settimeout(6)
+        s.sendall(blob)
+        while True:
+            got = s.recv(65536)
+            if not got:
+                break
+            out += got
+            if out.endswith(b"\n") or len(out) >= 29 and blob[:2] == b"\xa5\x5a":
+                break
+    except OSError as e:
+        print(json.dumps({"error": type(e).__name__, "got": out.hex()}))
+        return
+    print(json.dumps({"got": out.hex()}))
+
+
+def site_protocol_shape(node, h, o, tmp, check, note):
+    tool = [PY, os.path.join(os.path.dirname(HERE), "core", "site_protocol.py")]
+    lan = node.ifaces[0][0]
+
+    def admin(*a):
+        r = node.exec(tool + list(a), env=node.env)
+        if r.returncode:
+            raise RuntimeError("site_protocol.py %s on %s: %s" % (" ".join(a), node.name, (r.stderr + r.stdout).strip()[-300:]))
+        return r.stdout
+
+    def say(port, blob):
+        r = h.exec([PY, os.path.abspath(__file__), "--say", o.ip, str(port), blob.hex()])
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except Exception:
+            return {"error": (r.stdout + r.stderr)[-200:]}
+
+    def talks(form, n):
+        r = h.exec([PY, os.path.abspath(__file__), "--talk", o.ip, form, o.name, "1", str(n)])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    dev_log = os.path.join(tmp, o.name + "-device.log")
+
+    def reached():
+        """what the machine behind the node has seen: its web server's requests, and its device's connections"""
+        time.sleep(0.5)
+        return len(open(o.log, errors="replace").read()), len(open(dev_log, errors="replace").read())
+    admin("learn")
+    got = [h.ask(o.ip, path="/reading?unit=%d" % k).get("status") for k in range(3)] + [h.ask(o.ip, method="POST", path="/submit", body_bytes=512).get("status")]
+    got2 = [h.ask(o.ip, port=OPEN_PORT, path="/reading?unit=%d" % k).get("status") for k in range(3)]
+    dev = {f: talks(f, 30) for f in DEVICE_PORTS}
+    check(got == [200] * 4 and got2 == [200] * 3 and all(d["right"] == 30 for d in dev.values()),
+          "learning: the first site's requests of %s are all answered as before (%s, %s, %s)" % (o.name, got, got2, {f: d["right"] for f, d in dev.items()}))
+    admin("make")
+    said = admin("enforce", lan)
+    note("the administrator, on %s: %s" % (node.name, said.strip().splitlines()[-1].split(": ", 1)[-1]))
+    for l in admin("show").splitlines():
+        if l.startswith("  "):
+            note("  " + l.strip()[:200])
+    got = [h.ask(o.ip, path="/reading?unit=%d" % k).get("status") for k in range(50, 55)] + [h.ask(o.ip, method="POST", path="/submit", body_bytes=512).get("status")]
+    got2 = [h.ask(o.ip, port=OPEN_PORT, path="/reading?unit=%d" % k).get("status") for k in range(50, 55)]
+    dev = {f: talks(f, 30) for f in DEVICE_PORTS}
+    check(got == [200] * 6 and got2 == [200] * 5 and all(d["right"] == 30 for d in dev.values()),
+          "enforced: the site's own messages pass, answered as before (port 80 %s; port %d %s; the device's messages %s of 30)" % (got, OPEN_PORT, got2, {f: d["right"] for f, d in dev.items()}))
+    before = reached()
+    R = {"port 80, a path the site never uses": h.ask(o.ip, path="/admin"), "port 80, a query it never makes": h.ask(o.ip, path="/reading?unit=1&reset=1"),
+         "port 80, a body on a request that has none": h.ask(o.ip, method="POST", path="/reading?unit=1", body_bytes=64),
+         "port %d, a path the site never uses" % OPEN_PORT: h.ask(o.ip, port=OPEN_PORT, path="/admin")}
+    after = reached()
+    check(all(r.get("status") != 200 for r in R.values()) and after == before,
+          "refused, web requests: %s; the machine's own log shows %d bytes of requests for them" % ("; ".join("%s (%s)" % (k, r.get("status") or (r.get("error") or "")[:40]) for k, r in R.items()), after[0] - before[0]))
+    good = device_message("json", 7)
+    worse = json.loads(good)
+    worse["command"] = "open all"
+    rec = bytearray(device_message("binary", 7))
+    rec[3] = 9                                       # the record's own kind: the site only ever sends kind 1
+    R = {"JSON with a key the site does not send": say(5020, json.dumps(worse).encode() + b"\n"), "a good JSON message with another behind it": say(5020, good[:-1] + b'{"stop": 1}\n'),
+         "a binary record of another kind": say(5022, bytes(rec)), "text": say(5020, b"HELP\n")}
+    time.sleep(0.5)
+    dlog = open(dev_log, errors="replace").read()[before[1]:]
+    none = re.findall(r"port \d+: (\d+) ", dlog)
+    check(all(not r.get("got") for r in R.values()) and all(n == "0" for n in none),
+          "refused, the device's ports: %s; the device answered none and counted %s messages" % ("; ".join(R), sum(int(n) for n in none)))
+    r = say(23, b"login\n")
+    check(not r.get("got"), "refused, a port the site does not use: no answer, and %s's node did not connect to it" % o.name)
+    p = h.exec(["ping", "-c", "2", "-i", "0.3", "-W", "1", o.ip]).returncode
+    q = o.exec(["ping", "-c", "2", "-i", "0.3", "-W", "1", h.ip]).returncode
+    check(p != 0 and q == 0, "ping into the site no longer passes (%s), and ping from the site outward still does (%s)" % (p != 0, q == 0))
+    said = [l for l in open(node.daemon_log, errors="replace") if "REFUSED for %s" % o.ip in l]
+    check(len(said) >= 9, "%s's daemon says why for each: %d lines" % (node.name, len(said)))
+    for l in said[:12]:
+        note("  " + l.split("REFUSED ", 1)[1].strip()[:190])
+    rare = os.path.join(tmp, "rare.json")
+    open(rare, "wb").write(json.dumps(worse).encode())
+    admin("add", o.ip, "5020", rare)
+    r = say(5020, json.dumps(dict(worse, unit=8)).encode() + b"\n")
+    check(b'"ack": true' in bytes.fromhex(r.get("got") or ""), "the administrator adds the rare operation from a file: it passes at once, nothing restarted")
+    admin("off", lan)
+    check(h.ask(o.ip, path="/admin").get("status") == 200 and h.exec(["ping", "-c", "1", "-W", "2", o.ip]).returncode == 0, "the administrator ends it: everything passes as before")
+
+
 def main():
+    if "--say" in sys.argv:
+        i = sys.argv.index("--say")
+        return say_to(sys.argv[i + 1], int(sys.argv[i + 2]), bytes.fromhex(sys.argv[i + 3]))
     if "--origin" in sys.argv:
         i = sys.argv.index("--origin")
         return origin(sys.argv[i + 1], [int(p) for p in sys.argv[i + 2:]])
@@ -592,8 +702,10 @@ def main():
     tear_down([]); W.tear_down(machines)                      # what an earlier run that was killed left behind
     print("== brownfield insertion on %s, transport %s: %s" % (a.topology, a.transport, ", ".join("%s %s" % (m.name, m.ip) for m in machines)), flush=True)
     print("   %s" % net["says"], flush=True)
+    guard = sites[1]
     try:
         W.bring_up(machines, dbc, net)
+        guard.env["FROGNET_SITE_PROTOCOL"], guard.env["FROGNET_SITE_PROTOCOL_LEARNED"] = os.path.join(tmp, "site_protocol.json"), os.path.join(tmp, "site_protocol_learned.json")
         per_site = [attach(k, node, a.hosts, tmp) for k, node in enumerate(sites)]
         hosts = [h for hs in per_site for h in hs]
         for k, node in enumerate(sites):
@@ -738,6 +850,9 @@ def main():
                   "%s on port %d: %s of %d answers are the device's own, byte for byte%s; messages %d bytes written, %d on the wire (%.0f%%: %s); answers %d bytes "
                   "written, %d on the wire (%.0f%%: %s)" % (form, port, got.get("right"), CONNS * MSGS, " (%s)" % got["error"] if got.get("error") else "",
                                                            q_read, q_wire, 100.0 * q_wire / max(1, q_read), q_forms, a_read, a_wire, 100.0 * a_wire / max(1, a_read), a_forms))
+
+        # ---- 7. the second site under a protocol of its own
+        site_protocol_shape(guard, per_site[0][0], per_site[1][0], tmp, check, note)
 
         # ---- 6. a device on the node's LAN with a subnet below it
         if a.router == "yes":

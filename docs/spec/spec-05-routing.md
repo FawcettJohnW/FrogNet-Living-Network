@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-05-routing.html (https://fawcettinnovations.com/spec-05-routing.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-05-routing.html (https://fawcettinnovations.com/spec-05-routing.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §5
 
@@ -38,17 +38,6 @@ The detailed clauses, rationale, source citations and author commentary below re
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 
-In this document
-
-1.  [1Model](#r1)
-2.  [2The unit of evidence](#r2)
-3.  [3Metrics](#r3)
-4.  [4Planning](#r4)
-5.  [5Committing](#r5)
-6.  [6Tunnel existence is not tunnel usage \[NO_BROKER_V1\]](#r6)
-7.  [7Route sourcing](#r7)
-8.  [8References](#r8)
-
 ## 1. Model
 
 **Architecture-model note.** Route selection is not a distributed agreement. Each node plans from its own observations and installs its own routes. No route controller distributes a table and no consensus operation establishes the selected path. **If two nodes must exchange decisions in order to agree what route should exist, the implementation has imported coordination into a process this section defines as local derivation** (§4.1a).
@@ -76,14 +65,12 @@ The identity on the route comes from **the peer's own echo**, not from what this
 
 Metrics are fixed roles, not a ranking dial. All FrogNet /24s are committed at one value, so metric no longer serves as a tiebreaker and an operator can find FrogNet's entire footprint by grepping for it.
 
-``` code
-ALIAS_METRIC     5    transient aliases
-SWEEP_METRIC     5    defensive sweep
-PROBE_METRIC     6    transient /32 probes — installed and deleted
-                      every walk, regardless of convergence
-WINNER_METRIC   22    the committed /24: one per destination
-FALLBACK_BASE  100    a surviving alternative path
-```
+    ALIAS_METRIC     5    transient aliases
+    SWEEP_METRIC     5    defensive sweep
+    PROBE_METRIC     6    transient /32 probes — installed and deleted
+                          every walk, regardless of convergence
+    WINNER_METRIC   22    the committed /24: one per destination
+    FALLBACK_BASE  100    a surviving alternative path
 
 An implementation MUST NOT vary the winner metric to express preference. Preference is expressed by which observation wins the plan, not by the number in the table.
 
@@ -140,6 +127,6 @@ The reserved transit range is not walked as a discovery target: it carries the r
 
 ## 8. References
 
-Specification [§3.2](spec-03-node.md#n2), [§4 (Discovery)](README.md#s4), [§4a (Triggering)](spec-04a-triggering.md), [§6](spec-06-pond.md), [§7 (Region and tunnels)](README.md#s7), [§13](spec-13-failure.md). Source: `discovery/routes.py`, `discovery/discovery.py`, `discovery/live.py`. Build manual: Croakus [§6](https://fawcettinnovations.com/magnum-croakus.html#6-gateways-children-and-peers), [§14](https://fawcettinnovations.com/magnum-croakus.html#14-the-walk), [§22](https://fawcettinnovations.com/magnum-croakus.html#22-one-overlay-many-sites).
+Specification [§3.2](https://fawcettinnovations.com/spec-03-node.html#n2), [§4 (Discovery)](https://fawcettinnovations.com/technicalhome.html#s4), [§4a (Triggering)](spec-04a-triggering.md), [§6](spec-06-pond.md), [§7 (Region and tunnels)](https://fawcettinnovations.com/technicalhome.html#s7), [§13](spec-13-failure.md). Source: `discovery/routes.py`, `discovery/discovery.py`, `discovery/live.py`. Build manual: Croakus [§6](https://fawcettinnovations.com/magnum-croakus.html#6-gateways-children-and-peers), [§14](https://fawcettinnovations.com/magnum-croakus.html#14-the-walk), [§22](https://fawcettinnovations.com/magnum-croakus.html#22-one-overlay-many-sites).
 
-[← §4a Triggering](spec-04a-triggering.md) [Index](README.md) [§6 Pond Formation →](spec-06-pond.md)
+[← §4a Triggering](spec-04a-triggering.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§6 Pond Formation →](spec-06-pond.md)

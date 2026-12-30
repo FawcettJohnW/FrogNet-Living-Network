@@ -36,5 +36,5 @@ repository's `README.md` and `AI_READ_FIRST.md` (the architecture), `DOCTRINE.tx
   file on the node, `/opt/fdf/var/join.env` (RINA_RAM, written by
   `fdf-region-join`, removed by `fdf-leave`); the tunnel
   daemon logs its mode at start. The internet rendezvous service of earlier
-  notes was removed in October 2026 (`docs/cleanup-2026-10/T3a.md`, `T3b.md`);
+  notes was removed in October 2026 ([`docs/cleanup-2026-10/T3a.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3a.md), [`T3b.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md));
   notes that describe it are history. The operator guide is `docs/OPERATING.md`.

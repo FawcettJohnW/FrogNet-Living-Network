@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-04-discovery.html (https://fawcettinnovations.com/spec-04-discovery.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-04-discovery.html (https://fawcettinnovations.com/spec-04-discovery.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §4
 
@@ -36,21 +36,9 @@ LAN-only discovery uses the existing local discovery/merge machinery. Its recurs
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; docs/cleanup-2026-10/T3b.md); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Model](#d1)
-2.  [1aArchitecture-model note](#d1a)
-3.  [1bTransport dependency and bootstrap order](#d1b)
-4.  [2What is not walked](#d2)
-5.  [3Deduplication is per path, not per destination \[HOP_VIA_V1\]](#d3)
-6.  [4The negative cache](#d4)
-7.  [5Proving a link](#d5)
-8.  [6Output](#d6)
-9.  [7References](#d7)
 
 ## 1. Model
 
@@ -162,6 +150,6 @@ A walk MUST NOT install a route directly. Planning and commitment are §5, and s
 
 ## 7. References
 
-Specification [§2d](spec-02-invariants.md#b5), [§3](spec-03-node.md), [§4a (Triggering)](spec-04a-triggering.md), [§5](spec-05-routing.md), [§6](spec-06-pond.md), [§8](spec-08-election.md). Source: `discovery/discovery.py`, `discovery/descend.py`, `core/not_frognet.py`. Build manual: Croakus [§7](https://fawcettinnovations.com/magnum-croakus.html#7-how-a-lan-forms-and-splits), [§13](https://fawcettinnovations.com/magnum-croakus.html#13-we-eat-our-own-cooking), [§14](https://fawcettinnovations.com/magnum-croakus.html#14-the-walk), Appendix B (The Echo Probe), Appendix H (The Liveness Gate).
+Specification [§2d](https://fawcettinnovations.com/spec-02-invariants.html#b5), [§3](spec-03-node.md), [§4a (Triggering)](spec-04a-triggering.md), [§5](spec-05-routing.md), [§6](spec-06-pond.md), [§8](spec-08-election.md). Source: `discovery/discovery.py`, `discovery/descend.py`, `core/not_frognet.py`. Build manual: Croakus [§7](https://fawcettinnovations.com/magnum-croakus.html#7-how-a-lan-forms-and-splits), [§13](https://fawcettinnovations.com/magnum-croakus.html#13-we-eat-our-own-cooking), [§14](https://fawcettinnovations.com/magnum-croakus.html#14-the-walk), Appendix B (The Echo Probe), Appendix H (The Liveness Gate).
 
-[← §3 Node Model](spec-03-node.md) [Index](README.md) [§4a Triggering →](spec-04a-triggering.md)
+[← §3 Node Model](spec-03-node.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§4a Triggering →](spec-04a-triggering.md)

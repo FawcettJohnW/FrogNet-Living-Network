@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-02-invariants.html (https://fawcettinnovations.com/spec-02-invariants.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-02-invariants.html (https://fawcettinnovations.com/spec-02-invariants.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §2
 
@@ -22,27 +22,15 @@ A write makes parked readers runnable. It does not require those readers to fini
 
 ## Explicit failure
 
-Lost region state withdraws the corresponding routes, names and tunnels. The implementation does not invent an equivalent world from a fallback source. The cleanup of 12 October 2026 removed the legacy fallbacks it listed; its static gate passes with 0 violations (`docs/cleanup-2026-10/static-no-fallback.sh`, FINAL-GATES.md row 3b).
+Lost region state withdraws the corresponding routes, names and tunnels. The implementation does not invent an equivalent world from a fallback source. The cleanup of 12 October 2026 removed the legacy fallbacks it listed; its static gate passes with 0 violations ([`docs/cleanup-2026-10/static-no-fallback.sh`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/static-no-fallback.sh), FINAL-GATES.md row 3b).
 
 ## Related current material.
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; docs/cleanup-2026-10/T3b.md); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Statement](#b1)
-2.  [2(a) One authoritative copy](#b2)
-3.  [3(b) One serialization point](#b3)
-4.  [4(c) No replication, no history, no merge](#b4)
-5.  [5(d) Topology derived, never distributed](#b5)
-6.  [6(e) Independent producer and consumer lifetimes](#b6)
-7.  [7What these invariants exclude](#b7)
-8.  [7aRationale](#v7a)
-9.  [8References](#b8)
 
 ## 1. Statement
 
@@ -71,7 +59,7 @@ The invariant is about authority, not about location. A derivative copy — a ma
 
 ## 3. (b) One serialization point
 
-Writes MUST be ordered at a single point, at the database host (the control host for coordination-plane tuples). Last write wins in arrival order at that point.
+Writes MUST be ordered at a single point, at the database host (the control host for coordination-plane tuples). A write replaces the value at its key, in arrival order at that point.
 
 **Consequence.** The order is total and requires no agreement to establish, because it is the order of arrival at one place. It is also, exactly and inseparably, the write-throughput ceiling (§17.3): the coherence guarantee and the scaling limit are one fact stated twice.
 
@@ -143,4 +131,4 @@ Not normative. Collected here so the sections above state requirements without a
 
 Specification [§9](spec-09-memory.md), [§10](spec-10-unrest.md), [§6](spec-06-pond.md), [§13](spec-13-failure.md), [§17](spec-17-limits.md). Build manual: Croakus [§18](https://fawcettinnovations.com/magnum-croakus.html#18-split-merge-and-why-it-is-safe), [§25](https://fawcettinnovations.com/magnum-croakus.html#25-from-messages-to-memory).
 
-[← §1 Scope](spec-01-scope.md) [Index](README.md) [§3 Node Model →](README.md#s3)
+[← §1 Scope](spec-01-scope.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§3 Node Model →](https://fawcettinnovations.com/technicalhome.html#s3)

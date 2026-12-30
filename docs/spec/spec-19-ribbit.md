@@ -1,14 +1,12 @@
-<!-- Generated from the site page spec-19-ribbit.html (https://fawcettinnovations.com/spec-19-ribbit.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-19-ribbit.html (https://fawcettinnovations.com/spec-19-ribbit.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §19 · Ribbit reference
 
 # Ribbit: the model and the method.
 
-Companion to [§19 of the specification](README.md#s19). Ribbit's own account, from the introduction through using AI for maximum code velocity. It is the author's text, not RFC 2119 clauses: the code is the contract, and this says what the code was written to do. Source: [`ribbit/RIBBIT.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/opt/frognet_semantic/ribbit/RIBBIT.md), rendered as it stands in the tree; the same text is Part XII¾ of [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html#ribbit-from-its-own-pages-anchor).
+Companion to [§19 of the specification](https://fawcettinnovations.com/technicalhome.html#s19). Ribbit's own account, from the introduction through using AI for maximum code velocity. It is the author's text, not RFC 2119 clauses: the code is the contract, and this says what the code was written to do. Source: [`ribbit/RIBBIT.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/opt/frognet_semantic/ribbit/RIBBIT.md), rendered as it stands in the tree; the same text is Part XII¾ of [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html#ribbit-from-its-own-pages-anchor).
 
 Ribbit reference — rendered from the source tree, revision 2026-11-15. These sections are descriptive: the key words of §1.2 do not apply, and the code is the contract.
-
-In this document
 
 A century ago, some schlubs got together and figured out how to make a car work. Gas fills a cylinder and a spark ignites it, driving a piston. That is the fundamental truth of the internal combustion engine, and everything from a Rolls-Royce to a Kia follows that model.
 
@@ -546,4 +544,4 @@ The AI makes the experiments cheap.
 
 The engineering makes the experiments mean something.
 
-[← §18 Implementation and Security Considerations](spec-18-implementation.md) [Index](README.md) [§20 Programming Ribbit →](spec-20-ribbit-programming.md)
+[← §18 Implementation and Security Considerations](spec-18-implementation.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§20 Programming Ribbit →](spec-20-ribbit-programming.md)

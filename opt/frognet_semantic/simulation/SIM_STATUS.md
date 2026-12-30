@@ -1,5 +1,25 @@
 # Simulator status (last full run 2026-12-05)
 
+## 30 December 2026: phones and laptops from a café
+
+`opt/fdf/src/fdf-source/rinab/tools/netns-public-wifi-test.sh` is new: 9 checks, 9 of 9 in each of nine runs. It found a
+fault in the device's login (`[A_KNOCK_BEGINS_WITH_ITS_OWN_HANDSHAKE_V1]`), fixed the same day; `netns-admit-kt-test.sh`
+and `netns-join-kt-test.sh` pass with the fix. What it shows is in `docs/ANY-NETWORK.md`. `quickstart.sh` passes. How to
+use the simulator is in `docs/SIMULATOR.md`.
+
+## 30 December 2026: a site's own protocol
+
+`brownfield_insertion_tier.py` has nine more checks, for the second site under a protocol of its own
+(`core/site_protocol.py`): 47 of 47. It and `core/test_site_protocol.py` are steps of `run_all.py` from here on. With the
+proxy and the daemon changed, these were run, each passing: `role_port_tier.py --tickets 4000`,
+`roles_exercise_tier.py --step test`, `door_semantic_tier.py`, `homa_door_tier.py`, and 19 of the 20 hardware topologies
+of `wire_between_machines_tier.py --transport chorus`. On the twentieth, `topo_multilan_shared_wg_transit`, the machine
+(8 GB) ran out of memory and the kernel ended the database; three of its 240 checks failed for that, and the same three
+fail there on the code before this change. `run_all.py` as a whole was not finished on that machine.
+
+`door_semantic_tier.py` had failed since 12 December: its stand-in web server did not take the `dest_ip` the daemon
+passes. `core/test_crack.py` compared a rebuilt message with the wrong one in its last three rows. Both are fixed.
+
 ## 12 to 14 December 2026: the brownfield tier, run by itself
 
 `brownfield_insertion_tier.py` is new: two ordinary TCP subnets, each behind a node, with hosts that run no FrogNet
@@ -135,7 +155,7 @@ the checkout's root:
     bash opt/frognet_semantic/simulation/setup.sh          # once
     ~/.frogsim/venv/bin/python3 opt/frognet_semantic/simulation/run_all.py
 
-Its last run (`docs/cleanup-2026-10/t6a-logs/runall.txt` in the repository; the same result at T4b, T4c and T5):
+Its last run ([`docs/cleanup-2026-10/t6a-logs/runall.txt`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/t6a-logs/runall.txt) in the repository; the same result at T4b, T4c and T5):
 
 | tier | what | result |
 |---|---|---|
@@ -172,7 +192,7 @@ What it covers and does not:
   carry them.
 - Merges run one at a time in a single process, so races are unreachable by construction.
 - The internet rendezvous tier (TIER 3) and the old Python Communicator's media tier were removed with the code they
-  tested (October 2026, `docs/cleanup-2026-10/T2.md`, `T3b.md`). FD&F regions are tested by the network-namespace
+  tested (October 2026, [`docs/cleanup-2026-10/T2.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T2.md), [`T3b.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)). FD&F regions are tested by the network-namespace
   tests in `opt/fdf/src/fdf-source/rinab/tools/` (README.md, "Running the gates").
 
 The simulator's dated build notes from June 2026 are `opt/frognet_semantic/docs/history/SIM_STATUS-2026-06.md`.

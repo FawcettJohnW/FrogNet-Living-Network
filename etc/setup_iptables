@@ -93,3 +93,9 @@ exit 0
 if [[ -f /opt/frognet_semantic/core/role_stream.py ]]; then
   python3 /opt/frognet_semantic/core/role_stream.py divert || /usr/local/bin/debugTag "setup_iptables: the Roles' ports were NOT diverted (role_stream.py divert failed)"
 fi
+
+# [A_SITE_ACCEPTS_ONLY_ITS_OWN_MESSAGES_V1] (30 Dec 2026) a site whose protocol is enforced here: what the daemon does not
+# carry is not forwarded into its LAN. With no protocol on this node, nothing is added.
+if [[ -f /etc/frognet/site_protocol.json && -f /opt/frognet_semantic/core/site_protocol.py ]]; then
+  python3 /opt/frognet_semantic/core/site_protocol.py firewall || /usr/local/bin/debugTag "setup_iptables: the site protocol's firewall rule was NOT put in (site_protocol.py firewall failed)"
+fi

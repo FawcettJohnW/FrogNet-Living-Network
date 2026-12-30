@@ -1,6 +1,6 @@
 # Fragmentation and retransmission: measured results
 
-16 December 2026. Repository `FawcettJohnW/FrogNet-Living-Network`, branch `worldshepherd-ribbit-20261124`,
+16 December 2026. Repository `FawcettJohnW/FrogNet-Living-Network`, on `main` since 21 December,
 directory `opt/frognet_semantic/simulation`. `DAY-FRAGMENT-DRIVING-GUIDE.md` in the same directory says how to run
 every number here again and how to change what is compared.
 

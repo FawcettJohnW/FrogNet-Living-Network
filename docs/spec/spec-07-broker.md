@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-07-broker.html (https://fawcettinnovations.com/spec-07-broker.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-07-broker.html (https://fawcettinnovations.com/spec-07-broker.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §7
 
@@ -8,23 +8,11 @@ A single node is a network. Two nodes on the same wire find each other with no h
 
 Author commentary (broker era)
 
-This recording is from the broker era. The mechanism it shows was replaced by the region on 12 October 2026 (`docs/cleanup-2026-10/T3b.md`); the document below governs.
+This recording is from the broker era. The mechanism it shows was replaced by the region on 12 October 2026 ([`docs/cleanup-2026-10/T3b.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the document below governs.
 
 The broker joins two independent FrogNets
 
 FrogNet Specification — §7 rewritten 2026-10-31 against build fdf-2026-10-25-r31. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1What the region is](#b1)
-2.  [2Where it lives](#b2)
-3.  [3Admission is an invitation](#b3)
-4.  [4The hub is derived from the records](#b4)
-5.  [5Loss of the region](#b5)
-6.  [6Tunnel liveness](#b6)
-7.  [7Trust](#b7)
-8.  [8What the broker was](#b8)
-9.  [9References](#b9)
 
 ## 1. What the region is
 
@@ -48,6 +36,8 @@ Members are admitted one at a time, on the region host: `fdf-invite NAME` makes 
 
 The node joins with that line: `frognet_install.sh --from-repo ... --invite fdfinv1.<...>` at install, or `fdf-install-$(uname -m).run fdfinv1.<...>` on a node already installed. `--region`, `--site-key` and `--area` are refused (`frognet_install.sh:199-200`). `fdf-region-join` writes the invitation's key to `/var/lib/frognet-tunnel/node_private.key`, `site.env`, `hub.json` and `join.env`, starts `fdf-client` and `fdf-facts`, and restarts the tunnel daemon into region mode. A new invitation brings a new key; `fdf-invite NAME --revoke` removes a member's peer now; `fdf-invite --list` shows who is admitted; `--leaf` admits a phone or PC.
 
+There is no pond password, no passcode and no group token. The node's `fdf-client` signs each mapping it registers with the site key; the RAM manager refuses one that does not verify.
+
 ### 3.1 An admission is inherited by a connected node \[INHERITED_ADMISSION_V1\]
 
 Only one node on a LAN needs an invitation (John Fawcett, 28 November 2026: “if you connect to another machine that has a network RAM, then you inherit that invitation”). A node that is on one link with a member — it holds a lease on the /24 the member serves, or the member holds an address on the /24 it serves — is admitted on that member's word, and its admission is its own: the node makes its WireGuard key and keeps the private half, the region gives that key an edge address, and the region's site key comes back sealed to that key. The node then runs `fdf-region-join` as an invited node does, brings up its own tunnel to the hub, and vouches for the next node in its turn. A node MUST NOT be a member by a route through its neighbour alone: a node cut off from the member it joined through keeps its membership by any other way it has to the hub.
@@ -64,7 +54,7 @@ The hub stores none of the traffic it carries. Traffic between members at differ
 
 ## 5. Loss of the region
 
-When the region cannot be reached, a member does not wait on it. Its tunnel daemon withdraws every route and name the region gave it, tears its tunnel down, and asks again every 5 seconds; when the region answers, the daemon reads it again and brings the tunnel back. The node keeps serving its own /24 the whole time. If the region host goes down, every cross-site link goes with it, because they all end there. Recovery after a region-host network outage is a gate (`docs/cleanup-2026-10/`, region-loop test); permanent destruction and replacement of the region host is not recorded as a test.
+When the region cannot be reached, a member does not wait on it. Its tunnel daemon withdraws every route and name the region gave it, tears its tunnel down, and asks again every 5 seconds; when the region answers, the daemon reads it again and brings the tunnel back. The node keeps serving its own /24 the whole time. If the region host goes down, every cross-site link goes with it, because they all end there. Recovery after a region-host network outage is a gate ([`docs/cleanup-2026-10`](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)`/`, region-loop test); permanent destruction and replacement of the region host is not recorded as a test.
 
 ## 6. Tunnel liveness
 
@@ -76,10 +66,10 @@ The region host is a trust boundary. It holds the site key, every member's publi
 
 ## 8. What the broker was
 
-Until 12 October 2026 the inter-site path was a broker: a service members enrolled with by passcode, which built a full mesh of pairwise tunnels and allocated a carrier block per tunnel, which is where the old ceiling of about 58 nodes per pond (16 on a shared broker) came from. The broker, its enrolment scripts, `pond.conf`, choruses and `MAX_TUNNELS` are gone (`usr/local/bin/frognet_prune_removed.sh:88-213`; `docs/cleanup-2026-10/static-no-broker.sh`, 0 violations). The region allocates per member, not per pair.
+Until 12 October 2026 the inter-site path was a broker: a service members enrolled with by passcode, which built a full mesh of pairwise tunnels and allocated a carrier block per tunnel, which is where the old ceiling of about 58 nodes per pond (16 on a shared broker) came from. The broker, its enrolment scripts, `pond.conf`, choruses and `MAX_TUNNELS` are gone (`usr/local/bin/frognet_prune_removed.sh:88-213`; [`docs/cleanup-2026-10/static-no-broker.sh`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/static-no-broker.sh), 0 violations). The region allocates per member, not per pair.
 
 ## 9. References
 
-Specification [§7](README.md#s7), [§12](spec-12-security.md), [§13](spec-13-failure.md), [§17.4](spec-17-limits.md#k4). Source: `opt/fdf/bin/fdf-region-create`, `fdf-invite`, `fdf-region-join`, `fdf-hub`; `opt/frognet_semantic/internet_tunnels_v3/` — `region.py`, `poll.py`, `config.py`. Operator guide: `docs/OPERATING.md` §3. Build manual: Croakus [§19](https://fawcettinnovations.com/magnum-croakus.html#19-the-region), [§20](https://fawcettinnovations.com/magnum-croakus.html#20-standing-up-a-region), [§21](https://fawcettinnovations.com/magnum-croakus.html#21-the-tunnel), [§22](https://fawcettinnovations.com/magnum-croakus.html#22-one-overlay-many-sites), Appendix K (Known Limits).
+Specification [§7](https://fawcettinnovations.com/technicalhome.html#s7), [§12](spec-12-security.md), [§13](spec-13-failure.md), [§17.4](https://fawcettinnovations.com/spec-17-limits.html#k4). Source: `opt/fdf/bin/fdf-region-create`, `fdf-invite`, `fdf-region-join`, `fdf-hub`; `opt/frognet_semantic/internet_tunnels_v3/` — `region.py`, `poll.py`, `config.py`. Operator guide: `docs/OPERATING.md` §3. Build manual: Croakus [§19](https://fawcettinnovations.com/magnum-croakus.html#19-the-region), [§20](https://fawcettinnovations.com/magnum-croakus.html#20-standing-up-a-region), [§21](https://fawcettinnovations.com/magnum-croakus.html#21-the-tunnel), [§22](https://fawcettinnovations.com/magnum-croakus.html#22-one-overlay-many-sites), Appendix K (Known Limits).
 
-[← §6 Pond Formation](spec-06-pond.md) [Index](README.md) [§8 Service Discovery and Election →](spec-08-election.md)
+[← §6 Pond Formation](spec-06-pond.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§8 Service Discovery and Election →](spec-08-election.md)

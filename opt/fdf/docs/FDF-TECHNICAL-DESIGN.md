@@ -4,6 +4,13 @@
 **Build described:** `fdf-2026-10-12-r20`; Appendix S, `fdf-2026-10-16-r21` (`fdf-source/rinab/src/fdf_version.hpp:4`), public repository `FawcettJohnW/FrogNet-Living-Network` at commit `989225c` (2026-10-14).
 **Author:** Fawcett Innovations LLC. **Status:** technical design of the code as built, derived from the code. **This is very early code; the security model is designed but not yet fully implemented (§9).**
 
+> **30 December 2026: what has changed since the build this describes.** This document is the design of October's build,
+> r20 and r21, kept as it was written. Three things it says are no longer so. A Role's traffic is sealed, and so are the
+> SystemRam's and the ControlRam's (§9.2 says tuple traffic is not encrypted). The memory host listens inside the
+> region's tunnel, and the tunnel's UDP port is the only one a region host opens to the Internet. Android and Windows
+> have been run on real devices (§11 lists them as not run). The system as it is now is in
+> [the architecture document](../../../docs/CroakOS-End-to-End-Architecture-2026-12-30s.md).
+
 The main document (§1–§12) is the technical design: the CroakOS client, then region mode. The reference appendices (A–O) hold the detail, with every statement traced to the code. The last four appendices (P–S) show additional capabilities: preloading a region with data, extending the RAM API and the semantic message handling, and John Day's DAF model built as a region.
 
 **Contents**
@@ -400,8 +407,8 @@ Appendix E.3 has every kind, and Appendix E.7 what exists at startup.
 | 1 | **Enrollment bounds visibility.** A *restricted* DIF is its own RAM manager with its own area password. You see its records only if enrolled. This bounds what can be **seen**, not what can be reached. | Partial. Each pond is already a separate RAM manager with its own key. There is no "restricted" designation, and reading is not gated by enrollment. |
 | 2 | **Authenticated Map-Register, verified Map-Notify.** HMAC-SHA-256 with the DIF's site key. A `map\|` row exists only if it came through the verifying `map_register` op. This proves "an enrolled member registered this", not ownership. | Implemented (`fdf_region.cpp:457-473`; `lisp_area.hpp:84-100`) |
 | 3 | **Prefix ownership is the authorization.** One live owner per /24. The hub installs AllowedIPs only from verified mappings, in DIFs it is enrolled in. | Implemented (`fdf-hub:13-19, 206-233`; hub_oracle) |
-| 4 | **Selective publication upward.** A restricted DIF registers into a higher DIF only what it chooses: its hub, and the prefixes it accepts traffic for. Nothing else is mirrored. | Not implemented |
-| 5 | **Forwarding limited to what was exposed.** The hub that advertises a restricted prefix upward forwards *only* the prefixes it exposed; a sibling region cannot reach more than was published. "Test it." | Not implemented; no test |
+| 4 | **Selective publication upward.** A restricted DIF registers into a higher DIF only what it chooses: its hub, and the prefixes it accepts traffic for. Nothing else is mirrored. | By a Role. A narrower view of a RAM is a second Role on the same RAM, deployed to those who are to have that view (John, 2026-12-29); how is in `opt/frognet_semantic/docs/BUILDING-A-ROLE.md`, section 7. Nothing is mirrored: there is one RAM. No region registers itself into a higher region by itself. |
+| 5 | **Forwarding limited to what was exposed.** The hub that advertises a restricted prefix upward forwards *only* the prefixes it exposed; a sibling region cannot reach more than was published. "Test it." | By admission level at the hub: `fdf-org level NAME --reach ram\|open\|list:DEST`, enforced in nftables for each edge (`fdf-org`, `[REACH_PER_EDGE_V1]`), tested by `rinab/tools/netns-org-test.sh`. No test covers a hub passing on a region's prefixes to a third region. |
 | 6 | **Encrypted bootstrap.** The one fact a machine is given (the area name, or where the RAM manager is) travels encrypted (John, 2026-10-07). | Deferred; the ruling stands |
 
 **Exposure by design.**
@@ -430,7 +437,7 @@ Appendix E.3 has every kind, and Appendix E.7 what exists at startup.
 | Resource exhaustion | Rows, variables and wait patterns are never freed, and a `remove` walks every row ever created. With no access control on the RAM port, anything that reaches it can grow the host's memory without bound. | §D.1 (Growth); `ram_memory.hpp:87-105, 137-148` |
 | Session binding | The three sockets are bound by a client-chosen token. The server does not authenticate it, and logs it in the clear. | `ram_server.cpp:631-669` |
 | Browser terminal | Through the RAM manager, as `/bin/login` on a PTY. `fdf-browser` on a non-loopback address has no authentication, and keystrokes cross unencrypted. | `fdf-source/fdf/bin/fdf-term-serve:2-37`; `opt/fdf/src/fdf-source/fdf/README.md:183-185` |
-| Restricted DIFs | **Design only.** In practice each pond is a separate RAM manager with its own key. | R-S3 |
+| Restricted DIFs | No setting has this name. Each pond is a separate RAM manager with its own key; what a machine reaches is its region's mode and its admission level (contract 5); what it is shown is its Role (contract 4). | R-S3 |
 | Hardening in place | umask 022 on installs; validated sudoers fragment (www-data may run exactly `wg show all latest-handshakes`); reach executed with argv, never a shell; area names checked by pattern: `^[A-Za-z0-9._-]{1,12}$` (`fdf-region-create:35`), `^[A-Za-z0-9._-]+$` (`fdf-pond-add:17`), `^[A-Za-z0-9._-]{1,64}$` (`fdf-reach:56`). | `header.sh:12-14, 28-32`; `fdf_client.cpp:126-127` |
 
 **Exposure in r20.** Besides the hub's WireGuard port (UDP 50889), `fdf-region-create` also opens the RAM manager's TCP port 51888 to members (`fdf-region-create:136-142`). Members reach the RAM manager at that address directly, not through the tunnel (`header.sh:2-6`). This is the planned configuration (§9.1), but r20 has no access control on it yet: anything that can reach the port can open a session.
@@ -500,7 +507,7 @@ Appendix N has the full list. The main open items:
 **Path conventions.**
 - `fdf-source/` = `opt/fdf/src/fdf-source/` in the repository.
 - `rinab/` = `fdf-source/rinab/`.
-- `docs/...` = the repository root's `docs/` (`OPERATING.md`, `cleanup-2026-10/`).
+- `docs/...` = the repository root's `docs/` (`OPERATING.md`); `docs/cleanup-2026-10/` is cited at the commit that still holds it.
 - `opt/frognet_semantic/...` = FrogNet's own tree, outside FD&F.
 
 **Which source is the binary.** The shipped RAM manager `fdf-ram` ([FDF_RAM_ON_PLATFORM_V1], since 2026-11-03; it
@@ -598,15 +605,15 @@ Rulings John stated that are not written in the repository are marked *(ruling, 
 | R-A1 | Data travels through the shared space, never member to member. Connections are up only. The participant list comes only from the shared space. | John 2026-10-07; `rinab/HANDOFF.md:20-23`; `rinab/experiments/RESULTS.md:1041-1051` | `[DATA_THROUGH_THE_RAM_MANAGER_V1]`: each SDU is one posted `send` to the RAM manager (`rinab/src/librina_region.cpp:160, 483-489`). `[AGENT_IS_LOCAL_ONLY_V1]`: the agent carries nothing between machines (`rinab/src/rina_node.cpp:87-92, 131-139`). | `discovery-check.sh` (0 packets between machines) and `move-check.sh` (m2m=0). **HIST** 2026-10-07. Not re-run on r20. |
 | R-A2 | One RAM manager reachable by all participants. Its scope may be one machine, a LAN or the Internet. | John 2026-10-07; `rinab/experiments/RESULTS.md:1076-1089` | §F | Gates 2a, G3 (region). **r20** |
 | R-A3 | FD&F is a transport: individual machines, each connected up to one RAM manager. Discovery is by capability announcement. LISP locates, RINA names. No routing between machines. | `rinab/HANDOFF.md:93-94` | §F.3 | discovery-check. **HIST** |
-| R-A4 | The transport interface holds definitions only; no definition carries a route, path or neighbour. | `rinab/experiments/RESULTS.md:1144-1146`; `rinab/src/transport.hpp:1-48` | `rinab/src/fdf_transport.hpp` | `transport-conformance`. **HIST** 2026-10-07 (binary not in the r20 build tree, `docs/cleanup-2026-10/T5.md:227-229`). |
+| R-A4 | The transport interface holds definitions only; no definition carries a route, path or neighbour. | `rinab/experiments/RESULTS.md:1144-1146`; `rinab/src/transport.hpp:1-48` | `rinab/src/fdf_transport.hpp` | `transport-conformance`. **HIST** 2026-10-07 (binary not in the r20 build tree, [`docs/cleanup-2026-10/T5.md:227-229`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T5.md)). |
 | R-A5 | Don't copy rlite's messaging architecture. rlite's interface is the contract; the API, RAM server and schema behind it are free, but the schema stays tuple-shaped. | `rinab/HANDOFF.md:37-39` | §E | rlite acceptance suite 30/30. **HIST** 2026-10-07. |
 | R-A6 | Region: data rides WireGuard hub-and-spoke through the RAM manager's host. Control is tuples and held reads. Nothing polls or heartbeats. Nothing goes node to node that isn't 10/8 data. | `fdf-source/docs/history/PLAN-FROGNET-ON-FDF.md:8-10, 350-351` | §I | Gates 2a, G3. **r20** |
 | R-A7 | FD&F is the authority for membership and topology; FrogNet is the local configuration and forwarding-policy engine. No second discovery system: the crawl does not run in region mode. | `fdf-source/docs/history/PLAN-RAM-DISCOVERY.md:74-88` | `[STORE_UNITS_OFF_IN_REGION_V1]` (`fdf-source/fdf/bin/fdf-region-join:28-41`) | Gate 2a. **r20** |
-| R-A8 | Two supported node modes, LAN-only and region. The region switch is one file (`/opt/fdf/var/join.env`). | `docs/cleanup-2026-10/T3a-BRIEF.md:5-6`; `[REGION_SWITCH_ONE_FILE_V1]` | `fdf-source/fdf/bin/fdf-region-join:7, 25-27`; `fdf-leave` | Gates 2a, 2c, G3, G5. **r20** |
+| R-A8 | Two supported node modes, LAN-only and region. The region switch is one file (`/opt/fdf/var/join.env`). | [`docs/cleanup-2026-10/T3a-BRIEF.md:5-6`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3a-BRIEF.md); `[REGION_SWITCH_ONE_FILE_V1]` | `fdf-source/fdf/bin/fdf-region-join:7, 25-27`; `fdf-leave` | Gates 2a, 2c, G3, G5. **r20** |
 | R-A9 | Nesting and multiple membership of DIFs are both allowed; nothing may assume a tree. | `fdf-source/docs/history/PLAN-FROGNET-ON-FDF.md:289-302` | Ponds: one forward pond, any number of participant ponds (§I.6) | Gate 2d (ponds), 2e (reach). **r20** (netns only) |
 | R-A10 | One owner per /24 per region, decided by the lowest announce id. The hub never lets WireGuard's last write decide AllowedIPs. Owned beats transit. | `PLAN-FROGNET-ON-FDF.md:74-77, 97-103` | `fdf-source/fdf/bin/fdf-hub:16-19, 206-233`; `[PREFIX_OVERLAP_REFUSED_V1]` (`rinab/src/fdf_region.cpp:593-608`) | `hub_oracle.py` cases 1, 2, 4. **r20** (27/27) |
 | R-A11 | Deterministic addresses with no allocator: 10.A.B.0/24 maps to edge 10.253.A.B; the hub is 10.253.253.254/16. | `PLAN-FROGNET-ON-FDF.md:69-73` | `fdf-source/fdf/bin/fdf-hub:20, 150-155` | hub_oracle. **r20** |
-| R-A12 | A region must work without the Internet; the RAM manager and hub can be a LAN machine. | `docs/cleanup-2026-10/T4a-BRIEF.md:52-53` | `fdf-region-create AREA <LAN-IP>` (`fdf-source/fdf/bin/fdf-region-create:6-8`) | "LAN region" rehearsal on x86 containers, one member. **r20**. Hardware: **NOT RUN** (T7 step 10). |
+| R-A12 | A region must work without the Internet; the RAM manager and hub can be a LAN machine. | [`docs/cleanup-2026-10/T4a-BRIEF.md:52-53`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T4a-BRIEF.md) | `fdf-region-create AREA <LAN-IP>` (`fdf-source/fdf/bin/fdf-region-create:6-8`) | "LAN region" rehearsal on x86 containers, one member. **r20**. Hardware: **NOT RUN** (T7 step 10). |
 | R-A13 | Machine identity is a GUID, separate from its locator. | `rinab/STEP2-MACHINE-IDENTITY.md:5-35`; `[MACHINE_IDENTITY_V1]` | `rinab/src/machine_id.hpp:4-40` | rlite 30/30 after step 2. **HIST** |
 
 ### C.2 Bootstrap and discovery
@@ -619,7 +626,7 @@ Rulings John stated that are not written in the repository are marked *(ruling, 
 | R-D4 | Members follow a moved RAM manager by waiting on the mapping, not by timer or neighbour propagation. | `rinab/experiments/RESULTS.md:1200-1237` | `[MAP_WATCH_V1]` (`rinab/src/rina_node.cpp:224-251`) | `mapwait-check.sh`, `move-check.sh`: re-attach 73–182 ms. **HIST** |
 | R-D5 | No control messages over UDP. The LISP mapping lives in a region and is read and written over the session. UDP 4342 is used only at the interop edge and as the test oracle. | John 2026-10-06; `rinab/HANDOFF.md:27`; `rinab/src/rina_lisp.cpp:3-10` | `[AREA_MAPPING_IN_THE_REGION_V1]` (`rinab/src/fdf_region.cpp:438-514`) | `map-region-check.sh` (0 UDP 4342), `map-oracle-check.sh` (7/7 agree with lispers.net). **HIST** |
 | R-D6 | The area password (`RINA_AREA_PASSWORD`, 64 hex characters) is set only on the mapping machine and the RAM-manager candidates; members never read it. | John 2026-10-07; `RESULTS.md:1514-1529` | `fdf-source/fdf/bin/fdf-mapping.sh:7-8`, `fdf-ram-manager.sh:12-19` | Wrong password refused EPERM. **HIST** |
-| R-D7 | Region joins: the RAM address and area are required arguments; there is no built-in region. | `docs/cleanup-2026-10/T4a-BRIEF.md:39-41` | `fdf-source/deliverables/header.sh:2-6, 16` | G3. **r20** |
+| R-D7 | Region joins: the RAM address and area are required arguments; there is no built-in region. | [`docs/cleanup-2026-10/T4a-BRIEF.md:39-41`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T4a-BRIEF.md) | `fdf-source/deliverables/header.sh:2-6, 16` | G3. **r20** |
 | R-D8 | Discovery is rebuilt from the shared table on every participant (p) or mapping (m) event, never on a timer. A duplicate .1 is refused, naming the holder. A refused join waits for an event. | `PLAN-RAM-DISCOVERY.md:52-69, 95` | `[JOIN_REFUSED_WAITS_V1]` (`rinab/src/fdf_client.cpp:300-325`); `[PREFIX_OVERLAP_REFUSED_V1]` | Gate 2a. **r20**. See §N for the timers that remain. |
 | R-D9 | The bootstrap should be encrypted. | John 2026-10-07 *(ruling, not in repo)*; in the repo: "Bootstrap in the clear: deferred, ruling stands" (`PLAN-FROGNET-ON-FDF.md:286-287, 354`) | **Not implemented.** The FNWP session and HTTP front are plain TCP (§9). | **DESIGN** |
 | *(superseded)* | 2026-10-06 rulings: Map-Resolver chosen by capability probe; a lone machine is unity; Map-Resolver election by capability; neighbour propagation of a changed host. | `rinab/HANDOFF.md:25-34` (still listed there as "binding") | Removed 2026-10-07 (`RESULTS.md:1239-1268, 1603-1617`). `rina_elect.hpp` survives with no caller (§G.6). | Superseded by R-D2 and R-D4. |
@@ -646,9 +653,9 @@ Rulings John stated that are not written in the repository are marked *(ruling, 
 
 | ID | Requirement | Source | Implemented | Verified / status |
 |---|---|---|---|---|
-| R-F1 | No fallbacks ("they mask real errors"). No timed re-asks, no heartbeats, no pings, no silent drops. | `rinab/HANDOFF.md:36` | Throughout. Exceptions are listed in §N.3. | `static-no-fallback.sh`: 0 violations. **r20** |
-| R-F2 | A failed step is logged and retried on the next event, never replaced by a second mechanism. "Gone is gone." One mechanism per job. | `docs/cleanup-2026-10/T2-BRIEF.md:4-5` and later briefs | — | static-no-fallback. **r20** |
-| R-F3 | Failures are logged, not swallowed. | `docs/cleanup-2026-10/T4b-BRIEF.md:24` | — | — |
+| R-F1 | No fallbacks ("they mask real errors"). No timed re-asks, no heartbeats, no pings, no silent drops. | `rinab/HANDOFF.md:36` | Throughout. Exceptions are listed in §N.3. | [`static-no-fallback.sh`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/static-no-fallback.sh): 0 violations. **r20** |
+| R-F2 | A failed step is logged and retried on the next event, never replaced by a second mechanism. "Gone is gone." One mechanism per job. | [`docs/cleanup-2026-10/T2-BRIEF.md:4-5`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T2-BRIEF.md) and later briefs | — | static-no-fallback. **r20** |
+| R-F3 | Failures are logged, not swallowed. | [`docs/cleanup-2026-10/T4b-BRIEF.md:24`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T4b-BRIEF.md) | — | — |
 | R-F4 | Silent loss of a session is detected by kernel TCP keepalive on the FNWP sockets at both ends. This is transport liveness, not an application heartbeat. The bound is **5 s** (`[KEEPALIVE_5S_V1]`, John 2026-10-10), superseding 20 s (`[KEEPALIVE_20S_V1]`, 2026-10-09). | `PLAN-FROGNET-ON-FDF.md:149-158`; `rinab/tools/apply_keepalive_5s.py:2-6` | `rinab/platform/ramsrv/ram_server.cpp:618-628`; `rinab/platform/ribbit_cpp/frogram.cpp:76-85` | Silent death to event on the 5 s build: 3,889 ms (C++ member), 3,860 ms (Kotlin member) (`opt/fdf/src/frognet-android/docs/ANDROID-HANDOFF.md:113-119`). **HIST** |
 | R-F5 | On region loss the node recalculates immediately and tears down the region tunnel. No merge takes its place. | `PLAN-FROGNET-ON-FDF.md:142-148`; `[GONE_IS_GONE_V1]` | `opt/frognet_semantic/internet_tunnels_v3/poll.py:1593, 1629-1639` | G3 outage. **r20** |
 | R-F6 | "Published ≠ reachable": a row present with its tunnel down gives no route and no name. | `PLAN-FROGNET-ON-FDF.md:189-194` | FrogNet daemon | — |
@@ -662,7 +669,7 @@ Rulings John stated that are not written in the repository are marked *(ruling, 
 | ID | Requirement | Source | Implemented | Verified / status |
 |---|---|---|---|---|
 | R-S1 | The RAM manager does no authorization. It is an ordinary Linux process and inherits the machine's protection (file ownership, firewall, accounts); finer policy belongs to the region owner's API. | `PLAN-FROGNET-ON-FDF.md:257-259`; John 2026-10-08 *(ruling, not in repo)* | No authorization code in `fdf-ram` (§9) | — |
-| R-S2 | Mapping registrations are authenticated (HMAC-SHA-256 with the site key) and replay-protected (strictly newer timestamp). | `PLAN-FROGNET-ON-FDF.md:255-287` | `rinab/src/fdf_region.cpp:457-473` | Wrong key EPERM (`docs/cleanup-2026-10/FINAL-GATES.md:124-127`). **r20** |
+| R-S2 | Mapping registrations are authenticated (HMAC-SHA-256 with the site key) and replay-protected (strictly newer timestamp). | `PLAN-FROGNET-ON-FDF.md:255-287` | `rinab/src/fdf_region.cpp:457-473` | Wrong key EPERM ([`docs/cleanup-2026-10/FINAL-GATES.md:124-127`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md)). **r20** |
 | R-S3 | Restricted DIFs: a membership-gated area with its own RAM manager and password; mappings signed under the DIF's site key. | John 2026-10-09; `PLAN-FROGNET-ON-FDF.md:255-285` | Each pond is its own RAM manager with its own key (de facto). No "restricted" code exists. | **DESIGN** |
 | R-S4 | Forwarding is limited to what was exposed ("Test it."). | `PLAN-FROGNET-ON-FDF.md` contract 5 | — | No test exists. **NOT RUN** |
 
@@ -678,10 +685,10 @@ Rulings John stated that are not written in the repository are marked *(ruling, 
 | ID | Requirement | Source | Implemented | Verified / status |
 |---|---|---|---|---|
 | R-O1 | Nothing stray in `/usr/local/bin`; node tarballs are staged in `/tmp` and untarred from `/`. | `PLAN-FROGNET-ON-FDF.md:353` | CroakOS programs all live in `/opt/fdf/bin` (`fdf-source/fdf/bin/fdf-join:8`). The node `.run` does carry FrogNet's own existing tools into `/usr/local/bin` (§J.1). | G4, G5. **r20** |
-| R-O2 | Exactly one file per machine type. | `docs/cleanup-2026-10/T4a-BRIEF.md:6` | `[ONE_TARBALL_PER_MACHINE_V1]` (`rinab/tools/make_deliverables.sh`) | Gate 5 (dist equals tree). **r20** |
-| R-O3 | Every component logs its build; nobody runs a command to learn what is deployed. | `docs/cleanup-2026-10/T2-BRIEF.md:5`; `[FDF_VERSION_V1]` | §J.4 | Build consistency gate in `make_deliverables.sh:78-85`. **r20** |
-| R-O4 | Commands never redirect output away from the terminal. | `docs/cleanup-2026-10/T4a-BRIEF.md:4-5` | `fdf-services.sh` writes to the terminal, no log files | `check-docs.sh`. **r20** |
-| R-O5 | Docs contain no invented numbers, and every command runs as written. | `docs/cleanup-2026-10/T6a-BRIEF.md:5-6` | — | `check-docs.sh`: 0 problems. **r20** |
+| R-O2 | Exactly one file per machine type. | [`docs/cleanup-2026-10/T4a-BRIEF.md:6`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T4a-BRIEF.md) | `[ONE_TARBALL_PER_MACHINE_V1]` (`rinab/tools/make_deliverables.sh`) | Gate 5 (dist equals tree). **r20** |
+| R-O3 | Every component logs its build; nobody runs a command to learn what is deployed. | [`docs/cleanup-2026-10/T2-BRIEF.md:5`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T2-BRIEF.md); `[FDF_VERSION_V1]` | §J.4 | Build consistency gate in `make_deliverables.sh:78-85`. **r20** |
+| R-O4 | Commands never redirect output away from the terminal. | [`docs/cleanup-2026-10/T4a-BRIEF.md:4-5`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T4a-BRIEF.md) | `fdf-services.sh` writes to the terminal, no log files | `check-docs.sh`. **r20** |
+| R-O5 | Docs contain no invented numbers, and every command runs as written. | [`docs/cleanup-2026-10/T6a-BRIEF.md:5-6`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T6a-BRIEF.md) | — | `check-docs.sh`: 0 problems. **r20** |
 
 ---
 
@@ -1155,7 +1162,7 @@ FrogNet's daemon, outside FD&F, cited for completeness (`opt/frognet_semantic/in
 - The daemon's region events are one held read on `(pond, member)` (`region.events()`), not `fdf-events`.
 - A stop is an event too (`[STOP_IS_AN_EVENT_V1]`, `config.py`): the signal handler writes to a pipe that every wait holds, and ends the held read.
 - `fdf-client` exits when its session ends, and systemd restarts it 2 s later. The fresh session re-announces and re-registers (`fdf-source/fdf/bin/fdf-join:38-40`; `fdf_client.cpp:403-408`).
-- **Measured, r20 containers.** With the region host off the network for 49–52 s, traffic returned 15–40 s after reconnect with no manual step. With the RAM manager stopped for 40 s, `fdf-client` waited and re-joined (`docs/cleanup-2026-10/FINAL-GATES.md:78`; `T4a.md:181-182`; `T4b.md:231`).
+- **Measured, r20 containers.** With the region host off the network for 49–52 s, traffic returned 15–40 s after reconnect with no manual step. With the RAM manager stopped for 40 s, `fdf-client` waited and re-joined ([`docs/cleanup-2026-10/FINAL-GATES.md:78`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md); `T4a.md:181-182`; `T4b.md:231`).
 
 ### G.5b One owner, no pushes `[ONE_OWNER_V1]` `[NO_PUSH_V1]` (John 2026-11-04: "There are no pushes. There are no locks. There is nothing that is not written by the one and only owner. Nobody writes into anybody else's space, period. There is no cross-space write.")
 
@@ -1431,7 +1438,7 @@ The node keeps its WireGuard key, so a later join announces the same key (`:13-3
 | `fdf-install-aarch64.run` | Pi nodes | the same, aarch64 | 28,148,395 B |
 | `fdf-droplet.tgz` | region host | `/opt/fdf` (static, x86) and `fdf-hub.service`; no FrogNet patch, no comms | 23,216,582 B |
 
-Sources: `rinab/tools/make_deliverables.sh:3-114`; sizes `docs/cleanup-2026-10/FINAL-GATES.md:84`.
+Sources: `rinab/tools/make_deliverables.sh:3-114`; sizes [`docs/cleanup-2026-10/FINAL-GATES.md:84`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md).
 
 **Contents and rules.**
 - **Never shipped:** `/opt/fdf/var` (keys, region file, join state) and `hub.env` (`make_deliverables.sh:9-12`).
@@ -1547,7 +1554,7 @@ Sources: `fdf-source/docs/WINDOWS-BRIDGE.md`; `fdf-source/docs/PLAN-BRIDGE.md`; 
 - Docker containers from `frognet-clean:noble` (Ubuntu 24.04 x86-64 with systemd).
 - No arm64 execution, no real Wi-Fi, no kernel WireGuard.
 
-**Last run:** 2026-10-13, on r20 (`docs/cleanup-2026-10/FINAL-GATES.md:1, 53-84`; logs in `docs/cleanup-2026-10/final-logs/`).
+**Last run:** 2026-10-13, on r20 ([`docs/cleanup-2026-10/FINAL-GATES.md:1, 53-84`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md); logs in [`docs/cleanup-2026-10/final-logs/`](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/final-logs)).
 
 | Gate | Exercises | How to run | Pass | Result |
 |---|---|---|---|---|
@@ -1558,8 +1565,8 @@ Sources: `fdf-source/docs/WINDOWS-BRIDGE.md`; `fdf-source/docs/PLAN-BRIDGE.md`; 
 | 2d ponds | one node in two ponds, forward switched 6× | `rinab/tools/netns-ponds-daemon-test.sh` | `RESULT PASS` | **PASS 21** (one timing flake recorded at T3a) |
 | 2e reach | ponds A–F, collisions, aliases, refused maps, phone bridge stage | `rinab/tools/netns-reach-test.sh` (with `BRIDGE_KT`, `FDF_TUN`) | `RESULT PASS` | **PASS 70** |
 | 2f member selftest | the Kotlin member | `fdf-member-kt selftest` | `RESULT PASS` | **PASS** |
-| 3a / 3b static gates | grep for broker remnants and for fallback patterns | `docs/cleanup-2026-10/static-no-broker.sh`, `static-no-fallback.sh` | 0 violations | **0 / 0** (the T0 tree had 3,020 / 237) |
-| 3c docs | every command in `OPERATING.md` runs; no forbidden words | `docs/cleanup-2026-10/check-docs.sh` | 0 problems | **0** (34 docs, 32 commands) |
+| 3a / 3b static gates | grep for broker remnants and for fallback patterns | [`docs/cleanup-2026-10/static-no-broker.sh`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/static-no-broker.sh), [`static-no-fallback.sh`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/static-no-fallback.sh) | 0 violations | **0 / 0** (the T0 tree had 3,020 / 237) |
+| 3c docs | every command in `OPERATING.md` runs; no forbidden words | [`docs/cleanup-2026-10/check-docs.sh`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/check-docs.sh) | 0 problems | **0** (34 docs, 32 commands) |
 | G1 | clean LAN-only install and reboot | container | no failed unit | **PASS**, 6 min 25 s |
 | G3 | `fdf-region-create` plus two nodes via OPERATING §D, plus an outage | containers d2, n1, n2 | pings through the hub; recovery with no manual step | **PASS**: 3/3 each way at 1.1–1.5 ms; back 15 s after a 52 s outage |
 | G4 / G5 | upgrade with `--preserve`; `fdf-leave` and uninstall | containers | identity kept; nothing left | **PASS** |
@@ -1567,13 +1574,13 @@ Sources: `fdf-source/docs/WINDOWS-BRIDGE.md`; `fdf-source/docs/PLAN-BRIDGE.md`; 
 | net config | second pond reachable through a `RINA_NET_CONFIG` drop-in | container d4 | `reach all, map allowed` | **PASS with the drop-in.** The default path `/opt/fdf/etc/net.json` does not work (§N). |
 | 5 dist | deliverable payloads equal the tree | `rinab/tools/make_deliverables.sh`, then `cmp` | every file but BUILD equal | **PASS** |
 
-**Also run, not all green** (`FINAL-GATES.md:55-62, 74-75, 77`): gates 1a–1b, 1e–1f, 3d and G2 pass. Gate 1c (simulator) has 2 red tiers (collectives/DDP and the aiconnect ramp, which need node-local code) and 1d has 4 red oracles that test code not in this tree.
+**Also run, not all green** ([`FINAL-GATES.md:55-62, 74-75, 77`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md)): gates 1a–1b, 1e–1f, 3d and G2 pass. Gate 1c (simulator) has 2 red tiers (collectives/DDP and the aiconnect ramp, which need node-local code) and 1d has 4 red oracles that test code not in this tree.
 
-**Not re-run.** The netns gates were not re-run after the final fixes, since no netns script runs the fixed `fdf-region-create`, `fdf-region-join` or `fdf-leave` (`FINAL-GATES.md:70`). G3 was run fresh in the final gates (`FINAL-GATES.md:78`).
+**Not re-run.** The netns gates were not re-run after the final fixes, since no netns script runs the fixed `fdf-region-create`, `fdf-region-join` or `fdf-leave` ([`FINAL-GATES.md:70`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md)). G3 was run fresh in the final gates ([`FINAL-GATES.md:78`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md)).
 
 ### L.2 FD&F's own tests: last results on earlier builds
 
-None of the following is in the cleanup gates. The r20 `build/bin` lacks the binaries they call (`docs/cleanup-2026-10/T5.md:227-229`), and their evidence files are not in the package (`rinab/README.md:7-9`). Label: **HIST**.
+None of the following is in the cleanup gates. The r20 `build/bin` lacks the binaries they call ([`docs/cleanup-2026-10/T5.md:227-229`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T5.md)), and their evidence files are not in the package (`rinab/README.md:7-9`). Label: **HIST**.
 
 | Test | Exercises | Pass criterion | Last result |
 |---|---|---|---|
@@ -1596,7 +1603,7 @@ All from `rinab/experiments/RESULTS.md` and `rinab/HANDOFF.md:96-108`.
 
 ### L.3 Hardware acceptance (T7)
 
-Ten steps, each with "look for" lines and a pass criterion (`docs/cleanup-2026-10/T7-HARDWARE-ACCEPTANCE.md`):
+Ten steps, each with "look for" lines and a pass criterion ([`docs/cleanup-2026-10/T7-HARDWARE-ACCEPTANCE.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T7-HARDWARE-ACCEPTANCE.md)):
 1. rotate the site key;
 2. update the droplet to r20;
 3. upgrade a Pi with `--preserve`;
@@ -1619,17 +1626,17 @@ Ten steps, each with "look for" lines and a pass criterion (`docs/cleanup-2026-1
 - `--preserve` on a region member.
 
 Hardware evidence that does exist:
-- Seattle7 (Raspberry Pi), r21–r28, 2026-10-14 (`docs/cleanup-2026-10/FIX-2026-10-14-IDENTITY.md`);
+- Seattle7 (Raspberry Pi), r21–r28, 2026-10-14 ([`docs/cleanup-2026-10/FIX-2026-10-14-IDENTITY.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FIX-2026-10-14-IDENTITY.md));
 - the first CroakOS hardware runs on 2026-10-07: the kart demo and the Communicator (`RESULTS.md:1620-1749`).
 
 ### L.4 Measured numbers
 
 | Number | Build | Source |
 |---|---|---|
-| Region loop: change to applied, median 87 / 89 ms. Daemon total 24 / 27 ms (world 1–2, bringup 15–16, apply 5–6). | **r20**, netns | `docs/cleanup-2026-10/final-logs/region.txt` |
-| Pond switch to the new pond's member answering: 398–645 ms (6 switches) | **r20**, netns | `final-logs/ponds.txt` |
-| Ping between region nodes through the hub: 1.1–1.5 ms (earlier builds up to 2.3 ms, T4a–T5b) | **r20**, containers | `FINAL-GATES.md:78` |
-| Region host off the network 52 s: traffic back 15 s after reconnect (earlier builds: 49 s off, back in 20–40 s) | **r20**, containers | `FINAL-GATES.md:78`; T4a; T4b |
+| Region loop: change to applied, median 87 / 89 ms. Daemon total 24 / 27 ms (world 1–2, bringup 15–16, apply 5–6). | **r20**, netns | [`docs/cleanup-2026-10/final-logs/region.txt`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/final-logs/region.txt) |
+| Pond switch to the new pond's member answering: 398–645 ms (6 switches) | **r20**, netns | [`final-logs/ponds.txt`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/final-logs/ponds.txt) |
+| Ping between region nodes through the hub: 1.1–1.5 ms (earlier builds up to 2.3 ms, T4a–T5b) | **r20**, containers | [`FINAL-GATES.md:78`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md) |
+| Region host off the network 52 s: traffic back 15 s after reconnect (earlier builds: 49 s off, back in 20–40 s) | **r20**, containers | [`FINAL-GATES.md:78`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md); T4a; T4b |
 | Flow data through the RAM manager: 1.03 requests per transaction; 520 µs per transaction (member to member had been 22 µs) | HIST 2026-10-07 | `RESULTS.md:1096-1102` |
 | Re-attach after a move: 73–310 ms; 0 packets between machines | HIST | `RESULTS.md:1228-1614` |
 | Join cost: 29 packets, about 1,085 bytes, 42–66 ms, flat from N=2 to 1,000 | HIST 2026-10-08; harness lost, **not re-checkable** | `fdf-source/docs/history/HANDOFF-FDF-2026-10-08.md:99-101` |
@@ -1901,7 +1908,7 @@ A role handler is registered in `core/role_registry.py` (`ROLE_HANDLERS`).
 
 ### R.3 The Communicator's media: SotF
 
-The handler was `core/sotf_handler.py` (553 lines; its last copy, in the C++ port's frozen test reference, went with that reference on 2026-11-01 when the live engine became the oracle). The live file, `core/sotf_handler.py`, was removed in the October 2026 cleanup, along with the `sotf_media` registry entry (`docs/cleanup-2026-10/T2.md:20, 44-45`). The live registry never carried edit 3, so the sniffer never routed a body to it. Today's Communicator uses tuples on the default API, and its own media bearer (FNAV) for the streams (§Q.3).
+The handler was `core/sotf_handler.py` (553 lines; its last copy, in the C++ port's frozen test reference, went with that reference on 2026-11-01 when the live engine became the oracle). The live file, `core/sotf_handler.py`, was removed in the October 2026 cleanup, along with the `sotf_media` registry entry ([`docs/cleanup-2026-10/T2.md:20, 44-45`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T2.md)). The live registry never carried edit 3, so the sniffer never routed a body to it. Today's Communicator uses tuples on the default API, and its own media bearer (FNAV) for the streams (§Q.3).
 
 SotF is the one handler that fills all three slots plus a program factory.
 

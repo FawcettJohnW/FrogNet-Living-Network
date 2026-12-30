@@ -1,4 +1,4 @@
-# WorldShepherd SARA on the memory: the design (0.43, 12 December 2026)
+# WorldShepherd SARA on the memory: the design (0.45, 23 December 2026)
 
 This is the design as the code is now. How it came to be this way is in `ARCHITECTURAL-HISTORY.md`. What it measured is
 in `RESULTS.md` and `ACCEPTANCE.md`. What it changed from SARA's own stores is in `WHAT-CHANGED-FROM-SARA.md`.
@@ -91,6 +91,8 @@ The operations, each one call on the caller's session:
     op=next   {"who","n"[,"again":1]}                       -> {"ticket": the caller's granted tuple, or null}
     op=claim  {"who","ticket","sha","at","n"[,"held":1]}    -> {"outcome": claimed|consumed|digest|expired|absent|unknown, "state"}
     op=again  a line {"who"}, then a line for each ticket the caller holds
+    op=unassigned  a line {"who"[,"again":1]}, then a line {"ticket","sha","exp","by","bn"} for each ticket a ticket
+              manager that has left says nobody was assigned      -> {"memory", "taken"}
     op=status {"ticket"}                                    -> how the ticket stands
 
 - **Creating.** A request for a ticket is a call to the RAM host. The caller is nothing at that point, neither a
@@ -132,16 +134,22 @@ Find the current RAM, say your own again, hold your reads again, and proceed. No
 
 - A participant holds a read on the participants' family. That read ending is the event.
 - A new memory is told from the old one by when its RAM host started, said to the microsecond.
-- **Only a ticket somebody holds is brought forward** (`[ONLY_A_TICKET_SOMEBODY_HOLDS_IS_BROUGHT_FORWARD_V1]`). Each
+- **Every ticket is brought forward by its owner.** A ticket has one owner at every moment: the ticket manager until it
+  is assigned, its claimant from then on. The ticket manager asserts the ones nobody was assigned (next section). Each
   claimant asserts the tickets it owns (`op=again`); a creator says nothing:
   1,000 lines to a call, every call launched at once on its one session, and no answer examined
   (`[ITS_OWN_IS_SAID_AGAIN_ALL_AT_ONCE_V1]`). The one check is a count, after everything is sent: a claimant compares
   how many tickets its own family in the new memory holds with how many it said, from the read it already holds,
-  and records it. A ticket nobody was assigned is not brought forward.
+  and records it.
 - **A ticket brought into a new memory is not granted again** (`[A_TICKET_BROUGHT_BACK_IS_NOT_GRANTED_AGAIN_V1]`). It is a
   different kind of ticket (`BroughtFromAnEarlierMemory`) with no way to take a new claim. There is no guard: the
   operation that makes the ticket makes it of its kind. A claim on it is answered `unknown` in its life and `expired`
   after.
+- **What a call that failed did is known when its RAM host left** (`[A_RAM_HOST_SAYS_WHAT_IT_RAN_V1]`,
+  `[WHAT_WAS_ANSWERED_IS_KEPT_V1]`). A RAM host that leaves runs the requests it has read, sends their answers, and then
+  one last frame on each session: how many requests it ran. A call it ran has its answer, and a claimant keeps the
+  tickets those answers gave it, although others of the same lot failed. A call it did not run fails with "the RAM
+  host left before it ran this request": it had no effect, so a registration made again after it is a new ticket.
 - **A registration made again in another memory is not a new ticket**
   (`[A_REGISTRATION_MADE_AGAIN_IN_ANOTHER_MEMORY_IS_NOT_A_NEW_TICKET_V1]`). It is marked `"again"` and made as brought from
   an earlier memory.
@@ -150,6 +158,37 @@ Find the current RAM, say your own again, hold your reads again, and proceed. No
   call already on its way when the memory went is one that was sent before.
 - The first to assert a ticket owns it in the new memory: the memory has only a claimant's word
   (`ACCEPTANCE.md`, `access:asserted-by-another`).
+
+## The ticket manager leaves (0.45, 23 Dec 2026) `[THE_TICKET_MANAGER_ASSERTS_ITS_UNASSIGNED_TICKETS_V1]`
+
+When a machine serves the Role's RAM no longer and goes on running (two networks merged, or the Role's admin moved
+the RAM), its ticket manager asserts the tickets nobody was assigned in the RAM that is served now, and ends.
+
+1. The election names another machine. The `fdf-app` on this one tells its RAM host with SIGUSR1, and keeps the RAM's
+   present address in a file the RAM host was given when it started (`RIBBIT_LEAVING`). It does not wait for it.
+2. The RAM host listens no more. It runs what its sessions have already sent, answers it, says how much it ran, and
+   ends each session. A session whose far end takes nothing is closed after two seconds (`[A_RAM_HOST_LEAVES_V1]`).
+   From here it can assign nothing.
+3. It takes every ticket out of its unassigned queue, leaves out those whose time is past, opens a session to the RAM
+   that is served now, as any participant does, and says them: `op=unassigned`, 1,000 to a call, every call at once.
+4. Each is made there as a ticket issued there (`StillUnassigned`): it is listed, it is in the queue, and a claimant is
+   given it once. It keeps its creator, its digest and its expiry.
+5. It ends when every call has been answered, or when its last ticket has expired. Until the RAM is served it tries
+   again every quarter second.
+
+| what meets it there | what happens |
+|---|---|
+| the ticket is not there | it is made and is to be had |
+| a claimant has asserted that ticket, before or after | the claimant has it; nobody else is given it |
+| its creator registered it again there, its outcome unknown | the manager's word is the outcome: nobody was assigned it, so it is to be had |
+| the call was not answered, and the same memory answers next | it is said again; what is there already is kept |
+| the call was not answered, and another memory answers next | it is said with `again`: it may have been assigned in the memory that is gone, so it is kept there as unknown and given to nobody |
+
+A RAM host that is killed, or whose machine is lost, asserts nothing: its unassigned tickets are lost with it and
+their creator learns it when they expire. At a split nothing is asserted, because the machine that served is still
+serving its own side. Measured on two cores: 100,000 tickets are asserted 1.04 s after the machine is told, 1,000,000
+after 13.5 s. In 500,000 tickets created and claimed while the RAM moved five times, each was assigned once and none
+was lost (`harness/test_the_unassigned_tickets_are_asserted.py`).
 
 ## Each sender paces itself (`[THE_SENDER_PACES_ITSELF_V1]`, `[SLOW_IS_NOT_GONE_V1]`)
 
@@ -268,12 +307,13 @@ flowchart LR
 |---|---|---|---|
 | the job: its identity and its value | the job | one record in `worldshepherd-ram`, found by its tag; its identity and its value are each set once by one compare-and-swap | `op=job` |
 | a job to be produced | the job | `(worldshepherd, job, <id>)`, whose value is the identity and nothing else, from when it is asked for and has no value until it has one | a provider's adapter, by a read held on the family |
+| whose the job is | the job's ticket | the ticket named by the job's tag, made when the job is asked for; `(ticketmanager, <adapter>, <tag>)` once it is claimed | the job, which takes its value from that adapter alone |
 | what the provider shows under a tag | the adapter | `(provider, <adapter>, <tag>)` `{"provider_id"[,"result","result_sha256"]}` | the jobs, by the one read they hold on `(provider)`; anyone who wants to know whether the provider has the run |
 | the job's value | the job | `(jobmanager, value, <id>)` `{"job","tag","identity","provider_id","result","result_sha256","by"}`, written once | a holder, by a read held on `(jobmanager, value)`: naming one id, or the whole family for all its jobs |
 
 - **Identity** (`[A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1]`, John, 11 Dec 2026: "The identity of the job is the JSON data
   pointed to by the job tuple"). One JSON object, whatever its asker says the job is. The Role names no field of it
-  and reads none. Its canonical text is its JSON with keys in order, no spaces, ASCII. Its id is the SHA-256 of
+  and reads none, except in a QCRYPTO decision (below). Its canonical text is its JSON with keys in order, no spaces, ASCII. Its id is the SHA-256 of
   `worldshepherd.job.v1`, a newline and the canonical text; its tag is the SHA-256 of `worldshepherd.tag.v1`, a
   newline and the id. Both are derived by anyone before anything runs. The tag is what the adapter labels the run with
   at the provider. A number in it is a whole number, and its top-level keys are ASCII (a standing read hands a tuple
@@ -291,17 +331,23 @@ flowchart LR
   pool's, and each cell it is given carries its instance, the tag, and its value. The job of that tag is told. A
   waiting job holds nothing of its own. Measured on a two-core machine, 100,000 jobs waiting at once, all valued:
   one read, 23 threads in the RAM host, 528 MB.
-- **The value.** The job takes the first complete run it is told of under its tag. The job object keeps its identity
+- **Its owner** (`[A_JOB_HAS_AN_OWNER_V1]`, 0.46). The job makes a ticket for itself (`ForItsJob`, a kind of `Issue`), named by its
+  tag and not in the queue `op=next` takes from. The adapter whose claim wins it owns the job. The ticket is the same
+  object SARA's tickets are, so one owner is what it already guarantees. An adapter claims before it submits, so a job
+  is run once however many adapters are present.
+- **A QCRYPTO decision** (`[A_QCRYPTO_DECISION_FOLLOWS_ITS_TEMPLATE_V1]`, 0.46). An identity whose `schema` says it is one follows
+  the template in `against_its_template` or is refused. The template is Brandon's own rule for a decision.
+- **The value.** The job takes the first complete run its owner says under its tag. The job object keeps its identity
   and its value and nothing else: no submission, no state, no acknowledgement, no list of what was said, no note that
   it wrote its tuple. Whether it is listed to be produced is read from the memory.
-- **Told only when asked for.** A run an adapter writes about before the job is asked for in this memory was said to
-  nobody. The adapter says what the provider shows for every job it reads in `(worldshepherd, job)`.
 - **Submitting** is the adapter's, never the job's: it submits where the provider keys on the tag, or where it has
   established that no run exists.
 - **Another complete run under the tag** changes nothing in the job. Every adapter's tuple stays in the memory for
   anyone to read. How many runs a provider accepted is read from the provider's own ledger.
-- **When the memory moves.** A holder's held read ends and it asks the same job again where the memory is now. The
-  job's tuple is written there, and the adapter says what the provider shows. Nothing else is brought forward.
+- **When the memory moves.** The owner asserts what it owns before it does anything else: its claim on the job's ticket,
+  its own tuple, then the job. The job looks at its owner's tuple before it says it is to be produced, so an executed job
+  is there with its value from the first. It is a call a job, all the same size and all launched at once. A holder's
+  held read ends, and it asks the same job again.
 - **Who writes what** (`[THE_APPS_RAM_HOST_DECIDES_ITS_WRITES_V1]`). Only the job writes its two tuples. An adapter's
   tuple is written only by the session that owns the adapter's name, and a result whose digest is not its own is
   refused. The write rule only says yes or no; it does not call the job.
@@ -309,6 +355,27 @@ flowchart LR
   while no adapter is reading is kept for the first adapter back.
 
 `harness/test_a_job_is_its_value.py` is its test: 13 checks, two of them with Brandon's offline provider workbench.
+`harness/test_a_qcrypto_decision_is_an_object.py` holds a QCRYPTO decision as a job: identity, ownership, appearance, the RAM
+moving, the network splitting, the result, and authority.
+
+## A signature is a job's value (29 Dec 2026) [A_SIGNATURE_IS_A_JOBS_VALUE_V1]
+
+`qcrypto_signer.py` is Brandon's external custody signer on the job. The request is the job's identity, the signer is an
+adapter that claims it, and the receipt is the job's value. His checks, his key code and his receipt check are used
+unmodified. His ledger file, its lock and its "indeterminate" state are not used.
+
+- **Asked again while it is being signed.** It is the same object, so nothing changes. Everyone who asked reads the receipt
+  when it is there. In his service the second call rewrites the first one's record, and the signature is thrown away.
+- **Used once.** An approval, and a request id, is each a job of its own, owned by the signer that claims it for one request.
+  Its value is the id of that request's job. A second request with the same approval is refused, by any signer.
+- **The signer gives no answer.** The request stays its owner's and has no value. No signer signs it again.
+- **The RAM moves.** The signer asserts the requests and the used names it owns, then its receipts. A signature finished while
+  no RAM was there is asserted in the next.
+- **Not settled.** If the RAM moves while a request is being signed and another signer with the same key claims it there before
+  its owner has attached, it is signed twice. This is the job's ownership rule (JOB-INTERFACE.md, "When the memory is
+  replaced"), not something the signer can see.
+
+`harness/test_a_signature_is_a_jobs_value.py` is its test.
 
 ## The job's four words (0.38, 12 Dec 2026) [A_JOB_IS_MADE_BY_WHAT_COMES_FIRST_V1]
 
@@ -319,7 +386,7 @@ at a time, decided by the object:
 | word | set | what follows |
 |---|---|---|
 | its identity | once, by the first ask | |
-| its run | once, by the first complete run an adapter says under its tag | |
+| its run | once, by the first complete run its owner says under its tag | |
 | its value | once, when it has both | the thread that set it removes the job's tuple and then writes `(jobmanager, value, <id>)`, the last write |
 | its tuple's id | taken by whoever writes `(worldshepherd, job, <id>)`; taken out by whoever removes it | as the ticket's `cell_` |
 
@@ -400,10 +467,10 @@ split owned it."
 | It assigns them on demand | `next_tickets`: a consumer asks for the next one and is given it, first in first out. The ticket's own compare-and-swap sets its owner, once. Nobody picks, so nobody contends |
 | The object in the world has one owner | the ticket leaves `unassigned` and writes itself into its owner's family, `(ticketmanager, <owner>, <ticket>)`. The owner keeps its own copy outside the RAM. Nobody else writes there: the RAM manager refuses it |
 | Discoverable | by address, with no registry and no asking the owner: what an owner has is the family `(ticketmanager, <owner>)`; whether a ticket is unassigned is `(worldshepherd, unassigned, <ticket>)`; whether there are any to ask for is `(worldshepherd, available, tickets)`; who created a ticket is in its value (`by`). Held reads on those families are the notifications |
-| It stays with its owner through a split | a memory on one side of a split holds what the owners on that side say again from their own copies. A ticket whose owner is on the other side is not there. An unassigned ticket has no owner and is not brought forward |
+| It stays with its owner through a split | a memory on one side of a split holds what the owners on that side say again from their own copies. A ticket whose owner is on the other side is not there. An unassigned ticket is the factory's: it stays with the factory's machine, and when that machine serves the RAM no longer the factory asserts it in the RAM that is served then |
 
 The same holds for the job: the factory makes the `Job` from the first thing that names it, and its value is the
-first complete run an adapter said; each adapter owns the tuples it wrote and says them again.
+first complete run its owner said; each adapter owns the jobs it claimed and asserts them.
 
 Brandon's contract adds one entry point to the factory, `claim` of a ticket by name, for a holder that was handed
 a specific ticket. It is the same assignment (the ticket's one compare-and-swap) asked for by name, and after it

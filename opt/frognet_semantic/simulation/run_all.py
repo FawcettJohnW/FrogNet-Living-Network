@@ -622,6 +622,11 @@ def main():
     # together." (the race in it needs SARA=<Sara_pro checkout>; the Communicator's build is ribbit/examples/communicator/build)
     results.append(_run_proc("two Roles on one connection between machines: WorldShepherd's ticket manager and the Communicator's servers, each under its own cipher, a call during a race, a new key during a call (two_roles_one_wire_tier)",
                              ["simulation/two_roles_one_wire_tier.py"], retry=False))
+    # [A_SITE_ACCEPTS_ONLY_ITS_OWN_MESSAGES_V1] (30 Dec 2026)
+    results.append(_run_proc("a site's own protocol: what is not one of its messages reaches nothing (core/test_site_protocol.py)",
+                             ["core/test_site_protocol.py"], retry=False))
+    results.append(_run_proc("two ordinary subnets behind two nodes, every TCP port, and the second site under a protocol of its own (brownfield_insertion_tier)",
+                             ["simulation/brownfield_insertion_tier.py"], retry=False))
     results.append(_run_proc("the system's own channel sealed between machines: the SystemRam's and the ControlRam's traffic (roles_exercise_tier --step system)",
                              ["simulation/roles_exercise_tier.py", "--step", "system"], retry=False))
     results.append(_run_proc("the full test for a real network, between machines, passing and failing (roles_exercise_tier --step test)",

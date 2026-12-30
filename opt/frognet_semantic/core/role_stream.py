@@ -75,12 +75,14 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from typing import Dict, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) if os.path.dirname(os.path.dirname(os.path.abspath(__file__))) not in sys.path else None
 from core import crack as _crack
+from core import site_protocol as _site
 
-BUILD = "role-stream-v7-20261212b"
+BUILD = "role-stream-v9-20261230a"
 MARK = b"ROLESTRM\x01"
 OPEN, DATA, CLOSE, LEARN, VALS = 1, 2, 3, 4, 5
 TEMPLATE_BYTES = 8 * 1024 * 1024                   # of templates one end has sent on one framed connection; past it a new shape goes whole
@@ -90,6 +92,19 @@ ROLES_DIR = os.environ.get("FROGNET_ROLES_DIR") or "/etc/frognet/roles.d"
 HANDLERS_DIR = os.environ.get("FDF_HANDLERS") or "/opt/frognet_semantic/core/handlers"   # where a Role's install places them (fdf_role.py)
 LISTEN_PORT = int(os.environ.get("FROGNET_ROLE_STREAM_PORT", "18434"))
 _HEAD = len(MARK) + 1 + 8
+
+
+def in_the_role(role: str, far: str) -> bool:
+    """[A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] does the machine at the other end of this framed connection take part in
+    the Role now? The RAM host behind sees only this machine's address, so it is decided here (fdf_admitted.py)."""
+    p = os.environ.get("FDF_PY") or "/opt/fdf/lib/python"
+    if p not in sys.path:
+        sys.path.append(p)
+    try:
+        import fdf_admitted
+    except ImportError:
+        return True                                   # no Role is installed on a machine without fdf's library
+    return fdf_admitted.allowed(role, far)
 
 
 def say(text: str) -> None:
@@ -397,6 +412,21 @@ def arrived(link, role: str, stream: int, payload: bytes, server: bool) -> None:
             say("%s: %s: what arrived could not be rebuilt (%s: %s)" % (c.role, c.what, type(e).__name__, e))
             c.end("what arrived from the other end could not be rebuilt (%s)" % e, tell=True)
             return
+    if server and getattr(c, "of", "") and time.monotonic() - c.asked > 1:      # still in the Role? asked at most once a second
+        c.asked = time.monotonic()
+        if not in_the_role(c.of, link.far[0]):
+            c.end("%s is not in the Role %r now" % (link.far[0], c.of), tell=True)
+            return
+    if kind == DATA and getattr(c, "gate", None) is not None:
+        # [A_SITE_ACCEPTS_ONLY_ITS_OWN_MESSAGES_V1] what goes to a machine of this node's site is one of the site's messages, or
+        # nothing of it goes (core/site_protocol.py)
+        try:
+            body = c.gate.feed(body)
+        except _site.Refused:                          # why is in this node's log; the sender is not told what would pass
+            c.end("refused by the site's protocol", tell=True)
+            return
+        if not body:
+            return                                    # part of a message: held until it is whole
     if kind == DATA:
         c.n_out += len(body)                          # counted as it arrives: the ending line is said before the writer is done
         c.out.put(body)
@@ -422,8 +452,11 @@ def _open_far(link, role: str, stream: int, cid: bytes, body: bytes) -> None:
             if to.startswith("127.") or to in ("0.0.0.0", "localhost"):
                 raise ValueError("the Remote IP %s is this machine's own loopback: not handed on" % to)
             role = "no Role names port %d (port 80's channel)" % port
+            gate = None if _site._this_node(to) else _site.Gate(to, port, "%s (%s)" % (ask.get("from"), link.far[0]))
             s = _marked_connection((to, port))
         else:
+            if d and not in_the_role(d["role"], link.far[0]):
+                raise ValueError("%s is not in the Role %r now: it waits for its administrator's approval" % (link.far[0], d["role"]))
             h = handler_of(d) if d else None
             if h is None or h.role_on_the_wire(d) != role:    # it crossed under this Role's key: only this Role's port is its
                 raise ValueError("this machine does not have %s on port %s" % ("the Role %r" % role if role else "a Role that uses the system's channel", ask.get("port")))
@@ -432,14 +465,19 @@ def _open_far(link, role: str, stream: int, cid: bytes, body: bytes) -> None:
             if target is None:
                 raise ValueError("the Role's handler says it is not handed on")
             to, port = target
+            gate = None if _site._this_node(to) else _site.Gate(to, port, "%s (%s)" % (ask.get("from"), link.far[0]))
             s = socket.create_connection((to, port), timeout=10)
             s.settimeout(None)
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except _site.Refused:
+        back(CLOSE, cid, b"refused by the site's protocol", None)
+        return
     except Exception as e:                            # the handler is the Role's own code: whatever it raises is said
         say("%s: a connection from %s for %s was NOT handed on: %s" % (role, link.far[0], body[:120].decode("utf-8", "replace"), e))
         back(CLOSE, cid, ("the far machine did not hand it on: %s" % e).encode("utf-8", "replace")[:400], None)
         return
     c = _Conn(cid, role, s, back, "from %s (%s) to %s:%d" % (link.far[0], ask.get("from"), to, port), link, int(ask.get("port") or port))
+    c.of, c.asked, c.gate = (d["role"] if d else ""), time.monotonic(), gate
     _keep(link, c)
     say("%s: a connection from %s (the program at %s) is handed to %s:%d%s" % (role, link.far[0], ask.get("from"), to, port, " on this machine" if to == ask.get("to") else ""))
     threading.Thread(target=c.read, daemon=True, name="role-stream-far-read").start()

@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-06-pond.html (https://fawcettinnovations.com/spec-06-pond.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-06-pond.html (https://fawcettinnovations.com/spec-06-pond.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §6
 
@@ -38,27 +38,13 @@ The detailed clauses, rationale, source citations and author commentary below re
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 
-In this document
-
-1.  [1Definition](#p1)
-2.  [2Formation](#p2)
-3.  [3Split](#p3)
-4.  [4Heal](#p4)
-5.  [3aChorus](#p3a)
-6.  [4aThe store that stops being elected](#p4a)
-7.  [5Detection](#p5)
-8.  [6Re-establishment: hostReset](#p6)
-9.  [7Convergence](#p7)
-10. [8What does not happen](#p8)
-11. [9References](#p9)
-
 ## 1. Definition
 
 Croakus: [§7](https://fawcettinnovations.com/magnum-croakus.html#7-how-a-lan-forms-and-splits), [§18](https://fawcettinnovations.com/magnum-croakus.html#18-split-merge-and-why-it-is-safe), [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establishing-memory-after-a-split)
 
 To a node, a pond is not declared and is not configured. It is the set of nodes that can currently reach each other, sharing one membership, one topology view, and one authoritative store — recomputed from observation every time observation changes. **An implementation MUST NOT hold a pond definition that survives contradiction by the current walk.**
 
-**The region holds a different object, under a different word, and the two MUST NOT be conflated.** The region’s administrative record is the invitation: on the region host `fdf-invite NAME` makes NAME’s WireGuard key, gives it an edge address (the first free 10.253.X.Y; 64,008 per region) and records it in `/opt/fdf/hub/admitted/NAME.json`; the hub has one peer per admitted member and none for a key that was never invited (`fdf-hub` logs `NOT ADMITTED`) (§7.3, §7.4, §17.4). There is no member limit, no group token and no pond password. That record persists whether or not the member is currently reachable, until `fdf-invite NAME --revoke`. The broker-side pond this paragraph once described — named, with a member limit and a group token — went with the broker on 12 October 2026 (`docs/cleanup-2026-10/T3b.md`).
+**The region holds a different object, under a different word, and the two MUST NOT be conflated.** The region’s administrative record is the invitation: on the region host `fdf-invite NAME` makes NAME’s WireGuard key, gives it an edge address (the first free 10.253.X.Y; 64,008 per region) and records it in `/opt/fdf/hub/admitted/NAME.json`; the hub has one peer per admitted member and none for a key that was never invited (`fdf-hub` logs `NOT ADMITTED`) (§7.3, §7.4, §17.4). There is no member limit, no group token and no pond password. That record persists whether or not the member is currently reachable, until `fdf-invite NAME --revoke`. The broker-side pond this paragraph once described — named, with a member limit and a group token — went with the broker on 12 October 2026 ([`docs/cleanup-2026-10/T3b.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)).
 
 The distinction is which question is being answered. **The invitation answers who is entitled to join. A node’s pond answers who is reachable right now**, and only the second governs anything in this section. A node MUST NOT treat admission as evidence of reachability, and MUST NOT keep a peer in its topology because the region still lists it as admitted: in the region a member is alive while its session to the RAM manager is up, and its facts go when the session ends (§7.1).
 
@@ -70,18 +56,16 @@ Nodes that come to share a reachable segment form a pond. Each node probes, prov
 
 A node MUST NOT enter a peer into its membership on an unproven observation. Reachability MUST be proven in both directions before a peer is admitted; a one-way probe response is not a link.
 
-``` code
-WORKED EXAMPLE — forming
+    WORKED EXAMPLE — forming
 
-  HomeBase runs alone.
-  ShopBox is plugged into the switch.
+      HomeBase runs alone.
+      ShopBox is plugged into the switch.
 
-  HomeBase, next walk   probe wire -> answer from 10.84.84.1
-                        prove alive -> write to /etc/hosts
-  ShopBox,  next walk   mirror image
+      HomeBase, next walk   probe wire -> answer from 10.84.84.1
+                            prove alive -> write to /etc/hosts
+      ShopBox,  next walk   mirror image
 
-  two-node pond. nobody configured anything.
-```
+      two-node pond. nobody configured anything.
 
 Verified where the source states them. `FROGNET_ALIVE_9009_TRIES` defaults to **3** and is read at call time \[ALIVE_9009_RETRY_V1\]: only an *ambiguous* negative — `None` or `alive=False` — is re-asked. Decisive verdicts (a float RTT, `LOOP`, `REFUSED`, `alive=True`) MUST NEVER be retried. The ping-pong is acknowledged to false-negative on high-RTT and tunnel paths, and one miss at the walk dropped measured candidates to vouch-only and flapped the single-winner roles pass to pass. A truly dead path still fails after all tries: the gate is unchanged and the final negative is still believed. This is not a fallback — nothing is hidden.
 
@@ -97,18 +81,16 @@ A split is a defined state, not an error. When a path is lost, each side recompu
 
 Each fragment MUST hold an election where an elected role was lost (§8). When the database host moves, **the memory moves with it**: FrogNet Memory is not migrated to the new host, not replicated to it, and not reconciled against the old one. It lives on whichever machine currently holds the role, and what is in memory is whatever is on that machine.
 
-``` code
-WORKED EXAMPLE — the database host follows the split
+    WORKED EXAMPLE — the database host follows the split
 
-  BEFORE      databasehost.frognet = 10.80.80.1  (HomeBase, most RAM)
+      BEFORE      databasehost.frognet = 10.80.80.1  (HomeBase, most RAM)
 
-  link drops — two islands:
-      island A { HomeBase 10.80.80.1 }   -> databasehost.frognet = HomeBase
-      island B { ShopBox  10.84.84.1 }   -> databasehost.frognet = ShopBox
+      link drops — two islands:
+          island A { HomeBase 10.80.80.1 }   -> databasehost.frognet = HomeBase
+          island B { ShopBox  10.84.84.1 }   -> databasehost.frognet = ShopBox
 
-  link returns — one island:
-      most capable overall               -> databasehost.frognet = HomeBase
-```
+      link returns — one island:
+          most capable overall               -> databasehost.frognet = HomeBase
 
 Applications on both sides keep asking for the same name and keep getting an answer. Neither side pauses.
 
@@ -116,7 +98,7 @@ Applications on both sides keep asking for the same name and keep getting an ans
 
 A chorus is **a synthetic infrastructure address plane**, carried on the reserved `10.254/16` on-link range. It is not a tuple scope (§9.2), it is not a pond, and a candidate address in that range MUST be skipped by discovery: the range carries no node identity, so walking it produces false results rather than members (§4.2).
 
-**Status: removed.** Choruses were the broker’s: it paired the members it served as one chorus and put 10.254.x addresses on their `frognet0`. They went with the broker on 12 October 2026 — the daemon’s chorus code (`_live_chorus_ips`, `_add_chorus_ip`, `_remove_chorus_ip`, `_sync_chorus_ips`), the `CHORUSES` key and the chorus web page (`docs/cleanup-2026-10/T3a.md:21,39,244`; `frognet_prune_removed.sh:101,158,161`). The region has no counterpart: members are grouped by nothing but their admission and their sessions (§7). What remains is the skip: `10.254/16` is still excluded as a candidate address by discovery and election (`dhcp_tracking.bash:60`, `core/frognet_role_elect.py:54-60`, the daemon’s own-address search in `config.py:372`), so an address left there by an old build produces no false member.
+**Status: removed.** Choruses were the broker’s: it paired the members it served as one chorus and put 10.254.x addresses on their `frognet0`. They went with the broker on 12 October 2026 — the daemon’s chorus code (`_live_chorus_ips`, `_add_chorus_ip`, `_remove_chorus_ip`, `_sync_chorus_ips`), the `CHORUSES` key and the chorus web page ([`docs/cleanup-2026-10/T3a.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3a.md)`:21,39,244`; `frognet_prune_removed.sh:101,158,161`). The region has no counterpart: members are grouped by nothing but their admission and their sessions (§7). What remains is the skip: `10.254/16` is still excluded as a candidate address by discovery and election (`dhcp_tracking.bash:60`, `core/frognet_role_elect.py:54-60`, the daemon’s own-address search in `config.py:372`), so an address left there by an old build produces no false member.
 
 ## 4. Heal
 
@@ -152,19 +134,17 @@ Croakus: [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establi
 
 A newly elected host's store starts empty. It is repopulated not by copying — the old store may be on the unreachable side of the break — but by **every participant re-asserting its own current truth** into the new space.
 
-``` code
-WORKED EXAMPLE — island A repopulates its own store
+    WORKED EXAMPLE — island A repopulates its own store
 
-  split — ShopBox is island A's database host. its store is empty.
-  the merge fires hostReset() everywhere:
+      split — ShopBox is island A's database host. its store is empty.
+      the merge fires hostReset() everywhere:
 
-      HomeBase.databasehost.advertise()  -> capability tuple -> new store
-      ShopBox.databasehost.advertise()   -> capability tuple -> new store
-      HomeBase.mediahost.advertise()     -> capability tuple -> new store
+          HomeBase.databasehost.advertise()  -> capability tuple -> new store
+          ShopBox.databasehost.advertise()   -> capability tuple -> new store
+          HomeBase.mediahost.advertise()     -> capability tuple -> new store
 
-  within a beat, island A knows who can host what
-  — rebuilt from each node re-asserting itself, NOT copied.
-```
+      within a beat, island A knows who can host what
+      — rebuilt from each node re-asserting itself, NOT copied.
 
 `hostReset` MUST be trigger-agnostic: it takes no argument indicating why it was called and MUST behave identically on boot, merge, split, float, or manual invocation. It has one behaviour — publish what this node currently is, to wherever the coordination plane currently lives — which is what makes it safe to call from anywhere, at any time, as often as desired. A reconcile that varied by trigger would require every caller to know its own situation, which is a larger promise than any caller can keep.
 
@@ -174,12 +154,10 @@ WORKED EXAMPLE — island A repopulates its own store
 
 The reconcile is **three phases in a fixed order**, and an implementation MUST NOT interleave them:
 
-``` code
-for each module:   reset world -> ensure MY consistency -> write MY memory
-then ONCE:         read the SHARED memory by tuple vector
-                   (re-establish relationships)
-culminating in:    render the presentation layer over the vector just read
-```
+    for each module:   reset world -> ensure MY consistency -> write MY memory
+    then ONCE:         read the SHARED memory by tuple vector
+                       (re-establish relationships)
+    culminating in:    render the presentation layer over the vector just read
 
 Every module MUST re-assert its own memory before **any** shared read happens, and the shared read MUST happen once, not once per module. Relationships are then established over a store that every module has already repopulated, rather than over a half-reasserted one. The dispatcher owns the shared read; the per-module work is each module's own.
 
@@ -203,6 +181,6 @@ An implementation claiming conformance to this section MUST NOT provide, and MUS
 
 ## 9. References
 
-Specification [§4 (Discovery)](README.md#s4), [§8 (Election)](README.md#s8), [§9 (Memory)](spec-09-memory.md), [§13 (Failure semantics)](spec-13-failure.md). Build manual: Croakus [§7](https://fawcettinnovations.com/magnum-croakus.html#7-how-a-lan-forms-and-splits), [§18](https://fawcettinnovations.com/magnum-croakus.html#18-split-merge-and-why-it-is-safe), [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establishing-memory-after-a-split), [§30](https://fawcettinnovations.com/magnum-croakus.html#30-hostreset-nothing-is-pushed).
+Specification [§4 (Discovery)](https://fawcettinnovations.com/technicalhome.html#s4), [§8 (Election)](https://fawcettinnovations.com/technicalhome.html#s8), [§9 (Memory)](spec-09-memory.md), [§13 (Failure semantics)](spec-13-failure.md). Build manual: Croakus [§7](https://fawcettinnovations.com/magnum-croakus.html#7-how-a-lan-forms-and-splits), [§18](https://fawcettinnovations.com/magnum-croakus.html#18-split-merge-and-why-it-is-safe), [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establishing-memory-after-a-split), [§30](https://fawcettinnovations.com/magnum-croakus.html#30-hostreset-nothing-is-pushed).
 
-[← §5 Addressing and Routing](README.md#s4) [Index](README.md) [§7 Internet Extension →](README.md#s7)
+[← §5 Addressing and Routing](https://fawcettinnovations.com/technicalhome.html#s4) [Index](https://fawcettinnovations.com/technicalhome.html) [§7 Internet Extension →](https://fawcettinnovations.com/technicalhome.html#s7)

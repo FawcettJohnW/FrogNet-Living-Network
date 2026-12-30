@@ -50,12 +50,17 @@ The same idea runs serious software, each piece checked against the original's o
 - **Existing sites, unchanged.** A node placed where an ordinary network meets the outside takes every connection
   its machines make to another site, carries it sealed to the node there, and delivers it to the real destination. The
   machines and their programs are not touched, and they run no CroakOS software
-  ([the run, 38 of 38 checks](opt/frognet_semantic/simulation/brownfield_insertion_tier.py)).
+  ([the run, 47 of 47 checks](opt/frognet_semantic/simulation/brownfield_insertion_tier.py)).
+- **Phones and laptops, from anywhere.** On a café's Wi-Fi or on cellular a device joins its own network through one
+  outward UDP port. Nothing is opened on the router, and the person at the next table can record it all and read none of
+  it ([how, and what was tested](docs/ANY-NETWORK.md)).
 - **A security profile the owner changes while it runs.** Each service has its own protocol, cipher and key on the
   wire, and its owner changes any of them in use, with no key exchanged
-  ([the architecture and security model](docs/CroakOS-End-to-End-Architecture-2026-12-04r.md)).
+  ([the architecture and security model](docs/CroakOS-End-to-End-Architecture-2026-12-30s.md)).
 - **Scale.** A ticket factory handed out 2,000,000 single-use tickets across seven machines in two cities, each won
-  exactly once ([`examples/worldshepherd`](opt/frognet_semantic/ribbit/examples/worldshepherd/RESULTS.md)).
+  exactly once. In a run of 1,000,000 its memory was moved to another machine five times and its protocol, cipher and
+  key were changed while the tickets were being claimed: none was claimed twice
+  ([`examples/worldshepherd`](opt/frognet_semantic/ribbit/examples/worldshepherd/RESULTS.md)).
 - **Less to maintain.** The rebuilt systems do the same job with much less code: 68% less for LISP, about a tenth of
   the server code for Redis.
 
@@ -85,10 +90,11 @@ After every change, it checks every path between every pair of machines.
 | install it on two machines | [docs/OPERATING.md](docs/OPERATING.md) |
 | write a program for it | [`opt/frognet_semantic/ribbit/RIBBIT.md`](opt/frognet_semantic/ribbit/RIBBIT.md) |
 | convert a system you already run | [`opt/frognet_semantic/ribbit/docs/CONVERTING-TO-RIBBIT.md`](opt/frognet_semantic/ribbit/docs/CONVERTING-TO-RIBBIT.md) |
-| read the network, the operating system and the security model in one document | [docs/CroakOS-End-to-End-Architecture-2026-12-04r.md](docs/CroakOS-End-to-End-Architecture-2026-12-04r.md) |
+| read the network, the operating system and the security model in one document | [docs/CroakOS-End-to-End-Architecture-2026-12-30s.md](docs/CroakOS-End-to-End-Architecture-2026-12-30s.md) |
 | read the specification | [docs/spec/](docs/spec/README.md) |
 | read the whole argument in plain English | [docs/how-to-think-like-a-frog.md](docs/how-to-think-like-a-frog.md) |
 | see every result and what supports it | [CLAIMS.md](CLAIMS.md) |
+| find any document or recording | [docs/DOCUMENTS.md](docs/DOCUMENTS.md) |
 | read the whole engineering record | `opt/frognet_semantic/docs/magnum_croakus/Magnum Croakus.html` |
 | work with the author | john@fawcettinnovations.com · [fawcettinnovations.com/consulting.html](https://fawcettinnovations.com/consulting.html) |
 

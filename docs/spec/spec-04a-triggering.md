@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-04a-triggering.html (https://fawcettinnovations.com/spec-04a-triggering.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-04a-triggering.html (https://fawcettinnovations.com/spec-04a-triggering.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §4a
 
@@ -6,7 +6,7 @@ Specification §4a
 
 §4 specifies the walk; this specifies what fires it. Key words are as defined in §1.2 \[RFC2119\] \[RFC8174\].
 
-## Current implementation clauses: October 12, 2026
+## Current implementation clauses: November 29, 2026 (r56)
 
 ## Region events
 
@@ -15,6 +15,10 @@ The daemon receives member, fact and mapping changes, reads the world once and a
 ## No merge for every region event
 
 runMerge is not forked on each region event. It remains for boot and interface changes. Node generation announces impactful changes from a defined list.
+
+## Merge requests
+
+A lease event and a link event each ask the merge watcher and return. A request stays in the watcher’s queue until a merge is started for it.
 
 ## Facts events
 
@@ -31,17 +35,6 @@ r19-a15 makes runMerge and the daemon name alive leaves from the same published 
 The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; the LAN-only and region paths remain separately identified.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Scope](#t1)
-2.  [2External triggers — the host network stack](#t2)
-3.  [3Ordering: name service and the merge's view](#t3)
-4.  [4The merge controller](#t4)
-5.  [5Internal triggers — the mesh telling itself](#t5)
-6.  [6Hygiene requirements](#t6)
-7.  [7Non-goals](#t7)
-8.  [8References](#t8)
 
 ## 1. Scope
 
@@ -69,29 +62,25 @@ An implementation MUST exclude `lo` from the merge trigger and MUST restrict `90
 
 dnsmasq invokes a script on every lease transition. The tree ships:
 
-``` code
-/etc/dnsmasq.d/frognet_dhcp_event.conf
+    /etc/dnsmasq.d/frognet_dhcp_event.conf
 
-    dhcp-script=/usr/local/bin/dhcp_tracking.bash
-```
+        dhcp-script=/usr/local/bin/dhcp_tracking.bash
 
 dnsmasq calls it with the lease action and the lease itself:
 
-``` code
-$1  action     "add" | "del" | "old"   (old = renewal)
-$2  MAC address
-$3  IP address
-$4  hostname   (optional)
-```
+    $1  action     "add" | "del" | "old"   (old = renewal)
+    $2  MAC address
+    $3  IP address
+    $4  hostname   (optional)
 
 The handler MUST filter on two axes before invoking the controller, and MUST invoke it on nothing else:
 
-| Condition                                           | Meaning                         | Action                 |
-|-----------------------------------------------------|---------------------------------|------------------------|
-| `add` of a FrogNet address                          | A peer joined                   | ask the merge watcher  |
-| `del` of a FrogNet address                          | A peer left                     | ask the merge watcher  |
-| `old`                                               | Lease renewal — nothing changed | Ignore                 |
-| Address outside 10/8, or in `10.253.*` / `10.254.*` | Non-FrogNet DHCP churn          | Ignore                 |
+| Condition                                           | Meaning                         | Action                |
+|-----------------------------------------------------|---------------------------------|-----------------------|
+| `add` of a FrogNet address                          | A peer joined                   | ask the merge watcher |
+| `del` of a FrogNet address                          | A peer left                     | ask the merge watcher |
+| `old`                                               | Lease renewal — nothing changed | Ignore                |
+| Address outside 10/8, or in `10.253.*` / `10.254.*` | Non-FrogNet DHCP churn          | Ignore                |
 
 **The handler MUST NOT run the controller; it asks the merge watcher** \[LEASE_ASKS_THE_WATCHER_V1\], the same way `90-frognet-merge` does: one empty file in `/run/frognet/merge_requests`, and it returns. dnsmasq runs its `dhcp-script` synchronously and waits for it, so the handler must return at once; and whatever the handler starts runs inside `dnsmasq.service`'s control group, which a new session (`setsid`) does not leave. The reference handler used to start `runMerge.bash` in its own session. To systemd that merge was part of dnsmasq, so when the merge had something to tell dnsmasq — a node had joined, `/etc/hosts` and the forwarders had changed — its own `systemctl restart dnsmasq` stopped the unit the merge was running in: 90 s later (`State 'final-sigterm' timed out`) systemd killed the merge, its Python and its `systemctl`. Measured on 28 November 2026 on five clean-installed nodes: three of seven lease merges ended that way, each with no DHCP and no DNS on that node for 90 s, no merge tail (default route, `resolv.conf`, propagation), and nothing in a log, because the handler sent the merge's output to `/dev/null`. The merge the watcher starts runs in the watcher's unit and writes to the watcher's log.
 
@@ -107,16 +96,14 @@ DEPLOYMENT NOTE — the obsolete `/usr/local/sbin/dnsmasq_merge_trigger.sh` (add
 
 Separately from triggering, dnsmasq's unit ordering exists so that a merge reads a settled network rather than a mid-start one:
 
-``` code
-[Unit]
-Wants=network-online.target
-After=network-online.target
-       NetworkManager-wait-online.service
+    [Unit]
+    Wants=network-online.target
+    After=network-online.target
+           NetworkManager-wait-online.service
 
-[Service]
-Restart=on-failure
-RestartSec=2
-```
+    [Service]
+    Restart=on-failure
+    RestartSec=2
 
 A dnsmasq that starts before NetworkManager has settled produces the boot race in which dnsmasq starts before NetworkManager has an address on the interface it binds. An implementation MUST order name service after network-online. **A dnsmasq restart is not itself a topology event** — only a lease transition through §4a.2.2 is.
 
@@ -132,12 +119,10 @@ This clause once required the merge tail to retry broker enrolment left pending 
 
 The controller takes a non-blocking exclusive lock on `/var/run/runMerge.lock`. **A trigger arriving while a merge runs MUST NOT queue and MUST NOT block.** It touches `/etc/sentinels/runAgain` and exits 0, leaving a flag for the running instance to observe.
 
-``` code
-flock -n 9  ->  held?
-                  yes:  touch /etc/sentinels/runAgain
-                        exit 0            ("for_running_instance")
-                  no:   proceed
-```
+    flock -n 9  ->  held?
+                      yes:  touch /etc/sentinels/runAgain
+                            exit 0            ("for_running_instance")
+                      no:   proceed
 
 This is why a second `runMerge.bash` started while one runs (by hand, or by the tunnel daemon) is harmless.
 
@@ -147,16 +132,14 @@ The merge watcher in front of the controller (a 30 s window, reset by each reque
 
 A pass that changed a /24 sets `runAgain`. The mesh rarely converges in one pass, because a route this node installed is a fact its peers see next pass. The controller MUST re-invoke itself until a pass changes no /24, or until the depth cap is reached.
 
-``` code
-changed_this_pass  ($SYNC_REQUIRED present)   -> chain_dirty = 1
-runAgain           ($RUN_AGAIN present)       -> re-invoke
+    changed_this_pass  ($SYNC_REQUIRED present)   -> chain_dirty = 1
+    runAgain           ($RUN_AGAIN present)       -> re-invoke
 
-  depth < MAX_MERGE_DEPTH (10)
-      exec self, FROGNET_MERGE_DEPTH+1, carrying chain_dirty
-  depth == cap
-      "runAgain_capped" — treated as converged-enough, and announced
-      if the chain was dirty
-```
+      depth < MAX_MERGE_DEPTH (10)
+          exec self, FROGNET_MERGE_DEPTH+1, carrying chain_dirty
+      depth == cap
+          "runAgain_capped" — treated as converged-enough, and announced
+          if the chain was dirty
 
 Re-invocation is `exec`, not a fork: the depth counter is the only recursion bound and an implementation MUST carry it in the environment. `chain_dirty` MUST be carried forward across the chain, because the pass that announces is not the pass that changed anything.
 
@@ -164,10 +147,8 @@ Re-invocation is `exec`, not a fork: the depth counter is the only recursion bou
 
 Announcement happens on the converged pass only, and only if some pass in the chain changed a /24. A node MUST NOT announce a half-converged state: an intermediate pass has installed routes its peers would act on and then revise.
 
-``` code
-converged AND chain_dirty  ->  propogateNotification
-converged AND NOT dirty    ->  nothing sent ("no_change_in_merge_chain")
-```
+    converged AND chain_dirty  ->  propogateNotification
+    converged AND NOT dirty    ->  nothing sent ("no_change_in_merge_chain")
 
 ## 5. Internal triggers — the mesh telling itself
 
@@ -175,16 +156,14 @@ The announcement of §4a.4.3 is an ordinary HTTP request to each peer, which is 
 
 ### 5.1 The endpoint contract
 
-``` code
-GET /propogateNotification.php?event=<id>
+    GET /propogateNotification.php?event=<id>
 
-  event absent            -> 400, "missing event"
-  event present           -> sanitized to [A-Za-z0-9_.-], other chars to '_'
-                             already seen  -> 200, "DUP"
-                             else record it in the seen-set and
-                                 queue a poke in /run/frognet/merge_requests
-                          -> 200, "OK"   (500 if either write fails)
-```
+      event absent            -> 400, "missing event"
+      event present           -> sanitized to [A-Za-z0-9_.-], other chars to '_'
+                                 already seen  -> 200, "DUP"
+                                 else record it in the seen-set and
+                                     queue a poke in /run/frognet/merge_requests
+                              -> 200, "OK"   (500 if either write fails)
 
 The event identifier MUST be sanitized before it is interpolated into a file name. The endpoint MUST NOT block: it returns to the announcing peer immediately and the merge proceeds under the merge watcher, so a slow or unreachable downstream cannot hold the announcer.
 
@@ -192,16 +171,14 @@ The event identifier MUST be sanitized before it is interpolated into a file nam
 
 The fan-out set is the node's **directly attached neighbours**, and nothing else. Epidemic re-propagation from each receiver covers the whole connected mesh, so notifying beyond the adjacency buys no reach and costs fan-out proportional to the fleet.
 
-``` code
-LAN neighbours   the distinct next hops (`via X`) of FrogNet /24 routes
-                 on a PHYSICAL device.  Every FrogNet subnet reached over
-                 Ethernet or Wi-Fi exits via an L2-adjacent neighbour, so
-                 a relayed-but-distant node is a destination and never a
-                 next hop — it falls out by construction.  Captures both
-                 downstream clients and the upstream gateway.
+    LAN neighbours   the distinct next hops (`via X`) of FrogNet /24 routes
+                     on a PHYSICAL device.  Every FrogNet subnet reached over
+                     Ethernet or Wi-Fi exits via an L2-adjacent neighbour, so
+                     a relayed-but-distant node is a destination and never a
+                     next hop — it falls out by construction.  Captures both
+                     downstream clients and the upstream gateway.
 
-tunnel peers     the identity address of each active tunnel
-```
+    tunnel peers     the identity address of each active tunnel
 
 This is **O(neighbours) per node, not O(fleet)**, and an implementation MUST derive the set this way. The earlier behaviour notified every node address in the hosts file from every node, which is the same delivery at quadratic cost.
 
@@ -232,6 +209,6 @@ There is **no timer**. Nothing schedules a merge, and an implementation MUST NOT
 
 ## 8. References
 
-Specification [§4 (Discovery)](README.md#s4), [§6 (Pond formation)](spec-06-pond.md), [§11.13 (Change propagation)](spec-11-wire.md#w13), [§13 (Failure semantics)](spec-13-failure.md), [§2d (Topology derived, never distributed)](spec-02-invariants.md#b5). Source: `/etc/NetworkManager/dispatcher.d/`, `/usr/local/bin/runMerge.bash`, `discovery/live.py`, `discovery/propagate.py`, `propogateNotification.php`. Build manual: Croakus [§14](https://fawcettinnovations.com/magnum-croakus.html#14-the-walk), [§30](https://fawcettinnovations.com/magnum-croakus.html#30-hostreset-nothing-is-pushed).
+Specification [§4 (Discovery)](https://fawcettinnovations.com/technicalhome.html#s4), [§6 (Pond formation)](spec-06-pond.md), [§11.13 (Change propagation)](https://fawcettinnovations.com/spec-11-wire.html#w13), [§13 (Failure semantics)](spec-13-failure.md), [§2d (Topology derived, never distributed)](https://fawcettinnovations.com/spec-02-invariants.html#b5). Source: `/etc/NetworkManager/dispatcher.d/`, `/usr/local/bin/runMerge.bash`, `discovery/live.py`, `discovery/propagate.py`, `propogateNotification.php`. Build manual: Croakus [§14](https://fawcettinnovations.com/magnum-croakus.html#14-the-walk), [§30](https://fawcettinnovations.com/magnum-croakus.html#30-hostreset-nothing-is-pushed).
 
-[← §4 Discovery and Membership](spec-04-discovery.md) [Index](README.md) [§5 Addressing and Routing →](spec-05-routing.md)
+[← §4 Discovery and Membership](spec-04-discovery.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§5 Addressing and Routing →](spec-05-routing.md)

@@ -180,6 +180,27 @@ Most Roles write none. Write one when the Role decides something itself. It is a
 | `far_target(ask, definition)` | the daemon | `(address, port)` to call there, or `None`: it is not handed on and the program's socket is closed. The base: the RAM manager's port on that machine. |
 | `score(cand)` | the election | How good a host one machine is, from the Role's own capability tuple. |
 
+**More than one Role on the same RAM.** The RAM a Role connects to is part of the Role's definition on each machine
+(`/etc/frognet/roles.d/<role>-<port>.json`, `core/role_stream.py`):
+
+| Field | What it says |
+|---|---|
+| `port` | what this Role's programs dial |
+| `service_host` | the name of the machine the RAM is on: another Role's (`hospitalHost.frognet`) puts this Role on that Role's RAM, and follows it when it moves |
+| `target_port` | the port called there |
+| `target_host` | an address to call there instead of that machine's own |
+
+Two Roles that name the same service host and target port are on the same RAM. This puts the Role `county` on the
+Role `hospital`'s RAM, which listens on 38100:
+
+    python3 /opt/frognet_semantic/core/role_stream.py define county 38200 38100 "" "" "" hospitalHost.frognet
+
+**A narrower interface to a RAM is a Role.** John Fawcett, 29 Dec 2026: "If you want a more restrictive interface for a
+specific thing, create a Role that uses the same RAM and deploy that."
+The narrower Role has its own `<Role>_api.php`, named in its `role.json` (`"api"`) and placed in `/var/www/html` by its
+install. That API uses the same RAM and has only the operations the Role offers. Nothing else is written or run: no
+program, no second memory, no copy.
+
 The handler never sees a key and never seals anything. A handler that raises closes that one connection, with the
 reason in the log of the proxy or daemon it ran in.
 
@@ -254,6 +275,29 @@ log: a machine knows the phrase was right because the Role opens. A machine can 
 FrogNet secret line or QR code (`channel_admin.py line <role>` there, `take` here). A device on a network whose
 gateway serves the Role needs no secret.
 
+**Where the secret is, and how a changed one arrives** (20 Dec 2026). While a Role runs, no key and no secret crosses
+a link. Each end works every key out from the secret it holds, a key change is a call in the stream, and at each
+change the secret moves forward one way, so the current secret does not open what was recorded before it
+(`core/channel_frame.py`). The machines that hold a Role's secret are the nodes that carry its sealed traffic, and
+any device whose gateway does not serve the Role. A device on a network whose gateway serves the Role holds none
+(`fdf-app`, `door_channel`), so a change of the secret does not touch it.
+
+The Role's owner changes the secret by choosing a new phrase. It reaches each machine the way the first one did. On a
+node that holds the old secret the new phrase is typed (`channel_admin.py phrase <role> --replace`). A machine that
+holds none, and a phone, take the FrogNet secret line, shown as a QR code on a machine that has the new secret and
+scanned or typed on the other (`line <role>` there; `take` on a node, the app's scan on a phone). `take` leaves alone
+a secret a node already holds at the same or a later step, so on such a node it is the phrase that replaces it. The
+line is shown on that one terminal and nowhere else: it is in no log and no tuple. Nothing in the tree sends a secret
+over a network, and neither an invitation nor an inherited admission carries one (`fdf-invite`, `fdf-inherit`).
+
+Said in one line: **no key material crosses the network, while a Role runs or when its secret is changed.**
+
+**Planned upgrades** (John Fawcett, 20 Dec 2026). A changed secret is carried from node to node inside the base
+network, so that it is not typed or scanned at each node, and devices stay out of that path. The tunnels carry a
+WireGuard preshared key, so that the path is symmetric from end to end. With the first of these in use the one line
+becomes: a Role's keys never cross the wire while it runs, and a changed secret travels only inside the base
+network, never in the Role's own channel.
+
 **The Admin app** (`opt/fdf/src/role-admin`, Windows and Android) is one app for every Role. Its admin signs in with
 the Role's admin user and password. It has four tabs:
 
@@ -267,6 +311,29 @@ the Role's admin user and password. It has four tabs:
 A Role adds nothing to the app to get its tab. To name its numbers or add a panel it ships `admin/role.js`
 (`RA.statLabel(key, label)`, `RA.panel(title, why, draw)`); WorldShepherd's is the example. On a node the same channel changes are `core/channel_admin.py set <role> --seal | --unseal | --new-key |
 --algorithm NAME | --protocol NAME`.
+
+## 11a. A site's own protocol
+
+For a site that already exists, on the node in front of it (`core/site_protocol.py`,
+`[A_SITE_ACCEPTS_ONLY_ITS_OWN_MESSAGES_V1]`). `eth1` stands for that node's LAN device.
+
+    cd /opt/frognet_semantic
+    python3 core/role_stream.py divert-lan eth1        # every TCP port of the LAN crosses in the channel
+    python3 core/site_protocol.py learn                # let everything through and learn it
+    python3 core/site_protocol.py show                 # what has been learned
+    python3 core/site_protocol.py make --instances 3   # what was seen three times or more is the protocol
+    python3 core/site_protocol.py enforce eth1         # only that from here on
+    python3 core/site_protocol.py off eth1             # as it was before
+
+`limit` sets a value's limits, `add` puts in one rare operation from a file, `select` names the bytes of a binary record
+that say what kind it is (Modbus/TCP's function code is known), and `remove` takes a message out. Each takes effect at the
+next message, with nothing restarted. Refusals are in the daemon's log with the reason; the sender is told only that it
+was refused. A protocol that is enforced and whose file is lost accepts nothing until the administrator puts it back.
+
+What is asked is what other sites send to this one, on TCP. Answers to requests this site made are not asked. Enforcing also
+stops what is not carried by the node from being forwarded into the LAN: ping, UDP, and TCP sent around it. HTTPS and other
+traffic a program has encrypted itself has no shape to learn and is refused, unless `open IP PORT` lets anything through to
+that port.
 
 ## 12. What is not built yet
 

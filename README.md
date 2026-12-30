@@ -135,12 +135,27 @@ locally, carries the content to the other site's node inside the framed channel,
 connection to the address and port the host dialed. The hosts run no FrogNet software. While it carries the traffic
 the node learns its shape (web requests, JSON, XML, fixed binary records) and sends a template once and then only the
 values that change. A port with a Role defined for it uses that Role's channel; any other port uses the channel of
-the node's own port 80. The run is `opt/frognet_semantic/simulation/brownfield_insertion_tier.py`, 38 of 38 checks;
-the design, with what failed first, is the section "Brownfield" in [AI_READ_FIRST.md](AI_READ_FIRST.md).
+the node's own port 80. The run is `opt/frognet_semantic/simulation/brownfield_insertion_tier.py`, 47 of 47 checks;
+the design, with what failed first, is the section "Brownfield" in [AI_READ_FIRST.md](AI_READ_FIRST.md). The shapes of
+a site's normal traffic become the site's own protocol (`core/site_protocol.py`): the node in front of the site passes
+the messages the site uses and refuses every other, and the machine behind is not given one byte of what is refused.
 
-**The whole of it in one document:** [docs/CroakOS-End-to-End-Architecture-2026-12-04r.md](docs/CroakOS-End-to-End-Architecture-2026-12-04r.md),
+**Phones and laptops join from any network.** Android and Windows run the same member and packet engine. In a café or on
+cellular a device reaches its region through one outward UDP port, keeps its address when it changes networks, and is cut
+off when it is revoked: [docs/ANY-NETWORK.md](docs/ANY-NETWORK.md).
+
+**A Role's administrator decides who comes back.** Each Role says what happens to a machine that returns to it after a
+restart or a split: it is let in, or it waits until the administrator approves it. Only the administrator can sign a
+Role's configuration; every member checks the signature and none can make one
+([the design as built](opt/frognet_semantic/docs/RECONNECT-PER-ROLE-DESIGN-20261223.md), `core/admin_signature.py`).
+
+**The whole of it in one document:** [docs/CroakOS-End-to-End-Architecture-2026-12-30s.md](docs/CroakOS-End-to-End-Architecture-2026-12-30s.md),
 from a physical device to the security model, with every point an owner can customize (Appendix A) and how a
 brownfield site is brought in (Appendix B).
+
+**Everything it does, and every test:** [docs/FEATURES.md](docs/FEATURES.md) ties each thing the system does to the code
+and the test, with a table of what is refused; [docs/TESTS.md](docs/TESTS.md) lists the tests;
+[docs/SIMULATOR.md](docs/SIMULATOR.md) is how to run them.
 
 ## Where to start
 
@@ -150,10 +165,11 @@ brownfield site is brought in (Appendix B).
 | [docs/how-to-think-like-a-frog.md](docs/how-to-think-like-a-frog.md) | the argument in plain English, with the family scenario and what it costs; the Word edition beside it |
 | [docs/OPERATING.md](docs/OPERATING.md) | install, run, upgrade, remove; what the logs say |
 | `opt/frognet_semantic/docs/magnum_croakus/Magnum Croakus.html` | the book: the three specifications (Part 0 is normative), every mechanism, and what broke along the way. Part "Connecting Across the Internet" (chapters 19–22) and the "From Clean to the Communicator" walkthrough describe the internet path as it was before October 2026; a region (FD&F) replaces it |
-| [docs/CroakOS-End-to-End-Architecture-2026-12-04r.md](docs/CroakOS-End-to-End-Architecture-2026-12-04r.md) | the network, the operating system and the security model in one document |
+| [docs/CroakOS-End-to-End-Architecture-2026-12-30s.md](docs/CroakOS-End-to-End-Architecture-2026-12-30s.md) | the network, the operating system and the security model in one document |
 | [CLAIMS.md](CLAIMS.md) | each claim with the test or log that shows it, or marked not shown |
 | [AI_READ_FIRST.md](AI_READ_FIRST.md) | read before letting an AI work in this tree |
-| `docs/cleanup-2026-10/` | the October 2026 cleanup: what each tranche removed and changed, its gates and their logs |
+| [docs/DOCUMENTS.md](docs/DOCUMENTS.md) | every document and recording, what each is for, and its date |
+| [the October 2026 cleanup's records](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10) | what each step removed and changed, its gates and their logs; kept in the repository's history |
 
 ## The tree
 
@@ -177,7 +193,7 @@ opt/fdf/                  CroakOS, the implementation of FD&F
   src/fdf-source/         CroakOS sources: rinab/ (C++ and its netns tests), fdf/ (scripts), docs/
   src/frognet-android/    the Android app, the member protocol in Kotlin, fdf-tun
   windows/                the Windows bridge (bridge/) and the older Windows client
-docs/                     OPERATING.md, and cleanup-2026-10/ (the cleanup's records, logs and test harness)
+docs/                     OPERATING.md, the specification (spec/), the architecture document, DOCUMENTS.md (every document and recording)
 ```
 
 What lands on a node is the node file set (`frognet_node_files` in
@@ -194,10 +210,6 @@ cd opt/frognet_semantic
 PYTHONPATH=$PWD PYTHONUTF8=1 ~/.frogsim/venv/bin/python3 -m discovery selfcheck
 PYTHONPATH=$PWD PYTHONUTF8=1 ~/.frogsim/venv/bin/python3 discovery/run_discovery_oracles.py
 ~/.frogsim/venv/bin/python3 simulation/run_all.py
-cd ../..
-bash docs/cleanup-2026-10/static-no-broker.sh
-bash docs/cleanup-2026-10/static-no-fallback.sh
-bash docs/cleanup-2026-10/check-docs.sh
 ```
 
 The network-namespace tests run as root on Linux, from `opt/fdf/src/fdf-source/rinab`, against the built
@@ -216,7 +228,8 @@ bash tools/netns-ponds-daemon-test.sh
 
 `netns-reach-test.sh` also needs the Kotlin member and fdf-tun built from `opt/fdf/src/frognet-android`
 (`BRIDGE_KT=<.../member-cli/build/install/fdf-member-kt/bin/fdf-member-kt> FDF_TUN=<.../tun/out/fdf-tun-x86_64>`).
-The results of every gate, tranche by tranche, are in `docs/cleanup-2026-10/T*.md`.
+The October 2026 gates' own records and logs are [in the
+repository's history](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10).
 
 ## Working with an AI in here
 
@@ -251,9 +264,9 @@ carries the GPL too.
 
 ## Status
 
-The current build is fdf-2026-12-07-r73 (`opt/fdf/src/fdf-source/rinab/src/fdf_version.hpp`). The current code is on
-the branch `worldshepherd-ribbit-20261124`: on 15 December 2026 every other branch of this repository was checked
-against it and holds nothing it lacks. Every result is listed with its report in
+The current build of the platform is fdf-2026-12-07-r73 (`opt/fdf/src/fdf-source/rinab/src/fdf_version.hpp`); the
+Role service is `fdf-app-2026-12-23-r83` and WorldShepherd is 0.46. On 21 December 2026 the development line was merged
+into `main`. The work since then is on the branch `role-reconnect-20261223`. Every result is listed with its report in
 [`CLAIMS.md`](CLAIMS.md), and the simulator's last run is in
 [`SIM_STATUS.md`](opt/frognet_semantic/simulation/SIM_STATUS.md).
 

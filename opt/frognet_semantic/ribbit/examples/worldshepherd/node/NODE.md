@@ -182,21 +182,15 @@ Every participant keeps a record of what it was told and did, one JSON line each
 In a source tree, `SARA=/path/to/Sara_distclaim python3 harness/replay_scenario.py s.json` runs that scenario on one
 machine.
 
-## Sessions to the RAM are sealed (0.28)
+## What is sealed (since 0.31, 6 December 2026)
 
-Every session to WorldShepherd's RAM (the RAM host's, each claimant's, the controller's, the Admin app's) is under
-the Role's channel: sealed from its first byte. Nothing is set up by hand. `fdf-app` makes the Role's secret on a
-machine when the machine is given the admin (`fdf-app install worldshepherd --admin USER:PASSWORD`); it is in
-`/etc/frognet/channel_secrets/worldshepherd`, mode 600, and is never sent.
+WorldShepherd's RAM manager takes plain connections on its own machine. A program on another machine connects to the
+same address and port; its node diverts that connection to its proxy, and it crosses on the one framed connection
+between the two machines as WorldShepherd's own sequence, under WorldShepherd's protocol, cipher and key. Nothing in
+WorldShepherd seals anything or holds the Role's secret. The Admin app's Channel panel changes the protocol, the
+sealing, the cipher and the key of that sequence.
 
-The journal of `fdf-app@worldshepherd` says which it is when it starts the RAM host:
-
-    worldshepherd's AppRam general: its connections are under the Role's channel; ...
-
-A machine that was installed with no admin holds no secret. Its programs open plain sessions, and a RAM host under
-the channel does not take them. Install the Role on it with the admin.
-
-All machines must be on 0.28: a 0.27 claimant opens a plain session, which a 0.28 RAM host does not take.
-
-In the Admin app's Channel panel, the cipher and New key apply to these sessions. Sealed applies to the Role's
-traffic that is carried on the network's shared wire; a session to the RAM is sealed either way.
+The Role's secret is its phrase, given to a machine as described above, or taken from another machine as a FrogNet
+secret line or QR code. It is not made from the admin's password. (Builds 0.28 to 0.30 sealed each session on a socket
+of its own and made the secret from the admin key; `ARCHITECTURAL-HISTORY.md`, entries 32, 35 and 38, says why both
+were removed.)

@@ -1,24 +1,12 @@
-<!-- Generated from the site page spec-21-converting.html (https://fawcettinnovations.com/spec-21-converting.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-21-converting.html (https://fawcettinnovations.com/spec-21-converting.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §21 · Ribbit reference
 
 # Converting a system to Ribbit.
 
-Companion to [§21 of the specification](README.md#s21). The reference process for taking an existing system to Ribbit: what is kept, what is thrown away, the three phases, the truth table, the rewrite of the core algorithms, the register of decisions, what is reported, and how the first MQTT design went wrong. Source: [`ribbit/docs/CONVERTING-TO-RIBBIT.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/opt/frognet_semantic/ribbit/docs/CONVERTING-TO-RIBBIT.md), rendered as it stands in the tree; the same text is Part XII¾ of [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html#ribbit-from-its-own-pages-anchor).
+Companion to [§21 of the specification](https://fawcettinnovations.com/technicalhome.html#s21). The reference process for taking an existing system to Ribbit: what is kept, what is thrown away, the three phases, the truth table, the rewrite of the core algorithms, the register of decisions, what is reported, and how the first MQTT design went wrong. Source: [`ribbit/docs/CONVERTING-TO-RIBBIT.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/opt/frognet_semantic/ribbit/docs/CONVERTING-TO-RIBBIT.md), rendered as it stands in the tree; the same text is Part XII¾ of [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html#ribbit-from-its-own-pages-anchor).
 
 Ribbit reference — rendered from the source tree, revision 2026-11-15. These sections are descriptive: the key words of §1.2 do not apply, and the code is the contract.
-
-In this document
-
-1.  [1The model, in five sentences](#r21-1)
-2.  [2What you keep and what you throw away](#r21-2)
-3.  [3Phase 1 — mechanical conversion: learn what the incumbent actually does](#r21-3)
-4.  [4Phase 2 — greenfield: the same contract, built on the memory](#r21-4)
-5.  [5Phase 3 — make it froggish](#r21-5)
-6.  [6Checkpoints a next thread can pick up from](#r21-6)
-7.  [7How it goes wrong — the MQTT conversion's first design](#r21-7)
-8.  [7bRedis: one owner for the keyspace, and no copies](#r21-8)
-9.  [8For an AI doing a conversion](#r21-9)
 
 The reference model for every conversion: what you keep, what you replace, and the three phases that get you from an existing program to one that uses the memory as memory. It sits on top of `PROGRAMMING-RIBBIT-BEST-PRACTICES.md`, which says how to write Ribbit; this says how to arrive there from someone else's code. Read both before you write a line. Written 2026-10-17 from the MQTT conversion, where the first design got it wrong in the ways listed in §7. Phase 3 (§5) was added 2026-11-15 from the PyTorch and lispers.net conversions, which both went through it.
 
@@ -202,4 +190,4 @@ The test: if a design needs any mechanism whose only job is to keep two copies e
 
 Determine your truth. Write your truth. Read the other truths. Answer from memory. Go.
 
-[← §20 Programming Ribbit](spec-20-ribbit-programming.md) [Index](README.md) [§22 API++ →](spec-22-api-plus-plus.md)
+[← §20 Programming Ribbit](spec-20-ribbit-programming.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§22 API++ →](spec-22-api-plus-plus.md)

@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-13-failure.html (https://fawcettinnovations.com/spec-13-failure.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-13-failure.html (https://fawcettinnovations.com/spec-13-failure.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §13
 
@@ -24,24 +24,17 @@ A new transient RAM host is a new memory world. Participants reconstruct owned s
 
 Lost fdf-tun ends sessions and removes the TUN and reach state. Alias releases enter quarantine. Rejoining derives a new plan from the current world.
 
+## Slow is not gone (December 2026)
+
+A session to a memory is ended by a closed socket and by nothing else. A call that is not answered in its time on a session that is still up is slow. When the wire to another machine ends, each program’s socket that crossed on it is closed, and that is how the program learns its memory is gone. It then attaches where the memory is served now and asserts what it owns.
+
 ## Related current material.
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; docs/cleanup-2026-10/T3b.md); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Principle](#f1)
-2.  [2Failure classes](#f2)
-3.  [3Writes during a failure](#f3)
-4.  [3aRole handoff while the network is intact](#f3a)
-5.  [4Recovery](#f4)
-6.  [5Convergence after failure](#f5)
-7.  [6Non-goals](#f6)
-8.  [7References](#f7)
 
 ## 1. Principle
 
@@ -130,6 +123,6 @@ The following are not provided and MUST NOT be claimed: durable queueing of writ
 
 ## 7. References
 
-Specification [§2](spec-02-invariants.md), [§6](spec-06-pond.md), [§8](README.md#s8), [§9](spec-09-memory.md), [§7 (Region)](README.md#s7). Build manual: Croakus [§18](https://fawcettinnovations.com/magnum-croakus.html#18-split-merge-and-why-it-is-safe), [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establishing-memory-after-a-split), [§30](https://fawcettinnovations.com/magnum-croakus.html#30-hostreset-nothing-is-pushed).
+Specification [§2](spec-02-invariants.md), [§6](spec-06-pond.md), [§8](https://fawcettinnovations.com/technicalhome.html#s8), [§9](spec-09-memory.md), [§7 (Region)](https://fawcettinnovations.com/technicalhome.html#s7). Build manual: Croakus [§18](https://fawcettinnovations.com/magnum-croakus.html#18-split-merge-and-why-it-is-safe), [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establishing-memory-after-a-split), [§30](https://fawcettinnovations.com/magnum-croakus.html#30-hostreset-nothing-is-pushed).
 
-[← §12 Security Architecture](spec-12-security.md) [Index](README.md) [§14 Performance and Adaptation →](README.md#s14)
+[← §12 Security Architecture](spec-12-security.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§14 Performance and Adaptation →](https://fawcettinnovations.com/technicalhome.html#s14)

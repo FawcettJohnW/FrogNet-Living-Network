@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-15-applications.html (https://fawcettinnovations.com/spec-15-applications.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-15-applications.html (https://fawcettinnovations.com/spec-15-applications.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §15
 
@@ -14,11 +14,11 @@ Watching the pond think
 
 Insertion into a brownfield enterprise
 
-## Current implementation clauses: October 12, 2026
+## Current implementation clauses: November 29, 2026 (r56)
 
 ## Communicator
 
-Presence and call control live in application RAM; media uses comms-media. Desktop r3 and Android r5 have separate platform paths and interoperability records.
+Presence and call control live in application RAM; media uses comms-media. The desktop app is at r14 and the Android app at r16. The Communicator runs in its Role’s sealed channel, and the cipher, the key and the protocol are switched during a call.
 
 ## Network construction
 
@@ -36,18 +36,9 @@ Earlier household apps, game integrations and Python mediahost work remain part 
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup (docs/cleanup-2026-10/).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup ([docs/cleanup-2026-10](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)/).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Standing](#x1)
-2.  [2The Communicator](#x2)
-3.  [3The Monitor](#x3)
-4.  [4The games](#x4)
-5.  [5What a reference application is not](#x5)
-6.  [6References](#x6)
 
 ## 1. Standing
 
@@ -63,19 +54,17 @@ Video, audio, chat and file transfer between member nodes, with **no TURN server
 
 Reference measurements, with their conditions:
 
-``` code
-1280x720 at 22 fps, ~850 Kbps
-    Seattle to New York, 900 MHz bearer
+    1280x720 at 22 fps, ~850 Kbps
+        Seattle to New York, 900 MHz bearer
 
-starvation on camera: 987 -> 637 -> 450 Kbps
-    picture thins, audio holds, climbs back without a redial
+    starvation on camera: 987 -> 637 -> 450 Kbps
+        picture thins, audio holds, climbs back without a redial
 
-ladder floor demonstrated: 164 Kbps at 160x120
+    ladder floor demonstrated: 164 Kbps at 160x120
 
-held under 150 Kbps
-    read off diagnostics on camera, not an instrument log —
-    published as a bound, not a point figure (§14.6)
-```
+    held under 150 Kbps
+        read off diagnostics on camera, not an instrument log —
+        published as a bound, not a point figure (§14.6)
 
 ### 2.1 What the Communicator proves about the model
 
@@ -115,24 +104,22 @@ It doubles as an end-to-end liveness check. A rendered display implies the local
 
 A shared board-game engine was built to demonstrate **governed shared state**, and later removed (below). Three rules, all normative for anyone building on this model (§10.6.4):
 
-``` code
-a participant writes ONLY its own object
-    a player states intent in a value that is theirs; it never
-    writes the board and never writes another player's object
+    a participant writes ONLY its own object
+        a player states intent in a value that is theirs; it never
+        writes the board and never writes another player's object
 
-the governor is the one writer of record
-    it owns the dice, the turn gate, the seating and legality,
-    and IGNORES any value it is not allowed to write — so a
-    player cannot fake a roll or seat itself by writing memory
+    the governor is the one writer of record
+        it owns the dice, the turn gate, the seating and legality,
+        and IGNORES any value it is not allowed to write — so a
+        player cannot fake a roll or seat itself by writing memory
 
-a reader that never writes is a spectator, for free
-    watching is not a feature added to a game; it is the
-    absence of a seat
-```
+    a reader that never writes is a spectator, for free
+        watching is not a feature added to a game; it is the
+        absence of a seat
 
 Hold those and a multiplayer game is reads and writes of a shared board. Let go of either of the first two and what has been rebuilt is a request/response server with extra steps.
 
-**Status: removed.** The game engine is not in the tree. The proxy’s `/game` origin went on 25 September 2026 (`proxy/proxy_main.py:271-272`: “\[GAME_ORIGIN_REMOVED_V1\] John, 2026-09-25: core/game_origin.py is outdated and removed”), the boardgame role with it (`core/role_registry.py` `ROLE_HANDLERS` has no game role; `frognet_prune_removed.sh:485-497`: `core/game_role.py`, `install_boardgamehost.sh`, `GAME_ORIGIN_INSTALL.md`), and the last remnants on 12 October 2026 (`docs/cleanup-2026-10/T2.md`; `frognet_prune_removed.sh:531,536`: `simulation/games`). The three rules above stand as doctrine for anyone building a governed game on this model (§10.6.4); no shipped game demonstrates them, and an implementation MUST NOT cite one.
+**Status: removed.** The game engine is not in the tree. The proxy’s `/game` origin went on 25 September 2026 (`proxy/proxy_main.py:271-272`: “\[GAME_ORIGIN_REMOVED_V1\] John, 2026-09-25: core/game_origin.py is outdated and removed”), the boardgame role with it (`core/role_registry.py` `ROLE_HANDLERS` has no game role; `frognet_prune_removed.sh:485-497`: `core/game_role.py`, `install_boardgamehost.sh`, `GAME_ORIGIN_INSTALL.md`), and the last remnants on 12 October 2026 ([`docs/cleanup-2026-10/T2.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T2.md); `frognet_prune_removed.sh:531,536`: `simulation/games`). The three rules above stand as doctrine for anyone building a governed game on this model (§10.6.4); no shipped game demonstrates them, and an implementation MUST NOT cite one.
 
 ## 5. What a reference application is not
 
@@ -140,6 +127,6 @@ None of these is a product, a supported deliverable, or a conformance test (§16
 
 ## 6. References
 
-Specification [§2](spec-02-invariants.md), [§8](spec-08-election.md), [§9](spec-09-memory.md), [§10.6](spec-10-unrest.md#u6), [§11](spec-11-wire.md), [§14](spec-14-performance.md), [§16](spec-16-conformance.md), [§17](spec-17-limits.md). Source: `opt/frognet_semantic/ribbit/examples/communicator/` (the game sources were removed in 2026). Build manual: Croakus [§42](https://fawcettinnovations.com/magnum-croakus.html#42-the-shape-of-the-job), [§43](https://fawcettinnovations.com/magnum-croakus.html#43-the-first-handler-tic-tac-toe), [§44](https://fawcettinnovations.com/magnum-croakus.html#44-the-advanced-handler-backgammon-and-a-real-bug), [§45](https://fawcettinnovations.com/magnum-croakus.html#45-the-communicator), [§52](https://fawcettinnovations.com/magnum-croakus.html#52-the-communicator-is-a-hello-world). Worked code: [UnREST by example](https://fawcettinnovations.com/unrest-examples.html). Demonstrations: [on camera](https://fawcettinnovations.com/demonstrations.html).
+Specification [§2](spec-02-invariants.md), [§8](spec-08-election.md), [§9](spec-09-memory.md), [§10.6](https://fawcettinnovations.com/spec-10-unrest.html#u6), [§11](spec-11-wire.md), [§14](spec-14-performance.md), [§16](spec-16-conformance.md), [§17](spec-17-limits.md). Source: `opt/frognet_semantic/ribbit/examples/communicator/` (the game sources were removed in 2026). Build manual: Croakus [§42](https://fawcettinnovations.com/magnum-croakus.html#42-the-shape-of-the-job), [§43](https://fawcettinnovations.com/magnum-croakus.html#43-the-first-handler-tic-tac-toe), [§44](https://fawcettinnovations.com/magnum-croakus.html#44-the-advanced-handler-backgammon-and-a-real-bug), [§45](https://fawcettinnovations.com/magnum-croakus.html#45-the-communicator), [§52](https://fawcettinnovations.com/magnum-croakus.html#52-the-communicator-is-a-hello-world). Worked code: [UnREST by example](https://fawcettinnovations.com/unrest-examples.html). Demonstrations: [on camera](https://fawcettinnovations.com/demonstrations.html).
 
-[← §14 Performance and Adaptation](spec-14-performance.md) [Index](README.md) [§16 Simulator and Conformance →](spec-16-conformance.md)
+[← §14 Performance and Adaptation](spec-14-performance.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§16 Simulator and Conformance →](spec-16-conformance.md)

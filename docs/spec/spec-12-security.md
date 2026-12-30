@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-12-security.html (https://fawcettinnovations.com/spec-12-security.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-12-security.html (https://fawcettinnovations.com/spec-12-security.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §12
 
@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 The surface, named honestly
 
-## Current implementation clauses: October 12, 2026
+## Current implementation clauses: November 29, 2026 (r56)
 
 ## Local placement
 
@@ -20,42 +20,41 @@ A service can remain inside a local network. Actual exposure depends on routing,
 
 ## Transport seam
 
-WireGuard protects a tunnel leg. The hub terminates and forwards between legs; application confidentiality across a compromised hub requires protection above that seam.
+WireGuard protects a tunnel leg. The hub terminates and forwards between legs, so an unsealed Role’s traffic is in the clear inside the hub host. A sealed Role’s frames cross the hub sealed.
+
+## A Role’s channel
+
+Each Role has its own protocol, cipher and secret, set by its owner in one tuple in the Role’s own memory (`core/channel_setting.py`) and switched while the Role runs. One layer, `core/channel_frame.py`, seals and opens every frame. The key is computed at each end from the Role’s secret and never crosses a link; the secret moves forward one way at every key change. A sealed frame shows its length and the cipher’s nonce. A daemon refuses a sealed Role’s request that arrives outside the frame.
+
+## Admission
+
+A machine joins a region by invitation, or by inheritance from a member it is connected to (`fdf-inherit`); either way it holds its own key, edge address and tunnel.
 
 ## Region authority
 
-The manager holds membership and mapping state. Mapping authentication does not establish universal cell permissions or encrypted transport for every RAM API.
+The manager holds membership and mapping state. Mapping authentication does not establish cell permissions; those are the Role’s, enforced by its own API and memory host.
 
 ## Owner discipline
 
-Write your own truth is an addressing rule. Deployments needing writer/reader authorization must enforce and test it in their host. Semantic compression is not a confidentiality control.
+Write your own truth is an addressing rule. A participant authenticates to a Role’s memory, and the application’s own memory host enforces which participant may write which cell. Semantic compression is not a confidentiality control.
+
+## The administrator’s signature, and a machine that comes back (December 2026)
+
+A Role’s configuration is signed with a key computed from its administrator’s password. A member holds the public half, which checks a signature and cannot make one (`core/admin_signature.py`). A Role whose `reconnect` is `quarantine` isolates a machine that returns after a restart or a split until the administrator approves it; the list of approved machines is in the signed configuration. No key material crosses the network while a Role runs or when its secret is changed. This clause describes the branch `role-reconnect-20261223`.
 
 ## Related current material.
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; docs/cleanup-2026-10/T3b.md); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Position](#s1)
-2.  [1aTesting this](#s1a)
-3.  [2Identity and authentication](#s2)
-4.  [3The absent surface](#s3)
-5.  [4The wire carries references, not messages](#s4)
-6.  [5Encryption is a dial](#s5)
-7.  [6Trust boundaries](#s6)
-8.  [7Remaining exposure](#s7)
-9.  [8Non-goals](#s8)
-10. [9References](#s9)
 
 ## 1. Position
 
 Croakus: [§36](https://fawcettinnovations.com/magnum-croakus.html#36-nothing-on-the-internet-answers), [§37](https://fawcettinnovations.com/magnum-croakus.html#37-reaching-the-inside-means-being-near-it), [§38](https://fawcettinnovations.com/magnum-croakus.html#38-the-wire-carries-references-not-messages), [§39](https://fawcettinnovations.com/magnum-croakus.html#39-encryption-is-a-dial-you-hold)
 
-**FrogNet implements no cryptography of its own.** It uses facilities the operating system and other software provide — WireGuard, TLS, OpenSSL, HMAC-SHA-256 for authentication and integrity. This is a design boundary, not an omission: it is what makes encryption a decision about bearers the operator controls rather than a change to the fabric.
+**The fabric under a Role implements no cryptography of its own.** It uses facilities the operating system and other software provide — WireGuard, TLS, OpenSSL, HMAC-SHA-256 for authentication and integrity. That makes encryption of a link a decision about bearers the operator controls rather than a change to the fabric. **A Role seals its own channel above the fabric**: its frames are sealed with a registered cipher (AES-256-GCM or ChaCha20-Poly1305, from the machine’s libcrypto) under a key each end computes from the Role’s secret (implementation clauses above; [Security](https://fawcettinnovations.com/security.html)).
 
 The properties this section claims are **architectural** — the absent surface, the proximity requirement, the reference-only wire. Each rests on mechanism specified elsewhere in this document. An implementation MUST NOT present the available encryption as the primary security property, because the architectural properties hold whether or not a byte is encrypted, and the encryption is not FrogNet's.
 
@@ -95,18 +94,16 @@ After the first exchange of a structure, the wire carries verdicts against a tem
 
 A capture is therefore a stream of opcodes, sequence numbers, and changed values measured against a structure the observer does not hold:
 
-``` code
-captured mid-conversation:
+    captured mid-conversation:
 
-    opcode RESP_DIFF   seq 42
-    payload  <field 3 -> 54.6>  <field 7 -> 1719...>
+        opcode RESP_DIFF   seq 42
+        payload  <field 3 -> 54.6>  <field 7 -> 1719...>
 
-without the template, held only in each node's cache:
+    without the template, held only in each node's cache:
 
-    field 3 of WHAT?   field 7 of WHAT?
-    names? units? shape?
-    -> two numbers and nowhere to put them
-```
+        field 3 of WHAT?   field 7 of WHAT?
+        names? units? shape?
+        -> two numbers and nowhere to put them
 
 The meaning is in the cache, not on the wire. It is the same fact that makes the wire thin, read as a security property: the wire is thin because it says so little on its own. A capture also matches no catalogued signature, because there is no envelope announcing what it carries — the envelope was agreed once and left on both machines.
 
@@ -118,7 +115,7 @@ What reference-diffing provides is precise and bounded: it raises the cost of a 
 
 ## 5. Encryption is a dial
 
-Because FrogNet contains no cipher, adding encryption is a decision about bearers rather than a change to the fabric. Put a WireGuard bearer under a link and that link is encrypted end to end; put one under every link and nothing crosses in the clear. In both cases **the fabric above does not change by a line**.
+Because the fabric contains no cipher, adding encryption to a link is a decision about bearers rather than a change to the fabric. Put a WireGuard bearer under a link and that link is encrypted end to end; put one under every link and nothing crosses in the clear. In both cases **the fabric above does not change by a line**.
 
 Between sites it is already present: cross-internet tunnels are WireGuard by default (§7). On a local wire the operator owns, the choice is theirs — a shared building, a hostile RF environment, or a policy requirement are all reasons to put a bearer on that wire too, or to layer a cipher on the payload. The architecture is indifferent to which, because it routes over whatever is laid beneath it (§18).
 
@@ -130,7 +127,7 @@ Between sites it is already present: cross-internet tunnels are WireGuard by def
 | The node keys               | Any third party  |
 | The chosen federation peers | Any transit path |
 
-The region host holds no member’s private key once the invitation is handed over (`fdf-invite` records name, public key and edge in `admitted/NAME.json`; the private key is in the invitation line only; for a node admitted on a member's word, \[INHERITED_ADMISSION_V1\], the private key is made on the node and never leaves it, and the member that vouched sees only the public key and the site key sealed to it) and no pond secret; it runs none of the semantic stack and is not a FrogNet node (§7.7). It does, by construction, hold the site key (`/opt/fdf/var/site-key-<AREA>`, root-only), every member’s public key and edge address, the members’ facts and mappings in its RAM manager, and it terminates every member’s tunnel and forwards between them in the kernel (§7.4).
+The region host holds no member’s private key once the invitation is handed over (`fdf-invite` records name, public key and edge in `admitted/NAME.json`; the private key is in the invitation line only) and no pond secret; it runs none of the semantic stack and is not a FrogNet node (§7.7). It does, by construction, hold the site key (`/opt/fdf/var/site-key-<AREA>`, root-only), every member’s public key and edge address, the members’ facts and mappings in its RAM manager, and it terminates every member’s tunnel and forwards between them in the kernel (§7.4).
 
 **Compromise of the region host therefore yields the inter-site data path in plaintext at IP level**, not merely ciphertext metadata: addresses, ports, timing, volumes, and the bytes. With the site key it can also sign mappings the RAM manager will accept. Earlier statements that the transit point yields position only are superseded.
 
@@ -164,6 +161,6 @@ FrogNet provides **no confidentiality of its own** — the bearer provides it, a
 
 ## 9. References
 
-Specification [§2](spec-02-invariants.md), [§3.2](spec-03-node.md#n2), [§7.7](spec-07-broker.md#b7), [§9](spec-09-memory.md), [§11.9](spec-11-wire.md#w9), [§11a](spec-11a-proxy-daemon.md), [§17](spec-17-limits.md), [§18](README.md#s18). Source: `core/semcache_id.py`, `core/frognet_secret.py`, `internet_tunnels_v3/wg.py`. Build manual: Croakus [§36](https://fawcettinnovations.com/magnum-croakus.html#36-nothing-on-the-internet-answers), [§37](https://fawcettinnovations.com/magnum-croakus.html#37-reaching-the-inside-means-being-near-it), [§38](https://fawcettinnovations.com/magnum-croakus.html#38-the-wire-carries-references-not-messages), [§39](https://fawcettinnovations.com/magnum-croakus.html#39-encryption-is-a-dial-you-hold).
+Specification [§2](spec-02-invariants.md), [§3.2](https://fawcettinnovations.com/spec-03-node.html#n2), [§7.7](https://fawcettinnovations.com/spec-07-broker.html#b7), [§9](spec-09-memory.md), [§11.9](https://fawcettinnovations.com/spec-11-wire.html#w9), [§11a](spec-11a-proxy-daemon.md), [§17](spec-17-limits.md), [§18](https://fawcettinnovations.com/technicalhome.html#s18). Source: `core/semcache_id.py`, `core/frognet_secret.py`, `internet_tunnels_v3/wg.py`. Build manual: Croakus [§36](https://fawcettinnovations.com/magnum-croakus.html#36-nothing-on-the-internet-answers), [§37](https://fawcettinnovations.com/magnum-croakus.html#37-reaching-the-inside-means-being-near-it), [§38](https://fawcettinnovations.com/magnum-croakus.html#38-the-wire-carries-references-not-messages), [§39](https://fawcettinnovations.com/magnum-croakus.html#39-encryption-is-a-dial-you-hold).
 
-[← §11a The Proxy and the Daemon](spec-11a-proxy-daemon.md) [Index](README.md) [§13 Failure Semantics →](spec-13-failure.md)
+[← §11a The Proxy and the Daemon](spec-11a-proxy-daemon.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§13 Failure Semantics →](spec-13-failure.md)

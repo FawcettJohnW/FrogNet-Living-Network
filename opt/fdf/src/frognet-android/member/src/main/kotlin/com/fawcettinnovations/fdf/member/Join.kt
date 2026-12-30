@@ -109,12 +109,12 @@ class OrgLogin(private val bridge: Bridge, private val devicePub: String, privat
             val left = (end - System.currentTimeMillis()).toInt()
             if (left < 200) throw LoginRefused("$what: no answer in ${UNREACHABLE_MS / 1000} s after $t tries (${last?.message})")
             t++
-            val t0 = System.currentTimeMillis()
-            try { return f(left) } catch (e: java.io.IOException) {
+            // how long this try waits: longer each time for a slow link, and never the same on two devices, so two that
+            // met at the door do not meet there again
+            val wait = 1000 * t + java.util.concurrent.ThreadLocalRandom.current().nextInt(1000)
+            try { return f(minOf(left, wait)) } catch (e: java.io.IOException) {
                 last = e
-                // refused or unreachable at once: nothing answers there now -- given up, said (gone is gone); a try that
-                // timed out (another device on the generic credential at the same instant) is asked again now
-                if (System.currentTimeMillis() - t0 < 100) throw LoginRefused("$what: ${e.message} (at once: nothing answers there)")
+                // a try that timed out (another device on the generic credential at the same instant) is asked again now
                 log("$what, try $t: ${e.message}; asking again")
             }
         }
@@ -165,14 +165,26 @@ class OrgLogin(private val bridge: Bridge, private val devicePub: String, privat
 
     fun atManager(line: JoinLine, m: JoinManager, order: Int, user: String, password: String): ManagerLogin {
         val hub = m.hub(line.org); val door = "door:${m.name}"; val own = island(m)
-        // 1 the door, on the generic credential, for one exchange
-        val (dp, _) = bridge.decide(door) { sc, old, tk -> val a = alias(door, m, sc, old, tk)
-            ReachPlan(door, m.genericEdge, hub, listOf("${m.addr}/32"), mapOf(a to "${m.addr}/32"), "ram", "allowed", key = m.genericKey) }
-        val doorHost = dp.alias.keys.first().substringBefore('/')
-        val ans = try {
-            withinDeadline("door at ${m.endpoint}") { left -> exchange(doorHost, m.doorPort, "{\"pubkey\":" + Json.quote(devicePub) + ",\"level\":" + Json.quote(line.level) +
-                ",\"device\":" + Json.quote(device) + ",\"nick\":" + Json.quote(nick) + ",\"kind\":" + Json.quote(kind) + "}", minOf(left, 8000)) }
-        } finally { bridge.removeIsland(door, "the door's one exchange is over") }
+        // 1 the door, on the generic credential, for one exchange. [A_KNOCK_BEGINS_WITH_ITS_OWN_HANDSHAKE_V1] every
+        // device with this line has the same generic key, so to the hub they are one WireGuard peer, and it answers
+        // wherever that key was last heard from. Two devices at the door together: the second's handshake takes the
+        // first's answer, and nothing asked again inside the first's tunnel can be answered. Each try is a tunnel of
+        // its own, so asking again is a new handshake (30 Dec 2026: 3 of 8 runs with two devices, 10 s each).
+        val ask = "{\"pubkey\":" + Json.quote(devicePub) + ",\"level\":" + Json.quote(line.level) +
+            ",\"device\":" + Json.quote(device) + ",\"nick\":" + Json.quote(nick) + ",\"kind\":" + Json.quote(kind) + "}"
+        val ans = withinDeadline("door at ${m.endpoint}") { ms ->
+            try {
+                val (dp, _) = bridge.decide(door) { sc, old, tk -> val a = alias(door, m, sc, old, tk)
+                    ReachPlan(door, m.genericEdge, hub, listOf("${m.addr}/32"), mapOf(a to "${m.addr}/32"), "ram", "allowed", key = m.genericKey) }
+                val t0 = System.currentTimeMillis()
+                try { exchange(dp.alias.keys.first().substringBefore('/'), m.doorPort, ask, ms) }
+                catch (e: java.io.IOException) {
+                    // refused or unreachable at once: nothing answers there now -- given up, said (gone is gone)
+                    if (System.currentTimeMillis() - t0 < 100) throw LoginRefused("door at ${m.endpoint}: ${e.message} (at once: nothing answers there)")
+                    throw e
+                }
+            } finally { bridge.removeIsland(door, "the door's one exchange is over") }
+        }
         if (!ans["ok"].bool) throw LoginRefused("the door at ${m.endpoint} refused: ${ans["why"].str}")
         val edge = ans["edge"].str
         log("door at ${m.endpoint}: I am ${ans["name"].str}, edge $edge (${ans["state"].str})" +

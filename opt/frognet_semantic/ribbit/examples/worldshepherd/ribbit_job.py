@@ -36,7 +36,10 @@
 #              job.held(wait_s)                            one read held on (jobmanager, value, <id>): [] is "not observed"
 #              ram.values(after, wait_s)                   one read held on (jobmanager, value): every job's value written past `after`
 # An adapter:  Adapter(where, name).to_be_produced()       each job to be produced, as it is asked for (a standing read)
-#              Adapter(where, name).says(tag, provider_id[, result])     its own tuple
+#              Adapter(where, name).claim(jobs)            of those, the ones that are this adapter's: it owns each from then on
+#              Adapter(where, name).says(tag, provider_id[, result])     its own tuple, for a job it owns
+# [A_JOB_HAS_AN_OWNER_V1] A job has one owner: the adapter that claimed it. The job takes its value from its owner and from
+# nobody else, and after the RAM moves its owner asserts it.
 #
 # Ram() and Adapter(name=...) are programs on a node: WorldShepherd's RAM is found where the network serves it now
 # (fdf_appram), and when it moves the holder asks the same job the same question where it is now. Ram("HOST:PORT")
@@ -51,7 +54,7 @@ import time
 
 import ribbit
 
-BUILD = "worldshepherd-job 0.44 2026-12-12g [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1]"
+BUILD = "worldshepherd-job 0.46 2026-12-26a [A_JOB_HAS_AN_OWNER_V1] [A_CALL_FAILS_WHEN_THE_RAM_IS_NOT_AVAILABLE_V1] [A_CONSUMED_TICKET_IS_ITS_CLAIMANTS_V1] [THE_JOBS_HOLD_ONE_READ_V1] [A_HELD_READ_IS_AN_OBJECT_V1] [A_JOBS_IDENTITY_IS_ITS_TUPLES_JSON_V1] [A_JOB_IS_ITS_VALUE_V1]"
 APP, RAM = "worldshepherd", "general"
 API = "/FawcettInnovations.RINA.ram_interface.php"      # fdfram.API: the endpoint every app's RAM answers
 SERVICE = "worldshepherd"
@@ -248,45 +251,84 @@ class Jobs:
         return self.values
 
 
+class NotItsOwner(ribbit.RibbitError):
+    """an adapter said something about a job another adapter owns, or that it has not claimed"""
+
+
 class Adapter(Ram):
     """What a provider's adapter uses. <who> is its name and a random token made when it opens; only its session
     writes (provider, <who>, <tag>).
-    [AN_ADAPTER_SAYS_A_RUN_ONCE_V1] (0.38) What it has said is its own: kept here, outside the RAM, and said again first
-    in a memory that replaces the one it was on ([A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1]). A job takes a run
-    said before it was asked, so nothing is said twice in one memory to be heard. Its writes are posted, as every
-    write is: nothing answers them. A tuple the RAM host refuses is counted by the session (refused())."""
+    [A_JOB_HAS_AN_OWNER_V1] It claims a job, and owns it from then on. What it owns is kept here, outside the RAM
+    ([A_PARTICIPANT_KEEPS_ITS_OWN_OUTSIDE_THE_RAM_V1]), and asserted first in a memory that replaces the one it was on: that it
+    is this adapter's, what this adapter has said about it, and the job itself. Its writes are posted, as every write
+    is. A tuple the RAM host refuses is counted by the session (refused())."""
 
     def __init__(self, where=None, name="adapter"):
         super().__init__(where)
         self.who = "%s-%s" % (name, secrets.token_hex(4))
         self.standing = None
+        self._owned = {}                                     # tag -> {"identity", "n", "at"}: the job, and its claim
         self._said = {}                                      # tag -> the bag of its own tuple
+        self._claims = 0
 
     def session(self):
         new = self.memory is None
         m = super().session()
-        if new and self._said:                               # its own, said again first
-            for tag, bag in list(self._said.items()): m.write(PROVIDER, self.who, tag, bag)
-            said("%s: its %d own tuple(s) said again in this memory" % (self.who, len(self._said)))
+        if new and self._owned:
+            try: self._assert_its_own(m)
+            except ribbit.RibbitError as e: self.failed(e, m)
         return m
+
+    def _assert_its_own(self, m):
+        """What it owns, asserted in this memory before anything else it does here: that each job's ticket is its own,
+        what it has said about it, and then the job, so an executed job is there with its value from the first. A call a job, every call the same size and all launched at once: no call
+        grows with how much it owns (ARCHITECTURAL-HISTORY.md entry 24)."""
+        tags = list(self._owned)
+        m.call_many("POST", m.api + "?op=claim", [json.dumps({"who": self.who, "ticket": t, "sha": t, "at": self._owned[t]["at"], "n": self._owned[t]["n"], "held": 1}) for t in tags])
+        for tag, bag in list(self._said.items()): m.write(PROVIDER, self.who, tag, bag)
+        m.call_many("POST", m.api + "?op=job", [canonical(self._owned[t]["identity"]) for t in tags])
+        for tag, (_, r) in zip(tags, m.call_many("POST", m.api + "?op=status", [json.dumps({"ticket": t}) for t in tags])):
+            if (r.get("state") or {}).get("won") != self.who:    # on this side it is another's
+                del self._owned[tag]; self._said.pop(tag, None)
+        said("%s: asserted the %d job(s) it owns in this memory%s" % (self.who, len(self._owned), "" if len(tags) == len(self._owned) else "; %d are another's here" % (len(tags) - len(self._owned))))
 
     def to_be_produced(self, wait_s=None):
         """The jobs to be produced, written since the last call (the first call: every one there now): a list of
-        {"job": its id, "tag": its tag, "identity": what its tuple points to}. Waits for one (wait_s: at most that
-        long, then []). A job whose value arrived is no longer there."""
+        {"job": its id, "tag": its tag, "identity": what its tuple points to}. Holds its read until there is one
+        (wait_s: at most that long, then []). A job that has its value is no longer there."""
         if self.standing is None:
             self.standing = self.session().standing(SERVICE, "job", after=0)
         return [{"job": c["instance"], "tag": job_tag(c["instance"]), "identity": c["bag"]} for c in self.standing.cells(wait_s) if c.get("bag")]
 
+    def claim(self, jobs):
+        """Claims each of these jobs (as to_be_produced gives them), all at once: a list of those this adapter owns."""
+        m = self.session()
+        asking = [j for j in jobs if j["tag"] not in self._owned]
+        bodies = []
+        for j in asking:
+            self._claims += 1
+            bodies.append(json.dumps({"who": self.who, "ticket": j["tag"], "sha": j["tag"], "at": time.time(), "n": self._claims}))
+        def mine(j, r):                                      # its ticket says whose it is
+            t = r.get("state") or {}
+            if t.get("won") == self.who:
+                self._owned[j["tag"]] = {"identity": j["identity"], "n": t["wn"], "at": t["at"]}
+        try:
+            for j, (_, r) in zip(asking, m.call_many("POST", m.api + "?op=claim", bodies)): mine(j, r)
+        except ribbit.RibbitError as e:                      # the session ended: what it was granted before that is its own
+            for k, (_, r) in getattr(e, "answered", {}).items(): mine(asking[k], r)
+            self.failed(e, m)
+        return [j for j in jobs if j["tag"] in self._owned]
+
     def says(self, tag, provider_id, result=None):
-        """This adapter's own tuple for a tag: what it has seen at the provider. result None: the provider has the
+        """This adapter's own tuple for a job it owns: what it has seen at the provider. result None: the provider has the
         run (its provider_id). result (text): the run is complete, and that is its result. Written once; the same
         thing said again is not written again."""
+        m = self.session()
+        if tag not in self._owned: raise NotItsOwner("%s does not own the job of tag %s: it has not claimed it, or another adapter has" % (self.who, tag))
         bag = {"provider_id": provider_id}
         if result is not None:
             bag["result"] = result
             bag["result_sha256"] = hashlib.sha256(result.encode("utf-8")).hexdigest()
-        m = self.session()
         if self._said.get(tag) == bag: return
         self._said[tag] = bag
         m.write(PROVIDER, self.who, tag, bag)

@@ -462,7 +462,7 @@ been checked.
 started with its Role named is under that Role's frame. `fdf-app` makes the Role's secret from the admin key each
 machine already holds, and starts a RAM host that carries the Role channel with the Role named. The Java RAM client
 (`frognet-ram-java`, `RoleFrame.java`) speaks the frame for a RAM session, so the Admin app's own session is sealed.
-DESIGN.md, "Every session to the RAM is under the Role's channel", has the table.
+(This was itself removed on 6 December: entries 35 and 38.)
 
 **Two things an AI will get wrong here.**
 1. Expecting "Sealed: off" to make a RAM connection plain. It does not: a RAM connection has no unsealed state
@@ -807,3 +807,96 @@ operation. And a SARA that has lost its attach thread cannot do anything, yet no
 threads runs inside `_or_this_program_ends`: if one ends on an error in the program, it prints `[WS-ENDED]` with the
 traceback and the program exits with status 70 ([A_SARA_WITHOUT_ONE_OF_ITS_THREADS_ENDS_V1]). The rule: anything
 shared between a SARA's threads is read by single operations or from a one-step copy, never by a loop over it.
+
+
+## Tickets nobody was assigned were left behind when the RAM moved (2 Dec 2026 to 0.44, replaced in 0.45)
+
+**What was built.** On 2 Dec John Fawcett ruled: "Tickets not claimed are not brought forward after a split or merge.
+Why would they be?" Only claimants asserted. The creator had been asserting everything it had registered, which made
+tickets twice; that was removed, and nothing asserted the unassigned ones.
+
+**What happened.** On 12 Dec a race of 1,000,000 tickets over seven machines, with the RAM moved five times, assigned
+996,518 once each and 3,482 to nobody. Nothing was assigned twice.
+
+**Why it was changed.** On 23 Dec John asked for "the ticket manager host" to "reassert the unassigned tickets after a
+split". It follows from the pattern: every object is asserted by its owner, and until a ticket is assigned the ticket
+manager is its owner. The mistake before was who asserted (the creator, which does not know what became of a ticket),
+not that something did.
+
+**What was wrong on the way.** Three things, each found by counting tickets and not by reading:
+
+- *The manager was not what lost most of them.* With it asserting, 3,170 of 200,000 were still nobody's. A call that
+  failed because the RAM moved may have been run or not, and its creator could not tell, so it registered again as
+  "outcome unknown", which nobody is ever given. And when 1,000 calls were in flight and one failed, the answers to the
+  others were dropped, with the tickets they gave. A RAM host that leaves now says how many of a session's requests it
+  ran, after the last answer, and a client keeps what was answered.
+- *The signal went to the wrong thread.* The flight recorder's watch thread starts before `main` and blocked nothing, so
+  the kernel gave it SIGUSR1 and the process died. SIGTERM had been going the same way for weeks, unnoticed because the
+  process was meant to end. A thread started before `main` blocks every signal the program waits for.
+- *The session's writer could end with an answer still queued*: it looked at its queue, then at whether the session was
+  closing. It looks at whether it is closing first, then empties the queue.
+
+**The rule.** An object is asserted by its owner, and it has an owner at every moment. A call that fails says whether
+it was run, or its caller cannot act on the failure.
+
+
+## A job took its value from anyone (11 Dec 2026 to 0.45, replaced in 0.46)
+
+**What was built.** The job took the first complete run any adapter said under its tag. Nothing said which adapter was
+producing it. With one adapter that is the same thing as having an owner, and every test had one, or had several that
+each stood for a different provider.
+
+**What happened.** On 26 Dec Brandon's QCRYPTO decision was put in the memory as a job and its ownership was tested. While
+one participant was executing it, another's result became its value. When the RAM moved, the participant that attached
+first decided the value, and an executed decision came back with a different result. With three adapters, 20,000 jobs
+were run 59,984 times. The RAM host also took a decision that said `execution_authority: true`, because the rule against
+it was only in his Python.
+
+**What replaced it.** `[A_JOB_HAS_AN_OWNER_V1]`: the job makes a ticket for itself and takes its value from whoever wins it. The
+ticket object already guaranteed one owner. `[A_QCRYPTO_DECISION_FOLLOWS_ITS_TEMPLATE_V1]`: the decision's template is in the RAM
+host. The same three adapters then ran 40,000 jobs 40,000 times, with the RAM moved five times.
+
+**What was wrong on the way.** Three things, each found by running it:
+
+- *What it owned was asserted in one call* (`op=again`, a line a job). That is entry 24's mistake. The session keeps a
+  template for each shape of call, and each of the thousands of small calls behind it was coded against the large one:
+  an adapter went from 144 MB to over 3 GB and was killed. It is now a call a job, all the same size.
+- *The job was asserted before its result.* For an instant an executed job said it was to be produced. Its owner now says
+  the result first, and the job looks at its owner's tuple before it says so.
+- *The version was raised in the RAM host and not in the store.* The race refuses to run on a mix of builds, and did.
+
+**The rule.** Anything that more than one participant can produce has an owner, and the object itself takes nothing from
+anyone else. If a test for it has only one participant, it has not tested that.
+
+
+## A session freed under a thread still using it (29 Dec 2026, found and replaced before release)
+
+**What was built.** `qcrypto_signer.py` signs each request on its own thread, and its `end()` closed the session from whatever
+thread called it.
+
+**What happened.** The first run of its test passed. Repeated, about one in three aborted ("double free or corruption"): the
+serving thread found the session ended and closed it while `end()` was closing it too. A signing thread writing at that
+moment was open to the same thing.
+
+**What replaced it.** Any thread may end a session (`Memory.end()`): every call on it then fails. It is freed when the last
+thread that has it lets it go. There is no lock. 40 repeats passed.
+
+**The rule.** `Memory.close()` frees. Only a thread that knows nobody else has the session may call it. And a test with threads
+in it is run many times before it is believed.
+
+
+## A reader of a family's log was handed a value already freed (found 11 Dec 2026, left; fixed 23 Dec 2026)
+
+**What happened.** The audit of 11 Dec found it and showed it with a test (`cpp/tests/audit_memory.cpp freed`): a
+reader that comes from behind, at the instant a row is being written, is given a value let go two writes before. It was
+reported as finding F1 of ten and not fixed. On 23 Dec a RAM host ended by itself twice in ordinary races, once with
+SIGSEGV in `Memory::read_log` and once with `bad_alloc`, and 902 tickets went with it.
+
+**Why it happened.** A slot of the log keeps its pointer after its value is let go. The reader passed a slot over only
+if the row's current value had a place further on, and while a value is landing it has no place yet.
+
+**What replaced it.** `[A_READER_IS_GIVEN_NO_VALUE_LET_GO_V1]`: a slot is given only if it holds the row's current value,
+or the current one has no place yet and the slot holds the one it took the place of.
+
+**The rule.** A finding that crashes a RAM host is fixed when it is found. A list of ten findings with the crash among
+them reads as a list of ten opinions.

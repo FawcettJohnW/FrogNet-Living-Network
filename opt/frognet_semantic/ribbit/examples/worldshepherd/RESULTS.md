@@ -1,4 +1,28 @@
-# Results -- worldshepherd-ribbit (newest first: 0.22 on six real nodes, 3 December 2026; then 0.12 of 2026-11-30)
+# Results -- worldshepherd-ribbit (newest first)
+
+## 0.43 and 0.44 on real nodes, the RAM moved and the channel changed during the run (12 December 2026)
+
+What was run: `node/worldshepherd race` on John Fawcett's FrogNet nodes, five claimant machines in Seattle and New
+York. While tickets were being created and claimed, the Role's RAM was moved by hand among up to four machines, and the
+Role's protocol, cipher and key were changed.
+
+| build | tickets | RAM moves | channel changes seen | claimed once | claimed twice | owned by nobody | claims a second | run time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.43 | 1,000,000 | 5 | 5 | 996,518 | 0 | 3,482 | 6,060 | 337 s |
+| 0.44 | 10,000 | 0 | 0 | 10,000 | 0 | 0 | 8,020 | 1.6 s |
+| 0.44 | 100,000 | 1 | 0 | 99,131 | 0 | 869 | 5,658 | 36 s |
+| 0.44 | 1,000,000 | 4 | 1 | 997,583 | 0 | 2,417 | 5,877 | 333 s |
+| 0.44 | 500,000 | 4 | 4 | 498,241 | 0 | 1,759 | 4,202 | 247 s |
+
+In the 0.43 run the protocol went from tcp to openqasm, the cipher alternated between AES-256-GCM and
+ChaCha20-Poly1305, and the key step went from 43 to 48. In the second 1,000,000-ticket run the test stopped following
+the channel after the first move, so later changes in it were not counted; that was the test's reporting and is fixed.
+One further 1,000,000-ticket run on 0.43 did not finish: a claimant stopped after the second move
+(`ARCHITECTURAL-HISTORY.md`, the count over a dict other threads write). 0.44 fixes it.
+
+"Owned by nobody" is every ticket that no claimant had been given when a memory was replaced. Since 0.45 the ticket
+manager, which owns a ticket until it is assigned, asserts those in the new memory
+(`harness/test_the_unassigned_tickets_are_asserted.py`).
 
 ## 0.27 on real nodes: 1,000,000 and 2,000,000 tickets, seven claimant machines (4 December 2026)
 

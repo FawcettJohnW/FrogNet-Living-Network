@@ -86,6 +86,7 @@ static thread_local uint64_t tl_session_id = 0;
 #include <atomic>
 #include <random>
 #ifndef _WIN32
+#include <poll.h>
 #include <linux/futex.h>
 #include <sys/syscall.h>
 #endif
@@ -99,7 +100,7 @@ static thread_local uint64_t tl_session_id = 0;
 using frogram::Json;
 namespace {
 const char MAGIC[] = "FNW1";
-enum : uint8_t { REQ_REPEAT = 0x02, REQ_RAW = 0x03, RESP_SAME = 0x13, RESP_RAW = 0x14, REQ_MISS = 0x21, OP_ERROR = 0x30, OP_HELLO = 0x50 };
+enum : uint8_t { REQ_REPEAT = 0x02, REQ_RAW = 0x03, RESP_SAME = 0x13, RESP_RAW = 0x14, REQ_MISS = 0x21, OP_ERROR = 0x30, OP_LEFT = 0x41, OP_HELLO = 0x50 };   // OP_LEFT: [A_RAM_HOST_SAYS_WHAT_IT_RAN_V1]
 const size_t MAX_FRAME = 1 << 20, CACHE_ENTRIES = 4096, CACHE_MAX_REQ = 8192;
 const double WAIT_MAX_S = 30.0;
 // [A_READ_AFTER_AN_ID_IS_ANSWERED_IN_PIECES_V1] (Seattle3B, 2 Dec 2026: participants that came back read 400,000 tickets
@@ -431,13 +432,14 @@ static void families_read() {
     { std::lock_guard<std::mutex> g(FAM_MU); FAMILIES.swap(now); }
     fflush(stderr);
 }
+static void admitted_read();                               // [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1]
 #ifndef _WIN32
 static int FAM_PIPE[2] = {-1, -1};
 static void families_again(int) { const char c = 1; ssize_t r = write(FAM_PIPE[1], &c, 1); (void)r; }
 static void families_watch() {
     if (pipe(FAM_PIPE) != 0) return;
     struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_handler = families_again; sa.sa_flags = SA_RESTART; sigaction(SIGHUP, &sa, nullptr);
-    std::thread([] { char c; while (read(FAM_PIPE[0], &c, 1) == 1) { families_read(); stats_changed(); } }).detach();
+    std::thread([] { char c; while (read(FAM_PIPE[0], &c, 1) == 1) { families_read(); admitted_read(); stats_changed(); } }).detach();
 }
 #endif
 static void stats_write() {
@@ -734,6 +736,10 @@ private:
     void push_stub() { stub_.next.store(nullptr, std::memory_order_relaxed); OutItem* prev = head_.exchange(&stub_, std::memory_order_acq_rel); prev->next.store(&stub_, std::memory_order_release); }
     OutItem stub_; std::atomic<OutItem*> head_; OutItem* tail_;
 };
+// [A_RAM_HOST_LEAVES_V1] this host is leaving: no connection is taken and no session reads another request
+static std::atomic<bool> LEAVING{false};
+static std::atomic<uint64_t> SESSIONS_OVER{0};               // counted at each session's end, and waited on
+static int LISTEN_FD = -1;
 struct Session;
 void run_in_order(const std::shared_ptr<Session>& s, std::function<void()> f);
 static std::atomic<uint64_t> g_session_epoch{1};   // [SESSION_EPOCH_V1] unique per session for the life of the process
@@ -759,7 +765,7 @@ struct Session {
     int req = -1, ret = -1, data = -1;
     // [SESSION_HOLDERS_SAID_V1] what holds this session besides its own thread: answers a region deferred, reads parked on
     // the pool, requests joined to another's execution; and when it ended (0: not yet) and who it was
-    std::atomic<int> h_deferred{0}, h_parked{0}, h_joined{0}; std::atomic<double> ended_at{0}; std::string who;
+    std::atomic<int> h_deferred{0}, h_parked{0}, h_joined{0}; std::atomic<double> ended_at{0}; std::string who, from;
     Session() { g_sess_made.fetch_add(1, std::memory_order_relaxed); }
     ~Session() { if (ret >= 0) FR_CLOSE(ret); if (data >= 0) FR_CLOSE(data);
                  g_sess_freed.fetch_add(1, std::memory_order_relaxed);
@@ -859,6 +865,7 @@ struct Session {
     void writer_run() {                                       // the session's ONE writer
         for (;;) {
             const uint32_t seen = outq.wake->n.load(std::memory_order_acquire);
+            const bool last = closing.load(std::memory_order_acquire);   // read first: what was queued before it was said is still sent
             OutItem* o;
             while ((o = outq.pop())) {
                 if (o->action == 1) eng->reset_response(o->w.ik);
@@ -868,7 +875,8 @@ struct Session {
                 else reply_locked(o->seq, rows_out(std::move(o->frame)));
                 delete o;
             }
-            if (closing.load(std::memory_order_acquire)) return;
+            if (last) return;
+            if (closing.load(std::memory_order_acquire)) continue;
             serve_follows();
             outq.wake->n.wait(seen, std::memory_order_acquire);
         }
@@ -900,6 +908,7 @@ struct Session {
     }
 };
 std::mutex pend_m; std::map<std::string, std::shared_ptr<Session>> pending;
+std::map<uint64_t, std::shared_ptr<Session>> served_now;      // [A_RAM_HOST_LEAVES_V1] every session whose requests are being read, by its epoch (under pend_m)
 // [PAIRING_IS_AN_EVENT_V1] a session's three sockets arrive on three connections, matched by their token: each one that
 // registers bumps this word, and one still looking for its partner sleeps on it -- woken by the arrival, not by a
 // 50 ms poll -- for at most 10 s
@@ -1417,7 +1426,29 @@ void serve_http(int fd) {
                  std::to_string(rr.body.size()) + "\r\nConnection: close\r\n\r\n" + rr.body);
     FR_CLOSE(fd);
 }
+// [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] the addresses this RAM takes a session from: RIBBIT_ADMITTED, a file with one a line, written by whoever
+// started this host and read again on SIGHUP; "*", or no file named: any. An address stands for its /24, a machine and
+// what is on its LAN. A session whose machine is taken off the list is ended.
+static std::atomic<const std::vector<std::string>*> ADMITTED{nullptr};     // a list replaced is kept: a session may be reading it
+static bool admitted(const std::string& peer) {
+    const auto* l = ADMITTED.load(std::memory_order_acquire);
+    if (!l) return true;
+    for (const auto& a : *l) if (a == "*" || peer.substr(0, peer.rfind('.')) == a.substr(0, a.rfind('.'))) return true;
+    return false;
+}
+static void admitted_read() {
+    const char* path = getenv("RIBBIT_ADMITTED"); if (!path || !*path) return;
+    auto* l = new std::vector<std::string>;
+    if (FILE* f = fopen(path, "r")) { char line[128];
+        while (fgets(line, sizeof line, f)) { std::string a(line); while (!a.empty() && isspace((unsigned char)a.back())) a.pop_back(); if (!a.empty()) l->push_back(a); }
+        fclose(f); }                                       // named and not there: nobody is on it
+    ADMITTED.store(l, std::memory_order_seq_cst);
+    std::lock_guard<std::mutex> g(pend_m);
+    for (auto& x : served_now) if (!admitted(x.second->from)) { logline("[A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] the session from " + x.second->from + " is ended: that machine is not in this Role now");
+        ::shutdown(x.second->req, FR_SHUT_RDWR); ::shutdown(x.second->ret, FR_SHUT_RDWR); }
+}
 void serve(int fd, std::string peer) {
+    if (!admitted(peer)) { logline("[A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1] a connection from " + peer + " is refused: that machine is not in this Role now"); FR_CLOSE(fd); return; }
     { int ka = 1, idle = 2, intvl = 1, cnt = 3, uto = 5000; setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const fr_optval_t*>(&ka), sizeof ka);
 #ifdef TCP_KEEPIDLE
       setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, reinterpret_cast<const fr_optval_t*>(&idle), sizeof idle);
@@ -1476,8 +1507,11 @@ void serve(int fd, std::string peer) {
           const int64_t left = std::chrono::duration_cast<std::chrono::nanoseconds>(end - std::chrono::steady_clock::now()).count();
           if (left <= 0) { std::lock_guard<std::mutex> g(pend_m); pending.erase(token); FR_CLOSE(fd); return; }
           WorkRing::futex_wait(s->ready, 0, left); } }
+    s->from = peer;
+    { std::lock_guard<std::mutex> g(pend_m); served_now[s->epoch] = s; }   // [A_RAM_HOST_LEAVES_V1]
+    if (!admitted(peer)) ::shutdown(s->req, FR_SHUT_RDWR);                 // taken off the list since it was accepted
     logline("session up   " + peer + " " + token); uint32_t seq = 0;
-    ST_SESSIONS.fetch_add(1, std::memory_order_relaxed); ST_SESSIONS_EVER.fetch_add(1, std::memory_order_relaxed); stats_changed();
+    ST_SESSIONS.fetch_add(1, std::memory_order_seq_cst); ST_SESSIONS_EVER.fetch_add(1, std::memory_order_relaxed); stats_changed();
     HOST->session_up(s->epoch, peer);   // [SESSION_PEER_V1] the address the session arrives from
     s->outq.wake = MEM.wake_word();                             // [FAMILY_HOOKS_V1]
     s->self = s;
@@ -1486,7 +1520,7 @@ void serve(int fd, std::string peer) {
     // a request -- its writer sends it on the request socket itself, outside the session's numbering, and nothing answers
     // it -- so it takes none; its refusal, if any, carries CELL_SEQ. [WRITER_SENDS_ITS_OWN_V1]
     std::string why_down; uint64_t cell_writes = 0;
-    { FrameReader rd(fd); while (rd.frame(f)) {
+    { FrameReader rd(fd); while (!LEAVING.load(std::memory_order_seq_cst) && rd.frame(f)) {   // [A_RAM_HOST_LEAVES_V1]
           if (f.size() > 5 && uint8_t(f[4]) == cellwire::OP_CELL_WRITE) { FLIGHT_IO("cell.in", "session=%llu peer=%s n=%llu B=%zu", (unsigned long long)s->epoch, peer.c_str(), (unsigned long long)cell_writes, f.size());
                                                                           cell_write_frame(s, CELL_SEQ, f); ++cell_writes; }
           else { FLIGHT_IO("req.in", "session=%llu peer=%s seq=%u op=0x%02x B=%zu", (unsigned long long)s->epoch, peer.c_str(), seq, f.size() > 4 ? unsigned(uint8_t(f[4])) : 0u, f.size());
@@ -1497,10 +1531,26 @@ void serve(int fd, std::string peer) {
             // [SOCKET_SAYS_WHAT_HELD_IT_V1] the replies leave on the return socket: what held it back
             " [DIAG-SOCK] req: " + tcpdiag::line(fd) + " | ret: " + tcpdiag::line(s->ret));
     { std::lock_guard<std::mutex> g(pend_m); live.erase(token); }
+    // [A_RAM_HOST_SAYS_WHAT_IT_RAN_V1] (23 Dec 2026: of 200,000 tickets created while the RAM moved five times, 3,170 were
+    // nobody's: a call not answered may have been made or not, and its caller could not tell.) A host that leaves
+    // sends one frame after its last answer: how many of this session's requests it ran. Every one of those has been
+    // answered, but for a read still held; every one after them was not run and will not be.
+    const bool left = LEAVING.load(std::memory_order_seq_cst);
+    // The requests read are run by the pool, in this session's order: this is the last thing in that order.
+    if (left) {
+        auto last = std::make_shared<std::atomic<bool>>(false);
+        run_in_order(s, [s, seq, last] { s->reply(0xFFFFFFFFu, std::string(MAGIC, 4) + char(OP_LEFT) + be32(seq)); last->store(true, std::memory_order_release); last->notify_all(); });
+        last->wait(false, std::memory_order_acquire);
+    }
     s->closing.store(true, std::memory_order_release);
     for (auto* f = s->follows.load(std::memory_order_acquire); f; f = f->next) { if (f->hook) ramm::Memory::unhook(f->hook); g_followers.fetch_sub(1); }
     s->outq.wake->bump();
     if (s->writer.joinable()) s->writer.join();                 // [HOST_FANOUT_V1] replies after this have no socket to go to
+#ifndef _WIN32
+    if (left) {                                                 // the far end has read all of it when it closes: until then nothing is closed here
+        ::shutdown(s->ret, SHUT_WR); pollfd q{s->ret, POLLIN | POLLRDHUP, 0}; (void)::poll(&q, 1, 2000);
+    }
+#endif
     ramm::Memory::release(s->outq.wake);
     // [GONE_WITH_ITS_WRITER_V1] the session is gone, and everything it wrote goes with it: each of its rows is removed in
     // its family's write order, so every read held on those families is given it as gone -- before the vendor hears
@@ -1514,6 +1564,8 @@ void serve(int fd, std::string peer) {
     HOST->session_down(s->epoch);   // [SESSION_IS_LIVENESS_V1] before s can be freed and its address reused
     s->landed.close();
     if (s->dsend) s->dsend->stop();
+    { std::lock_guard<std::mutex> g(pend_m); served_now.erase(s->epoch); }   // [A_RAM_HOST_LEAVES_V1]
+    SESSIONS_OVER.fetch_add(1, std::memory_order_acq_rel); SESSIONS_OVER.notify_all();
     ::shutdown(s->ret, FR_SHUT_RDWR); if (s->data >= 0) ::shutdown(s->data, FR_SHUT_RDWR); FR_CLOSE(fd);
     {   // [SESSION_HOLDERS_SAID_V1] ended: who still holds it (this thread's own reference is the 1 subtracted)
         s->who = peer + " " + token; s->ended_at.store(wall()); g_sess_ended.fetch_add(1, std::memory_order_relaxed);
@@ -1548,7 +1600,7 @@ static int ram_server_start(const std::string& listen_on, bool quiet) {
     { static bool once = [] { WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); return true; }(); (void)once; }
 #else
     signal(SIGPIPE, SIG_IGN);
-    families_read(); families_watch();                  // [WHEN_NO_READER_V1]
+    families_read(); admitted_read(); families_watch();                  // [WHEN_NO_READER_V1]
 #endif
     // [LISTENING_SOCKET_OUTLIVES_THE_HOST_V1] (John 2026-11-03: "no waiting ... not like a messaging thing") the listening
     // socket may be handed in, already bound and listening: by systemd's socket activation (LISTEN_FDS, LISTEN_PID: fd 3)
@@ -1577,8 +1629,10 @@ static int ram_server_start(const std::string& listen_on, bool quiet) {
     ST_AT = listen_on.substr(0, c) + ":" + std::to_string(LISTEN_PORT); ST_STARTED = wall(); stats_write();   // [A_RAM_HOST_SAYS_HOW_IT_IS_DOING_V1] its cell is there before any session
     if (!UNDER.empty() && socket_under::hooks().host_listening && std::getenv("RIBBIT_CHANNEL_ROLE")) socket_under::hooks().host_listening(UNDER, API_PATH, LISTEN_HOST, LISTEN_PORT);
     HOST->listening(listen_on.substr(0, c) + ":" + std::to_string(LISTEN_PORT));   // [HOST_ANNOUNCES_ITSELF_V1] before any session
+    LISTEN_FD = srv;
     std::thread([srv] { int last_e = 0; std::time_t last_t = 0; long failed = 0;
       for (;;) { sockaddr_in p{}; socklen_t pl = sizeof p; int fd = ::accept(srv, reinterpret_cast<sockaddr*>(&p), &pl);
+        if (LEAVING.load(std::memory_order_seq_cst)) { if (fd >= 0) FR_CLOSE(fd); return; }   // [A_RAM_HOST_LEAVES_V1]
         if (fd < 0) { const int e = errno; ++failed; const std::time_t now = std::time(nullptr);
             if (e != last_e || now != last_t) { last_e = e; last_t = now;           // [ACCEPT_SAYS_SO_V1] once a second, with the count
                 long open = -1;
@@ -1602,10 +1656,36 @@ static int ram_server_start(const std::string& listen_on, bool quiet) {
 // [COVERAGE_ON_TERM_V1] SIGTERM / SIGINT end the program with exit(), from an ordinary thread (sigwait), so a
 // coverage build (--coverage) writes its data and the process still stops at once. The signals are blocked in main
 // before any other thread starts, so every thread inherits the mask and only the waiting thread receives them.
+// [A_RAM_HOST_LEAVES_V1] SIGUSR1: this machine serves the RAM no longer. The sessions end first, each after the request it is in
+// and with its answers sent; then the vendor's host asserts what is its own in the RAM that is served now, and the
+// program ends. A session whose far end takes nothing is not waited for beyond two seconds: its sockets are closed.
+static void leave() {
+    LEAVING.store(true, std::memory_order_seq_cst);
+    ::shutdown(LISTEN_FD, SHUT_RDWR);
+    auto end_all = [](int how) { std::lock_guard<std::mutex> g(pend_m);
+        for (auto& p : pending) ::shutdown(p.second->req, SHUT_RDWR);
+        for (auto& l : served_now) { auto& s = l.second; ::shutdown(s->req, how); if (how == SHUT_RDWR) { ::shutdown(s->ret, how); if (s->data >= 0) ::shutdown(s->data, how); } } };
+    logline("[A_RAM_HOST_LEAVES_V1] this machine serves the RAM no longer: " + std::to_string(ST_SESSIONS.load()) + " session(s) are ended");
+    end_all(SHUT_RD);
+    const auto by = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    std::thread([by] { std::this_thread::sleep_until(by); SESSIONS_OVER.fetch_add(1, std::memory_order_acq_rel); SESSIONS_OVER.notify_all(); }).detach();
+    for (bool closed = false;;) {
+        const uint64_t seen = SESSIONS_OVER.load(std::memory_order_acquire);
+        if (!ST_SESSIONS.load(std::memory_order_seq_cst)) break;
+        if (!closed && std::chrono::steady_clock::now() >= by) { closed = true; end_all(SHUT_RDWR); }
+        SESSIONS_OVER.wait(seen, std::memory_order_acquire);
+    }
+    const char* w = getenv("RIBBIT_LEAVING");
+    if (w && *w) HOST->leaves(w);
+    logline("[A_RAM_HOST_LEAVES_V1] left");
+}
 static void end_on_term_signals() {
-    sigset_t set; sigemptyset(&set); sigaddset(&set, SIGTERM); sigaddset(&set, SIGINT);
+    sigset_t set; sigemptyset(&set); sigaddset(&set, SIGTERM); sigaddset(&set, SIGINT); sigaddset(&set, SIGUSR1);
     pthread_sigmask(SIG_BLOCK, &set, nullptr);
-    std::thread([set] { int sig = 0; sigwait(&set, &sig); std::exit(0); }).detach();
+    std::thread([set] { bool left = false;
+        for (;;) { int sig = 0; sigwait(&set, &sig);
+            if (sig != SIGUSR1) std::exit(0);
+            if (!left) { left = true; std::thread([] { leave(); std::exit(0); }).detach(); } } }).detach();
 }
 namespace ribbit {
 int RamHost::start(const std::string& listen_on, bool quiet) {

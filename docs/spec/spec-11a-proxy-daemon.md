@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-11a-proxy-daemon.html (https://fawcettinnovations.com/spec-11a-proxy-daemon.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-11a-proxy-daemon.html (https://fawcettinnovations.com/spec-11a-proxy-daemon.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §11a
 
@@ -14,7 +14,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 The intercept, the permanent socket, the byte accounting
 
-## Current implementation clauses: October 12, 2026
+## Current implementation clauses: November 29, 2026 (r56)
 
 ## Legacy intercept
 
@@ -24,6 +24,10 @@ The FrogNet proxy/daemon path captures HTTP, learns semantic structure and recon
 
 Applications use the client library’s permanent-session transport directly to a RAM host. An application does not need the node’s port-80 capture path to mount an Internet region.
 
+## Held reads
+
+A held read’s fire rides the connection the holder’s node opened: the role host’s daemon hands it to the writer of that connection, and the holder’s proxy hands it to the holder. Nothing is dialled toward a holder. The proxy and the daemon do not look a message up in `/etc/hosts`.
+
 ## Region integration
 
 Region mode serves hosts and echo information from the node’s published facts and derived region hosts data. r19 prevents the proxy’s negative host cache from marking an alive region member as not-FrogNet.
@@ -32,6 +36,10 @@ Region mode serves hosts and echo information from the node’s published facts 
 
 The October 11 optimization record lists semantic template re-learn and Python wrapper heartbeat/reset integration as open. Existing code must be examined before examples rely on those features.
 
+## A program’s connection on the wire (December 2026)
+
+A connection a program makes to a Role’s port on another machine is diverted to the node’s own proxy. Its bytes cross on the one permanent connection between the two machines as that Role’s own sequence, under the Role’s protocol, cipher and key, and the far daemon hands them to the Role’s memory (`core/role_stream.py`). At a site’s egress the same mechanism takes every TCP connection a machine makes to another site, on every port ([brownfield insertion](https://fawcettinnovations.com/brownfield.html)). When either end closes, the other is closed. A site’s own protocol (`core/site_protocol.py`) is asked before a byte is written to a machine of the site.
+
 ## Related current material.
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
@@ -39,18 +47,6 @@ The October 11 optimization record lists semantic template re-learn and Python w
 The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; the local path remains separately identified.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Scope](#p1)
-2.  [1aConcurrency](#pd1a)
-3.  [2The proxy](#p2)
-4.  [3Socket sets](#p3)
-5.  [4The daemon](#p4)
-6.  [5The worker pool](#p5)
-7.  [6Two caches, two rules](#p6)
-8.  [7Non-goals](#p7)
-9.  [8References](#p8)
 
 ## 1. Scope
 
@@ -134,11 +130,9 @@ End-to-end timeout policy MUST accommodate slow bearers — the reference implem
 
 Database concurrency is sized at startup from three ceilings and MUST respect all three:
 
-``` code
-cpu_count() * 4            diminishing returns beyond this
-max_connections / 4        leave headroom for the origin and others
-RLIMIT_NOFILE / 8          file descriptors are not free
-```
+    cpu_count() * 4            diminishing returns beyond this
+    max_connections / 4        leave headroom for the origin and others
+    RLIMIT_NOFILE / 8          file descriptors are not free
 
 \[NO_FALLBACK_V1\] **Where the hardware cannot be measured, sizing MUST fail loudly rather than assume a value.** A node that cannot read its own CPU count and quietly sizes for a four-core box answers every later capacity question from a number nobody measured — disk thrash on an undersized machine, idle capacity on an oversized one, and the log says nothing either way. An operator override is the documented answer when the count genuinely cannot be taken (§18).
 
@@ -146,11 +140,9 @@ The executor and the pool MUST derive their size from one source. Where they dri
 
 The pool MAY resize at runtime. The reference heuristics, evaluated over the window since the previous evaluation:
 
-``` code
-p95 acquire wait      > 100 ms   ->  grow 25%
-p95 in-flight use     <  50%     ->  shrink 25%
-otherwise                        ->  hold
-```
+    p95 acquire wait      > 100 ms   ->  grow 25%
+    p95 in-flight use     <  50%     ->  shrink 25%
+    otherwise                        ->  hold
 
 Resizing MUST stay within the startup bounds, MUST be triggerable out of band by a sentinel as well as on its interval, and MUST log one line per evaluation **regardless of the action taken**. A resizer that logs only when it acts is indistinguishable from a resizer that is not running.
 
@@ -180,6 +172,6 @@ The proxy is **not** a load balancer, a reverse proxy for third-party services, 
 
 ## 8. References
 
-Specification [§2a](spec-02-invariants.md#b2), [§3](spec-03-node.md), [§9](spec-09-memory.md), [§10](spec-10-unrest.md), [§11](spec-11-wire.md), [§12 (Security)](README.md#s12), [§18](README.md#s18). Source: `proxy/proxy_main.py`, `proxy/decision.py`, `proxy/channel_sets.py`, `proxy/local_read_cache.py`, `daemon/daemon_main.py`, `daemon/pool_resizer.py`, `daemon/engine/data_cache.py`, `core/sizing.py`. Build manual: Croakus [§27](https://fawcettinnovations.com/magnum-croakus.html#27-fnwp-1-the-wire), Appendix F.
+Specification [§2a](https://fawcettinnovations.com/spec-02-invariants.html#b2), [§3](spec-03-node.md), [§9](spec-09-memory.md), [§10](spec-10-unrest.md), [§11](spec-11-wire.md), [§12 (Security)](https://fawcettinnovations.com/technicalhome.html#s12), [§18](https://fawcettinnovations.com/technicalhome.html#s18). Source: `proxy/proxy_main.py`, `proxy/decision.py`, `proxy/channel_sets.py`, `proxy/local_read_cache.py`, `daemon/daemon_main.py`, `daemon/pool_resizer.py`, `daemon/engine/data_cache.py`, `core/sizing.py`. Build manual: Croakus [§27](https://fawcettinnovations.com/magnum-croakus.html#27-fnwp-1-the-wire), Appendix F.
 
-[← §11 FNWP-1 and BLDC-1](spec-11-wire.md) [Index](README.md) [§12 Security Architecture →](spec-12-security.md)
+[← §11 FNWP-1 and BLDC-1](spec-11-wire.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§12 Security Architecture →](spec-12-security.md)
