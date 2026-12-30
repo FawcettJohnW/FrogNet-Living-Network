@@ -6,7 +6,7 @@ Specification
 
 # FrogNet Protocol Specification
 
-**Start with the current system.** What CroakOS is today is described by [the architecture document of 29 November 2026](https://fawcettinnovations.com/croakos-architecture.html), by [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html), and by the code on the branch `main`. Those three are the current contract.
+**Start with the current system.** What CroakOS is today is described by [the architecture document of 30 December 2026](https://fawcettinnovations.com/croakos-architecture.html), by [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html), and by the code on the branch `main`. Those three are the current contract.
 
 The specification below is Draft 0.9, revision 2026-08-31. It is the normative text for a conformance claim made against that revision, and each section’s dated implementation clauses say what has changed since. Key words are as defined in §1.2 \[RFC2119\] \[RFC8174\].
 
