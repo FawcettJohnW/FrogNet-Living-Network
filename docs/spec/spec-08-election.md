@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-08-election.html (https://fawcettinnovations.com/spec-08-election.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-08-election.html (https://fawcettinnovations.com/spec-08-election.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §8
 
@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 Where the moving authority comes from
 
-## Current implementation clauses: October 12, 2026
+## Current implementation clauses: November 29, 2026 (r56)
 
 ## Capabilities in the region
 
@@ -28,7 +28,15 @@ Election after known membership loss is local work. Silent-loss detection preced
 
 ## Legacy role remnants
 
-The mediahost role and the old Python Communicator and game remnants were retired on October 12, 2026; `databasehost` is the only registered role. The current Communicator uses its own RAM/media services.
+The mediahost role and the old Python Communicator and game remnants were retired on October 12, 2026; the game role went with them.
+
+## Roles
+
+A role is held by exactly one host. The SystemRam (`databasehost.frognet`) and the ControlRam (`databasehost_control.frognet`, the highest `.1`) are roles; the FrogNetHost role is held by every node; application roles (`<app>Host.frognet`, `<team>Host.<app>`) are selected deterministically from capability tuples (`core/app_hosts.py`).
+
+## A machine that is up (December 2026)
+
+A machine writes its capability tuple again once a minute, unchanged. The request and the answer are the same bytes each time, the memory renews the tuple’s written time, and no held read is woken. A machine three writes behind the newest capability tuple in the same memory is not up, and a selection leaves it out and names it (`fdf/lib/python/fdfram.py`, `machines_now`). In a Role that isolates returning machines, a machine that is waiting for its administrator is left out as well (`core/app_hosts.py`).
 
 ## Related current material.
 
@@ -38,32 +46,18 @@ The detailed clauses, rationale, source citations and author commentary below re
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 
-In this document
-
-1.  [1The model](#e1)
-2.  [1a. Two hosts, and only one of them is elected](#e1a)
-3.  [2Publication](#e2)
-4.  [3The candidate pool](#e3)
-5.  [3aElection is a handler slot](#e3a)
-6.  [4Scoring](#e4)
-7.  [5Planes](#e5)
-8.  [6Non-goals](#e6)
-9.  [7References](#e7)
-
 ## 1. The model
 
 Croakus: [§15](https://fawcettinnovations.com/magnum-croakus.html#15-selecting-the-service-hosts), [§16](https://fawcettinnovations.com/magnum-croakus.html#16-one-name-a-moving-target)
 
 A role is elected without a vote, an announcement, or a coordinator. Every node publishes what only it can know about itself, every node reads the same rows from the same place, every node runs the same scoring function, and all arrive at the same winner independently.
 
-``` code
-1  every node publishes its own capability tuple
-2  every node reads every capability row from the control plane
-3  every node runs the same scoring function over the same rows
-4  every node arrives at the same winner independently
-5  the winner assumes the role name; every other node resolves
-   that name to the winner
-```
+    1  every node publishes its own capability tuple
+    2  every node reads every capability row from the control plane
+    3  every node runs the same scoring function over the same rows
+    4  every node arrives at the same winner independently
+    5  the winner assumes the role name; every other node resolves
+       that name to the winner
 
 The governing requirement is stronger than agreement: **the determination MUST be identical on every node by construction**, not reached by negotiation. Everything else in this section follows from taking that literally.
 
@@ -71,7 +65,10 @@ The governing requirement is stronger than agreement: **the determination MUST b
 
 The scheme above has an apparent bootstrap problem: reading the capability rows requires knowing where they are, and where they are is what the election decides. It is resolved by **separating the plane the election reads from the plane it decides**.
 
-[TABLE]
+| Host                                        | Chosen by                                                                 | Holds                                                                             |
+|---------------------------------------------|---------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| Control host `databasehost_control.frognet` | **Deterministically: the highest node address.** No scoring, no election. | Capability tuples, presence, beacons, the services table — the coordination plane |
+| Data host `databasehost.frognet`            | Elected, by capability score (§8.4)                                       | Durable data — the store of §9                                                    |
 
 There is no bootstrap problem because the control host needs no election to find: every node computes the same highest address from the same membership. **This is the only place the highest address selects anything**; in the election proper it is a tiebreak and nothing more (§8.4.3). Published material describing a role as chosen by address is describing one of these two facts, and an implementation MUST NOT generalise either into the other.
 
@@ -139,15 +136,13 @@ This is the section's most expensive lesson and it was learned three times over.
 
 A gate returns ineligible outright. A term ranks. An implementation MUST NOT convert a gate into a multiplier, which is what produced the free-space cliff above.
 
-``` code
-GATES     the service is present AND RUNNING, not merely installed
+    GATES     the service is present AND RUNNING, not merely installed
 
-TERMS     RAM        installed memory, plus credit for a configured
-                     buffer pool — the dominant factor
-          disk       media class, not this second's throughput
-                     nvme 1.6  ssd 1.3  hdd 1.0  sdcard 0.4  unknown 0.9
-          CPU        cores x clock
-```
+    TERMS     RAM        installed memory, plus credit for a configured
+                         buffer pool — the dominant factor
+              disk       media class, not this second's throughput
+                         nvme 1.6  ssd 1.3  hdd 1.0  sdcard 0.4  unknown 0.9
+              CPU        cores x clock
 
 Where a running flag is absent because an older publisher never sent one, an implementation MAY fall back to a presence flag rather than over-reject. Free capacity MUST NOT rank: a machine with 40 GB free is not a better database host than one with 20.
 
@@ -181,6 +176,6 @@ There is no incumbency bonus in the score; stability comes from the terms being 
 
 ## 7. References
 
-Specification [§2d](spec-02-invariants.md#b5), [§3.6](spec-03-node.md#n6), [§6](spec-06-pond.md), [§9.5](spec-09-memory.md#m5), [§10.3](spec-10-unrest.md#u3), [§13](spec-13-failure.md). Source: `core/frognet_role_elect.py`, `core/database_handler.py`, `core/frognet_tuples.py`. Build manual: Croakus [§15](https://fawcettinnovations.com/magnum-croakus.html#15-selecting-the-service-hosts), [§16](https://fawcettinnovations.com/magnum-croakus.html#16-one-name-a-moving-target), [§17](https://fawcettinnovations.com/magnum-croakus.html#17-two-names-two-planes), Appendix A (The Capability Probe).
+Specification [§2d](https://fawcettinnovations.com/spec-02-invariants.html#b5), [§3.6](https://fawcettinnovations.com/spec-03-node.html#n6), [§6](spec-06-pond.md), [§9.5](https://fawcettinnovations.com/spec-09-memory.html#m5), [§10.3](https://fawcettinnovations.com/spec-10-unrest.html#u3), [§13](spec-13-failure.md). Source: `core/frognet_role_elect.py`, `core/database_handler.py`, `core/frognet_tuples.py`. Build manual: Croakus [§15](https://fawcettinnovations.com/magnum-croakus.html#15-selecting-the-service-hosts), [§16](https://fawcettinnovations.com/magnum-croakus.html#16-one-name-a-moving-target), [§17](https://fawcettinnovations.com/magnum-croakus.html#17-two-names-two-planes), Appendix A (The Capability Probe).
 
-[← §7 Internet Extension: the Region](README.md#s7) [Index](README.md) [§9 FrogNet Memory →](spec-09-memory.md)
+[← §7 Internet Extension: the Region](https://fawcettinnovations.com/technicalhome.html#s7) [Index](https://fawcettinnovations.com/technicalhome.html) [§9 FrogNet Memory →](spec-09-memory.md)

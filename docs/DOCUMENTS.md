@@ -11,8 +11,8 @@ differ, the architecture document and the code are right.
 | [README](../README.md) | what is in the repository, the versions, and where everything is | 2026-12-30 |
 | [Claims](../CLAIMS.md) | each claim, the measurement or test behind it, and the file that holds it | 2026-12-30 |
 | [CroakOS: the network, the operating system, and the security model](CroakOS-End-to-End-Architecture-2026-12-30s.md) | the whole system end to end; the document to read for a security evaluation | 2026-12-30 |
-| [Operating FrogNet](OPERATING.md) | installing, joining, upgrading and removing a node; running a region | 2026-12-11 |
-| [How to Think Like a Frog](how-to-think-like-a-frog.md) | the way of thinking the system asks of a programmer | 2026-11-15 |
+| [Operating FrogNet](OPERATING.md) | installing, joining, upgrading and removing a node; running a region | 2026-12-21 |
+| [How to Think Like a Frog](how-to-think-like-a-frog.md) | the way of thinking the system asks of a programmer | 2026-12-21 |
 | [Magnum Croakus](../opt/frognet_semantic/docs/magnum_croakus/Magnum%20Croakus.html) | the book: the reasoning, the mechanism and the history in one place (also as Magnum_Croakus.docx) | 2026-12-30 |
 | [AI read first](../AI_READ_FIRST.md) | the orientation for an AI working on this code | 2026-12-30 |
 
@@ -23,11 +23,11 @@ differ, the architecture document and the code are right.
 | [Roles on the wire](../opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md) | how each Role crosses between machines under its own protocol, cipher and key on one connection | 2026-12-06 |
 | [The channel frame, version 16](../opt/frognet_semantic/docs/CHANNEL-FRAME-V16-RULINGS-20261129.md) | the frame with nothing of the key on the wire, and the rulings that shaped it | 2026-11-29 |
 | [One frame, in the C++ library](../opt/frognet_semantic/docs/CHANNEL-FRAME-ONE-LIBRARY-20261201.md) | the one implementation of the frame, and the speed measured | 2026-12-01 |
-| [A Role’s setting is in the Role’s own RAM](../opt/frognet_semantic/docs/ROLE-SETTING-IS-IN-THE-ROLES-RAM.md) | where the protocol, cipher and key number are kept | 2026-12-11 |
+| [A Role’s setting is in the Role’s own RAM](../opt/frognet_semantic/docs/ROLE-SETTING-IS-IN-THE-ROLES-RAM.md) | where the protocol, cipher and key number are kept | 2026-12-21 |
 | [When a machine comes back to a Role](../opt/frognet_semantic/docs/RECONNECT-PER-ROLE-DESIGN-20261223.md) | let in, or isolated until the administrator approves; the administrator’s signature | 2026-12-23 |
 | [A program’s own port is a Role](../opt/frognet_semantic/docs/A-PROGRAMS-PORT-IS-A-ROLE-RULINGS-20261130.md) | how a program that is not changed is put under a Role’s channel | 2026-11-30 |
-| [Protocol layer demonstration: walkthrough and design](../opt/frognet_semantic/docs/PROTOCOL-LAYER-DEMONSTRATION-WALKTHROUGH-AND-DESIGN-v0.5.md) | what the recorded demonstration shows, step by step (November) | 2026-12-11 |
-| [Protocol layer demonstration: requirements and design](../opt/frognet_semantic/docs/PROTOCOL-LAYER-DEMONSTRATION-REQUIREMENTS-AND-DESIGN-v0.2.md) | what that demonstration had to do (November) | 2026-12-11 |
+| [Protocol layer demonstration: walkthrough and design](../opt/frognet_semantic/docs/PROTOCOL-LAYER-DEMONSTRATION-WALKTHROUGH-AND-DESIGN-v0.5.md) | what the recorded demonstration shows, step by step (November) | 2026-12-21 |
+| [Protocol layer demonstration: requirements and design](../opt/frognet_semantic/docs/PROTOCOL-LAYER-DEMONSTRATION-REQUIREMENTS-AND-DESIGN-v0.2.md) | what that demonstration had to do (November) | 2026-12-21 |
 | [What can hold up the rest of a node](../opt/frognet_semantic/docs/BLOCKING-AUDIT-20261201.md) | an audit of the proxy, the daemon and the other services | 2026-12-01 |
 
 ## Building and running a Role
@@ -37,27 +37,27 @@ differ, the architecture document and the code are right.
 | [Building a Role](../opt/frognet_semantic/docs/BUILDING-A-ROLE.md) | the guide: from the skeleton to an installed Role | 2026-12-30 |
 | [Application setup and operation](../opt/fdf/docs/APP-SETUP-AND-OPERATION.md) | installing an application Role on nodes and running it | 2026-12-23 |
 | [A Role, installed, configured and controlled](../opt/fdf/docs/ROLE-INSTALL-CONFIGURE-AND-CONTROL-DESIGN-20261130.md) | the design of the base, worked out from WorldShepherd; its note says what has been replaced | 2026-11-30 |
-| [The skeleton Role](../opt/frognet_semantic/ribbit/examples/skeleton-role/README.md) | a complete Role to copy | 2026-12-11 |
+| [The skeleton Role](../opt/frognet_semantic/ribbit/examples/skeleton-role/README.md) | a complete Role to copy | 2026-12-21 |
 
 ## The network and the operating system
 
 | document | what it is for | date |
 |---|---|---|
 | [CroakOS technical design](../opt/fdf/docs/FDF-TECHNICAL-DESIGN.md) | regions, membership, the hub, the RAM islands, in detail | 2026-12-30 |
-| [Multinetwork connectivity and the distributed RAM islands](../opt/fdf/docs/ORGANIZATIONS.md) | how separate networks join while each keeps its own | 2026-11-08 |
+| [Multinetwork connectivity and the distributed RAM islands](../opt/fdf/docs/ORGANIZATIONS.md) | how separate networks join while each keeps its own | 2026-12-21 |
 | [Inherited admission](inherited-admission-2026-11-28/INHERITED-ADMISSION-2026-11-28.md) | one invitation brings every connected node into the region | 2026-11-28 |
 | [Administrator state](admin-state-2026-11-28/ADMIN-STATE-PROPAGATION-2026-11-28.md) | one write by a Role’s Admin, kept by each machine that hosts the memory | 2026-11-28 |
 | [A clean machine joining](clean-join-2026-11-28/CLEAN-JOIN-2026-11-28.md) | what was run, what was found, what was changed | 2026-11-28 |
-| [The protocol specification](spec/README.md) | the specification’s twenty-four chapters | 2026-11-15 |
+| [The protocol specification](spec/README.md) | the specification’s twenty-four chapters | 2026-12-30 |
 
 ## Programming the memory
 
 | document | what it is for | date |
 |---|---|---|
 | [Programming Ribbit](../opt/frognet_semantic/ribbit/docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md) | the rules of the memory, with the mistakes that taught them | 2026-12-23 |
-| [API++](../opt/frognet_semantic/ribbit/docs/API-PLUS-PLUS.md) | convenience functions over the shared RAM | 2026-11-05 |
-| [Converting a system to Ribbit](../opt/frognet_semantic/ribbit/docs/CONVERTING-TO-RIBBIT.md) | the reference process for a conversion | 2026-11-15 |
-| [Performance lessons](../opt/frognet_semantic/ribbit/docs/PERFORMANCE-LESSONS.md) | what made the memory fast and what did not | 2026-11-12 |
+| [API++](../opt/frognet_semantic/ribbit/docs/API-PLUS-PLUS.md) | convenience functions over the shared RAM | 2026-12-21 |
+| [Converting a system to Ribbit](../opt/frognet_semantic/ribbit/docs/CONVERTING-TO-RIBBIT.md) | the reference process for a conversion | 2026-12-21 |
+| [Performance lessons](../opt/frognet_semantic/ribbit/docs/PERFORMANCE-LESSONS.md) | what made the memory fast and what did not | 2026-12-21 |
 | [Audit: the RAM host as a lockless program](../opt/frognet_semantic/ribbit/docs/AUDIT-LOCKLESS-MEMORY-2026-12-11.md) | the memory checked against its own model | 2026-12-11 |
 | [Audit: WorldShepherd as a Ribbit program](../opt/frognet_semantic/ribbit/docs/AUDIT-WORLDSHEPHERD-AGAINST-THE-MODEL-2026-12-11.md) | the ticket factory checked against the same model | 2026-12-11 |
 
@@ -69,15 +69,15 @@ differ, the architecture document and the code are right.
 | [WorldShepherd](../opt/frognet_semantic/ribbit/examples/worldshepherd/README.md) | single-use tickets for AI actions; start here for its design, results, acceptance study and history | 2026-12-30 |
 | [WorldShepherd: results](../opt/frognet_semantic/ribbit/examples/worldshepherd/RESULTS.md) | the runs on real machines, to 2,000,000 tickets, and with the RAM moved during the run | 2026-12-30 |
 | [WorldShepherd: the job interface](../opt/frognet_semantic/ribbit/examples/worldshepherd/JOB-INTERFACE.md) | a value produced outside the memory, at a provider or a signer | 2026-12-26 |
-| [The Communicator](../opt/frognet_semantic/ribbit/examples/communicator/README.md) | presence, chat and calls between Windows, Android and Linux | 2026-12-11 |
-| [OpenEOC](../opt/frognet_semantic/ribbit/examples/openeoc/RESULTS.md) | the emergency operations centre and its measurements | 2026-11-08 |
-| [Ribbit-LISP](../opt/frognet_semantic/ribbit/examples/lispers.net/RIBBIT-LISP-REPORT.md) | lispers.net’s map-server and map-resolver on shared memory | 2026-11-15 |
-| [Redis](../opt/frognet_semantic/ribbit/examples/redis/DESIGN.md) | Redis on the memory; its suite and acceptance are beside it | 2026-10-27 |
-| [MQTT](../opt/frognet_semantic/ribbit/examples/mqtt/README.md) | Mosquitto on the memory | 2026-12-11 |
-| [PyTorch (Psychedelic)](../opt/frognet_semantic/ribbit/examples/pytorch/README.md) | PyTorch’s distributed coordination on the memory | 2026-12-11 |
-| [FrogTastic-RAM](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/README.md) | a Meshtastic node on the memory | 2026-11-15 |
+| [The Communicator](../opt/frognet_semantic/ribbit/examples/communicator/README.md) | presence, chat and calls between Windows, Android and Linux | 2026-12-21 |
+| [OpenEOC](../opt/frognet_semantic/ribbit/examples/openeoc/RESULTS.md) | the emergency operations centre and its measurements | 2026-12-21 |
+| [Ribbit-LISP](../opt/frognet_semantic/ribbit/examples/lispers.net/RIBBIT-LISP-REPORT.md) | lispers.net’s map-server and map-resolver on shared memory | 2026-12-21 |
+| [Redis](../opt/frognet_semantic/ribbit/examples/redis/DESIGN.md) | Redis on the memory; its suite and acceptance are beside it | 2026-12-21 |
+| [MQTT](../opt/frognet_semantic/ribbit/examples/mqtt/README.md) | Mosquitto on the memory | 2026-12-21 |
+| [PyTorch (Psychedelic)](../opt/frognet_semantic/ribbit/examples/pytorch/README.md) | PyTorch’s distributed coordination on the memory | 2026-12-21 |
+| [FrogTastic-RAM](../opt/frognet_semantic/ribbit/examples/frogtastic-ram/README.md) | a Meshtastic node on the memory | 2026-12-21 |
 | [Kafka (under way)](../opt/frognet_semantic/ribbit/examples/kafka/README.md) | phase 1 of the conversion, with its baseline and suite map | 2026-12-30 |
-| [Kafka: phase 1 report](../opt/frognet_semantic/ribbit/examples/kafka/PHASE1-REPORT.md) | what phase 1 was, how it was driven, and what comes next | 2026-12-16 |
+| [Kafka: phase 1 report](../opt/frognet_semantic/ribbit/examples/kafka/PHASE1-REPORT.md) | what phase 1 was, how it was driven, and what comes next | 2026-12-21 |
 | [Homa](../opt/frognet_semantic/ribbit/examples/homa/REPORT-soft-homa-against-tcp-20261117.md) | Homa’s socket interface on shared memory: first measurements on three Raspberry Pis | 2026-11-17 |
 
 ## The simulator and its records

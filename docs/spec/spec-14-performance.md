@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-14-performance.html (https://fawcettinnovations.com/spec-14-performance.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-14-performance.html (https://fawcettinnovations.com/spec-14-performance.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §14
 
@@ -34,23 +34,9 @@ FrogTorch’s DDP ratios, Redis operation rates, topology-change times and memor
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup (docs/cleanup-2026-10/).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup ([docs/cleanup-2026-10](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)/).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Two adaptations, two mechanisms](#a1)
-2.  [1aHow to measure this](#p1a)
-3.  [1a.1What the recommended pattern costs](#p1a2)
-4.  [1bObservability tooling](#p1b)
-5.  [2What may be claimed for the codec](#a2)
-6.  [2aThe SotF ladder controller](#p2a)
-7.  [3The media ladder](#a3)
-8.  [4Rate derivation](#a4)
-9.  [5One stream, one rate](#a5)
-10. [6Publishing figures](#a6)
-11. [7References](#a7)
 
 ## 1. Two adaptations, two mechanisms
 
@@ -79,10 +65,8 @@ Every conventional throughput metric assumes the first of those. Operations per 
 
 **What is meaningful is comparative, and it is run by the reader.** The reference implementation ships `pipe_workload.py` — the tool that produced the published ratios, so the figures on this site and the figures a reader obtains come from the same harness. It drives that harness against six payload shapes — a ~50-byte echo, 500 KB HTML with six dynamic fields, ~1 MB JSON with six and ~500 KB JSON with five, a fifty-message rolling chat window, and a two-hundred-sensor telemetry array — in four phases: direct to the origin with FrogNet out of the path, serial through FrogNet with SAME/DIFF active, a concurrency ramp, and a simultaneous burst.
 
-``` code
-python3 pipe_workload.py <target_ip> <payload> [requests]
-  payload: echo | kb | mb | json-kb | chat | telem
-```
+    python3 pipe_workload.py <target_ip> <payload> [requests]
+      payload: echo | kb | mb | json-kb | chat | telem
 
 It reaches a tester as part of the ordinary install: the release tarball built by `frognet_build_release.sh` carries a filesystem snapshot that includes it, so no separate step is needed to obtain the benchmark.
 
@@ -153,18 +137,16 @@ Without the hold-off a marginal link spends its life one second inside a rung it
 
 SotF (§1.3, §15) trades fidelity for continuity as the link tightens. **Nine rungs**, higher index richer, recorded in `ribbit/examples/communicator/docs/FNAV-SPEC.md`:
 
-``` code
-idx  code  name       kind           needs camera
- 8   L8    BULLFROG   video+audio    yes
- 7   L7    CHORUS     video+audio    yes
- 6   L6    ENSEMBLE   video+audio    yes
- 5   L5    DUET       video+audio    yes
- 4   L4    SOLO       audio          no   (needs mic)
- 3   L3    VOICE      audio          no   (needs mic)
- 2   L2    WHISPER    text           no
- 1   L1    BEACON     text           no
- 0   L0    PULSE      presence       no
-```
+    idx  code  name       kind           needs camera
+     8   L8    BULLFROG   video+audio    yes
+     7   L7    CHORUS     video+audio    yes
+     6   L6    ENSEMBLE   video+audio    yes
+     5   L5    DUET       video+audio    yes
+     4   L4    SOLO       audio          no   (needs mic)
+     3   L3    VOICE      audio          no   (needs mic)
+     2   L2    WHISPER    text           no
+     1   L1    BEACON     text           no
+     0   L0    PULSE      presence       no
 
 **A rung names the tracks carried and the video size. It does not name an audio format, and an implementation MUST NOT infer one from a rung.** The Communicator's audio is 16 kHz mono Opus at 24 kb/s (`src/comms/audio.hpp`) on every rung that carries audio. Sample rate and channel count belong to the codex a call was opened with, not to the rung it is currently sending at.
 
@@ -195,10 +177,8 @@ Rate control is **two separable things**, and an implementation MUST keep them a
 
 The evidence a consumer publishes MUST therefore be more than a present verdict. It is the geometry and frame rate that consumer is actually receiving, so that a report of struggling *at a size* establishes that the size does not work on that link. From which:
 
-``` code
-the ceiling is the smallest size at which anybody is struggling;
-nothing may promote to or above it.
-```
+    the ceiling is the smallest size at which anybody is struggling;
+    nothing may promote to or above it.
 
 A derivation with no memory of what failed produced ninety-odd oscillations in five seconds in simulation. That memory MUST live in the published state as a row every participant derives the same ceiling from — not in a controller's private history, because two controllers with memory diverge (§10.6.2).
 
@@ -229,6 +209,6 @@ A figure whose provenance cannot be established MUST NOT be published. Where a c
 
 ## 7. References
 
-Specification [§10.6](spec-10-unrest.md#u6), [§11](spec-11-wire.md), [§11a](spec-11a-proxy-daemon.md), [§15](README.md#s15), [§16](README.md#s16), [§17](spec-17-limits.md). Source: `opt/frognet_semantic/ribbit/examples/communicator/`: `src/fnav/bearer.cpp`, `src/media/server.cpp`, `src/comms/audio.hpp`, `docs/FNAV-SPEC.md`. Build manual: Croakus [§49](https://fawcettinnovations.com/magnum-croakus.html#49-evidence-not-arithmetic), [§50](https://fawcettinnovations.com/magnum-croakus.html#50-how-the-ladder-actually-decides), [§53](https://fawcettinnovations.com/magnum-croakus.html#53-per-client-rate-adaptation). Measured results: [the simulator](https://fawcettinnovations.com/simulator.html).
+Specification [§10.6](https://fawcettinnovations.com/spec-10-unrest.html#u6), [§11](spec-11-wire.md), [§11a](spec-11a-proxy-daemon.md), [§15](https://fawcettinnovations.com/technicalhome.html#s15), [§16](https://fawcettinnovations.com/technicalhome.html#s16), [§17](spec-17-limits.md). Source: `opt/frognet_semantic/ribbit/examples/communicator/`: `src/fnav/bearer.cpp`, `src/media/server.cpp`, `src/comms/audio.hpp`, `docs/FNAV-SPEC.md`. Build manual: Croakus [§49](https://fawcettinnovations.com/magnum-croakus.html#49-evidence-not-arithmetic), [§50](https://fawcettinnovations.com/magnum-croakus.html#50-how-the-ladder-actually-decides), [§53](https://fawcettinnovations.com/magnum-croakus.html#53-per-client-rate-adaptation). Measured results: [the simulator](https://fawcettinnovations.com/simulator.html).
 
-[← §13 Failure Semantics](spec-13-failure.md) [Index](README.md) [§15 Reference Applications →](README.md#s15)
+[← §13 Failure Semantics](spec-13-failure.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§15 Reference Applications →](https://fawcettinnovations.com/technicalhome.html#s15)

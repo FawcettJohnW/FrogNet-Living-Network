@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-10-unrest.html (https://fawcettinnovations.com/spec-10-unrest.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-10-unrest.html (https://fawcettinnovations.com/spec-10-unrest.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §10
 
@@ -38,22 +38,6 @@ The detailed clauses, rationale, source citations and author commentary below re
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 
-In this document
-
-1.  [1Model](#u1)
-2.  [2The exchange, before and after](#u2)
-3.  [3Operations](#u3)
-4.  [3aObservation does not imply notification](#u3a)
-5.  [3bDo not rebuild the model you left](#u3b)
-6.  [4Coupling and lifetime](#u4)
-7.  [5What the application no longer writes](#u5)
-8.  [6Ownership rules](#u6)
-9.  [7Handlers](#u7)
-10. [7aThe reassignment callback](#u7a)
-11. [8Concurrency and completion](#u8)
-12. [9Non-goals](#u9)
-13. [10References](#u10)
-
 ## 1. Model
 
 Croakus: [§25](https://fawcettinnovations.com/magnum-croakus.html#25-from-messages-to-memory), [§39a](https://fawcettinnovations.com/magnum-croakus.html#39a-one-program-many-threads)
@@ -74,27 +58,25 @@ Croakus: [§34](https://fawcettinnovations.com/magnum-croakus.html#34-rest-and-u
 
 The whole of this section is the difference in step count, and the first thing to notice is the symmetry. **Under REST the producer and the consumer are the same sequence.** Both form a message, locate a target, transit, dispatch, execute, return, read, and tear down. Only the payload differs — the producer's carries a value, the consumer's carries a query. Publishing and observing cost the identical eleven steps because both are implemented as the same thing: a call to somebody.
 
-``` code
-OLD WAY   — producer and consumer, identically
+    OLD WAY   — producer and consumer, identically
 
-    form REST message           the payload is the only difference:
-    find the target             a producer carries a value,
-    send the message            a consumer carries a query
-    receive message
-    find executable
-    run
-    get response
-    return response
-    read reply
-    close socket
-    continue
+        form REST message           the payload is the only difference:
+        find the target             a producer carries a value,
+        send the message            a consumer carries a query
+        receive message
+        find executable
+        run
+        get response
+        return response
+        read reply
+        close socket
+        continue
 
-NEW WAY   — and here they finally differ
+    NEW WAY   — and here they finally differ
 
-    Producer    push tuple to shared memory
+        Producer    push tuple to shared memory
 
-    Consumer    read tuple space
-```
+        Consumer    read tuple space
 
 Every step above the line exists to move a value between two processes that cannot see each other's memory. None of them describes the work the application is doing. The model's asymmetry appears only below the line: a write and a read are different operations, unconnected in time and unaware of each other, and neither is a call to anybody.
 
@@ -131,13 +113,11 @@ A write MUST be atomic resolve-or-create in one statement \[ATOMIC_UPSERT_V1\]. 
 
 Underneath, the operations are ordinary HTTP against `api.php` on whichever host the address resolves to — the control host for coordination tuples, the elected host for durable data (§9.2.1). The wire form is stable and callable directly:
 
-``` code
-POST <host>.frognet/api.php?entity=sensor_data&action=upsert_by_name
-  { "SensorName":"SD:move.host:10.1.1.1", "SensorType":"tictactoe",
-    "SensorAddress":"10.1.1.1",
-    "jsonData":{ "table":"kitchen-1", "op":"move", "seat":"X",
-                  "cell":8, "intent_seq":4 } }
-```
+    POST <host>.frognet/api.php?entity=sensor_data&action=upsert_by_name
+      { "SensorName":"SD:move.host:10.1.1.1", "SensorType":"tictactoe",
+        "SensorAddress":"10.1.1.1",
+        "jsonData":{ "table":"kitchen-1", "op":"move", "seat":"X",
+                      "cell":8, "intent_seq":4 } }
 
 Verified in `var/www/html/api.php`. Both parameters are required; `entity` MUST be one of the eleven below and `action` one of the eleven.
 
@@ -173,16 +153,14 @@ Read filters on `sensors&action=values`: any whitelisted column as an equality f
 
 Errors are a JSON body `{"error", "detail"}` with the status in the HTTP code:
 
-``` code
-400  missing entity or action; unknown action; missing PK; missing
-     SensorName for upsert_by_name; no valid fields; empty request
-     body; invalid JSON; upsert_batch without an items array;
-     write_all without a rows array
-404  unknown entity
-405  wrong method for the action
-500  DB prepare/execute failed; SensorID resolution failed;
-     upsert_batch or write_all failed
-```
+    400  missing entity or action; unknown action; missing PK; missing
+         SensorName for upsert_by_name; no valid fields; empty request
+         body; invalid JSON; upsert_batch without an items array;
+         write_all without a rows array
+    404  unknown entity
+    405  wrong method for the action
+    500  DB prepare/execute failed; SensorID resolution failed;
+         upsert_batch or write_all failed
 
 \[NO_EMPTY_BODY_FALLBACK_V1\] An empty body MUST be rejected as 400 and MUST NOT be treated as `{}`. The two are indistinguishable downstream, and every handler then runs with no data and reports success.
 
@@ -293,52 +271,46 @@ A content handler — JSON, XML, HTML, text — lives almost entirely in the cod
 
 Every exchange on a FrogNet is processed by a handler: an object conforming to one interface with a small number of virtual slots — how to compress, whether it holds a role, how to announce itself. UnREST Core is the default behaviour of that interface. Ordinary content handlers fill the compression slot and inherit do-nothing defaults for the rest, which is why every JSON reply and every sensor read receives SAME/DIFF/FULL treatment and the fanned transport without any subclassing.
 
-``` code
-class MyPathway(UnRESTHandler):
-    ROLE_NAME = None                       # a content handler, no role
-    def learn_request_template(self, req):  ...   # learn the shape
-    def extract_request_dynamic(self, req): ...   # pull the values
-    def rebuild_reply(self, tpl, vals):     ...   # rebuild far side
-```
+    class MyPathway(UnRESTHandler):
+        ROLE_NAME = None                       # a content handler, no role
+        def learn_request_template(self, req):  ...   # learn the shape
+        def extract_request_dynamic(self, req): ...   # pull the values
+        def rebuild_reply(self, tpl, vals):     ...   # rebuild far side
 
 A handler is registered in one format registry and dispatched uniformly. A handler MUST NOT be called by the application: it is matched and triggered by the substrate. A handler declaring a `ROLE_NAME` participates in election (§8); a handler declaring none is a content handler.
 
 The interface, verified in `core/unrest_handler.py`. A handler MAY override any slot; unoverridden slots inherit do-nothing defaults.
 
-``` code
-ROLE_NAME                          None for a content handler
-mode                               the role name, or "" (property)
-learn_request_template(body)       learn shape from a request
-learn_reply_template(body)         learn shape from a reply
-extract_request_dynamic(body, tpl) pull the varying values out
-extract_reply_dynamic(body, tpl)
-rebuild_reply(fragment, values)    reconstruct on the far side
-decode_payload(rebuilt_body)       to bytes
-score(candidate)                   role handlers: capability scoring
-evaluate(hosts_list)               role handlers: election input
-advertise(blob, ...)               publish capability; returns early
-                                   if ROLE_NAME is unset
-hostReset()                        calls advertise again (§6.6)
-```
+    ROLE_NAME                          None for a content handler
+    mode                               the role name, or "" (property)
+    learn_request_template(body)       learn shape from a request
+    learn_reply_template(body)         learn shape from a reply
+    extract_request_dynamic(body, tpl) pull the varying values out
+    extract_reply_dynamic(body, tpl)
+    rebuild_reply(fragment, values)    reconstruct on the far side
+    decode_payload(rebuilt_body)       to bytes
+    score(candidate)                   role handlers: capability scoring
+    evaluate(hosts_list)               role handlers: election input
+    advertise(blob, ...)               publish capability; returns early
+                                       if ROLE_NAME is unset
+    hostReset()                        calls advertise again (§6.6)
 
 There is **one** implementation of `advertise` in the system and every role receives it identically. The difference between a handler with a lifecycle and one without is not an overridden method — it is a value on the object, and the inherited code returns immediately where `ROLE_NAME` is unset.
 
 **Dispatch is by body inspection, in a fixed order, and Content-Type is a weak hint that never decides alone** (`core/format_registry.py`):
 
-``` code
-request    "json" in Content-Type            -> JSON
-           "xml"  in Content-Type            -> XML
-           "html" in Content-Type AND the body actually looks like HTML
-                                             -> HTML
-           otherwise: sniff the body         -> json | xml | html | text | raw
+    request    "json" in Content-Type            -> JSON
+               "xml"  in Content-Type            -> XML
+               "html" in Content-Type AND the body actually looks like HTML
+                                                 -> HTML
+               otherwise: sniff the body         -> json | xml | html | text | raw
 
-reply      application/json OR body starts { or [        -> JSON
-           xml header OR  XML
-           html hint AND real HTML evidence in the bytes  -> HTML
-           any other text/*                               -> TEXT
-           looks like readable text                       -> TEXT
-           otherwise                                      -> RAW
-```
+    reply      application/json OR body starts { or [        -> JSON
+               xml header OR  XML
+               html hint AND real HTML evidence in the bytes  -> HTML
+               any other text/*                               -> TEXT
+               looks like readable text                       -> TEXT
+               otherwise                                      -> RAW
 
 The reply resolver MUST NOT trust `text/html` on its own: PHP endpoints default to that header while returning plain text, and classifying such a reply as HTML learns a template against a document that is not there. An empty or undecodable body classifies `raw`, and a raw body learns no template (§17.7).
 
@@ -362,19 +334,17 @@ Source: `core/frognet_host_reset.py`. A process ticks a `HostResetWatcher(resolv
 
 ## 8. Concurrency and completion
 
-Spec: [§11](README.md#s11)
+Spec: [§11](https://fawcettinnovations.com/technicalhome.html#s11)
 
 Calls are not serial. Many requests MAY be in flight on one persistent socket, fanned in and interleaved, each matched home by sequence; replies wake their callers as they land, in any order. A conforming implementation MUST NOT head-of-line-block a completed reply behind an outstanding one.
 
-``` code
-writer -> seq 41  REQ_FULL     (dashboard poll)
-writer -> seq 42  REQ_REPEAT   (sensor read)
-writer -> seq 43  REQ_FULL     (file list)
+    writer -> seq 41  REQ_FULL     (dashboard poll)
+    writer -> seq 42  REQ_REPEAT   (sensor read)
+    writer -> seq 43  REQ_FULL     (file list)
 
-reader <- seq 42  RESP_SAME    -> sensor caller   (first back)
-reader <- seq 43  RESP_DIFF    -> file-list caller
-reader <- seq 41  RESP_DIFF    -> dashboard caller
-```
+    reader <- seq 42  RESP_SAME    -> sensor caller   (first back)
+    reader <- seq 43  RESP_DIFF    -> file-list caller
+    reader <- seq 41  RESP_DIFF    -> dashboard caller
 
 Frame layout, the opcode enumeration and sequence-matching rules are normative in §11 and are not restated here.
 
@@ -390,6 +360,6 @@ Frame layout, the opcode enumeration and sequence-matching rules are normative i
 
 ## 10. References
 
-Specification [§9 (FrogNet Memory)](spec-09-memory.md), [§8 (Election)](README.md#s8), [§11 (FNWP-1 and BLDC-1)](README.md#s11), [§15 (Reference applications)](README.md#s15). Build manual: Croakus [§25](https://fawcettinnovations.com/magnum-croakus.html#25-from-messages-to-memory), [§34](https://fawcettinnovations.com/magnum-croakus.html#34-rest-and-unrest-side-by-side), [§39a](https://fawcettinnovations.com/magnum-croakus.html#39a-one-program-many-threads), [§43](https://fawcettinnovations.com/magnum-croakus.html#43-the-shape-of-the-job). Worked code: [UnREST by example](https://fawcettinnovations.com/unrest-examples.html). Lineage: Gelernter and Carriero, Linda, Yale, 1985.
+Specification [§9 (FrogNet Memory)](spec-09-memory.md), [§8 (Election)](https://fawcettinnovations.com/technicalhome.html#s8), [§11 (FNWP-1 and BLDC-1)](https://fawcettinnovations.com/technicalhome.html#s11), [§15 (Reference applications)](https://fawcettinnovations.com/technicalhome.html#s15). Build manual: Croakus [§25](https://fawcettinnovations.com/magnum-croakus.html#25-from-messages-to-memory), [§34](https://fawcettinnovations.com/magnum-croakus.html#34-rest-and-unrest-side-by-side), [§39a](https://fawcettinnovations.com/magnum-croakus.html#39a-one-program-many-threads), [§43](https://fawcettinnovations.com/magnum-croakus.html#43-the-shape-of-the-job). Worked code: [UnREST by example](https://fawcettinnovations.com/unrest-examples.html). Lineage: Gelernter and Carriero, Linda, Yale, 1985.
 
-[← §9 FrogNet Memory](spec-09-memory.md) [Index](README.md) [§11 FNWP-1 and BLDC-1 →](README.md#s11)
+[← §9 FrogNet Memory](spec-09-memory.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§11 FNWP-1 and BLDC-1 →](https://fawcettinnovations.com/technicalhome.html#s11)

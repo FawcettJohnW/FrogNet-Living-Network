@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-11-wire.html (https://fawcettinnovations.com/spec-11-wire.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-11-wire.html (https://fawcettinnovations.com/spec-11-wire.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §11
 
@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 BLDC-1 and FNWP-1, with live measurements
 
-## Current implementation clauses: October 12, 2026
+## Current implementation clauses: November 29, 2026 (r56)
 
 ## FULL, SAME and DIFF
 
@@ -22,9 +22,13 @@ A semantic engine retains learned structure and prior values. A full representat
 
 The historical 21-byte SAME figure names the protocol frame. TCP/IP headers, framing, acknowledgments and the concrete exchange add wire cost. Published workload ratios use the harness’s accounting and payload conditions.
 
+## Transport drivers and the frame
+
+A transport is a driver of six calls: connect, send, receive, pack, unpack and close (`core/transport_driver.py`). Above the driver, one frame carries every Role’s traffic on one connection to each destination, and three protocols run under it: `tcp`, `chorus` and `openqasm`. A Role’s frames are sealed or plain by the Role’s setting (§12). The semantic engine’s FNWP-1 messages are what the protocol packs.
+
 ## Session paths
 
-The current region platform has request, return and data sockets, with markers and segmented responses. Do not mix the older FNWP-1 HTTP intercept description with FNW1 session framing as if they were one byte layout.
+The TCP driver has request, return and data sockets, with markers and segmented responses. Do not mix the older FNWP-1 HTTP intercept description with FNW1 session framing as if they were one byte layout.
 
 ## Independent member
 
@@ -34,29 +38,9 @@ Kotlin’s member sends REQ_RAW and reads RESP_RAW or OP_ERROR and the session�
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; docs/cleanup-2026-10/T3b.md); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Division of labour](#w1)
-2.  [2The pathway](#w2)
-3.  [3Frame format](#w3)
-4.  [4The semantic packet](#w4)
-5.  [5Engagement](#w5)
-6.  [6Request identity](#w6)
-7.  [7The first exchange](#w7)
-8.  [7aTemplate lifecycle](#w7a)
-9.  [8The reference, and its three states](#w8)
-10. [9How SAME is proven](#w9)
-11. [10Twenty-one bytes](#w10)
-12. [11Sequencing, fan-in and fan-out](#w11)
-13. [12Collapsing duplicate work](#w12)
-14. [13Change propagation](#w13)
-15. [14What each side retains](#w14)
-16. [15Non-goals](#w15)
-17. [16References](#w16)
 
 ## 1. Division of labour
 
@@ -75,25 +59,23 @@ The verdict is reached at the handler on each side, by the codec, over canonical
 
 ## 2. The pathway
 
-``` code
-THIS NODE
-  1  app  --HTTP :80-->  proxy  -->  handler (BLDC-1)
-  2  handler: compare canonical answer against reference
-             -> SAME | DIFF | FULL   (+ request hash)
-  3  FNWP-1 frame  -->  established socket  -->
+    THIS NODE
+      1  app  --HTTP :80-->  proxy  -->  handler (BLDC-1)
+      2  handler: compare canonical answer against reference
+                 -> SAME | DIFF | FULL   (+ request hash)
+      3  FNWP-1 frame  -->  established socket  -->
 
-PEER NODE
-  4  FNWP-1 reader  -->  handler (BLDC-1)
-  5  handler: rebuild full request from reference + diff
-  6  origin (Apache -> MySQL) produces the answer
-  7  handler: compare canonical answer against reference
-             -> SAME | DIFF | FULL
-  8  FNWP-1 frame  -->  back over the return socket
+    PEER NODE
+      4  FNWP-1 reader  -->  handler (BLDC-1)
+      5  handler: rebuild full request from reference + diff
+      6  origin (Apache -> MySQL) produces the answer
+      7  handler: compare canonical answer against reference
+                 -> SAME | DIFF | FULL
+      8  FNWP-1 frame  -->  back over the return socket
 
-THIS NODE
-  9  handler: rebuild full reply from reference + diff
- 10  proxy  --HTTP-->  app
-```
+    THIS NODE
+      9  handler: rebuild full reply from reference + diff
+     10  proxy  --HTTP-->  app
 
 Every hop is one handler turning a full message into a verdict against a shared reference, and the handler on the far side turning that verdict back into the full message. Reconstruction is exact because both sides retain the reference. The application above the line makes ordinary HTTP calls and MUST require no modification.
 
@@ -105,26 +87,24 @@ Every FNWP-1 message is a length-prefixed frame. A reader therefore always knows
 
 The transport-framed unit is the four-byte length followed by the frame it describes. All multi-byte integers in the frame header are unsigned and big-endian.
 
-``` code
- 0                   1                   2                   3
- 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                    LENGTH (of all that follows)               |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|         MAGIC = 0x46 0x4E 0x57 0x31  ("FNW1")                 |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|    OPCODE     |                                               |
-+-+-+-+-+-+-+-+-+                                               |
-|         IDENTIFIER (16 octets: req_hash or same_id)           |
-|                                                               |
-|                                                               |
-|                               +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                               |     PAYLOAD LENGTH (variable  |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+     opcodes only)             |
-|                               +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                    PAYLOAD (variable opcodes only)            |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-```
+     0                   1                   2                   3
+     0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |                    LENGTH (of all that follows)               |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |         MAGIC = 0x46 0x4E 0x57 0x31  ("FNW1")                 |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |    OPCODE     |                                               |
+    +-+-+-+-+-+-+-+-+                                               |
+    |         IDENTIFIER (16 octets: req_hash or same_id)           |
+    |                                                               |
+    |                                                               |
+    |                               +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |                               |     PAYLOAD LENGTH (variable  |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+     opcodes only)             |
+    |                               +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+    |                    PAYLOAD (variable opcodes only)            |
+    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 
 | Field            | Offset | Width    | Encoding             | Sender                                                                          | Receiver                                                                                               |
 |------------------|--------|----------|----------------------|---------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
@@ -139,18 +119,16 @@ The fixed-size opcodes — `REQ_REPEAT`, `RESP_SAME`, `REQ_MISS` — carry no pa
 
 **Malformed frames.** A receiver answers a frame it cannot parse with `OP_ERROR` and reads the next one: the four-byte length has already fixed where that frame ends. Recovery by resynchronisation inside a frame is not defined and MUST NOT be attempted: the identifier space is opaque, so a receiver has no way to distinguish a frame boundary from payload that resembles one.
 
-``` code
-MAGIC       b"FNW1"          4 bytes, literal, every frame
-opcode      1 byte
+    MAGIC       b"FNW1"          4 bytes, literal, every frame
+    opcode      1 byte
 
-REQ_FULL    [MAGIC][0x01][req_hash:16][len:4][semantic_packet:len]
-REQ_REPEAT  [MAGIC][0x02][req_hash:16]
-REQ_RAW     [MAGIC][0x03][req_hash:16][len:4][http_request:len]
-REQ_DIFF    [MAGIC][0x04][req_hash:16][len:4][semantic_diff:len]
-RESP_SAME   [MAGIC][0x13][same_id:16]
-RESP_DIFF   [MAGIC][0x11][same_id:16][len:4][sem_blob:len]
-RESP_RAW    [MAGIC][0x14][same_id:16][len:4][status:2][hdrs_len:2][hdrs][body]
-```
+    REQ_FULL    [MAGIC][0x01][req_hash:16][len:4][semantic_packet:len]
+    REQ_REPEAT  [MAGIC][0x02][req_hash:16]
+    REQ_RAW     [MAGIC][0x03][req_hash:16][len:4][http_request:len]
+    REQ_DIFF    [MAGIC][0x04][req_hash:16][len:4][semantic_diff:len]
+    RESP_SAME   [MAGIC][0x13][same_id:16]
+    RESP_DIFF   [MAGIC][0x11][same_id:16][len:4][sem_blob:len]
+    RESP_RAW    [MAGIC][0x14][same_id:16][len:4][status:2][hdrs_len:2][hdrs][body]
 
 The magic value is the ASCII string `FNW1` and MUST be emitted literally. **It is a wire constant, not the protocol name.** The protocol is FNWP-1; published material naming the protocol “FNW1” is using an obsolete name for it. Hash and identifier fields are 16 bytes (`REQ_HASH_LEN`, `core/codec.py`:51); `SAME_ID_LEN` is likewise 16 (`core/semcache_wire.py`:101).
 
@@ -158,18 +136,16 @@ The magic value is the ASCII string `FNW1` and MUST be emitted literally. **It i
 
 The complete opcode set, verified in `core/semcache_wire.py`:
 
-``` code
-OP_LEGACY      0x00      pre-FNWP-1 framing
-OP_REQ_FULL    0x01      OP_RESP_DIFF   0x11
-OP_REQ_REPEAT  0x02      OP_RESP_SAME   0x13
-OP_REQ_RAW     0x03      OP_RESP_RAW    0x14
-OP_REQ_DIFF    0x04
-OP_REQ_MISS    0x21      the hash you sent means nothing to me
-OP_ERROR       0x30      [MAGIC][0x30][status:2][msg_len:2][msg]
-OP_SEQ_RESET   0x40      [MAGIC][0x40]                 — no payload
-OP_HELLO       0x50      [MAGIC][0x50][ip_len:1][ip_str]
-OP_RTT_PING    0x60      OP_RTT_PONG    0x61      OP_RTT_LOOP  0x62
-```
+    OP_LEGACY      0x00      pre-FNWP-1 framing
+    OP_REQ_FULL    0x01      OP_RESP_DIFF   0x11
+    OP_REQ_REPEAT  0x02      OP_RESP_SAME   0x13
+    OP_REQ_RAW     0x03      OP_RESP_RAW    0x14
+    OP_REQ_DIFF    0x04
+    OP_REQ_MISS    0x21      the hash you sent means nothing to me
+    OP_ERROR       0x30      [MAGIC][0x30][status:2][msg_len:2][msg]
+    OP_SEQ_RESET   0x40      [MAGIC][0x40]                 — no payload
+    OP_HELLO       0x50      [MAGIC][0x50][ip_len:1][ip_str]
+    OP_RTT_PING    0x60      OP_RTT_PONG    0x61      OP_RTT_LOOP  0x62
 
 `REQ_MISS` carries the request hash: `[MAGIC][0x21][req_hash:16]`. Hash truncation to `REQ_HASH_LEN` on the wire is a v4.1 change and saves 16 bytes per REQ_FULL, REQ_REPEAT, REQ_RAW and REQ_MISS; internally the hash is a full 32-byte SHA-256.
 
@@ -184,12 +160,10 @@ The packet carried inside FULL and DIFF frames has its own header, `<BBIH>`: wir
 
 Field types are one byte per field alongside a two-byte index (`"<HB"`):
 
-``` code
-TYPE_NULL  0    TYPE_RAW   1    TYPE_STR   2    TYPE_INT   3
-TYPE_FLOAT 4    TYPE_BOOL  5    TYPE_JSON  7    (dict or list only)
-in a DIFF only, against the reference:
-TYPE_SPLICE 8   TYPE_INT_DELTA 9   TYPE_FLOAT_DELTA 10   TYPE_DECSTR_DELTA 11
-```
+    TYPE_NULL  0    TYPE_RAW   1    TYPE_STR   2    TYPE_INT   3
+    TYPE_FLOAT 4    TYPE_BOOL  5    TYPE_JSON  7    (dict or list only)
+    in a DIFF only, against the reference:
+    TYPE_SPLICE 8   TYPE_INT_DELTA 9   TYPE_FLOAT_DELTA 10   TYPE_DECSTR_DELTA 11
 
 `WIRE_VERSION = 5` widened `TYPE_INT` from int32 to int64. **A version mismatch is a hard failure, not a negotiation**: v4 peers are rejected by `_assert_version`. An implementation MUST NOT attempt to interoperate across wire versions.
 
@@ -201,14 +175,12 @@ The measurement MUST be smoothed and the switch MUST be sticky: a running averag
 
 Verified in `proxy/decision.py`. Semantic-ness is evaluated at the destination identity; the kernel does the actual routing:
 
-``` code
-ENTER_SEM_MS            250.0    enter semantic when EWMA RTT >= this
-EXIT_SEM_MS             200.0    leave when EWMA RTT <= this
-EWMA_ALPHA              0.25     smoothing; higher is more responsive
-HOLD_DOWN_SEC           30.0     minimum dwell after any mode switch
-PROBE_MIN_INTERVAL_SEC   2.0     maximum active probe rate per next hop
-PROBE_TIMEOUT_SEC        2.0     TCP probe timeout
-```
+    ENTER_SEM_MS            250.0    enter semantic when EWMA RTT >= this
+    EXIT_SEM_MS             200.0    leave when EWMA RTT <= this
+    EWMA_ALPHA              0.25     smoothing; higher is more responsive
+    HOLD_DOWN_SEC           30.0     minimum dwell after any mode switch
+    PROBE_MIN_INTERVAL_SEC   2.0     maximum active probe rate per next hop
+    PROBE_TIMEOUT_SEC        2.0     TCP probe timeout
 
 `EXIT_SEM_MS` MUST be strictly below `ENTER_SEM_MS`; the gap is the hysteresis. A mode change MUST NOT be considered while inside the hold-down. Explicit policy — a next hop named in the semantic override address or network sets, or reachable as a `via` for any semantic subnet — forces semantic mode regardless of RTT; there is no policy that forces the fast path. The fast path is allowed across every interface; RTT governs semantic mode only.
 
@@ -216,21 +188,19 @@ PROBE_TIMEOUT_SEC        2.0     TCP probe timeout
 
 A template is useful only if the correct one is selected every time, so a request MUST be reduced to an identity. The URL is split in two: a small set of stable keys — the operation, the entity, the kind of thing asked for — which form the identity, and everything else, which is a value.
 
-``` code
-WORKED EXAMPLE — three URLs reduced to identity and values
+    WORKED EXAMPLE — three URLs reduced to identity and values
 
-  /propogateNotification.php?event=abc
-      template: /propogateNotification.php
-      values:   event
+      /propogateNotification.php?event=abc
+          template: /propogateNotification.php
+          values:   event
 
-  /api.php?entity=sensors&action=values&SensorName=X&parse=1
-      template: /api.php?entity=sensors&action=values
-      values:   SensorName, parse
+      /api.php?entity=sensors&action=values&SensorName=X&parse=1
+          template: /api.php?entity=sensors&action=values
+          values:   SensorName, parse
 
-  /frognet_echo.php
-      template: /frognet_echo.php
-      values:   (none)
-```
+      /frognet_echo.php
+          template: /frognet_echo.php
+          values:   (none)
 
 **The identity is the shape of the answer, not the contents of it.** Two consequences of that rule are normative because both were established by defect:
 
@@ -264,11 +234,9 @@ PENDING SOURCE — the disuse interval before a template is discarded. Stated by
 
 Each side keeps a reference per peer per exchange kind: the last set of values successfully exchanged. What goes on the wire is decided by comparing new values against that reference. **The reference has three states, not two.**
 
-``` code
-reference is UNSET     never sent to this peer          ->  FULL
-reference is EMPTY     sent before, no values, still none ->  SAME
-reference has VALUES   some of them changed              ->  DIFF
-```
+    reference is UNSET     never sent to this peer          ->  FULL
+    reference is EMPTY     sent before, no values, still none ->  SAME
+    reference has VALUES   some of them changed              ->  DIFF
 
 An implementation MUST distinguish UNSET from EMPTY. Collapsing them means every exchange carrying no varying data at all — the echo, the host list, the health probe — can never reach SAME, because “nothing to send” reads as “nothing sent yet.” Those are the highest-frequency exchanges on the mesh, and losing SAME on exactly them loses most of the benefit.
 
@@ -288,16 +256,14 @@ Comparison is over the **canonical value**, not the raw bytes. Two replies diffe
 
 The identifier returned with a SAME is an **HMAC-SHA-256 token truncated to 16 bytes** (\[RFC2104\], \[RFC6234\]), keyed on a shared secret and computed over the request hash concatenated with the SHA-256 of the response's status and canonical values (`core/semcache_id.py`):
 
-``` code
-same_id = HMAC-SHA256( secret, req_hash || raw_hash )[:16]
+    same_id = HMAC-SHA256( secret, req_hash || raw_hash )[:16]
 
-  secret     /etc/frognet/sem_cache_secret, reloaded on mtime change
-             (rotatable without restarting the daemon or proxy)
-  req_hash   16 bytes on the wire, 32 internally
-  raw_hash   SHA-256 of the response's status and canonical values
-             (of the body itself on the raw path)
-             32 bytes, internal to the daemon, never on the wire
-```
+      secret     /etc/frognet/sem_cache_secret, reloaded on mtime change
+                 (rotatable without restarting the daemon or proxy)
+      req_hash   16 bytes on the wire, 32 internally
+      raw_hash   SHA-256 of the response's status and canonical values
+                 (of the body itself on the raw path)
+                 32 bytes, internal to the daemon, never on the wire
 
 The token is verifiable (`verify_same_id`, constant-time compare) and is cryptographically bound to both the request and the response content. What that buys is that the two ends never disagree about which “last time” is meant, and that an identifier cannot outlive the content it names: change the data and the identifier changes with it.
 
@@ -332,16 +298,14 @@ A node does not open a socket per request. Concurrent exchanges toward one peer 
 
 Because two independent counters can drift, `SEQ_RESET` exists to put them back in step. The reference implementation defines it but does not send it: it puts the counters back in step by reconnecting, which restarts both at zero. The need for one or the other is the direct consequence of the number not riding the request.
 
-``` code
-writer -> seq 41  REQ_FULL     (dashboard poll)
-writer -> seq 42  REQ_REPEAT   (sensor read)
-writer -> seq 43  REQ_FULL     (file list)
-pending = { 41:dashboard, 42:sensor, 43:filelist }
+    writer -> seq 41  REQ_FULL     (dashboard poll)
+    writer -> seq 42  REQ_REPEAT   (sensor read)
+    writer -> seq 43  REQ_FULL     (file list)
+    pending = { 41:dashboard, 42:sensor, 43:filelist }
 
-reader <- seq 42  RESP_SAME    -> wake the sensor caller  (first back)
-reader <- seq 43  RESP_DIFF    -> file-list caller
-reader <- seq 41  RESP_DIFF    -> dashboard caller
-```
+    reader <- seq 42  RESP_SAME    -> wake the sensor caller  (first back)
+    reader <- seq 43  RESP_DIFF    -> file-list caller
+    reader <- seq 41  RESP_DIFF    -> dashboard caller
 
 Replies arrive interleaved and MAY complete out of order; a small SAME may return before a larger body. An implementation MUST NOT hold a completed reply behind an outstanding one.
 
@@ -362,19 +326,17 @@ Probes MUST NOT be exempted from the collapse on the grounds of being cheap. Thi
 
 Topology change notification is carried as ordinary FNWP-1 traffic and MUST be bounded three ways. All three are required.
 
-``` code
-1  every wave carries an identity
-   a node that has already seen it drops it, silently.
-   this is what makes the epidemic terminate.
+    1  every wave carries an identity
+       a node that has already seen it drops it, silently.
+       this is what makes the epidemic terminate.
 
-2  a node notifies only its DIRECT neighbours
-   LAN next-hops and tunnel peers, not everything it knows.
-   fan-out per node: O(neighbours), not O(fleet).
-   re-propagation from each receiver still reaches everyone.
+    2  a node notifies only its DIRECT neighbours
+       LAN next-hops and tunnel peers, not everything it knows.
+       fan-out per node: O(neighbours), not O(fleet).
+       re-propagation from each receiver still reaches everyone.
 
-3  arrivals are debounced
-   a burst collapses into one reconciliation, not one per message.
-```
+    3  arrivals are debounced
+       a burst collapses into one reconciliation, not one per message.
 
 A node MUST skip **all** of its own addresses when notifying, not merely its primary one. A FrogNet host appears under several — tunnel endpoints, secondary aliases, transit addresses — and skipping only the obvious one leaves the rest eligible, so the node notifies itself repeatedly, each self-notification starting a process whose only work is to notice it has already seen the message.
 
@@ -395,7 +357,11 @@ The same database instance serves both. An implementation MUST NOT infer from th
 
 The scope of each is normative, because it decides what has to agree with what.
 
-[TABLE]
+| Layer                                                                   | Keyed on                           | Scope                                                                                                                                                                                                                       |
+|-------------------------------------------------------------------------|------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Templates** `frognet_request_templates`, `frognet_response_templates` | `templateId` alone                 | **Machine-independent.** A template describes the shape of an exchange, not a relationship with a peer. One template serves every peer, and a template learned against one peer is immediately usable with another (§11.6). |
+| **References** `SemCacheProxyRefs`                                      | `(peer address, opcode, req|resp)` | **Per peer, per direction.** The last values successfully exchanged with *that* peer. This is what a DIFF is computed against and applied to.                                                                               |
+| **Response bodies** `SemCacheProxy`                                     | SAME identifier                    | Local. What a SAME resolves to without touching disk on either side. **This is the one layer that MUST be evicted.** \[SEMCACHE_PROXY_LRU_V1\]                                                                              |
 
 **Response-body retention is least-recently-*read*, not least-recently-written.** \[SEMCACHE_PROXY_LRU_V1\] The clock advances only on a real read hit, so a row being served stays regardless of age and a row nobody asks for expires after a disuse window — twenty-four hours in the reference implementation, overridable by `FROGNET_CACHE_EVICT_HOURS`.
 
@@ -421,6 +387,6 @@ That the meaning lives in this local store and not on the wire is why a tap on t
 
 ## 16. References
 
-Specification [§2](spec-02-invariants.md), [§9](spec-09-memory.md), [§10](spec-10-unrest.md), [§12 (Security)](README.md#s12), [§14 (Performance)](README.md#s14), [§17](spec-17-limits.md). Source: `core/semcache_wire.py`, `core/codec.py`. Build manual: Croakus [§26](https://fawcettinnovations.com/magnum-croakus.html#26-the-accelerant-semantic-compression), [§27](https://fawcettinnovations.com/magnum-croakus.html#27-fnwp-1-the-wire), [§28](https://fawcettinnovations.com/magnum-croakus.html#28-the-object-oriented-handler), Appendix F (Inside the Compression Engine), Appendix G (Inside a Handler). Measured results: [the simulator](https://fawcettinnovations.com/simulator.html) and §14.
+Specification [§2](spec-02-invariants.md), [§9](spec-09-memory.md), [§10](spec-10-unrest.md), [§12 (Security)](https://fawcettinnovations.com/technicalhome.html#s12), [§14 (Performance)](https://fawcettinnovations.com/technicalhome.html#s14), [§17](spec-17-limits.md). Source: `core/semcache_wire.py`, `core/codec.py`. Build manual: Croakus [§26](https://fawcettinnovations.com/magnum-croakus.html#26-the-accelerant-semantic-compression), [§27](https://fawcettinnovations.com/magnum-croakus.html#27-fnwp-1-the-wire), [§28](https://fawcettinnovations.com/magnum-croakus.html#28-the-object-oriented-handler), Appendix F (Inside the Compression Engine), Appendix G (Inside a Handler). Measured results: [the simulator](https://fawcettinnovations.com/simulator.html) and §14.
 
-[← §10 UnREST](spec-10-unrest.md) [Index](README.md) [§11a The Proxy and the Daemon →](spec-11a-proxy-daemon.md)
+[← §10 UnREST](spec-10-unrest.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§11a The Proxy and the Daemon →](spec-11a-proxy-daemon.md)

@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-18-implementation.html (https://fawcettinnovations.com/spec-18-implementation.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-18-implementation.html (https://fawcettinnovations.com/spec-18-implementation.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §18
 
@@ -28,30 +28,15 @@ A process or isolated workload can have an identity and scoped state. Network na
 
 ## Transition
 
-The October 11 tree retained broker runtime and installer coupling. The October 2026 cleanup removed them; its final gates ran on 13 October (`docs/cleanup-2026-10/FINAL-GATES.md`).
+The October 11 tree retained broker runtime and installer coupling. The October 2026 cleanup removed them; its final gates ran on 13 October ([`docs/cleanup-2026-10/FINAL-GATES.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/FINAL-GATES.md)).
 
 ## Related current material.
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup (docs/cleanup-2026-10/).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup ([docs/cleanup-2026-10](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)/).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Reference platform](#i1)
-2.  [1aThe substrate is not the architecture](#i1a)
-3.  [2Bearers](#i2)
-4.  [3Registries](#i3)
-5.  [4Regulatory](#i4)
-6.  [5Falsification](#i5)
-7.  [6Doctrine tags](#i6)
-8.  [7Deployment cautions](#i7)
-9.  [7aNode identity has one home](#i7a)
-10. [8Where the deeper treatment is](#i8)
-11. [8aBibliography](#i8a)
-12. [9References](#i9)
 
 ## 1. Reference platform
 
@@ -97,7 +82,7 @@ Two naming facts that recur as errors and are stated here once. The wire constan
 
 ## 4. Regulatory
 
-Operation on amateur radio allocations is excluded where encryption or commercial content is prohibited. The exclusion is a property of the allocation, not of FrogNet: since FrogNet implements no cryptography of its own (§12.1), an operator on such an allocation is choosing a plaintext bearer, and §12.7 states what that leaves exposed.
+Operation on amateur radio allocations is excluded where encryption or commercial content is prohibited. The exclusion is a property of the allocation, not of FrogNet: since the fabric implements no cryptography of its own (§12.1), an operator on such an allocation is choosing a plaintext bearer, and §12.7 states what that leaves exposed.
 
 **FrogNet is free software under version 2 of the GNU General Public License, and no other version.** This is settled. Material published before this date states otherwise — including an earlier Apache 2.0 statement and, before that, a request-a-licence model. Both are superseded.
 
@@ -208,4 +193,4 @@ A citation appearing in a section that is not resolved here is a defect in this 
 
 Specification [§1](spec-01-scope.md), [§3](spec-03-node.md), [§7](spec-07-broker.md), [§11](spec-11-wire.md), [§12](spec-12-security.md), [§16](spec-16-conformance.md), [§17](spec-17-limits.md). Build manual: Croakus [§5](https://fawcettinnovations.com/magnum-croakus.html#5-the-wire-and-the-radio), [§38](https://fawcettinnovations.com/magnum-croakus.html#38-encryption-is-a-dial-you-hold), [§58](https://fawcettinnovations.com/magnum-croakus.html#58-autonomous-systems-and-what-that-implies), Appendix L (Doctrine Index). Licence and export posture: [download](https://fawcettinnovations.com/download.html).
 
-[← §17 Known Limits](spec-17-limits.md) [Index](README.md) [§19 Ribbit: the model and the method →](spec-19-ribbit.md)
+[← §17 Known Limits](spec-17-limits.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§19 Ribbit: the model and the method →](spec-19-ribbit.md)

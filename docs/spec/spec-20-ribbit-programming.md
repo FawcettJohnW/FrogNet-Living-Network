@@ -1,34 +1,12 @@
-<!-- Generated from the site page spec-20-ribbit-programming.html (https://fawcettinnovations.com/spec-20-ribbit-programming.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-20-ribbit-programming.html (https://fawcettinnovations.com/spec-20-ribbit-programming.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §20 · Ribbit reference
 
 # Programming Ribbit: best practices.
 
-Companion to [§20 of the specification](README.md#s20). The rules a Ribbit program follows: what is yours to change, addressing, holding truth instead of fetching it, one writer per truth, derived state, coordination as state, participants, testing against the incumbent's own suite, honest measurement, and what first implementers get wrong. Source: [`ribbit/docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/opt/frognet_semantic/ribbit/docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md), rendered as it stands in the tree; the same text is Part XII¾ of [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html#ribbit-from-its-own-pages-anchor).
+Companion to [§20 of the specification](https://fawcettinnovations.com/technicalhome.html#s20). The rules a Ribbit program follows: what is yours to change, addressing, holding truth instead of fetching it, one writer per truth, derived state, coordination as state, participants, testing against the incumbent's own suite, honest measurement, and what first implementers get wrong. Source: [`ribbit/docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/main/opt/frognet_semantic/ribbit/docs/PROGRAMMING-RIBBIT-BEST-PRACTICES.md), rendered as it stands in the tree; the same text is Part XII¾ of [Magnum Croakus](https://fawcettinnovations.com/magnum-croakus.html#ribbit-from-its-own-pages-anchor).
 
 Ribbit reference — rendered from the source tree, revision 2026-11-15. These sections are descriptive: the key words of §1.2 do not apply, and the code is the contract.
-
-In this document
-
-1.  [1What is yours to change](#r20-1)
-2.  [2Addressing](#r20-2)
-3.  [3Reading: hold truth, do not fetch it](#r20-3)
-4.  [3aRead-ahead and pipelining](#r20-4)
-5.  [3bRaces, and why last-write-wins is not the model](#r20-5)
-6.  [3cContainers and pointers](#r20-6)
-7.  [3dOther addressing optimizations](#r20-7)
-8.  [3eHeld views inside a participant](#r20-8)
-9.  [4Writing: your own truth, once](#r20-9)
-10. [4aWhat never goes in a cell](#r20-10)
-11. [5Derived, not maintained](#r20-11)
-12. [6Coordination as state](#r20-12)
-13. [7Participants](#r20-13)
-14. [8Foreign objects](#r20-14)
-15. [9The region's API](#r20-15)
-16. [10Testing: the incumbent's own tests as oracle](#r20-16)
-17. [11Measuring honestly](#r20-17)
-18. [12Packaging](#r20-18)
-19. [13What first implementers get wrong](#r20-19)
 
 What a program is when the network is memory. Written from nine conversions (PyTorch, Redis, Sourri, the Communicator, Monitor, the chat client, lispers.net and the rest) and from watching two implementers pick the model up cold. The mistakes in the last section are the ones they made. Across all nine the memory's contract did not change: the lispers.net conversion ran from v0.4 to v0.29 against a byte-identical client library and used three verbs (write, non-waiting write, read/held read) and never remove.
 
@@ -233,4 +211,4 @@ Both cold-start implementers so far made the same mistakes, in this order. Check
 
 Determine your truth. Write your truth. Read the other truths. Go.
 
-[← §19 Ribbit](spec-19-ribbit.md) [Index](README.md) [§21 Converting →](spec-21-converting.md)
+[← §19 Ribbit](spec-19-ribbit.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§21 Converting →](spec-21-converting.md)

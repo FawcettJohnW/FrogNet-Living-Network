@@ -1,4 +1,4 @@
-<!-- Generated from the site page spec-17-limits.html (https://fawcettinnovations.com/spec-17-limits.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-17-limits.html (https://fawcettinnovations.com/spec-17-limits.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §17
 
@@ -6,7 +6,7 @@ Specification §17
 
 Limits of the current design and implementation, not open questions about the invariants. Key words are as defined in §1.2 \[RFC2119\] \[RFC8174\].
 
-## Current implementation clauses: October 12, 2026
+## Current implementation clauses: November 29, 2026 (r56)
 
 ## Capacity
 
@@ -22,30 +22,15 @@ Several overlapping ponds are qualified in namespaces. Arbitrary recursive depth
 
 ## Recovery and installation
 
-Memory replacement is not durable replication. Fresh region installs join by invitation (`fdf-invite`, `fdf-region-join`) with no broker or key dependency. Python reset integration, some monitor presentation and hardware failover timing remain open.
+Memory replacement is not durable replication. A machine joins a region by invitation (`fdf-invite`, `fdf-region-join`) or by inheritance from a member it is connected to (`fdf-inherit`), with no broker dependency. Python reset integration, some monitor presentation and hardware failover timing remain open.
 
 ## Related current material.
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup (docs/cleanup-2026-10/).
+The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup ([docs/cleanup-2026-10](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)/).
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
-
-In this document
-
-1.  [1Standing](#k1)
-2.  [2Observation latency is the reader’s](#k2)
-3.  [3One serialization point is a write ceiling](#k3)
-4.  [4Node ceiling: one edge address per member, 64,008 per region](#k4)
-5.  [5Memory model is one rule, not six](#k5)
-6.  [6SAME/DIFF/FULL thresholds are judgement](#k6)
-7.  [7Body-mode detection is heuristic](#k7)
-8.  [8Receive-side audio priority](#k8)
-9.  [9The relay cannot name whose frame it discarded](#k9)
-10. [10One stream, one rate](#k10)
-11. [11Simulator exclusions](#k11)
-12. [12References](#k12)
 
 ## 1. Standing
 
@@ -112,11 +97,11 @@ What remains after that is more likely to be bounded by CPU than by the wire, wh
 
 **On exhaustion the allocator stops; it does not wrap, reuse, or degrade** (`fdf-invite` `free_edge`: `die("no edge address left in 10.253.0.0/16")`). A conforming implementation MUST fail an allocation it cannot satisfy rather than issuing an address already in use. Within a region a /24 has one owner — the first live member to claim it; a later claimant is refused and the hub logs `REFUSED <subnet> claimed by ...` (`fdf-hub`; §7.4).
 
-**What the ceiling was.** Until 12 October 2026 the inter-site path was the broker (§7.8), which built a full mesh of pairwise tunnels and spent a carrier block on each: 54 bands × 31 tunnels = 1,674 tunnels, and n(n−1)/2 ≤ 1,674 gives n = 58 for a single-pond broker, as few as 16 where one broker carried a second pond. The lesson that section drew still stands and is why the region is shaped as it is: a larger range was never the fix, because tunnels in a full mesh grow as the square of the nodes; **allocating anything at all per tunnel was the defect**. The broker and its allocator (`frognet_broker_v4.py`, `broker/full_broker.tgz`) were removed (`frognet_prune_removed.sh:160`; `docs/cleanup-2026-10/T3b.md`).
+**What the ceiling was.** Until 12 October 2026 the inter-site path was the broker (§7.8), which built a full mesh of pairwise tunnels and spent a carrier block on each: 54 bands × 31 tunnels = 1,674 tunnels, and n(n−1)/2 ≤ 1,674 gives n = 58 for a single-pond broker, as few as 16 where one broker carried a second pond. The lesson that section drew still stands and is why the region is shaped as it is: a larger range was never the fix, because tunnels in a full mesh grow as the square of the nodes; **allocating anything at all per tunnel was the defect**. The broker and its allocator (`frognet_broker_v4.py`, `broker/full_broker.tgz`) were removed (`frognet_prune_removed.sh:160`; [`docs/cleanup-2026-10/T3b.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)).
 
 ## 5. Memory model is one rule, not six
 
-**Mechanism.** Last write wins against the key, with a freshness window the **store** evaluates against the row's own update time (§9.4), plus process-owned tuples reaped by the periodic sweep after their writer stops. That is the whole of it.
+**Mechanism.** A write replaces the value at its key, with a freshness window the **store** evaluates against the row's own update time (§9.4), plus process-owned tuples reaped by the periodic sweep after their writer stops. That is the whole of it.
 
 **Consequence.** Handable authority, versioning, leases, transactions, optimistic updates and single-writer regions are not provided. An application needing one today has to build it — which is exactly the class of code this model exists to stop people writing.
 
@@ -181,6 +166,6 @@ Provenance MUST be recorded per baseline, because it decides severity: a mismatc
 
 ## 12. References
 
-Specification [§2](spec-02-invariants.md), [§9.8](spec-09-memory.md#m8), [§11](README.md#s11), [§14](README.md#s14), [§16](README.md#s16). Build manual: Croakus [§54](https://fawcettinnovations.com/magnum-croakus.html#54-smaller-things-named-honestly). Contributions: [Discussions](https://github.com/FawcettJohnW/FrogNet-Living-Network/discussions).
+Specification [§2](spec-02-invariants.md), [§9.8](https://fawcettinnovations.com/spec-09-memory.html#m8), [§11](https://fawcettinnovations.com/technicalhome.html#s11), [§14](https://fawcettinnovations.com/technicalhome.html#s14), [§16](https://fawcettinnovations.com/technicalhome.html#s16). Build manual: Croakus [§54](https://fawcettinnovations.com/magnum-croakus.html#54-smaller-things-named-honestly). Contributions: [Discussions](https://github.com/FawcettJohnW/FrogNet-Living-Network/discussions).
 
-[← §16 Simulator and Conformance](README.md#s15) [Index](README.md) [§18 Implementation Considerations →](README.md#s18)
+[← §16 Simulator and Conformance](https://fawcettinnovations.com/technicalhome.html#s15) [Index](https://fawcettinnovations.com/technicalhome.html) [§18 Implementation Considerations →](https://fawcettinnovations.com/technicalhome.html#s18)

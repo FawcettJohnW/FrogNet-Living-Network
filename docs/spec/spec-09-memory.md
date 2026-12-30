@@ -1,10 +1,10 @@
-<!-- Generated from the site page spec-09-memory.html (https://fawcettinnovations.com/spec-09-memory.html) on 2026-11-15. The site is the rendered edition; this is the same text for reading in the repository. -->
+<!-- Generated from the site page spec-09-memory.html (https://fawcettinnovations.com/spec-09-memory.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
 Specification §9
 
 # Semantics and algorithms.
 
-Companion to [§9 of the specification](README.md#s9). Key words are as defined in §1.2 \[RFC2119\] \[RFC8174\]. The contract in draft form: [memory-contract.html](https://fawcettinnovations.com/memory-contract.html).
+Companion to [§9 of the specification](https://fawcettinnovations.com/technicalhome.html#s9). Key words are as defined in §1.2 \[RFC2119\] \[RFC8174\]. The contract in draft form: [memory-contract.html](https://fawcettinnovations.com/memory-contract.html).
 
 Author commentary
 
@@ -30,6 +30,10 @@ Collections use one cell per element. A container owner publishes parts before a
 
 The transient store is not replicated application history. A changed memory host invalidates assumptions about the old world. Vendor Internet regions define their own persistence and restart policy.
 
+## A write nobody reads (December 2026)
+
+A Role names the tuple families it sets, and its administrator sets what a write into each does when no read is held on it: no action (the default, and every family not named), hold, drop, or error. The memory counts the reads held on a family and applies the policy; the writer does not learn who reads. Writing into memory that nobody reads is not an error.
+
 ## Related current material.
 
 [FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
@@ -38,22 +42,9 @@ The detailed clauses, rationale, source citations and author commentary below re
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 
-In this document
-
-1.  [1Model](#m1)
-2.  [2Addressing](#m2)
-3.  [3Write semantics](#m3)
-4.  [4Read semantics and freshness](#m4)
-5.  [4aFreshness classes](#m4a)
-6.  [5Coherence and the database-host election](#m5)
-7.  [6Partition and merge](#m6)
-8.  [7What it is not](#m7)
-9.  [8Limits](#m8)
-10. [9References](#m9)
-
 ## 1. Model
 
-FrogNet Memory is a single addressable store per connected pond, held by the elected database host. A value is addressed by a three-coordinate tuple key. A write stores the value at its key; a read returns the current value, its timestamp, or absence. For operational state, last write wins. The store provides no consensus, no cross-value atomicity, no history, and no total order beyond the serialization order of the single store.
+FrogNet Memory is a single addressable store per connected pond, held by the elected database host. A value is addressed by a three-coordinate tuple key. A write stores the value at its key; a read returns the current value, its timestamp, or absence. A write replaces the value at its key. The store provides no consensus, no cross-value atomicity, no history, and no total order beyond the serialization order of the single store.
 
 **Lineage.** The tuple-space model is Linda: David Gelernter, “Generative Communication in Linda”, *ACM Transactions on Programming Languages and Systems* 7(1), January 1985, 80–112; and Nicholas Carriero and David Gelernter, “Linda in Context”, *Communications of the ACM* 32(4), April 1989. If a single author of the 1985 paper is named, it is Gelernter; Carriero is the long collaborator on the broader Linda work. **What FrogNet takes from Linda is associative addressing by tuple, and nothing else.** Linda’s `in` (destructive read) and `eval` (process creation) have no counterpart here (§10.3), the three-coordinate key is FrogNet’s convention rather than Linda’s, and Linda placed no serialization point where this places one (§9.7).
 
@@ -88,11 +79,9 @@ The third coordinate is a **scope**, and scopes are constructed rather than free
 
 The coordinates are not stored as three columns. They compose:
 
-``` code
-SensorType     = <service>
-SensorName     = "SD:" + <var> + "." + <scope>
-SensorAddress  = the writer's own 10/8 identity — who reported it
-```
+    SensorType     = <service>
+    SensorName     = "SD:" + <var> + "." + <scope>
+    SensorAddress  = the writer's own 10/8 identity — who reported it
 
 Two consequences follow from that composition and an implementation MUST observe both.
 
@@ -130,20 +119,18 @@ The reason is the boundary stated throughout (§10.3a): **what counts as fresh i
 
 ## 5. Coherence and the database-host election
 
-Spec: [§8](README.md#s8) · Croakus: [§15](https://fawcettinnovations.com/magnum-croakus.html#15-selecting-the-service-hosts), [§16](https://fawcettinnovations.com/magnum-croakus.html#16-one-name-a-moving-target)
+Spec: [§8](https://fawcettinnovations.com/technicalhome.html#s8) · Croakus: [§15](https://fawcettinnovations.com/magnum-croakus.html#15-selecting-the-service-hosts), [§16](https://fawcettinnovations.com/magnum-croakus.html#16-one-name-a-moving-target)
 
 Coherence is structural: one database per network is one serialization point is one order. The election preserves that invariant when membership changes.
 
-``` code
-on membership change (join, split, merge, loss of host):
-  1. each node publishes its capability row -- cores, memory,
-     disk class, MySQL running -- keyed by its own identity
-  2. each node reads every capability row
-  3. each node runs the same scoring function over the same rows
-  4. each node arrives at the same winner independently
-  5. the winner assumes databasehost.frognet; every other node
-     resolves that name to the winner
-```
+    on membership change (join, split, merge, loss of host):
+      1. each node publishes its capability row -- cores, memory,
+         disk class, MySQL running -- keyed by its own identity
+      2. each node reads every capability row
+      3. each node runs the same scoring function over the same rows
+      4. each node arrives at the same winner independently
+      5. the winner assumes databasehost.frognet; every other node
+         resolves that name to the winner
 
 No votes are exchanged and no announcement is made; determinism over shared inputs replaces coordination. A node MUST rebind `databasehost.frognet` whenever its derived winner changes. Control state for the role lives in a separate plane (`databasehost_control`) so the role can move without the data plane renaming anything.
 
@@ -157,7 +144,7 @@ databasehost against databasehost_control
 
 ## 6. Partition and merge
 
-Spec: [§13](README.md#s13) · Croakus: [§18](https://fawcettinnovations.com/magnum-croakus.html#18-split-merge-and-why-it-is-safe), [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establishing-memory-after-a-split)
+Spec: [§13](https://fawcettinnovations.com/technicalhome.html#s13) · Croakus: [§18](https://fawcettinnovations.com/magnum-croakus.html#18-split-merge-and-why-it-is-safe), [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establishing-memory-after-a-split)
 
 A partition is a defined state. Each fragment holds an election where the host was lost and continues with the members it retains. Writes from a fragment that cannot reach its store are absent, not queued. On heal there is no merge, no conflict, and no replay: the election recomputes, one store is authoritative, and writers resume writing current state. State is re-established because writers keep writing: each producer’s ordinary refresh cycle lands in whichever store is now authoritative, and the picture fills in as they do. **There is no heal-triggered republish of application values, no catch-up phase, and no protocol to describe** — nothing tells a producer to re-send (the fabric's own capability rows are the exception: every node re-advertises them on a merge and when the control host moves), and a value whose writer has stopped does not come back. Where an application needs its state re-asserted promptly rather than at the next refresh, that is what the reassignment callback is for (§10.7a).
 
@@ -169,7 +156,7 @@ A partition is a defined state. Each fragment holds an election where the host w
 
 **Where an application requires convergence, it computes it.** Convergence is decided by examining the holistic data state, not by contending for a single value: each producer writes what it independently knows under its own key, and a consumer reads the set with `get_all` and derives the converged answer on its own terms, at the moment it needs one (§10.3b). A merge law must work for every value its type can hold, without understanding any of them; a consumer that knows what the values mean can weight, discard, prefer or decline. An implementation MUST NOT supply a merge function, and an application that needs one has the knowledge to write a better one than the store could.
 
-**Not a cache.** The SAME/DIFF machinery ([spec §11](README.md#s11)) re-executes against the origin on every repeat and reports identity; it never answers from a stored copy.
+**Not a cache.** The SAME/DIFF machinery ([spec §11](https://fawcettinnovations.com/technicalhome.html#s11)) re-executes against the origin on every repeat and reports identity; it never answers from a stored copy.
 
 **Not transactional.** No atomicity across two keys, no consensus, no exactly-once event delivery. Distinct records use distinct owned addresses and readers advance their own marks. External effects that compound when duplicated still require an explicit recovery contract.
 
@@ -179,6 +166,6 @@ A partition is a defined state. Each fragment holds an election where the host w
 
 ## 9. References
 
-Specification [§9 (Memory)](README.md#s9), [§8 (Election)](README.md#s8), [§13 (Failure semantics)](README.md#s13). Build manual: Croakus [§25](https://fawcettinnovations.com/magnum-croakus.html#25-from-messages-to-memory), [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establishing-memory-after-a-split), [§70](https://fawcettinnovations.com/magnum-croakus.html#70-ribbit-without-frognet). Tuple-space lineage: Gelernter and Carriero, Linda, Yale, 1985; the three-coordinate key is FrogNet's convention, not Linda's. Video walkthroughs: [Intro to Tuples](https://youtu.be/7mKVzQMv5G0), [Setting databasehost.frognet](https://youtu.be/0jzD-U44pW0), [Memory Backing Store](https://youtu.be/ZmaTwfcxHwY).
+Specification [§9 (Memory)](https://fawcettinnovations.com/technicalhome.html#s9), [§8 (Election)](https://fawcettinnovations.com/technicalhome.html#s8), [§13 (Failure semantics)](https://fawcettinnovations.com/technicalhome.html#s13). Build manual: Croakus [§25](https://fawcettinnovations.com/magnum-croakus.html#25-from-messages-to-memory), [§29](https://fawcettinnovations.com/magnum-croakus.html#29-re-establishing-memory-after-a-split), [§70](https://fawcettinnovations.com/magnum-croakus.html#70-ribbit-without-frognet). Tuple-space lineage: Gelernter and Carriero, Linda, Yale, 1985; the three-coordinate key is FrogNet's convention, not Linda's. Video walkthroughs: [Intro to Tuples](https://youtu.be/7mKVzQMv5G0), [Setting databasehost.frognet](https://youtu.be/0jzD-U44pW0), [Memory Backing Store](https://youtu.be/ZmaTwfcxHwY).
 
-[← §8 Service Discovery and Election](spec-08-election.md) [Index](README.md) [§10 UnREST →](spec-10-unrest.md)
+[← §8 Service Discovery and Election](spec-08-election.md) [Index](https://fawcettinnovations.com/technicalhome.html) [§10 UnREST →](spec-10-unrest.md)
