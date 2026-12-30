@@ -1,5 +1,5 @@
 # 20261230n -- from the end-to-end check of the live site: thirty pages were blank where unpkg.com could not be reached, and
-# 51 asked Google for their fonts. Everything a page needs now comes from this site.
+# 32 asked Google for their fonts. Everything a page needs now comes from this site.
 VD = os.path.join(REPO, "docs/site-2026-12-30/vendor"); os.makedirs(os.path.join(DST, "assets/vendor"), exist_ok=True)
 for x in sorted(os.listdir(VD)): shutil.copy(os.path.join(VD, x), os.path.join(DST, "assets/vendor", x))
 t = rd("support.js")
