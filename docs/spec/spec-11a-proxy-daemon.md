@@ -38,7 +38,7 @@ The October 11 optimization record lists semantic template re-learn and Python w
 
 ## A program’s connection on the wire (December 2026)
 
-A connection a program makes to a Role’s port on another machine is diverted to the node’s own proxy. Its bytes cross on the one permanent connection between the two machines as that Role’s own sequence, under the Role’s protocol, cipher and key, and the far daemon hands them to the Role’s memory (`core/role_stream.py`). At a site’s egress the same mechanism takes every TCP connection a machine makes to another site, on every port ([brownfield insertion](https://fawcettinnovations.com/brownfield.html)). When either end closes, the other is closed.
+A connection a program makes to a Role’s port on another machine is diverted to the node’s own proxy. Its bytes cross on the one permanent connection between the two machines as that Role’s own sequence, under the Role’s protocol, cipher and key, and the far daemon hands them to the Role’s memory (`core/role_stream.py`). At a site’s egress the same mechanism takes every TCP connection a machine makes to another site, on every port ([brownfield insertion](https://fawcettinnovations.com/brownfield.html)). When either end closes, the other is closed. A site’s own protocol (`core/site_protocol.py`) is asked before a byte is written to a machine of the site.
 
 ## Related current material.
 
