@@ -34,7 +34,7 @@ A session to a memory is ended by a closed socket and by nothing else. A call th
 
 The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
-FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
+FrogNet Specification — Draft 0.9, revision 2026-12-30. Cite a conformance claim against this revision, not against a section number alone.
 
 ## 1. Principle
 

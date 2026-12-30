@@ -126,3 +126,10 @@ sub("index.html", 'own CLI tests. <a href="frogtastic-ram.html">FrogTastic-RAM</
 for f in ("get-started.html", "croakos-talk.html", "press.html"): sub(f, "Ribbit-LISP, FrogTastic-RAM, Redis and Mosquitto on Ribbit", "Ribbit-LISP, Redis and Mosquitto on Ribbit; FrogTastic-RAM (Meshtastic), in progress")
 s = rd("llms.txt"); _q = "[FrogTastic-RAM: Meshtastic on shared memory]"; assert s.count(_q) == 1; wr("llms.txt", s.replace(_q, "[FrogTastic-RAM: Meshtastic on shared memory (work in progress, paused)]"))
 sub("frogtastic-ram.html", "Without <code>MESHTASTIC_RIBBIT</code> the node is stock.", "Without <code>MESHTASTIC_RIBBIT</code> the node holds its own memory.")
+# The specification was brought to r74 on 30 December, so that is its revision
+for f in pages():
+    if f != "specification.html" and not f.startswith("spec-"): continue
+    t = rd(f); t2 = t.replace("revision 2026-08-29", "revision 2026-12-30").replace("revision 2026-08-31", "revision 2026-12-30").replace("Draft 0.9 (2026-08-31)", "Draft 0.9 (2026-12-30)")
+    if f == "specification.html":
+        t2, c = re.subn(r"It is the normative text for a conformance claim made against that revision, and each section(?:\u2019|&rsquo;|')s dated implementation clauses say what has changed since\.", "Each section opens with what is in force now, and the clauses after it are the detail. A conformance claim is made against a revision.", t2); assert c == 1, c
+    if t2 != t: wr(f, t2)
