@@ -158,6 +158,12 @@ sub("index.html", '<a class="button alt" href="the-case.html">Why nothing else d
 # repository's history: the-13-shifts, frognet-living-network, frognet-for-farsight-ugvs
 for x in ("shifts-video.jsx", "deck-stage.js", "deck-scenes.jsx"): shutil.copy(os.path.join(REPO, "docs/site-2026-12-30/files", x), os.path.join(DST, x))
 
+t = rd("technicalhome.html"); assert t.count("document of 29 November 2026") == 1; wr("technicalhome.html", t.replace("document of 29 November 2026", "document of 30 December 2026"))
+# The way to TechnicalHome is the first thing on the front page
+TALK = '<a class="talkbanner" href="croakos-talk.html">From the IETF 127 CroakOS talk? Start here &rarr;</a>'; TECH = '<a class="techbanner" href="technicalhome.html">Technical users click here &rarr;</a>'
+sub("index.html", TALK + TECH, TECH.replace("Technical users click here &rarr;", '<strong>Technical users click here &rarr;</strong><span>The specification, the architecture, the security model and the code</span>') + TALK)
+wr("assets/site.css", rd("assets/site.css").rstrip() + "\n/* 30 Dec 2026: the way to TechnicalHome */\nmain>.techbanner{display:block;padding:26px 20px;text-align:center;line-height:1.3}.techbanner strong{display:block;font-size:30px;letter-spacing:0}.techbanner span{display:block;margin-top:6px;font-size:17px;font-weight:600;letter-spacing:0}.techbanner:hover strong,.techbanner:focus-visible strong{text-decoration:underline}@media(max-width:700px){main>.techbanner{padding:20px 16px}.techbanner strong{font-size:24px}.techbanner span{font-size:16px}}\n")
+
 # John, 30 December 2026: the one line that is added to the privacy page
 sub("privacy.html", "and I've built it that way on purpose.", "and I've built it that way on purpose. I do run site analytics based on the Apache server logs, and nothing more.")
 
