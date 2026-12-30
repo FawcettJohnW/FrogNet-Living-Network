@@ -41,7 +41,8 @@ $ bash opt/frognet_semantic/simulation/quickstart.sh
     [PASS] egress-lost     memory      1 ms  maps      7 ms  verified 100/100
     .. child-moves: a1 from f's LAN to s's
     [PASS] child-moves     memory      7 ms  maps     11 ms  verified 121/121'''
-_fig = lambda n, cap: '<figure class="visual"><img src="media/architecture/croakos-architecture-' + n + '.png" alt="' + cap + '" loading="lazy" style="width:100%;max-width:820px;height:auto;display:block;margin:0 auto"><figcaption>' + cap + "</figcaption></figure>"
+_size = lambda n: 'width="%d" height="%d"' % __import__('struct').unpack('>II', open(os.path.join(DST, 'media/architecture/croakos-architecture-' + n + '.png'), 'rb').read()[16:24])      # the page does not move when a figure arrives
+_fig = lambda n, cap: '<figure class="visual"><img src="media/architecture/croakos-architecture-' + n + '.png" alt="' + cap + '" ' + _size(n) + ' style="width:100%;max-width:820px;height:auto;display:block;margin:0 auto"><figcaption>' + cap + "</figcaption></figure>"
 _src = lambda p, d: ["<code>" + p + "</code>", d, lk(p, "open")]
 page("technicalhome.html", "CroakOS for engineers: the model, the security, the code | FrogNet",
  "CroakOS for systems and security engineers: the shared-memory model with running code, what is exposed and what a listener sees, how to run it in two commands, the source tree, and the specification.",
