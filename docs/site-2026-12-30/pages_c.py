@@ -188,6 +188,7 @@ sub("security.html", " \u00b7 on the branch <code>role-reconnect-20261223</code>
 sub("spec-12-security.html", " This clause describes the branch <code>role-reconnect-20261223</code>.", " This clause describes the code on <code>main</code>.")
 sub("croakos-architecture.html", "on the branch <code>role-reconnect-20261223</code>", "on the branch <code>main</code>")
 exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/spec_now.py'), encoding='utf-8').read(), 'spec_now.py', 'exec'))
+exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/live_check.py'), encoding='utf-8').read(), 'live_check.py', 'exec'))
 
 # The scene's name in deck-scenes.jsx is SwarmScene; rewording the page had renamed it there
 sub("frognet-living-network.html", 'component="fleetScene"', 'component="SwarmScene"')
