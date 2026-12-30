@@ -1692,7 +1692,7 @@ is `opt/fdf/src/frognet-android/docs/COMMUNICATOR-ANDROID-r6.md`. The Android AP
   its answers wherever that key was last heard from. Two devices knocking together: the second's handshake takes the
   first's answer. Asking again inside the first's tunnel cannot work, because that session is no longer the hub's. Each
   try is a tunnel of its own (`Join.kt`, [A_KNOCK_BEGINS_WITH_ITS_OWN_HANDSHAKE_V1]), and how long a try waits is
-  random, so two that met do not meet again. Found by `netns-public-wifi-test.sh`, which failed 5 runs of 8; it had been taken
+  random, so two that met do not meet again. Found by `netns-public-wifi-test.sh`, which failed 3 runs of 8 for it; it had been taken
   at first for the test's own fault. The APK and the Windows package were not rebuilt for this.
 - `docs/features/`: `markers.py`, then `mkfeatures.py`, write FEATURES.md, FEATURE-INDEX.md and TESTS.md from the code.
   A new feature a person would care about gets a line in `features.py`; the program stops if a name in it is not in the code.

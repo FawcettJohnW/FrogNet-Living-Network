@@ -208,12 +208,14 @@ shutil.copy(os.path.join(REPO, "opt/frognet_semantic/docs/magnum_croakus/Magnum_
 for x in re.findall(r'(?:src|href)="(magnum-figures/[^"]+)"', book):
     if not os.path.exists(os.path.join(DST, x)): shutil.copy(os.path.join(REPO, "opt/frognet_semantic/docs/magnum_croakus", x), os.path.join(DST, x))
 
+exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/pages_c.py'), encoding='utf-8').read(), 'pages_c.py', 'exec'))
+
 # ---- Footers
 n = 0
 for f in pages():
     t = rd(f); a = '<a href="ribbit-lisp.html">Ribbit-LISP</a><a href="openeoc.html">OpenEOC</a>'; b = '<a href="security.html">Security</a><a href="guild.html">The Guild</a>'
     if t.count(a) == 1 and t.count(b) == 1:
-        wr(f, t.replace(a, a.replace('<a href="openeoc', '<a href="worldshepherd.html">WorldShepherd</a><a href="openeoc')).replace(b, '<a href="security.html">Security</a><a href="the-case.html">The case for it</a><a href="brownfield.html">Existing sites</a><a href="documents.html">Documents and recordings</a><a href="guild.html">The Guild</a>')); n += 1
+        wr(f, t.replace(a, a.replace('<a href="openeoc', '<a href="worldshepherd.html">WorldShepherd</a><a href="openeoc')).replace(b, '<a href="security.html">Security</a><a href="the-case.html">The case for it</a><a href="brownfield.html">Existing sites</a><a href="any-network.html">Phones and laptops</a><a href="roles.html">Roles</a><a href="features.html">What it does</a><a href="tests.html">Under stress</a><a href="documents.html">Documents and recordings</a><a href="guild.html">The Guild</a>')); n += 1
     else: print("no footer change:", f, t.count(a), t.count(b))
 print("footers", n)
 
@@ -222,7 +224,7 @@ U = "https://fawcettinnovations.com/"
 a = "- [OpenEOC: emergency operations on CroakOS](" + U + "openeoc.html)"
 sub("llms.txt", a, "- [WorldShepherd: single-use tickets for AI actions; 2,000,000 on seven machines, each won once; none twice with the memory moved during the run](" + U + "worldshepherd.html)\n" + a)
 a = "- [CroakOS end to end: the network, the operating system, and the security model](" + U + "croakos-architecture.html)"
-sub("llms.txt", a, a + "\n- [The only viable alternative: what patching, VPNs, firewalls, diodes and monitoring leave open, what Ribbit removes, and what a CTO and a VP get](" + U + "the-case.html)\n- [Brownfield insertion: a node at the egress of an existing network, nothing behind it changed](" + U + "brownfield.html)\n- [Every document and recording](" + U + "documents.html)")
+sub("llms.txt", a, a + "\n- [The only viable alternative: what patching, VPNs, firewalls, diodes and monitoring leave open, what Ribbit removes, and what a CTO and a VP get](" + U + "the-case.html)\n- [Brownfield insertion: a node at the egress of an existing network, nothing behind it changed](" + U + "brownfield.html)\n- [What the system does, all of it](" + U + "features.html)\n- [What it has been put through, and what it refuses](" + U + "tests.html)\n- [A Role: defined in a file, installed with one command, adopted by every machine](" + U + "roles.html)\n- [A phone or laptop on any network](" + U + "any-network.html)\n- [Every document and recording](" + U + "documents.html)")
 sub("llms.txt", "Revision 2026-11-30. CroakOS build fdf-2026-11-28-r56, on the working branch main (not main).", "Revision 2026-12-30. CroakOS build fdf-2026-12-07-r73, on the branch main; a site's own protocol, the administrator's signature and the approval of a returning machine are on the branch " + BR + ".")
 sub("llms.txt", "its frames are sealed under a key computed at each end;", "its frames are sealed under a key computed at each end; no key material crosses the network;")
 s = rd("sitemap.xml")
@@ -230,7 +232,7 @@ for f in pages():
     p0 = os.path.join(SRC, f)
     if os.path.exists(p0) and open(p0, encoding="utf-8").read() != rd(f): s = re.sub(r"(<loc>" + re.escape(U + f) + r"</loc>\s*<lastmod>)[0-9-]+", r"\g<1>2026-12-30", s)
 m = re.search(r"<url>\s*<loc>" + re.escape(U) + r"ribbit-lisp\.html</loc>.*?</url>", s, re.S)
-s = s.replace(m.group(0), m.group(0) + "".join("\n" + m.group(0).replace("ribbit-lisp.html", x) for x in ("worldshepherd.html", "the-case.html", "brownfield.html", "documents.html"))); wr("sitemap.xml", s)
+s = s.replace(m.group(0), m.group(0) + "".join("\n" + m.group(0).replace("ribbit-lisp.html", x) for x in ("worldshepherd.html", "the-case.html", "brownfield.html", "documents.html") + NEWPAGES)); wr("sitemap.xml", s)
 
 # ---- what changed, from the two trees
 def tree(r): return {os.path.relpath(os.path.join(d, x), r): hashlib.sha256(open(os.path.join(d, x), "rb").read()).hexdigest() for d, _, F in os.walk(r) for x in F}
