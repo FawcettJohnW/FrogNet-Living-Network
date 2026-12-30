@@ -14,9 +14,11 @@ provider. Its identity is the JSON data its job tuple points to. A worker asks t
 job takes its value from that. `JOB-INTERFACE.md` is the contract. Since 0.46 (26 December 2026) a job has one owner, the
 adapter that claimed it, and takes its value from its owner alone; a QCRYPTO decision follows its template or is refused.
 
-Build 0.28 (4 December 2026): every session to the RAM is sealed, under WorldShepherd's own cipher and key (DESIGN.md,
-"Every session to the RAM is under the Role's channel"). The largest run, on 0.27: 2,000,000 tickets, seven claimant
-machines in Seattle and New York, each won exactly once (`RESULTS.md`).
+Since build 0.31 (6 December 2026) the RAM manager takes plain connections on its own machine, and between machines its
+traffic crosses on the nodes' one framed connection, sealed under WorldShepherd's own cipher and key (DESIGN.md, "How a
+program reaches WorldShepherd's RAM manager"). The largest run, on 0.27: 2,000,000 tickets, seven claimant
+machines in Seattle and New York, each won exactly once. On 0.43, 1,000,000 with the RAM moved five times and the
+channel changed as it ran: none claimed twice (`RESULTS.md`).
 
 | read | for |
 |---|---|
@@ -57,7 +59,7 @@ machines in Seattle and New York, each won exactly once (`RESULTS.md`).
 Needs Linux, g++ with C++20, `liblz4-dev`, `libssl-dev`, Python 3.10 or later with `pytest` and `fastapi`.
 
     git clone https://github.com/FawcettJohnW/FrogNet-Living-Network.git
-    cd FrogNet-Living-Network && git checkout worldshepherd-ribbit-20261124
+    cd FrogNet-Living-Network
     (cd opt/frognet_semantic/ribbit/examples/worldshepherd && make)      # worldshepherd-ram and the session library
 
     git clone https://github.com/Bdavis1390/Sara_pro.git

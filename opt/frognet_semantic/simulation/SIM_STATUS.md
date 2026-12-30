@@ -135,7 +135,7 @@ the checkout's root:
     bash opt/frognet_semantic/simulation/setup.sh          # once
     ~/.frogsim/venv/bin/python3 opt/frognet_semantic/simulation/run_all.py
 
-Its last run (`docs/cleanup-2026-10/t6a-logs/runall.txt` in the repository; the same result at T4b, T4c and T5):
+Its last run ([`docs/cleanup-2026-10/t6a-logs/runall.txt`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/t6a-logs/runall.txt) in the repository; the same result at T4b, T4c and T5):
 
 | tier | what | result |
 |---|---|---|
@@ -172,7 +172,7 @@ What it covers and does not:
   carry them.
 - Merges run one at a time in a single process, so races are unreachable by construction.
 - The internet rendezvous tier (TIER 3) and the old Python Communicator's media tier were removed with the code they
-  tested (October 2026, `docs/cleanup-2026-10/T2.md`, `T3b.md`). FD&F regions are tested by the network-namespace
+  tested (October 2026, [`docs/cleanup-2026-10/T2.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T2.md), [`T3b.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)). FD&F regions are tested by the network-namespace
   tests in `opt/fdf/src/fdf-source/rinab/tools/` (README.md, "Running the gates").
 
 The simulator's dated build notes from June 2026 are `opt/frognet_semantic/docs/history/SIM_STATUS-2026-06.md`.

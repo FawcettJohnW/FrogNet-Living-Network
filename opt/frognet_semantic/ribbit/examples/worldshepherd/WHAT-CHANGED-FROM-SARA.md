@@ -257,7 +257,7 @@ same tickets, on one 2-core machine). Every run: each ticket won exactly once.
 Linux, g++ with C++20, `liblz4-dev`, `libssl-dev`, Python 3.10 or later with `pytest` and `fastapi`.
 
     git clone https://github.com/FawcettJohnW/FrogNet-Living-Network.git
-    cd FrogNet-Living-Network && git checkout worldshepherd-ribbit-20261124
+    cd FrogNet-Living-Network
     (cd opt/frognet_semantic/ribbit/examples/worldshepherd && make)      # worldshepherd-ram and the session library Python loads
 
     git clone https://github.com/Bdavis1390/Sara_pro.git

@@ -275,6 +275,29 @@ log: a machine knows the phrase was right because the Role opens. A machine can 
 FrogNet secret line or QR code (`channel_admin.py line <role>` there, `take` here). A device on a network whose
 gateway serves the Role needs no secret.
 
+**Where the secret is, and how a changed one arrives** (20 Dec 2026). While a Role runs, no key and no secret crosses
+a link. Each end works every key out from the secret it holds, a key change is a call in the stream, and at each
+change the secret moves forward one way, so the current secret does not open what was recorded before it
+(`core/channel_frame.py`). The machines that hold a Role's secret are the nodes that carry its sealed traffic, and
+any device whose gateway does not serve the Role. A device on a network whose gateway serves the Role holds none
+(`fdf-app`, `door_channel`), so a change of the secret does not touch it.
+
+The Role's owner changes the secret by choosing a new phrase. It reaches each machine the way the first one did. On a
+node that holds the old secret the new phrase is typed (`channel_admin.py phrase <role> --replace`). A machine that
+holds none, and a phone, take the FrogNet secret line, shown as a QR code on a machine that has the new secret and
+scanned or typed on the other (`line <role>` there; `take` on a node, the app's scan on a phone). `take` leaves alone
+a secret a node already holds at the same or a later step, so on such a node it is the phrase that replaces it. The
+line is shown on that one terminal and nowhere else: it is in no log and no tuple. Nothing in the tree sends a secret
+over a network, and neither an invitation nor an inherited admission carries one (`fdf-invite`, `fdf-inherit`).
+
+Said in one line: **no key material crosses the network, while a Role runs or when its secret is changed.**
+
+**Planned upgrades** (John Fawcett, 20 Dec 2026). A changed secret is carried from node to node inside the base
+network, so that it is not typed or scanned at each node, and devices stay out of that path. The tunnels carry a
+WireGuard preshared key, so that the path is symmetric from end to end. With the first of these in use the one line
+becomes: a Role's keys never cross the wire while it runs, and a changed secret travels only inside the base
+network, never in the Role's own channel.
+
 **The Admin app** (`opt/fdf/src/role-admin`, Windows and Android) is one app for every Role. Its admin signs in with
 the Role's admin user and password. It has four tabs:
 

@@ -15,7 +15,7 @@ record of the runs they name.
 
 `simulation/worldshepherd_acceptance.py --link lan --skip-long` on the build delivered as r69k: 36 PASS, 1 OPEN,
 `RESULT PASS`. `harness/test_the_tickets_are_under_the_roles_channel.py` (15 checks),
-`harness/test_the_apphost_moves.py` (8 of 8, every session under the Role's channel),
+`harness/test_the_apphost_moves.py` (8 of 8, every session under the Role's channel, as that build did it),
 `harness/test_the_ram_moves_during_a_run.py` and SARA's own tests pass on it.
 
 ## The study on 0.27 (4 December 2026)
@@ -397,7 +397,7 @@ Every row the study writes carries these.
 Linux, g++ with C++20, `liblz4-dev`, `libssl-dev`, Python 3.10 or later with `pytest` and `fastapi`. No node, no root.
 
     git clone https://github.com/FawcettJohnW/FrogNet-Living-Network.git
-    cd FrogNet-Living-Network && git checkout worldshepherd-ribbit-20261124
+    cd FrogNet-Living-Network
     (cd opt/frognet_semantic/ribbit/examples/worldshepherd && make)
     git clone https://github.com/Bdavis1390/Sara_pro.git
     (cd Sara_pro && git checkout worldshepherd/connectors-distributed-claim-contract-v1-20260913)

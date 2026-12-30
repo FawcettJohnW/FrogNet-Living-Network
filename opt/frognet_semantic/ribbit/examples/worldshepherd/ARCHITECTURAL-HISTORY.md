@@ -462,7 +462,7 @@ been checked.
 started with its Role named is under that Role's frame. `fdf-app` makes the Role's secret from the admin key each
 machine already holds, and starts a RAM host that carries the Role channel with the Role named. The Java RAM client
 (`frognet-ram-java`, `RoleFrame.java`) speaks the frame for a RAM session, so the Admin app's own session is sealed.
-DESIGN.md, "Every session to the RAM is under the Role's channel", has the table.
+(This was itself removed on 6 December: entries 35 and 38.)
 
 **Two things an AI will get wrong here.**
 1. Expecting "Sealed: off" to make a RAM connection plain. It does not: a RAM connection has no unsealed state

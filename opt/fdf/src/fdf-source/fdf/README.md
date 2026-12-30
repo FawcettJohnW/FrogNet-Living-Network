@@ -10,7 +10,7 @@ CroakOS package's own notes: what is shown where, the build, and the older set-u
 
 "netns" is the repository's network-namespace tests on one Linux machine (`src/fdf-source/rinab/tools/netns-*-test.sh`).
 "containers" is the October 2026 cleanup's install gates: Ubuntu 24.04 x86-64 machines as privileged systemd containers
-(`docs/cleanup-2026-10/` in the FrogNet repository, T4a–T5b). "hardware" is John's machines, from his own reports, all
+([`docs/cleanup-2026-10/`](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10) in the FrogNet repository, T4a–T5b). "hardware" is John's machines, from his own reports, all
 made before the cleanup; none has been re-run on this build.
 
 | capability | netns | containers | hardware |

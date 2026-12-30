@@ -4,6 +4,11 @@
 > `opt/frognet_semantic/docs/BUILDING-A-ROLE.md`, with a complete Role to copy
 > (`opt/frognet_semantic/ribbit/examples/skeleton-role`). This document is the design of 30 Nov and its rulings; it
 > does not have the handler, the shared transport or the service-host lookup.
+>
+> 20 Dec 2026: the rows below that say the Role's secret is made at the first install and carried by admission were
+> superseded on 5 and 6 Dec. A Role's secret is a phrase; it reaches a machine by the phrase typed there or by the
+> FrogNet secret line (QR code); an invitation and an inherited admission carry no secret; a device whose gateway
+> serves the Role holds none. See section 11 of `opt/frognet_semantic/docs/BUILDING-A-ROLE.md`.
 
 John W. Fawcett · 30 November 2026 · design, revision i; the first part is built
 

@@ -33,7 +33,7 @@ joins a region by invitation. That was not run here.
 ## Where it ran
 
 Docker containers on one x86-64 machine, each a debootstrapped Ubuntu 24.04 with systemd, the same kind of container
-the October gates used (`docs/cleanup-2026-10/T4a.md`). Each install was the real installer from the checkout:
+the October gates used ([`docs/cleanup-2026-10/T4a.md`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T4a.md)). Each install was the real installer from the checkout:
 `frognet_install.sh --from-repo --name NAME --ip 10.X.Y.1 --lan-iface eth2 --db-pass ... --no-ssid-projection
 --no-reboot`, then a reboot.
 
@@ -167,7 +167,7 @@ to this branch), a second time (nothing to do), and on a node whose copies were 
 
 ## Running it again
 
-`tools/` holds what was added to the October harness (`docs/cleanup-2026-10/t4a-tools`): `mknode.sh` (a node with its
+`tools/` holds what was added to the October harness ([`docs/cleanup-2026-10/t4a-tools`](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/t4a-tools)): `mknode.sh` (a node with its
 own uplink), `mkclient.sh` (a clean machine whose only cable is into a node's LAN), `cable.sh`, `reboot-cabled.sh`,
 `check.sh` with `member.py`, and the two relays this sandbox needed to reach the package mirrors. They are sandbox
 tools; nothing in them is installed on a node.

@@ -258,10 +258,20 @@ Security here is a property of where things live and who may do what, so trace b
 - **Reach is not authorization.** A machine that can reach a RAM is not thereby allowed to act in it. An application's
   access definition (its teams and their password verifiers) is in its configuration tuples, and a device's own edge
   checks a login by reading them. Passwords are never stored or logged, only their verifiers.
-- **Encryption ends where the tunnel ends.** FrogNet encrypts nothing of its own. Across the Internet, confidentiality is
-  WireGuard's, and in a region the hub terminates the tunnels (rule 11): the hub host is inside the boundary, by its
-  role, not an outside intermediary. On a LAN, traffic is as protected as that LAN. The SAME identifier is an HMAC
-  integrity tag and conceals nothing (`docs/spec/spec-12-security.md`).
+- **Encryption ends where the tunnel ends.** The base network encrypts nothing of its own. Across the Internet, its
+  confidentiality is WireGuard's, and in a region the hub terminates the tunnels (rule 11): the hub host is inside the
+  boundary, by its role, not an outside intermediary. On a LAN, traffic is as protected as that LAN. The SAME
+  identifier is an HMAC integrity tag and conceals nothing (`docs/spec/spec-12-security.md`).
+- **A sealed Role is sealed again, inside the tunnel.** Each of its frames crosses under the Role's cipher and a key
+  each end computes from the Role's secret, so a machine that terminates a tunnel and does not hold that secret
+  carries the Role's frames without opening them. No key and no secret crosses the network, while the Role runs or
+  when its secret is changed (the channel frame's entries below; `opt/frognet_semantic/docs/BUILDING-A-ROLE.md`
+  section 11).
+- **Only a Role's administrator signs for it, and says who comes back** (`[ONLY_THE_ADMINISTRATOR_SIGNS_V1]`,
+  `[A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1]`, 23 Dec 2026). A member keeps the public half of the
+  administrator's pair: it checks a signature and cannot make one (`core/admin_signature.py`). A Role whose `reconnect`
+  is `quarantine` isolates a machine that returns after a restart or a split until the administrator approves it
+  (`opt/frognet_semantic/docs/RECONNECT-PER-ROLE-DESIGN-20261223.md`).
 - **What the fabric exposes.** A LAN application publishes nothing to the Internet; a region host answers the Internet on
   the hub's one UDP port. Applications need no third-party accounts or providers.
 - **Operator choices.** FrogNet neither forces nor prevents security beyond this: access control above these layers is
@@ -1129,7 +1139,18 @@ code again." "the item reads the value from sealed memory, but it is its own sea
 - `[A_NODE_STORES_ITS_SECRETS_ENCODED_V1]` A machine keeps each secret encoded with its own random value
   (`<secrets>/../channel_node_value`; on a phone the app's private `files/channel_node_value`). A plain secret is
   encoded where it lies at its first read. A copy of a machine's secret file does not decode on another machine:
-  a secret reaches another machine by QR code, never by copying the file.
+  a secret reaches another machine by its phrase typed there or by the FrogNet secret line (a QR code, or typed),
+  never by copying the file.
+- **No key material crosses the network, while a Role runs or when its secret is changed** (20 Dec 2026;
+  `opt/frognet_semantic/docs/BUILDING-A-ROLE.md` section 11). Keys are computed at each end and never sent. The
+  holders of a Role's secret are the nodes that carry its sealed traffic and any device whose gateway does not serve
+  the Role; a device behind a gateway that serves the Role holds none (`fdf-app` `door_channel`). A changed secret
+  arrives the way the first did: the new phrase typed on a node that holds the old one
+  (`channel_admin.py phrase ROLE --replace`; `take` leaves a held secret at the same or a later step alone), the
+  secret line or QR code on a machine that holds none and on a phone. Nothing in the tree sends a secret over a
+  network; an invitation and an inherited admission carry none. Do not describe a Role's secret as delivered through
+  devices, through admission, or over the Role's own channel. Planned upgrades (John, 20 Dec 2026): a changed secret
+  carried node to node inside the base network, devices left out; a WireGuard preshared key on the tunnels.
 - `[A_ROLES_SETTING_IS_IN_THE_ROLES_OWN_RAM_V1]` A Role's setting and each end's report are in the Role's own memory;
   the ControlRam holds the semantic default and nothing that names a Role
   (`opt/frognet_semantic/docs/ROLE-SETTING-IS-IN-THE-ROLES-RAM.md`).
@@ -1142,8 +1163,10 @@ code again." "the item reads the value from sealed memory, but it is its own sea
 
 ### 10c.2 One working branch, one node file per machine type (28 Nov 2026)
 
-**The one working branch is `worldshepherd-ribbit-20261124`** (John, 1 Dec 2026: "This is the branch I want. Merge the
-other threads into this one"). Work is committed there as it is done and is never committed or merged to `main`. On
+**The development line was merged into `main` on 21 December 2026. The working branch since then is
+`role-reconnect-20261223`.** Work is committed there as it is done; a merge into `main` is John's. Before that the one
+working branch was `worldshepherd-ribbit-20261124` (John, 1 Dec 2026: "This is the branch I want. Merge the
+other threads into this one"). On
 15 December 2026 all 36 other branches on GitHub were compared with it: 35 have no commit it lacks, `main` among them
 (428 commits behind). The one that differed, `ribbit-mqtt-v32-20261019`, had a single commit, `bea85d06`, which is the
 same patch as `6aabe247` already in this branch's history (`git patch-id` gives the same id for both). So nothing was
@@ -1290,7 +1313,7 @@ Say these when asked what is missing. They are published deliberately.
   hands out 10.253.X.Y (X 1-252, Y 1-254), 64,008 admitted members per region.
   Growth is linear: one hub peer and one edge address per member, nothing per pair. In a region each /24 has one owner (a second claimant is refused); the
   largest region in the October 2026 gates had three members and the largest
-  LAN-only pond two nodes (`docs/cleanup-2026-10/`). Larger is not measured.
+  LAN-only pond two nodes ([`docs/cleanup-2026-10/`](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)). Larger is not measured.
 - One serialization point is a write ceiling. The coherence property and the
   scaling limit are the same fact.
 - The simulator does not model concurrent merges, and a topology edge cannot
@@ -1526,9 +1549,10 @@ program. A machine's own values (memory, disk, load) come from its capability tu
 | How this implementation does it, and why alternatives were rejected | `magnum-croakus.html` |
 | The argument rather than the build | `how-to-think-like-a-frog.html` |
 | A plain-English explanation | `index.html`, then `how-it-works.html` |
-| Evidence | `simulator.html`, `demonstrations.html` |
+| Evidence | `CLAIMS.md`; on the site `evidence.html`, `simulator.html`, `demonstrations.html` |
+| Every document and recording | `docs/DOCUMENTS.md` |
 | This material at length | `llms.txt` |
-| The Ribbit conversions in this tree (MQTT, lispers.net/Ribbit-LISP, FrogTastic-RAM for Meshtastic nodes, Redis, OpenEOC, WorldShepherd SARA's read-ticket ledger, the chat and Communicator examples) | each example's own `README.md` under `opt/frognet_semantic/ribbit/examples/<name>/` (the index, `ribbit/examples/README.md`, does not yet list mqtt or openeoc) |
+| The Ribbit conversions in this tree (MQTT, lispers.net/Ribbit-LISP, FrogTastic-RAM for Meshtastic nodes, Redis, OpenEOC, WorldShepherd SARA's read-ticket ledger, the chat and Communicator examples) | each example's own `README.md` under `opt/frognet_semantic/ribbit/examples/<name>/` (the index is `ribbit/examples/README.md`) |
 | FrogTorch / Psychedelic (PyTorch distributed on FrogNet) | §10b above, then `opt/frognet_semantic/agent_workload` (its tests: `agent_workload/tests`) |
 | Running the simulator gate | the commands in the root `README.md`. `run_all.py` needs `FROGNET_PROXY_ROOT`/`FROGNET_BIN_ROOT`, and TIER 3 needs `fdf-ram`, `fdf-client`, `fdf-events` built (`opt/fdf/src/fdf-source/rinab/tools/build.sh`, `build_static_host.sh`, `build_static_clients.sh`); without them those tiers fail, not skip |
 | Vendored upstream code | `FROGNET_THIRD_PARTY` in `usr/local/lib/frognet_world_manifest.sh`. A vendored tree is named there in the same commit that adds it, or the licence oracle in the discovery gate fails; our own files carry the GPL-2.0-only notice (`usr/local/bin/frognet_apply_license.py`) |

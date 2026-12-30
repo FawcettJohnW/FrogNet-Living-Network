@@ -1,7 +1,7 @@
 # Kafka on Ribbit
 
 Apache Kafka 4.4.0 converted to FrogNet shared memory by `../../docs/CONVERTING-TO-RIBBIT.md`. Started 16 Dec 2026.
-`VERSION` says where it stands. Its branch is `kafka-ribbit-20261216`. **Phase 1 is under way: the incumbent is
+`VERSION` says where it stands. It is on `main` (its own branch, `kafka-ribbit-20261216`, was merged on 21 December). **Phase 1 is under way: the incumbent is
 built and baselined, its internal conversations are mapped, and they are being replaced in the Java broker one at a
 time (`PHASE1.md`). The region and the fronts of `DESIGN.md` are not built yet.**
 
