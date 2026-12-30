@@ -95,7 +95,7 @@ truths, go. A participant writes the facts it owns; others read them, query
 them, or hold a read until they change. Ribbit does not route packets and does
 not decide how its memory is reached. Its platform, default API, documents and
 examples (chat, the Communicator, lispers.net as Ribbit-LISP, Redis, MQTT, PyTorch, OpenEOC, WorldShepherd's ticket
-factory, and FrogTastic-RAM for Meshtastic nodes, a work in progress not yet ready for others to test) are in
+factory, and FrogTastic-RAM for Meshtastic nodes, a work in progress that is paused and could be completed) are in
 `opt/frognet_semantic/ribbit/`.
 
 **FrogNet is a transport and operating environment.** Nodes on connected LANs

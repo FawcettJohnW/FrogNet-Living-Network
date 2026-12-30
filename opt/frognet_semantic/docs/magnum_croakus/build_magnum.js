@@ -2906,7 +2906,7 @@ const doc = new Document({
         "rlite (RINA)          converted              rlite's 30 integration tests     30 of 30",
         "Mosquitto 2.1.2       converted              Mosquitto's own suite            272 of 276, as stock",
         "lispers.net 0.643     converted              78 differential tests            6 days",
-        "Meshtastic 2.8.2      converted              its suites and stock nodes       FrogTastic-RAM",
+        "Meshtastic 2.8.2      in progress, paused    its CLI suite and stock nodes    40 of 40; FrogTastic-RAM",
         "OpenEOC               built, measured        OpenEOC's own suite              in use",
         "SuperTuxKart          converted              a race on real hardware          playable",
         "the Communicator      built                  calls on the live mesh           in use",
@@ -2944,7 +2944,8 @@ const doc = new Document({
 
       H1("58f.  FrogTastic-RAM"),
       P([ t("A Meshtastic node, with its plumbing replaced by shared memory and nothing else changed. The client API stays exactly as it is \u2014 ToRadio and FromRadio over TCP, serial and Bluetooth \u2014 and so do Meshtastic\u2019s modules. What goes is everything that moves packets between machines or repairs that movement, and every copy of another node\u2019s data: a node writes its own facts into its own cells, and every other node reads them with held reads. Its NodeDB becomes a held view of the owners\u2019 cells.") ]),
-      P([ t("Meshtastic\u2019s own end-to-end mesh test passes unmodified with multicast blackholed: zero UDP datagrams on the capture, the nodes talking only through the memory. The Python CLI passes 40 of 40, and the firmware\u2019s 88 native suites stay green. The firmware links nothing of Ribbit; a separate FrogTastic-Bridge process carries its calls to the memory over a local shared segment, so Meshtastic\u2019s GPL-3.0 and FrogNet\u2019s GPL-2.0 never meet in one binary. A FrogNet node and a stock node talk on the same network, so nodes convert one at a time.") ]),
+      P([ t("Meshtastic\u2019s own end-to-end mesh test passes unmodified with multicast blackholed: zero UDP datagrams on the capture, the nodes talking only through the memory. The Python CLI passes 40 of 40. Of the firmware\u2019s 1,505 native tests 92 fail, nearly all of them tests of the per-node copies, the relaying and the retransmission that this removes. The firmware links nothing of Ribbit; a separate FrogTastic-Bridge process carries its calls to the memory over a local shared segment, so Meshtastic\u2019s GPL-3.0 and FrogNet\u2019s GPL-2.0 never meet in one binary. A FrogNet node and a stock node talk on the same network, so nodes convert one at a time.") ]),
+      P([ b("It is a work in progress, paused in November 2026, and a good one to complete."), t(" What is left is a run with the nodes on different machines, a run over real radios, counterparts on the memory for the native tests of what was removed, the licence split for the app library, and a Role to place and move its memory. The list is at the top of its README.") ]),
 
       ...partTitle("Part XVI", "What Is Not Built Yet"),
       lead([ t("Living things evolve, and nothing evolves from one point of view. This part is the honest inventory: what is missing, what is wrong, and what I know I cannot see from here. Read it as the invitation it is. Every entry is a seam somebody could own, and the ones dated as closed were closed by exactly this process \u2014 somebody ran into the edge and said so.") ]),
