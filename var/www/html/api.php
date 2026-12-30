@@ -18,7 +18,7 @@
  **************************************************************/
 require_once __DIR__ . '/config.php';
 // [HELD_READ_IN_API_V1] api.php reports its own build on every response.
-const API_BUILD = 'api.php 20261129-held4 [A_ROW_IS_RESOLVED_BY_ITS_WHOLE_ADDRESS_V1][HELD_READ_IN_API_V1][WRITER_GONE_V1][THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1]';
+const API_BUILD = 'api.php 20261230-held5 [A_REMOVED_TUPLE_FIRES_ITS_HOLDS_V1][A_ROW_IS_RESOLVED_BY_ITS_WHOLE_ADDRESS_V1][HELD_READ_IN_API_V1][WRITER_GONE_V1][THE_FIRE_RIDES_THE_HOLDERS_CONNECTION_V1]';
 header('X-FrogNet-Api-Build: ' . API_BUILD);
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -592,10 +592,16 @@ if ($action === 'delete') {
         $params[]  = $val;
         $types    .= 's';
     }
+    // [A_REMOVED_TUPLE_FIRES_ITS_HOLDS_V1] a tuple that is removed is a change to its family, as one that is written is. Found
+    // 30 Dec 2026 (simulator, roles_exercise_tier --step chat-again): a memory was given back by removing its tuples, no
+    // hold fired, and the election on every machine learned it when its own 30 s bound passed. Until 1 Dec any session
+    // ending ended every hold on a node, and that hid it.
+    $gone = $entity === 'sensors' ? fetch_all(exec_stmt("SELECT SensorID, SensorName, SensorType, SensorAddress FROM $table WHERE ".implode(' AND ',$clauses)." LIMIT 1", $types, $params)) : [];
     $sql = "DELETE FROM $table WHERE ".implode(' AND ',$clauses)." LIMIT 1";
     $stmt = exec_stmt($sql, $types, $params);
     $affected = $stmt->affected_rows;
     $stmt->close();
+    if ($affected > 0 && $gone) held_fire_rows($gone, true);
 
     echo json_encode(['ok'=>true,'affected'=>$affected]); exit;
 }

@@ -264,7 +264,7 @@ carries the GPL too.
 
 ## Status
 
-The current build of the platform is fdf-2026-12-07-r73 (`opt/fdf/src/fdf-source/rinab/src/fdf_version.hpp`); the
+The current build of the platform is fdf-2026-12-30-r74 (`opt/fdf/src/fdf-source/rinab/src/fdf_version.hpp`); the
 Role service is `fdf-app-2026-12-23-r83` and WorldShepherd is 0.46. On 21 December 2026 the development line was merged
 into `main`. The work of 21 to 30 December was merged on 30 December. Every result is listed with its report in
 [`CLAIMS.md`](CLAIMS.md), and the simulator's last run is in

@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 A standalone, autonomous mesh — every FrogNet identical
 
-## Current implementation clauses: October 12, 2026
+## In force now: CroakOS r74, 30 December 2026
 
 ## Several scopes
 
@@ -20,21 +20,21 @@ A participant can keep one session per configured pond. One pond is forward; oth
 
 ## Bring forward
 
-Switching forward roles reannounces on existing sessions and changes the path. Notices are tuples that can request attention and offer Bring forward on Android.
+Bringing another pond forward announces it on the sessions that are already open and changes the path. A notice is a tuple, and on Android it offers Bring forward.
 
 ## Split and RAM
 
-A change in connected scope may require a new transient application RAM host. Applications treat it as a changed world, reassert owned truth and discover current dependencies. No general application-history merge is supplied.
+A change in connected scope may require a new transient application RAM host. An application treats it as a changed world: it writes again what it owns and reads what it depends on. Histories are not merged.
 
 ## Evidence boundary
 
-Multiple overlapping scopes and repeated switches have namespace evidence. Arbitrary hierarchy depth, every physical bearer and policy composition require their own tests.
+Overlapping scopes and repeated switches are tested in network namespaces. Every depth of nesting, every physical bearer and every combination of policies is not.
 
-## Related current material.
+## Related
 
-[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
+[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; the LAN-only and region paths remain separately identified.
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 
@@ -71,7 +71,7 @@ Verified where the source states them. `FROGNET_ALIVE_9009_TRIES` defaults to **
 
 A timeout MUST NOT mark a peer as not-FrogNet: a slow real node is not an absent one. Default-route resolution uses a 15 s timeout; the control-plane name read uses 3.0 s.
 
-PENDING SOURCE — the walk interval, probe timeout, and the number of consecutive failures before a peer is withdrawn are not stated as named constants in `discovery/discovery.py`. They are properties of the trigger cadence (§4a) rather than of a timer, and are to be established from an instrumented run rather than inferred.
+There is no walk interval and no count of failures. A discovery pass is started by an event (§4a), and each pass decides from what answers it.
 
 ## 3. Split
 

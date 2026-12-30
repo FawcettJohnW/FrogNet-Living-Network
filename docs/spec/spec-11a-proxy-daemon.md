@@ -14,11 +14,11 @@ The author walking through this material on camera. It is commentary, not specif
 
 The intercept, the permanent socket, the byte accounting
 
-## Current implementation clauses: November 29, 2026 (r56)
+## In force now: CroakOS r74, 30 December 2026
 
-## Legacy intercept
+## HTTP programs
 
-The FrogNet proxy/daemon path captures HTTP, learns semantic structure and reconstructs requests for the local application server. It remains part of the node tree.
+The proxy captures a program’s HTTP requests, learns their structure and sends what changed. The daemon at the far end rebuilds each request for the application server there.
 
 ## Stand-alone Ribbit
 
@@ -30,21 +30,17 @@ A held read’s fire rides the connection the holder’s node opened: the role h
 
 ## Region integration
 
-Region mode serves hosts and echo information from the node’s published facts and derived region hosts data. r19 prevents the proxy’s negative host cache from marking an alive region member as not-FrogNet.
+Region mode serves hosts and echo information from the node’s published facts and derived region hosts data. A live region member is never marked as not-FrogNet by the proxy’s record of hosts that did not answer.
 
-## Implementation gaps
-
-The October 11 optimization record lists semantic template re-learn and Python wrapper heartbeat/reset integration as open. Existing code must be examined before examples rely on those features.
-
-## A program’s connection on the wire (December 2026)
+## A program’s connection on the wire
 
 A connection a program makes to a Role’s port on another machine is diverted to the node’s own proxy. Its bytes cross on the one permanent connection between the two machines as that Role’s own sequence, under the Role’s protocol, cipher and key, and the far daemon hands them to the Role’s memory (`core/role_stream.py`). At a site’s egress the same mechanism takes every TCP connection a machine makes to another site, on every port ([brownfield insertion](https://fawcettinnovations.com/brownfield.html)). When either end closes, the other is closed. A site’s own protocol (`core/site_protocol.py`) is asked before a byte is written to a machine of the site.
 
-## Related current material.
+## Related
 
-[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
+[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; the local path remains separately identified.
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

@@ -16,6 +16,9 @@ up to the generator: the committed outputs had been built without `FROGNET_SRC`,
 not generated, and they lacked the factory pattern's section that the generator already read from the best-practices
 document.
 
+The 30 December 2026 additions (chapter 39.1, a protocol and a cipher of your own; chapter 42d, the flight recorder and
+its playback; chapters 61a and 61b, LeapFrog and NetworkWatch, as designs) are `notes/patches-2026-12-30/H_december.py`.
+
 ## Build
     npm install          # docx 9.10.0, pinned in package.json / package-lock.json
     node build_magnum.js # writes both outputs here

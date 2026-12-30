@@ -161,11 +161,15 @@ for x in ("shifts-video.jsx", "deck-stage.js", "deck-scenes.jsx"): shutil.copy(o
 t = rd("technicalhome.html"); assert t.count("document of 29 November 2026") == 1; wr("technicalhome.html", t.replace("document of 29 November 2026", "document of 30 December 2026"))
 # The way to TechnicalHome is the first thing on the front page
 TALK = '<a class="talkbanner" href="croakos-talk.html">From the IETF 127 CroakOS talk? Start here &rarr;</a>'; TECH = '<a class="techbanner" href="technicalhome.html">Technical users click here &rarr;</a>'
-sub("index.html", TALK + TECH, TECH.replace("Technical users click here &rarr;", '<strong>Technical users click here &rarr;</strong><span>The specification, the architecture, the security model and the code</span>') + TALK)
+sub("index.html", TALK + TECH, TECH.replace("Technical users click here &rarr;", '<strong>Technical users click here &rarr;</strong><span>How it works, what is exposed, the code, and how to run it</span>') + TALK)
 wr("assets/site.css", rd("assets/site.css").rstrip() + "\n/* 30 Dec 2026: the way to TechnicalHome */\nmain>.techbanner{display:block;padding:26px 20px;text-align:center;line-height:1.3}.techbanner strong{display:block;font-size:30px;letter-spacing:0}.techbanner span{display:block;margin-top:6px;font-size:17px;font-weight:600;letter-spacing:0}.techbanner:hover strong,.techbanner:focus-visible strong{text-decoration:underline}@media(max-width:700px){main>.techbanner{padding:20px 16px}.techbanner strong{font-size:24px}.techbanner span{font-size:16px}}\n")
 
 # John, 30 December 2026: the one line that is added to the privacy page
 sub("privacy.html", "and I've built it that way on purpose.", "and I've built it that way on purpose. I do run site analytics based on the Apache server logs, and nothing more.")
+
+exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/technical.py'), encoding='utf-8').read(), 'technical.py', 'exec'))
+exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/visitor_paths.py'), encoding='utf-8').read(), 'visitor_paths.py', 'exec'))
+exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/pages_d.py'), encoding='utf-8').read(), 'pages_d.py', 'exec'))
 
 # The last thing on a page: site_counts.py says what it is for
 import base64 as _b
@@ -176,13 +180,14 @@ for f in pages():
     img = '<img loading="lazy" width="1" height="1" alt="" src="assets/end.gif?page=' + f + '">'      # loading before src: React sets them in this order
     k = max(t.rfind("</x-dc>"), -1); k = k if k > 0 else t.rfind("</body>"); wr(f, t[:k] + img + t[k:] if k > 0 else t.rstrip("\n") + img + "\n")
 
-NEWPAGES = ("features.html", "tests.html", "roles.html", "any-network.html")
+NEWPAGES = ("specification.html", "features.html", "tests.html", "roles.html", "any-network.html", "own-protocol.html", "logging.html", "leapfrog.html", "networkwatch.html")
 
 # The branch was merged into main on 30 December 2026
 sub("index.html", ' A site&rsquo;s own protocol, the administrator&rsquo;s signature and the approval of a returning machine, added since 21 December 2026, are on the branch <a href="' + GH + '/tree/role-reconnect-20261223"><code>role-reconnect-20261223</code></a>.', "")
 sub("security.html", " \u00b7 on the branch <code>role-reconnect-20261223</code></p>", "</p>") if " \u00b7 on the branch" in rd("security.html") else sub("security.html", " &middot; on the branch <code>role-reconnect-20261223</code></p>", "</p>")
 sub("spec-12-security.html", " This clause describes the branch <code>role-reconnect-20261223</code>.", " This clause describes the code on <code>main</code>.")
 sub("croakos-architecture.html", "on the branch <code>role-reconnect-20261223</code>", "on the branch <code>main</code>")
+exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/spec_now.py'), encoding='utf-8').read(), 'spec_now.py', 'exec'))
 
 # The scene's name in deck-scenes.jsx is SwarmScene; rewording the page had renamed it there
 sub("frognet-living-network.html", 'component="fleetScene"', 'component="SwarmScene"')

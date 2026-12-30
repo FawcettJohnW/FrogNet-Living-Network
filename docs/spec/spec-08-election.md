@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 Where the moving authority comes from
 
-## Current implementation clauses: November 29, 2026 (r56)
+## In force now: CroakOS r74, 30 December 2026
 
 ## Capabilities in the region
 
@@ -24,25 +24,25 @@ Members apply the same selection rules to the available eligible state. The reco
 
 ## Liveness cost
 
-Election after known membership loss is local work. Silent-loss detection precedes it and depends on the session and path. Do not report the local election timing as the complete failover delay.
+Election after known membership loss is local work. Silent-loss detection precedes it and depends on the session and path. The local election time is therefore one part of the failover time, not all of it.
 
-## Legacy role remnants
+## Retired roles
 
-The mediahost role and the old Python Communicator and game remnants were retired on October 12, 2026; the game role went with them.
+The mediahost and game roles, and the Python Communicator that used them, were retired on 12 October 2026. The Communicator is now a Role of its own (§15).
 
 ## Roles
 
 A role is held by exactly one host. The SystemRam (`databasehost.frognet`) and the ControlRam (`databasehost_control.frognet`, the highest `.1`) are roles; the FrogNetHost role is held by every node; application roles (`<app>Host.frognet`, `<team>Host.<app>`) are selected deterministically from capability tuples (`core/app_hosts.py`).
 
-## A machine that is up (December 2026)
+## A machine that is up
 
 A machine writes its capability tuple again once a minute, unchanged. The request and the answer are the same bytes each time, the memory renews the tuple’s written time, and no held read is woken. A machine three writes behind the newest capability tuple in the same memory is not up, and a selection leaves it out and names it (`fdf/lib/python/fdfram.py`, `machines_now`). In a Role that isolates returning machines, a machine that is waiting for its administrator is left out as well (`core/app_hosts.py`).
 
-## Related current material.
+## Related
 
-[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
+[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; the LAN-only and region paths remain separately identified.
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

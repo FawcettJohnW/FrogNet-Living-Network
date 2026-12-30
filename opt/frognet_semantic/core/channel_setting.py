@@ -74,7 +74,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-BUILD = "channel-setting-kept-by-each-memory-host-v16-20261205a"
+BUILD = "channel-setting-kept-by-each-memory-host-v17-20261230a"
 SERVICE, VAR, SCOPE = "channel", "setting", "semantic"
 CONTROL_RAM = "databasehost_control.frognet"
 HOLD_S = 300.0
@@ -912,6 +912,18 @@ def _take(v: Optional[dict], how: str, rams: Optional[dict] = None) -> None:
     report()
 
 
+def _proxy_started() -> None:
+    """[THE_NODES_PROXY_STARTING_IS_AN_EVENT_V1] This node's proxy has started. Every hold of this process is asked for
+    through it, so a hold that was refused while it was not there is taken now. Found 30 Dec 2026 (simulator,
+    roles_exercise_tier --step admin-restart, every run): the daemon and the proxy of a node were restarted together,
+    the daemon asked for its holds before the proxy listened, and each hold on a Role's memory then waited for the hosts
+    file to be rewritten or for a connection to that memory's machine. The daemon did not report for the Role, and the
+    Admin's command counted it behind."""
+    _kick.set()
+    for ev in list(_mem_holds.values()):
+        ev.set()
+
+
 def _hosts_watch() -> None:
     """The network event: the hosts file was rewritten. It wakes the hold when the hold is waiting for an event."""
     _, H = _tuples()
@@ -1019,6 +1031,10 @@ def _run() -> None:
     T, H = _tuples()
     seen = None
     threading.Thread(target=_hosts_watch, daemon=True, name="channel-setting-hosts").start()
+    try:
+        H.holder().when_proxy_starts.append(_proxy_started)
+    except H.HoldError:
+        pass                                             # no held reads on this machine: there is nothing to take again
     while True:
         # [AN_EVENT_DURING_THE_ATTEMPT_IS_NOT_LOST_V1] cleared BEFORE the hold is tried, not after it fails: found
         # between machines, 22 Nov 2026, once the read was held from the process's start. The hosts file was rewritten

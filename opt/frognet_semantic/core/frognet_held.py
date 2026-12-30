@@ -47,7 +47,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-BUILD = "frognet_held 20261201-held5 [A_SESSION_ENDING_ENDS_ITS_OWN_HOLDS_V1][HELD_READ_IN_API_V1][A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1][A_REFUSED_HOLD_SAYS_WHO_REFUSED_IT_V1][A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1]"
+BUILD = "frognet_held 20261230-held6 [THE_NODES_PROXY_STARTING_IS_AN_EVENT_V1][A_SESSION_ENDING_ENDS_ITS_OWN_HOLDS_V1][HELD_READ_IN_API_V1][A_HOLD_THAT_ENDED_IS_HELD_AGAIN_V1][A_REFUSED_HOLD_SAYS_WHO_REFUSED_IT_V1][A_HOLD_SAYS_WHY_IT_WAS_TAKEN_AGAIN_V1]"
 HELD_DIR = os.environ.get("FROGNET_HELD_DIR", "/run/frognet/held")
 HOSTS = os.environ.get("FROGNET_HOSTS") or os.environ.get("FDF_HOSTS") or "/etc/hosts"   # the fdf tools name it FDF_HOSTS
 
@@ -137,6 +137,7 @@ class Holder:
         self.waits: Dict[int, List[_Wait]] = {}  # hold id -> the waits it wakes (one row per holder+family)
         self.early: Dict[int, Dict[str, Any]] = {}   # a fire that beat its hold's reply here
         self.pending: List[_Wait] = []          # every wait in progress (woken on the hosts event)
+        self.when_proxy_starts: List[Any] = []  # [THE_NODES_PROXY_STARTING_IS_AN_EVENT_V1] called when this node's proxy says it has started
         print("[HELD] %s holder=%s socket=%s" % (BUILD, self.hid, self.path), file=sys.stderr, flush=True)
         threading.Thread(target=self._run, name="frognet-held", daemon=True).start()
 
@@ -176,6 +177,9 @@ class Holder:
                         for w in hit:
                             w.moved = True; w.why = "this node's proxy said a wire session ended or began: %s" % json.dumps(msg)[:300]
                             w.ev.set()
+                    if not gone:                       # it names no machine: the proxy has just started, and answers now
+                        for tell in list(self.when_proxy_starts):
+                            tell()
                     continue
                 with self.lock:
                     hid = int(msg.get("hold") or 0)

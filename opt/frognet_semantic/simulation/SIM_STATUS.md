@@ -1,4 +1,25 @@
-# Simulator status (last full run 2026-12-05)
+# Simulator status (last full run 2026-12-30, on r74)
+
+## 30 December 2026: the whole gate on r74
+
+`run_all.py`, 2 cores and 8 GB. Four steps failed in the full run and each was then found and run again by itself:
+
+- `roles_exercise_tier.py --step chat-again`: a tuple that was removed woke no held read, so a memory given back was noticed
+  30 s late. Fixed (`[A_REMOVED_TUPLE_FIRES_ITS_HOLDS_V1]`, `api.php`). 25 of 25.
+- `roles_exercise_tier.py --step admin-restart --told auto`: a daemon restarted with its proxy asked for its holds before the
+  proxy listened, and did not ask again when it came up. Fixed (`[THE_NODES_PROXY_STARTING_IS_AN_EVENT_V1]`). Before it,
+  the Admin's command gave up when its first read was refused during the switch
+  (`[REFUSED_WHILE_THE_SWITCH_IS_MADE_V1]`). The step itself now waits for the proxy as well as the daemon. 9 of 9, five runs of five.
+- `two_roles_one_wire_tier.py`: the Communicator's servers were not built here. `setup.sh --gate` builds them. 15 of 15.
+- `wire_between_machines_tier.py --transport chorus --topology all`: 19 of 20 in the full run. On `topo_multilan_shared_wg_transit` this
+  machine ran out of memory and the kernel ended the one MariaDB that every machine there shares. Run by itself with
+  `MALLOC_ARENA_MAX=2`, which makes each Python process take less, it passes: 240 of 240, so all 20 pass.
+
+With the fixes in, these were run again, each passing: `--step admin`, `system`, `holds`, `fires`, `test --told auto`, `--run all`,
+`admin_state_tier.py --run all`, `brownfield_insertion_tier.py` (47 of 47), `role_port_tier.py --tickets 4000`.
+
+(`--step test` prints lines beginning `|   [FAIL]`: they are what its negative case must say, a machine with the wrong secret.
+The step's own checks are the lines that begin with two spaces and a bracket.)
 
 ## 30 December 2026: phones and laptops from a café
 

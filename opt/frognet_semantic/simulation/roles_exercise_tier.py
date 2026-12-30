@@ -708,9 +708,10 @@ def step_admin_restart(a, check):
                              stdout=open(ctl.proxy_log, "a"), stderr=subprocess.STDOUT)
     t_end, up = time.time() + 60, False
     while not up and time.time() < t_end:              # (the tier's own wait for a daemon, as wait_daemons does it)
-        up = W.TCP_LISTENING in open(ctl.daemon_log, errors="replace").read()[marks[ctl.name][0]:]
+        up = (W.TCP_LISTENING in open(ctl.daemon_log, errors="replace").read()[marks[ctl.name][0]:]
+              and "[Proxy] build " in open(ctl.proxy_log, errors="replace").read()[marks[ctl.name][1]:])      # both are back, as systemctl restart leaves them
         time.sleep(0.2)
-    print("   %s's daemon and proxy were sent SIGTERM (they ended: %s) and started again; its daemon is listening: %s" % (ctl.name, ended, up))
+    print("   %s's daemon and proxy were sent SIGTERM (they ended: %s) and started again; both are listening: %s" % (ctl.name, ended, up))
     rc, out = admin(ctl, "set", "units", "--new-key", "--wait", "30")
     last = out.strip().splitlines()[-1]
     check(rc == 0 and "every end holds it (6)" in out, "after %s's daemon and proxy restarted, set units --new-key from it: %s" % (ctl.name, last[:400]))

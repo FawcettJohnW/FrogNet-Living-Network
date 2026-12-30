@@ -6,7 +6,7 @@ Specification §2
 
 Five statements that hold across every other section. Key words are as defined in §1.2 \[RFC2119\] \[RFC8174\].
 
-## Current implementation clauses: October 12, 2026
+## In force now: CroakOS r74, 30 December 2026
 
 ## Owned truth
 
@@ -22,13 +22,13 @@ A write makes parked readers runnable. It does not require those readers to fini
 
 ## Explicit failure
 
-Lost region state withdraws the corresponding routes, names and tunnels. The implementation does not invent an equivalent world from a fallback source. The cleanup of 12 October 2026 removed the legacy fallbacks it listed; its static gate passes with 0 violations ([`docs/cleanup-2026-10/static-no-fallback.sh`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/static-no-fallback.sh), FINAL-GATES.md row 3b).
+Lost region state withdraws the corresponding routes, names and tunnels. The implementation does not invent an equivalent world from a fallback source. The fallbacks it once had were removed on 12 October 2026, and a static gate fails if one returns ([`docs/cleanup-2026-10/static-no-fallback.sh`](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/static-no-fallback.sh)).
 
-## Related current material.
+## Related
 
-[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
+[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

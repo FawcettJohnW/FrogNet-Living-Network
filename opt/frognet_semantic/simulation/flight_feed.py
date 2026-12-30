@@ -62,6 +62,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "core"))
 import flight_show  # noqa: E402  the one reader of the record
+sys.path.insert(0, HERE)
+import sim_env  # noqa: F401,E402  where the code is and which database, as every tool here finds them (30 Dec 2026: replay, run by itself, said FATAL)
 
 DIR = os.environ.get("FROGNET_SIM_RECORDED_DIR", os.path.join(HERE, "recorded_scenarios"))
 BUILD = "flight-feed-v1-20261201a"

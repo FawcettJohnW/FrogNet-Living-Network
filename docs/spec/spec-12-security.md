@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 The surface, named honestly
 
-## Current implementation clauses: November 29, 2026 (r56)
+## In force now: CroakOS r74, 30 December 2026
 
 ## Local placement
 
@@ -38,15 +38,15 @@ The manager holds membership and mapping state. Mapping authentication does not 
 
 Write your own truth is an addressing rule. A participant authenticates to a Role’s memory, and the application’s own memory host enforces which participant may write which cell. Semantic compression is not a confidentiality control.
 
-## The administrator’s signature, and a machine that comes back (December 2026)
+## The administrator’s signature, and a machine that comes back
 
-A Role’s configuration is signed with a key computed from its administrator’s password. A member holds the public half, which checks a signature and cannot make one (`core/admin_signature.py`). A Role whose `reconnect` is `quarantine` isolates a machine that returns after a restart or a split until the administrator approves it; the list of approved machines is in the signed configuration. No key material crosses the network while a Role runs or when its secret is changed. This clause describes the code on `main`.
+A Role’s configuration is signed with a key computed from its administrator’s password. A member holds the public half, which checks a signature and cannot make one (`core/admin_signature.py`). A Role whose `reconnect` is `quarantine` isolates a machine that returns after a restart or a split until the administrator approves it; the list of approved machines is in the signed configuration. No key material crosses the network while a Role runs or when its secret is changed.
 
-## Related current material.
+## Related
 
-[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
+[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

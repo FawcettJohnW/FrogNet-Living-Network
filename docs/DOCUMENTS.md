@@ -15,6 +15,8 @@ differ, the architecture document and the code are right.
 | [What the system does](FEATURES.md) | each thing it does, the code that does it, the test that names it, and what it refuses | 2026-12-30 |
 | [A phone or a laptop on any network](ANY-NETWORK.md) | cafés, cellular and home routers: how it works, Android and Windows set-up, and what was tested | 2026-12-30 |
 | [The simulator, and how to use it](SIMULATOR.md) | set it up, see it work, run one part, bring your own network or recording | 2026-12-30 |
+| [The flight recorder](../opt/frognet_semantic/core/FLIGHT.md) | what every program and machine records, the switch, reading many machines as one, and playing a run back | 2026-12-21 |
+| [LeapFrog](LEAPFROG.md) | one script that runs across many machines and carries on when they are lost (design) | 2026-12-30 |
 | [Every test](TESTS.md) | what each test written for the system checks, by directory | 2026-12-30 |
 | [Every named feature](FEATURE-INDEX.md) | the 2,000 and more names in the code, each linked to where it is | 2026-12-30 |
 | [How to Think Like a Frog](how-to-think-like-a-frog.md) | the way of thinking the system asks of a programmer | 2026-12-21 |
@@ -25,6 +27,7 @@ differ, the architecture document and the code are right.
 
 | document | what it is for | date |
 |---|---|---|
+| [A protocol and a cipher of your own](../opt/frognet_semantic/ribbit/examples/own-channel/README.md) | working code for both, the script that builds them in, and the test | 2026-12-30 |
 | [Roles on the wire](../opt/frognet_semantic/docs/ROLES-ON-THE-WIRE-DESIGN-20261206.md) | how each Role crosses between machines under its own protocol, cipher and key on one connection | 2026-12-06 |
 | [The channel frame, version 16](../opt/frognet_semantic/docs/CHANNEL-FRAME-V16-RULINGS-20261129.md) | the frame with nothing of the key on the wire, and the rulings that shaped it | 2026-11-29 |
 | [One frame, in the C++ library](../opt/frognet_semantic/docs/CHANNEL-FRAME-ONE-LIBRARY-20261201.md) | the one implementation of the frame, and the speed measured | 2026-12-01 |

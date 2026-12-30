@@ -10,6 +10,8 @@ DOCS=[
  ('docs/FEATURES.md','What the system does','each thing it does, the code that does it, the test that names it, and what it refuses'),
  ('docs/ANY-NETWORK.md','A phone or a laptop on any network','cafés, cellular and home routers: how it works, Android and Windows set-up, and what was tested'),
  ('docs/SIMULATOR.md','The simulator, and how to use it','set it up, see it work, run one part, bring your own network or recording'),
+ ('opt/frognet_semantic/core/FLIGHT.md','The flight recorder','what every program and machine records, the switch, reading many machines as one, and playing a run back'),
+ ('docs/LEAPFROG.md','LeapFrog','one script that runs across many machines and carries on when they are lost (design)'),
  ('docs/TESTS.md','Every test','what each test written for the system checks, by directory'),
  ('docs/FEATURE-INDEX.md','Every named feature','the 2,000 and more names in the code, each linked to where it is'),
  ('docs/how-to-think-like-a-frog.md','How to Think Like a Frog','the way of thinking the system asks of a programmer'),
@@ -17,6 +19,7 @@ DOCS=[
  ('AI_READ_FIRST.md','AI read first','the orientation for an AI working on this code'),
 ]),
 ("Security and the channel",[
+ (E+'own-channel/README.md','A protocol and a cipher of your own','working code for both, the script that builds them in, and the test'),
  (D+'ROLES-ON-THE-WIRE-DESIGN-20261206.md','Roles on the wire','how each Role crosses between machines under its own protocol, cipher and key on one connection'),
  (D+'CHANNEL-FRAME-V16-RULINGS-20261129.md','The channel frame, version 16','the frame with nothing of the key on the wire, and the rulings that shaped it'),
  (D+'CHANNEL-FRAME-ONE-LIBRARY-20261201.md','One frame, in the C++ library','the one implementation of the frame, and the speed measured'),

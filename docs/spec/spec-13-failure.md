@@ -6,15 +6,15 @@ Specification §13
 
 Every condition here is a defined state, not an error. Key words are as defined in §1.2 \[RFC2119\] \[RFC8174\].
 
-## Current implementation clauses: October 12, 2026
+## In force now: CroakOS r74, 30 December 2026
 
 ## Session end
 
-Announcements and session-owned mappings leave with the session. Clean close and silent death have different costs; the five-second setting has a documented false-death tradeoff on lossy paths.
+Announcements and session-owned mappings leave with the session. A clean close is seen at once. A machine that dies without closing is found by its connection’s keepalive, set to five seconds; on a very lossy path that setting can end a session that was only slow to answer.
 
 ## Positive failure and absence
 
-Handshake failure and region loss withdraw when observed. Rows that merely disappear have a 60-second graph hold-down. Do not turn that into a universal application expiration policy.
+Handshake failure and region loss withdraw when observed. Rows that merely disappear have a 60-second graph hold-down. That figure belongs to the graph. An application’s values do not expire by it.
 
 ## Application RAM
 
@@ -22,17 +22,17 @@ A new transient RAM host is a new memory world. Participants reconstruct owned s
 
 ## Bridge loss
 
-Lost fdf-tun ends sessions and removes the TUN and reach state. Alias releases enter quarantine. Rejoining derives a new plan from the current world.
+Lost fdf-tun ends sessions and removes the TUN and reach state. A released alias is held back before it is used again. Rejoining derives a new plan from the current world.
 
-## Slow is not gone (December 2026)
+## Slow is not gone
 
 A session to a memory is ended by a closed socket and by nothing else. A call that is not answered in its time on a session that is still up is slow. When the wire to another machine ends, each program’s socket that crossed on it is closed, and that is how the program learns its memory is gone. It then attaches where the memory is served now and asserts what it owns.
 
-## Related current material.
+## Related
 
-[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
+[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the region or the modern Ribbit contract differs, use the implementation-specific scope stated above. Clauses below that name a broker describe the mechanism the region replaced on 12 October 2026 (§7; [docs/cleanup-2026-10/T3b.md](https://github.com/FawcettJohnW/FrogNet-Living-Network/blob/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10/T3b.md)); the node has two modes, LAN-only and region, and no third (internet_tunnels_v3/config.py \[NO_BROKER_V1\]).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 
@@ -59,7 +59,7 @@ This is a design position, not a convenience. Automatic recovery would require t
 
 Liveness retry is specified in §6.5: `FROGNET_ALIVE_9009_TRIES` defaults to 3, only ambiguous negatives are re-asked, and a timeout MUST NOT be recorded as definitive absence. `WINNER_HYSTERESIS = 0.50` (`discovery/discovery.py`:50) is **not** an election constant and MUST NOT be cited as one: it governs route next-hop flap. A challenger must beat the installed metric-22 winner's measured RTT by at least 50% to displace it, because replacing a winner is an `ip route replace` that yanks the next-hop on the /24 and interrupts flows in progress. Tunable via `FROGNET_WINNER_HYSTERESIS`; 1.0 flips on any improvement, 0.0 never flips.
 
-PENDING SOURCE — the association retry policy and the tuple reaper interval. The tunnel keepalive and handshake window are no longer pending and are stated in §7.6: `PersistentKeepalive` 25 s, rekey approximately 120 s, `HANDSHAKE_LIVE_SEC` 180 s. There is no tuple sweep: the reference implementation retired its reaper.
+The tunnel’s intervals are in §7.6: `PersistentKeepalive` 25 s, rekey approximately 120 s, `HANDSHAKE_LIVE_SEC` 180 s. There is no tuple sweep: the reference implementation retired its reaper.
 
 ### 2.1 What does not expire
 

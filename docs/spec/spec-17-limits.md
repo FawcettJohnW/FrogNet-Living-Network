@@ -6,29 +6,29 @@ Specification §17
 
 Limits of the current design and implementation, not open questions about the invariants. Key words are as defined in §1.2 \[RFC2119\] \[RFC8174\].
 
-## Current implementation clauses: November 29, 2026 (r56)
+## In force now: CroakOS r74, 30 December 2026
 
 ## Capacity
 
-The roughly 58-node arithmetic belonged to the broker-era tunnel allocator, removed 12 October 2026. The region allocates one edge address per member, 64,008 per region (`fdf-invite`); that is an allocator figure, not a measured region-size ceiling. The reviewed FD&F records do not establish a maximum region population.
+A region has 64,008 edge addresses, one for each member (`fdf-invite`). That is the number of addresses, not the largest region that has been run. The limit of 58 nodes belonged to the broker, which was replaced on 12 October 2026.
 
 ## Packet aliases
 
-Aliases translate IPv4 packet addresses and checksums, including quoted ICMP packets. Application payload addresses need their own handling. IPv6 is not established by these IPv4 tests.
+Aliases translate IPv4 packet addresses and checksums, including quoted ICMP packets. An address written inside a payload is not translated. The tests are IPv4.
 
 ## Scopes and policy
 
-Several overlapping ponds are qualified in namespaces. Arbitrary recursive depth and automatic transitive authorization are not established. Resolution refuses when several ponds answer.
+Several overlapping ponds are tested in network namespaces. Permission to reach one pond does not give permission to reach another through it. When several ponds answer to one name, resolution refuses.
 
 ## Recovery and installation
 
-Memory replacement is not durable replication. A machine joins a region by invitation (`fdf-invite`, `fdf-region-join`) or by inheritance from a member it is connected to (`fdf-inherit`), with no broker dependency. Python reset integration, some monitor presentation and hardware failover timing remain open.
+Memory replacement is not durable replication. A machine joins a region by invitation (`fdf-invite`, `fdf-region-join`) or by inheritance from a member it is connected to (`fdf-inherit`).
 
-## Related current material.
+## Related
 
-[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [Source baseline](https://fawcettinnovations.com/implementation.html)
+[FD&F](https://fawcettinnovations.com/fdf.html) · [Programming](https://fawcettinnovations.com/programming.html) · [Memory contract](https://fawcettinnovations.com/memory-contract.html) · [Evidence](https://fawcettinnovations.com/evidence.html) · [October 2026 baseline (archived)](https://fawcettinnovations.com/implementation.html)
 
-The detailed clauses, rationale, source citations and author commentary below remain the mechanism reference. Where the added region or modern Ribbit contract differs, use the implementation-specific scope stated above; where they describe the broker path, that path was removed in the October 2026 cleanup ([docs/cleanup-2026-10](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/e84b1ff8ddc03ef8623ca99861b77fe9d44aaa58/docs/cleanup-2026-10)/).
+The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author’s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.
 
 FrogNet Specification — Draft 0.9, revision 2026-08-29. Cite a conformance claim against this revision, not against a section number alone.
 

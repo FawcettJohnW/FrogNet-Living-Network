@@ -4,7 +4,7 @@ import re, os, sys, glob, subprocess
 from bs4 import BeautifulSoup
 S, R, D = sys.argv[1:4]; U = "https://fawcettinnovations.com/"
 for md in sorted(glob.glob(R + "/docs/spec/*.md")):
-    b = os.path.basename(md)[:-3]; pg = "technicalhome" if b == "README" else b
+    b = os.path.basename(md)[:-3]; pg = "specification" if b == "README" else b
     m = BeautifulSoup(open(f"{S}/{pg}.html", encoding="utf-8"), "html.parser").find("main")
     for x in m.find_all(["script", "style", "svg", "iframe", "nav"]): x.decompose()
     for x in m.select(".breadcrumbs"): x.decompose()
