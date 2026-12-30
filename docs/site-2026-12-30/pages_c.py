@@ -133,6 +133,7 @@ t = t[:i] + '<section class="section" id="run"><div class="sectionhead"><div cla
  + sec("One part at a time", "Choose what to see.", code("cd opt/frognet_semantic\nexport PYTHONPATH=$PWD FROGNET_PROXY_ROOT=$PWD FROGNET_BIN_ROOT=$PWD/../../usr/local/bin\nPY=~/.frogsim/venv/bin/python3; BIN=../fdf/src/fdf-source/rinab/build/static") + table(["to see", "run"], [[a, "<code>" + b + "</code>"] for a, b in rows]) + "<p>Each check prints <code>PASS</code> or <code>FAIL</code> with what was asked and what was seen. <code>--keep</code> leaves the machines up at the end, so that you can go into one and look.</p>") \
  + sec("Bring your own", "Your network, your failure, your Role.", cards([("Your network", "Networks are JSON files in <code>simulation/baselines</code>: the machines and what connects them. Copy one and change it."), ("What happened to you", "Every node records its own calls. <code>flight_feed.py</code> rebuilds the network from those files, runs the fault again, and says whether it was reproduced. Add another failure to it and see what would have happened."), ("Your Role", '<code>role_port_tier.py</code> is the example to copy. <a href="roles.html">How a Role is made</a>.')]) + '<p><a href="' + NEW + 'docs/SIMULATOR.md">The simulator&rsquo;s guide</a> &middot; <a href="tests.html">What it has been put through</a> &middot; <a href="' + NEW + 'docs/TESTS.md">every test</a></p>') + t[j:]
 t = t.replace('<tr><td>5</td><td>the semantic proxy data plane', '<tr><td>5, wire</td><td>December: nodes to nodes through every proxy and daemon over TCP, Chorus and OpenQASM; Roles and their channels; an administrator&rsquo;s changes across a split; existing sites and their own protocol</td></tr><tr><td>5</td><td>the semantic proxy data plane')
+assert t.count("Fourteen systems already built on it") == 1; t = t.replace("Fourteen systems already built on it", "Fifteen systems already built on it")
 wr(SIMP, t)
 
 # ---- Run it: the devices
@@ -152,5 +153,17 @@ wr("assets/site.css", rd("assets/site.css").rstrip() + "\n/* 30 Dec 2026: a bloc
 t = rd("croakos-architecture.html"); assert 'href="ANY-NETWORK.md"' in t and 'href="FEATURES.md"' in t
 wr("croakos-architecture.html", t.replace('href="ANY-NETWORK.md"', 'href="any-network.html"').replace('href="FEATURES.md"', 'href="' + NEW + 'docs/FEATURES.md"'))
 sub("index.html", '<a class="button alt" href="the-case.html">Why nothing else does i', '<a class="button alt" href="features.html">Everything it does</a><a class="button alt" href="tests.html">What it has been put through</a><a class="button alt" href="the-case.html">Why nothing else does i')
+
+# John, 30 December 2026: the one line that is added to the privacy page
+sub("privacy.html", "and I've built it that way on purpose.", "and I've built it that way on purpose. I do run site analytics based on the Apache server logs, and nothing more.")
+
+# The last thing on a page: site_counts.py says what it is for
+import base64 as _b
+open(os.path.join(DST, "assets/end.gif"), "wb").write(_b.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"))
+for f in pages():
+    t = rd(f)
+    if 'http-equiv="refresh"' in t or os.sep in f: continue
+    img = '<img loading="lazy" width="1" height="1" alt="" src="assets/end.gif?page=' + f + '">'      # loading before src: React sets them in this order
+    k = max(t.rfind("</x-dc>"), -1); k = k if k > 0 else t.rfind("</body>"); wr(f, t[:k] + img + t[k:] if k > 0 else t.rstrip("\n") + img + "\n")
 
 NEWPAGES = ("features.html", "tests.html", "roles.html", "any-network.html")

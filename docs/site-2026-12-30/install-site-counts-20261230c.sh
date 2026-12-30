@@ -1,5 +1,5 @@
 #!/bin/bash
-# install-site-counts-20261230b.sh -- run as root on the web server for fawcettinnovations.com.
+# install-site-counts-20261230c.sh -- run as root on the web server for fawcettinnovations.com.
 # Lays a program that adds up the site's own web log by the day, a timer that runs it every hour, and runs it once.
 # It keeps totals only: no address and no identifier of a person. It changes nothing in Apache and no page of the site.
 set -e
@@ -8,19 +8,25 @@ for x in python3 systemctl; do command -v $x >/dev/null || { echo "$x is not on 
 mkdir -p /opt/site-counts
 cat > /opt/site-counts/site_counts.py <<'SITE_COUNTS_PY_END'
 #!/usr/bin/env python3
-"""site_counts.py -- site-counts-v2-20261230b. Daily totals for fawcettinnovations.com, made from the web server's own log.
+"""site_counts.py -- site-counts-v3-20261230c. Daily totals for fawcettinnovations.com, made from the web server's own log.
 
-What is kept is numbers for a day: how many visitors, which pages, where people came from. No
+What is kept is numbers for a day: how many visitors, which pages, how long they were open, whether
+the end was reached, where people came from. No
 address, name, cookie or identifier of a person is written anywhere by this program. An address is used in memory while a
 day is being added up, so that one visitor is counted once, and is gone when the program ends.
+
+The last thing on every page is an image of one dot, assets/end.gif?page=NAME, which a browser asks for only when the reader
+is near it. That line in the log is how the end of a page is known. One asked for within 3 seconds of the page opening
+is not counted: the page was short, or was still being drawn. How long a page was open is the time from its line to the
+line of the page that was opened from it, or to its end's; when there is neither, it is not known.
 
 It finds the site's log and document root from Apache's own configuration. It changes nothing in Apache.
 Kept:    /var/lib/site-counts/days.json   one entry for each day
 Written: DOCUMENT_ROOT/counts-<random>.html, which nothing links to
 """
 import sys, os, re, gzip, glob, json, html, socket, subprocess, secrets, datetime, collections, urllib.parse
-BUILD = "site-counts-v2-20261230b"; SITE = "fawcettinnovations.com"; STATE = os.environ.get("SITE_COUNTS_STATE", "/var/lib/site-counts")
-LINE = re.compile(r'^(\S+) \S+ \S+ \[(\d\d)/(\w{3})/(\d{4}):(\d\d)[^\]]*\] "(\S+) (\S+)[^"]*" (\d{3}) \S+(?: "([^"]*)" "([^"]*)")?')
+BUILD = "site-counts-v3-20261230c"; SITE = "fawcettinnovations.com"; STATE = os.environ.get("SITE_COUNTS_STATE", "/var/lib/site-counts")
+LINE = re.compile(r'^(\S+) \S+ \S+ \[(\d\d)/(\w{3})/(\d{4}):(\d\d):(\d\d):(\d\d)[^\]]*\] "(\S+) (\S+)[^"]*" (\d{3}) \S+(?: "([^"]*)" "([^"]*)")?')
 BOT = re.compile(r"bot|crawl|spider|slurp|scan|curl|wget|python|go-http|headless|monitor|preview|fetch|feed|http-client|libwww|okhttp|java/|^-?$", re.I)
 MON = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
 FILES = re.compile(r"\.(tgz|gz|zip|run|pdf|docx|md|mp4|webm|apk|exe)$", re.I)
@@ -59,29 +65,40 @@ def page(u):
     if "." not in p.rsplit("/", 1)[-1]: p += ".html" if not p.endswith("/") else "index.html"
     return p if re.fullmatch(r"[\w./ ()&+-]{1,120}", p) and p.endswith(".html") else None
 
+SPANS = ("under 10 s", "10 to 60 s", "1 to 5 min", "5 to 30 min", "over 30 min")
+def span(s): return SPANS[0 if s < 10 else 1 if s < 60 else 2 if s < 300 else 3 if s < 1800 else 4]
+
 def add_up(rows, root, final):
     """one day's lines -> its totals. Addresses live in `seen` and end with this call."""
-    C = collections.Counter; T = {k: C() for k in "pages from first last next depth device hours missing files networks".split()}
+    C = collections.Counter; T = {k: C() for k in "pages finished opened toend from first last next depth device hours missing files networks".split()}
     seen = collections.defaultdict(lambda: {"real": False, "pages": [], "dev": ""})
-    for a, hour, meth, url, st, ref, ua in rows:
+    for a, sec, meth, url, st, ref, ua in rows:
         if BOT.search(ua): continue
         v = seen[(a, ua)]; path = urllib.parse.urlsplit(url).path
         if re.search(r"\.(css|js|woff2?|png|svg|jpg|webp)$", path): v["real"] = True; v["dev"] = "phone or tablet" if re.search(r"Mobi|Android|iPhone|iPad", ua) else "computer"; continue
         if meth != "GET": continue
+        if path == "/assets/end.gif":
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("page", [""])[0]
+            v.setdefault("ends", []).append((q, sec)); continue
         rh = (urllib.parse.urlsplit(ref).hostname or "").lower() if ref and ref != "-" else ""; own = rh.removeprefix("www.") == SITE
         p = page(url)
         if st == "404" and rh: v.setdefault("miss", []).append(urllib.parse.unquote(path)[:120] + (" (linked from %s)" % (page(ref) or "a page here") if own else " (linked from %s)" % rh)); continue
         if st not in ("200", "304", "206"): continue
         if p and re.match(r"(visitors|counts)-", p): continue
-        if p: v["pages"].append((p, hour, "" if own else rh, page(ref) if own else None))
+        if p: v["pages"].append((p, sec, "" if own else rh, page(ref) if own else None))
         elif FILES.search(path) and st != "206": v.setdefault("files", []).append(path.lstrip("/")[:120])
     people = {k: v for k, v in seen.items() if v["real"] and v["pages"]}
     for v in people.values():
-        ps = v["pages"]; T["first"][ps[0][0]] += 1; T["last"][ps[-1][0]] += 1; T["device"][v["dev"]] += 1; T["hours"]["%02d" % ps[0][1]] += 1
+        ps = v["pages"]; T["first"][ps[0][0]] += 1; T["last"][ps[-1][0]] += 1; T["device"][v["dev"]] += 1; T["hours"]["%02d" % (ps[0][1] // 3600)] += 1
         n = len(ps); T["depth"]["1" if n == 1 else "2 to 4" if n < 5 else "5 to 9" if n < 10 else "10 or more"] += 1
         T["from"][next((r for _, _, r, _ in ps if r), "typed, a bookmark, or not said")] += 1
-        for p, _, _, prev in ps:
+        for i, (p, sec, _, prev) in enumerate(ps):
             T["pages"][p] += 1
+            again = next((x[1] for x in ps[i + 1:] if x[0] == p), 86400)          # the same page opened again later
+            end = next((x - sec for q, x in v.get("ends", []) if q == p and sec + 3 <= x <= again), None)
+            nxt = next((x[1] - sec for x in ps[i + 1:] if x[3] == p and x[1] <= again), None)
+            if end is not None: T["finished"][p] += 1; T["toend"][p + " | " + span(end)] += 1
+            if nxt is not None or end is not None: T["opened"][p + " | " + span(max(nxt or 0, end or 0))] += 1
             if prev and prev != p: T["next"][prev + " > " + p] += 1
         for x in v.get("miss", []): T["missing"][x] += 1
         for x in v.get("files", []): T["files"][x] += 1
@@ -100,11 +117,13 @@ def report(days):
             if isinstance(v, dict): S[k].update(v)
     def t(h, head, rows): return "<h2>%s</h2>" % e(h) + ("<table><tr>%s</tr>%s</table>" % ("".join("<th>%s</th>" % e(x) for x in head), "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % e(str(x)) for x in r) for r in rows)) if rows else "<p>None yet.</p>")
     top = lambda k, n=25: S[k].most_common(n)
-    pages = [(p, n, S["first"][p], S["last"][p]) for p, n in top("pages", 80)]
+    pages = [(p, n, S["first"][p], S["last"][p], S["finished"][p] or "-") + tuple(S["opened"][p + " | " + b] or "-" for b in SPANS) for p, n in top("pages", 80)]
+    ends = [(p, n) + tuple(S["toend"][p + " | " + b] or "-" for b in SPANS) for p, n in top("finished", 80)]
     return ("<!doctype html><meta charset=utf-8><meta name=robots content=noindex><meta name=viewport content='width=device-width'><title>Counts</title><style>body{font:15px system-ui;margin:20px;max-width:1100px}table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border-bottom:1px solid #ccc;padding:4px 12px 4px 0;text-align:left}h2{margin-top:28px}</style>"
         "<h1>fawcettinnovations.com, the last 30 days</h1><p>%s, written %s. Totals only: no address or identifier is kept.</p>" % (BUILD, datetime.datetime.now().strftime("%d %b %Y %H:%M"))
         + t("By day", ["day", "visitors", "pages"], [(d, days[d]["visitors"], days[d]["views"]) for d in ds])
-        + t("Pages", ["page", "times opened", "arrived here first", "left from here"], pages)
+        + t("Pages", ["page", "times opened", "arrived here first", "left from here", "reached the end"] + ["open " + b for b in SPANS], pages)
+        + t("How long it took to reach the end", ["page", "reached the end"] + list(SPANS), ends)
         + t("Where they came from", ["site", "visitors"], top("from")) + t("How many pages a visitor read", ["pages", "visitors"], [(k, S["depth"][k]) for k in ("1", "2 to 4", "5 to 9", "10 or more")])
         + t("From one page to the next", ["", "times"], top("next", 40))
         + t("Files taken", ["", "times"], top("files")) + t("Device", ["", "visitors"], top("device"))
@@ -115,9 +134,9 @@ def main():
     days = json.load(open(f)) if os.path.exists(f) else {}; today = datetime.date.today().isoformat(); rows = collections.defaultdict(list); bad = n = 0
     for l in lines(logs):
         m = LINE.match(l); n += 1
-        if not m or m.group(10) is None: bad += 1; continue
-        a, dd, mo, yy, hh, meth, url, st, ref, ua = m.groups(); d = "%s-%02d-%s" % (yy, MON[mo], dd)
-        if not days.get(d, {}).get("final"): rows[d].append((a, int(hh), meth, url, st, ref, ua))
+        if not m or m.group(12) is None: bad += 1; continue
+        a, dd, mo, yy, hh, mi, ss, meth, url, st, ref, ua = m.groups(); d = "%s-%02d-%s" % (yy, MON[mo], dd)
+        if not days.get(d, {}).get("final"): rows[d].append((a, int(hh) * 3600 + int(mi) * 60 + int(ss), meth, url, st, ref, ua))
     if n and bad > n / 2: die("%d of %d lines have no referring page and browser in them: the site's CustomLog needs Apache's 'combined' format" % (bad, n))
     for d, r in rows.items(): days[d] = add_up(r, root, d < today)
     json.dump(days, open(f + ".new", "w")); os.replace(f + ".new", f)
@@ -129,7 +148,7 @@ main()
 SITE_COUNTS_PY_END
 cat > /etc/systemd/system/site-counts.service <<'UNIT_END'
 [Unit]
-Description=Daily totals for fawcettinnovations.com from the web server's log (site-counts-v2-20261230b)
+Description=Daily totals for fawcettinnovations.com from the web server's log (site-counts-v3-20261230c)
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/env python3 /opt/site-counts/site_counts.py
