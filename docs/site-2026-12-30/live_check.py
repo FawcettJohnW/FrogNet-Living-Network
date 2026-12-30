@@ -44,3 +44,75 @@ print("fonts from this site on %d pages" % _f)
 for f in ("download.html", "run-it.html", "frognet-install-steps.html"):
     sub(f, "hand you the one line it prints — it is a secret, carrying this node&rsquo;s WireGuard private key and the site key.</p>",
         "hand you the one line it prints. That line is a secret: it carries this node&rsquo;s WireGuard private key and the site key.</p><p>Only the first member needs a line. A node connected to a member joins by itself. It makes its own WireGuard key, the private half never leaves it, and the region admits the public half. <code>/opt/fdf/bin/fdf-inherit status</code> shows it doing so, and <code>fdf-inherit setting deny</code> makes every node need its own invitation.</p>")
+
+# Every page has the site's own look (John, 24 September 2026). The pages on site.css get it from one stylesheet and one header.
+shutil.copy(os.path.join(REPO, "docs/site-2026-12-30/look.css"), os.path.join(DST, "assets/look.css"))
+NAV = '<a href="croakos.html">How it works</a><a href="demonstrations.html">See it running</a><a href="conversions.html">Applications &amp; results</a><a href="get-started.html">Get started</a><a href="consulting.html">Work with me</a><a href="technicalhome.html">Technical</a>'
+FNH = '<header class="fnh"><nav aria-label="Main navigation"><a class="fnh__b" href="index.html">FrogNet<small>CROAKOS &middot; THE LIVING NETWORK</small></a><div class="fnh__l">' + NAV + "</div></nav></header>"
+_dark = lambda x: re.sub(r"(background(?:-color)?: *)#(?:06181b|141b1a|0a2418|050f11|05120f|05130f|150a08|0b1e14|091416)(?![0-9a-fA-F])", r"\1#fffef9", x)
+t = rd("site.css"); wr("site.css", re.sub(r"(?<![-\w])color: *#fff(?![0-9a-fA-F])", "color:var(--ink)", _dark(t)))
+_k = 0
+for f in pages():
+    t = rd(f)
+    if 'http-equiv="refresh"' in t: continue
+    t2 = re.sub(r'<link rel="stylesheet" href="(?:\./)?site\.css"\s*/?>', lambda m: m.group(0) + '<link rel="stylesheet" href="assets/look.css"/>', t)
+    if t2 == t: continue
+    t2, c = re.subn(r'<header class="head">.*?</header>', lambda m: FNH, t2, flags=re.S); assert c == 1, (f, c)
+    i = t2.index("</header>"); j = t2.find('<footer'); body = t2[i:j]
+    body = re.sub(r"(?<![-\w])color: *(#fff(?:fff)?|white)(?![0-9a-fA-F])", "color:var(--ink)", body); body = _dark(body)
+    head = re.sub(r"(?<![-\w])color: *(#fff(?:fff)?|white)(?![0-9a-fA-F])", "color:var(--ink)", _dark(t2[:i]).replace(FNH.split("</header>")[0], "\0"))
+    wr(f, head.replace("\0", FNH.split("</header>")[0]) + body + t2[j:]); _k += 1
+print("the site's look on %d more pages" % _k)
+# The install commands were pale green on pale green: a page's own style had taken the ground of .code and left its ink
+wr("assets/site.css", rd("assets/site.css").rstrip() + """
+.code,pre.code{background:#07130d!important;color:#dff3e5!important}pre.code code,.code code{color:inherit!important;background:none!important}
+.dark .kicker,.techcta .kicker{color:#b8e36f}
+""")
+# The table has fourteen working systems and one that was examined and set aside
+for f in pages() + ["llms.txt"]:
+    if f == "magnum-croakus.html": continue
+    t = rd(f); t2 = t.replace("Fifteen systems", "Fourteen systems").replace("fifteen systems", "fourteen systems").replace("not counted in the fifteen", "not counted in the fourteen")
+    if t2 != t: wr(f, t2)
+sub("demonstrations.html", '<h2>Windows and Android: the next live demonstration.</h2><section class="section" id="windows-demo"><div class="sectionhead"><h2>Windows and Android, October 12 (earlier recording).</h2></div><p>This new operational recording begins', '<section class="section" id="windows-demo"><div class="sectionhead"><h2>Windows and Android, step by step.</h2></div><p>This run of 12 October 2026 begins')
+sub("demonstrations.html", "<p>The latest recording is supplied in the current work record as a transcript. No public playback URL was supplied with it, so this page records the observed sequence without inventing a player link.</p>", "")
+sub("get-started.html", "the Android app and Windows bridge, the Communicator,", "the Windows bridge, the Android app (built from source), the Communicator,")
+sub("download.html", "The Android app, at r16, combines", "The Android app, build a19, combines")
+sub("download.html", "Use the current release procedure and setup_lillypad.bash from the source tree for the build you are installing.", "One command from the checkout installs the build you have: frognet_install.sh --from-repo.")
+sub("build.html", "the current installer is setup_lillypad.bash in the source tree.", "the installer is usr/local/bin/installer/frognet_install.sh in the source tree.")
+sub("technicalhome.html", "An unchanged answer is 25 bytes on the wire, whatever its size.", "An unchanged exchange is a frame of 21 bytes each way, whatever its size.")
+sub("how-to-think-like-a-frog.html", "completed the first independent end-to-end closed-loop demonstration", "completed the first end-to-end closed-loop demonstration")
+sub("build-and-test.html", '<b style="color:#fff">real discovery engine', "<b>real discovery engine")
+sub("work-with-us.html", '<b style="color:#fff">own outright', "<b>own outright"); sub("work-with-us.html", 'style="color:var(--amber, #3DBA6A)">The Guild video', ">The Guild video")
+for f in pages():
+    t = rd(f); t2 = t
+    # A page tells an AI where the plain-text account is. An instruction inside a page is taken for an attack by careful tools.
+    t2 = re.sub(r'<meta name="ai-instructions"[^>]*>', '<link rel="alternate" type="text/plain" href="/llms.txt" title="FrogNet and CroakOS in plain text: what they are, every page, and what to read first">' if 'type="text/plain" href="/llms.txt"' not in t else "", t2)
+    t2 = re.sub(r'<meta name="revised" content="2026-08-30">\s*<meta name="dcterms.modified" content="2026-08-30">', '<meta name="dcterms.modified" content="2026-12-30">', t2)
+    t2 = re.sub(r"THIS PAGE WAS REVISED 2026-08-30", "THIS PAGE WAS REVISED 2026-12-30", t2)
+    for a, b in (("#9b988c", "#6b685e"), ("#9B988C", "#6b685e")): t2 = t2.replace(a, b)
+    if f in ("memory-contract.html", "faq.html"): t2 = t2.replace("#7fce9a", "#0d6b3b").replace("#e08a6c", "#a8391d")
+    if f == "unrest-examples.html": t2 = re.sub("#8fd3ff", "#1a5f8a", t2, flags=re.I)
+    if f == "the-claim.html": t2 = re.sub("#ff8a6b", "#a8391d", t2, flags=re.I)
+    t2 = t2.replace('<section style="max-width:1180px; margin:0 auto; padding:72px 56px 84px; border-top:1.5px solid #1b1a16;">', '<section style="max-width:1180px; margin:0 auto; padding:72px 56px 84px; border-top:1.5px solid #1b1a16; background:#f3efe4;">')
+    if f == "starve-test-article.html": t2 = t2.replace("</head>", "<style>.dl p{color:#e9ecdf!important}</style></head>", 1)
+    t2 = t2.replace('<a href="licensing.html">Licensing</a>', '<a href="download.html#licence">Licensing</a>')
+    if t2 != t: wr(f, t2)
+sub("licensing.html", "url=download.html", "url=download.html#licence")
+t = rd("download.html"); wr("download.html", t.replace("</main>", '<section class="section" id="licence"><div class="sectionhead"><div class="kicker">Licence</div><h2>GPL version 2, or a commercial licence.</h2></div><p>The software is free under the GNU General Public License, version 2 only. The text is in <a href="' + NEW + 'LICENSE">LICENSE</a>. A company whose policy rules out the GPL can have a commercial licence: <a href="mailto:john@fawcettinnovations.com">john@fawcettinnovations.com</a>.</p></section></main>', 1))
+assert os.path.exists(os.path.join(REPO, "LICENSE"))
+# Claims, one click from the front page, the engineers' page and the results
+CL = NEW + "CLAIMS.md"
+sub("technicalhome.html", "Fourteen systems converted</a></p>", "Fourteen systems</a> &middot; <a href=\"" + CL + "\">Every claim, and what stands behind it</a></p>")
+for f in ("index.html", "evidence.html"):
+    t = rd(f); wr(f, t.replace("</main>", '<p class="claimsline"><a href="' + CL + '">Every claim, and what stands behind it</a>: shown by a test, recorded on hardware, or argued.</p></main>', 1))
+t = rd("documents.html"); wr("documents.html", t.replace("</main>", sec("Pages", "Also on this site.", '<p><a href="learn.html">Learn</a> &middot; <a href="pond_admin.html">Administering a pond</a> &middot; <a href="pytorch-frognet-ddp-analysis.html">PyTorch DDP on FrogNet, analyzed</a> &middot; <a href="faq.html">Questions, answered</a> &middot; <a href="track-record.html">John&rsquo;s record</a></p>') + "</main>", 1))
+t = rd("about.html"); wr("about.html", t.replace("</main>", '<section class="section"><p>Boeing flight simulation, Sierra On-Line, Electronic Arts, Wizards of the Coast, Microsoft. <a href="track-record.html">The record</a>.</p></section></main>', 1))
+wr("404.html", re.sub(r"<title>.*?</title>", "<title>Not found | CroakOS</title>", re.sub(r"<main.*?</main>", lambda m: '<main><section class="pagehero"><h1>That page is not here.</h1><p class="lede">It may have moved. These are the ways in.</p><div class="cta"><a class="button" href="/index.html">Front page</a><a class="button alt" href="/technicalhome.html">Technical</a><a class="button alt" href="/documents.html">Every document</a></div></section></main>', rd("features.html"), flags=re.S), flags=re.S).replace("<head>", '<head><base href="/"><meta name="robots" content="noindex">', 1).replace('<link href="https://fawcettinnovations.com/features.html" rel="canonical"/>', ""))
+wr("assets/site.css", rd("assets/site.css").rstrip() + "\n.offer .kicker{color:#b8e36f}.offer .button.alt{color:#b8e36f;border-color:#b8e36f}main>.heroaside,main section:not(.hero) .heroaside{color:inherit}main section:not(.hero) .heroaside strong{color:inherit}.claimsline{padding:26px 0 0;border-top:1px solid var(--line);font-size:18px}.step__n{color:#fff!important}\n")
+s = rd("llms.txt")
+for a, b in (("·", "-"), ("—", "-"), ("–", "-"), ("’", "'"), ("‘", "'"), ("“", '"'), ("”", '"'), ("§", "section "), ("×", "x"), ("→", "->"), ("…", "..."), ("&", "&")): s = s.replace(a, b)
+assert s.isascii(), sorted({c for c in s if ord(c) > 127}); wr("llms.txt", s)
+for f in pages():
+    t = rd(f)
+    if "assets/look.css" in t: wr(f, re.sub(r"rgba\(9, ?20, ?22, ?\.\d+\)", "#fffef9", t).replace("color:#062015", "color:#fff"))
+wr("site.css", re.sub(r"rgba\((?:9, ?20, ?22|6, ?16, ?18), ?\.\d+\)", "#fffef9", rd("site.css")))

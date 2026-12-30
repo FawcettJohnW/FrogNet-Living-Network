@@ -1,0 +1,33 @@
+/* 30 Dec 2026: the pages built on site.css have the look of the rest of the site. Loaded after site.css. Every color those
+   pages use is a variable, so the variables are set here, on every ground; the header and the footer are the site's own. */
+:root,body,.zone,.sec,.phead,.dark,.light,.paper,.zone--dark,.zone--paper,.zone--petrol{
+--abyss:#f2f0e8!important;--abyss-2:#fffef9!important;--petrol:#fffef9!important;--petrol-2:#fffef9!important;--hair:#b9c1b9!important;--hair-2:#b9c1b9!important;
+--mist:#111713!important;--mist-dim:#333c36!important;--mist-faint:#535a55!important;
+--paper:#f2f0e8!important;--paper-2:#fffef9!important;--paper-3:#e9e6da!important;--rule:#b9c1b9!important;--rule-2:#9aa49b!important;
+--ink:#111713!important;--ink-2:#2a332d!important;--ink-dim:#535a55!important;
+--amber:#0d6b3b!important;--amber-2:#0b5a31!important;--amber-deep:#0d6b3b!important;--amber-ink:#fff!important;--lily:#0d6b3b!important;--coral:#a8391d!important;
+--fd:Georgia,'Times New Roman',serif!important;--fb:Georgia,'Times New Roman',serif!important;--fm:Arial,Helvetica,sans-serif!important;--maxw:1200px!important}
+html{background:#f2f0e8}
+body{background:#f2f0e8;background-image:linear-gradient(rgba(13,107,59,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(13,107,59,.035) 1px,transparent 1px);background-size:32px 32px;color:#111713}
+.zone,.phead,.dark,.light,.zone--dark,.zone--paper,.zone--petrol{background:transparent!important;color:#111713!important;border-color:#b9c1b9!important}
+.blueprint{background-image:none!important}.blueprint::before,.blueprint::after{display:none!important}
+.zone+.zone{border-top:2px solid #111713!important}
+h1,h2,h3,h4,.zone h1,.zone h2,.zone h3,.phead h1,b,strong{color:#111713}
+h1,h2{font-weight:700;letter-spacing:-.03em}
+h3,h4{font-family:Arial,Helvetica,sans-serif;letter-spacing:0}
+.eyebrow,.kic{font-family:Arial,Helvetica,sans-serif;font-weight:900;color:#0d6b3b!important}
+code,pre,kbd,samp,.mono,pre *,code *{font-family:Consolas,'Liberation Mono',Menlo,monospace!important}
+.reveal{opacity:1!important;transform:none!important}
+.btn{font-family:Arial,Helvetica,sans-serif;font-weight:800;text-transform:none}
+.btn--primary{background:#0d6b3b!important;color:#fff!important;box-shadow:0 4px 0 #084b2a}.btn--ghost{border:2px solid #0d6b3b!important;color:#0d6b3b!important}
+.btn[disabled],.btn:disabled{opacity:1;background:#5b7a69!important}
+input,textarea,select{background:#fff!important;color:#111713!important;border:1px solid #9aa49b!important}::placeholder{color:#5b625d!important;opacity:1}
+.fnh{position:sticky;top:0;z-index:80;background:rgba(7,19,13,.97);border-bottom:3px solid #16a05d;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+.fnh nav{max-width:1200px;margin:auto;padding:14px 24px;display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}
+.fnh__b{font:800 22px/1 Arial,sans-serif;letter-spacing:-.02em;color:#fff;text-decoration:none;margin-right:auto}
+.fnh__b small{display:block;font:600 10px/1.2 Arial,sans-serif;letter-spacing:.12em;color:#b8e36f;margin-top:5px}
+.fnh__l{display:flex;gap:10px 18px;max-width:100%;overflow-x:auto}.fnh__l a{font:700 13px/1.2 Arial,sans-serif;color:#fff;text-decoration:none;white-space:nowrap}.fnh__l a:hover{color:#b8e36f}
+@media(max-width:760px){.fnh__l{width:100%}}
+.foot,.foot *{--mist:#fff!important;--mist-dim:#c8d6cc!important;--mist-faint:#aebeb3!important;--amber:#b8e36f!important;--hair:#35503f!important;color:#c8d6cc}
+.foot{background:#07130d!important;border-top:5px solid #16a05d!important}.foot b,.foot h4,.foot strong{color:#fff!important}.foot a{color:#b8e36f!important}
+.wrap.two{display:block!important;max-width:900px!important;background:none!important;border:0!important}.wrap.two>*{background:none!important;padding-left:0!important;padding-right:0!important}

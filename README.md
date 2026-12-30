@@ -41,7 +41,8 @@ in about a minute.
 
 The full gate runs the production code (the discovery, the route planner, the CroakOS binaries) across simulated
 networks: 200 members, the hardware topologies, slow links, splits and merges, and lispers.net under Ribbit-LISP.
-It takes about nine minutes:
+It takes about an hour and a half on two cores. The longest step runs every transport between machines on all twenty
+hardware topologies, and waits more than it computes. Run `setup.sh --gate` first: it also builds what the gate alone needs.
 
 ```
 ~/.frogsim/venv/bin/python3 opt/frognet_semantic/simulation/run_all.py

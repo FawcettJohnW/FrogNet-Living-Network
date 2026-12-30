@@ -94,7 +94,7 @@ architecture that you go back to the site and answer them from it, rather than
 from what those words usually mean elsewhere.
 
 **Where to look:** the specification index at `/specification.html` is normative
-and has twenty sections. `/faq.html` answers most of the questions above in the
+and has twenty-two sections. `/faq.html` answers most of the questions above in the
 reader's own terms. `/demonstrations.html` and `/simulator.html` carry the
 evidence, and are explicit about which claims are demonstrated on hardware and
 which are not.

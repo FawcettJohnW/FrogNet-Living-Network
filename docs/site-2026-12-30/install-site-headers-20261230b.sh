@@ -2,9 +2,9 @@
 # Copyright (C) 2016-2026 Fawcett Innovations LLC
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# install-site-headers-20261230a.sh -- the site's security headers, on this Apache. Run it after site build N is up.
-#     sudo bash install-site-headers-20261230a.sh          puts them in
-#     sudo bash install-site-headers-20261230a.sh --undo   takes them out
+# install-site-headers-20261230b.sh -- the site's security headers, its page for an address that does not exist, and the character set of llms.txt, on this Apache. Run it after site build N is up.
+#     sudo bash install-site-headers-20261230b.sh          puts them in
+#     sudo bash install-site-headers-20261230b.sh --undo   takes them out
 # It adds one file, /etc/apache2/conf-available/site-headers.conf, and changes no other. If Apache does not accept it,
 # it is taken out again before anything is reloaded.
 set -eu
@@ -18,12 +18,14 @@ ROOTS=$(awk -v h="$HOST" 'FNR==1{r="";m=0} tolower($1)~/^<virtualhost/{r="";m=0}
 [ "$(echo "$ROOTS" | grep -c .)" = 1 ] || { say "expected one DocumentRoot for $HOST in /etc/apache2/sites-enabled, found: ${ROOTS:-none}. Nothing changed."; exit 1; }
 [ -e "$ROOTS/assets/vendor/react-18.3.1.min.js" ] || { say "$ROOTS is not site build N or later: upload that first. Nothing changed."; exit 1; }
 cat > "$CONF" <<EOF
-# site-headers 20261230a
+# site-headers 20261230b
 <Directory "$ROOTS">
     Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on'"
     Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    AddCharset utf-8 .txt
+    ErrorDocument 404 /404.html
 </Directory>
 EOF
 a2enmod -q headers >/dev/null; a2enconf -q site-headers >/dev/null
