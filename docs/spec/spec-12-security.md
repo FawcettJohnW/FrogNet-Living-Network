@@ -40,7 +40,7 @@ Write your own truth is an addressing rule. A participant authenticates to a Rol
 
 ## The administrator’s signature, and a machine that comes back (December 2026)
 
-A Role’s configuration is signed with a key computed from its administrator’s password. A member holds the public half, which checks a signature and cannot make one (`core/admin_signature.py`). A Role whose `reconnect` is `quarantine` isolates a machine that returns after a restart or a split until the administrator approves it; the list of approved machines is in the signed configuration. No key material crosses the network while a Role runs or when its secret is changed. This clause describes the branch `role-reconnect-20261223`.
+A Role’s configuration is signed with a key computed from its administrator’s password. A member holds the public half, which checks a signature and cannot make one (`core/admin_signature.py`). A Role whose `reconnect` is `quarantine` isolates a machine that returns after a restart or a split until the administrator approves it; the list of approved machines is in the signed configuration. No key material crosses the network while a Role runs or when its secret is changed. This clause describes the code on `main`.
 
 ## Related current material.
 

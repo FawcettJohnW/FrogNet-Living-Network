@@ -177,3 +177,12 @@ for f in pages():
     k = max(t.rfind("</x-dc>"), -1); k = k if k > 0 else t.rfind("</body>"); wr(f, t[:k] + img + t[k:] if k > 0 else t.rstrip("\n") + img + "\n")
 
 NEWPAGES = ("features.html", "tests.html", "roles.html", "any-network.html")
+
+# The branch was merged into main on 30 December 2026
+sub("index.html", ' A site&rsquo;s own protocol, the administrator&rsquo;s signature and the approval of a returning machine, added since 21 December 2026, are on the branch <a href="' + GH + '/tree/role-reconnect-20261223"><code>role-reconnect-20261223</code></a>.', "")
+sub("security.html", " \u00b7 on the branch <code>role-reconnect-20261223</code></p>", "</p>") if " \u00b7 on the branch" in rd("security.html") else sub("security.html", " &middot; on the branch <code>role-reconnect-20261223</code></p>", "</p>")
+sub("spec-12-security.html", " This clause describes the branch <code>role-reconnect-20261223</code>.", " This clause describes the code on <code>main</code>.")
+sub("croakos-architecture.html", "on the branch <code>role-reconnect-20261223</code>", "on the branch <code>main</code>")
+
+# The scene's name in deck-scenes.jsx is SwarmScene; rewording the page had renamed it there
+sub("frognet-living-network.html", 'component="fleetScene"', 'component="SwarmScene"')
