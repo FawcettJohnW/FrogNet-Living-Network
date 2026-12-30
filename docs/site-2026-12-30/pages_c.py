@@ -162,4 +162,8 @@ for f in pages():
 
 wr("assets/site.css", rd("assets/site.css").rstrip() + "\n/* 30 Dec 2026: a block of commands keeps its lines */\ndiv.code{white-space:pre-wrap;overflow-wrap:anywhere}\npre.code{overflow-x:auto}\n")
 
+t = rd("croakos-architecture.html"); assert 'href="ANY-NETWORK.md"' in t and 'href="FEATURES.md"' in t
+wr("croakos-architecture.html", t.replace('href="ANY-NETWORK.md"', 'href="any-network.html"').replace('href="FEATURES.md"', 'href="' + NEW + 'docs/FEATURES.md"'))
+sub("index.html", '<a class="button alt" href="the-case.html">Why nothing else does i', '<a class="button alt" href="features.html">Everything it does</a><a class="button alt" href="tests.html">What it has been put through</a><a class="button alt" href="the-case.html">Why nothing else does i')
+
 NEWPAGES = ("features.html", "tests.html", "roles.html", "any-network.html")
