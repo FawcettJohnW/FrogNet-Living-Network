@@ -43,7 +43,7 @@ study-interactions.md (every ask/answer, ack, retry and cache in stock 2.8.2, fi
     FROGTASTIC_BRIDGE_BIN=bin/frogtastic-bridge MESHTASTIC_RIBBIT=ramhost:8800 \
         front/.pio/build/native/meshtasticd -d <vfs> -c <config.yaml> -p 4403
 
-Without MESHTASTIC_RIBBIT the node is stock. `FROGTASTIC_BRIDGE_BIN` is where the firmware finds FrogTastic-Bridge (default:
+Without MESHTASTIC_RIBBIT the node holds its own memory. `FROGTASTIC_BRIDGE_BIN` is where the firmware finds FrogTastic-Bridge (default:
 `frogtastic-bridge` on PATH).
 
 ## Two programs, two licences [FROGTASTIC_SHM_TRANSPORT_V1]
