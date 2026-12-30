@@ -169,6 +169,7 @@ sub("privacy.html", "and I've built it that way on purpose.", "and I've built it
 
 exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/technical.py'), encoding='utf-8').read(), 'technical.py', 'exec'))
 exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/visitor_paths.py'), encoding='utf-8').read(), 'visitor_paths.py', 'exec'))
+exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/pages_d.py'), encoding='utf-8').read(), 'pages_d.py', 'exec'))
 
 # The last thing on a page: site_counts.py says what it is for
 import base64 as _b
@@ -179,13 +180,14 @@ for f in pages():
     img = '<img loading="lazy" width="1" height="1" alt="" src="assets/end.gif?page=' + f + '">'      # loading before src: React sets them in this order
     k = max(t.rfind("</x-dc>"), -1); k = k if k > 0 else t.rfind("</body>"); wr(f, t[:k] + img + t[k:] if k > 0 else t.rstrip("\n") + img + "\n")
 
-NEWPAGES = ("specification.html", "features.html", "tests.html", "roles.html", "any-network.html")
+NEWPAGES = ("specification.html", "features.html", "tests.html", "roles.html", "any-network.html", "own-protocol.html", "logging.html", "leapfrog.html", "networkwatch.html")
 
 # The branch was merged into main on 30 December 2026
 sub("index.html", ' A site&rsquo;s own protocol, the administrator&rsquo;s signature and the approval of a returning machine, added since 21 December 2026, are on the branch <a href="' + GH + '/tree/role-reconnect-20261223"><code>role-reconnect-20261223</code></a>.', "")
 sub("security.html", " \u00b7 on the branch <code>role-reconnect-20261223</code></p>", "</p>") if " \u00b7 on the branch" in rd("security.html") else sub("security.html", " &middot; on the branch <code>role-reconnect-20261223</code></p>", "</p>")
 sub("spec-12-security.html", " This clause describes the branch <code>role-reconnect-20261223</code>.", " This clause describes the code on <code>main</code>.")
 sub("croakos-architecture.html", "on the branch <code>role-reconnect-20261223</code>", "on the branch <code>main</code>")
+exec(compile(open(os.path.join(REPO, 'docs/site-2026-12-30/spec_now.py'), encoding='utf-8').read(), 'spec_now.py', 'exec'))
 
 # The scene's name in deck-scenes.jsx is SwarmScene; rewording the page had renamed it there
 sub("frognet-living-network.html", 'component="fleetScene"', 'component="SwarmScene"')
