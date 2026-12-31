@@ -23,9 +23,9 @@ wr("assets/site.css", rd("assets/site.css").rstrip() + "\n@media(max-width:760px
 # What still spoke of October's build as the present one
 for f in pages():
     t = rd(f); a = "The source archive reviewed here is r19-a15. Read the BUILD file and startup logs on the machine you are using. A filename alone does not prove the deployed version. The packages are in the repository tree; this website archive does not contain those large release binaries."
-    if a in t: wr(f, t.replace(a, "The build now is fdf-2026-12-30-r74. Every program says its build in the first lines of its log. The packages are in the repository tree."))
-sub("specification.html", "All twenty detailed specification documents, author walkthroughs, clause ids and citations remain available below. Each now includes current implementation clauses for r19-a15 (October 12, 2026; the CroakOS build now is fdf-2026-12-30-r74) and the modern Ribbit surface, while retaining the full existing technical explanation.",
-    "Every section, author walkthrough, clause id and citation is below. A section opens with what is in force now, in CroakOS fdf-2026-12-30-r74, and the detail follows it.")
+    if a in t: wr(f, t.replace(a, "The build now is fdf-2026-12-30-r75. Every program says its build in the first lines of its log. The packages are in the repository tree."))
+sub("specification.html", "All twenty detailed specification documents, author walkthroughs, clause ids and citations remain available below. Each now includes current implementation clauses for r19-a15 (October 12, 2026; the CroakOS build now is fdf-2026-12-30-r75) and the modern Ribbit surface, while retaining the full existing technical explanation.",
+    "Every section, author walkthrough, clause id and citation is below. A section opens with what is in force now, in CroakOS fdf-2026-12-30-r75, and the detail follows it.")
 sub("capabilities.html", "Implemented r19-a15", "Implemented")
 sub("living-network.html", "r19-a15 makes both hosts-file writers use the same leaf-naming facts. Before that correction, a later runMerge could erase the PC or phone’s name even though the device remained a member.", "Both writers of the hosts file name leaves from the same facts, so a later runMerge does not erase the name of a PC or a phone that is still a member.")
 for f, sp in (("community.html", "&sect;"), ("work-with-us.html", "§")):
@@ -146,3 +146,10 @@ print("the CAGE code: gone from %d pages" % _g)
 sub("how-to-think-like-a-frog.html", "unixpro@ufie.org", "john@fawcettinnovations.com")
 # The full-width bands are 100vw, which counts the scrollbar too: a desktop page with a scrollbar went 8px sideways.
 wr("assets/site.css", rd("assets/site.css").rstrip() + "\nhtml,body{overflow-x:clip}\n")
+# [A_KEY_IS_ONE_CONNECTIONS_V1] (30 Dec 2026) the key is one connection's, in one direction; the whole schedule is one document
+_ks = '<a href="' + NEW + 'docs/KEY-SCHEDULE.md">'
+sub("security.html", "<p>Each end computes a Role&rsquo;s working key from the Role&rsquo;s secret, which it already holds. No key is stored and no key crosses a link.",
+    "<p>When a connection opens, each end sends 32 random bytes of its own, once. Each end then computes a Role&rsquo;s key from the Role&rsquo;s secret, which it already holds, the Role&rsquo;s name, those two values, and which end is sending. The values are no use to anyone without the secret. So every connection has keys of its own, one for each direction, and recorded traffic opens nothing anywhere else. No key is stored and no key crosses a link. " + _ks + "The key schedule, in one place</a>.</p><p>")
+sub("spec-12-security.html", "The key is computed at each end from the Role\u2019s secret and never crosses a link;", "Each end begins a connection with 32 random bytes, once. The key is computed at each end from the Role\u2019s secret, the Role\u2019s name, the two values and which end is sending, so it is one connection\u2019s in one direction, and it never crosses a link (<code>docs/KEY-SCHEDULE.md</code>);")
+sub("internals.html", "under a key computed from the Role&rsquo;s secret.", "under a key each connection makes for itself, in each direction, from the Role&rsquo;s secret.")
+

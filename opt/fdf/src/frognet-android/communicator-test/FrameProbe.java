@@ -87,7 +87,9 @@ public final class FrameProbe {
                     ChannelFrame.Counts c = ends.get(a[1]).counts();
                     out.println("counts " + c.sent + " " + c.received + " " + c.notOpened + " " + c.sentAgain + " " + c.again[0]);
                 } else if (a[0].equals("check")) {
-                    out.println("check " + ChannelFrame.checkOf(ChannelFrame.secretAt(a[1].toLowerCase(java.util.Locale.ROOT), -1, a[2]).value, a[1], fields(a, 3)));
+                    Map<String, String> f = fields(a, 3);
+                    long step = f.containsKey("step") ? Long.parseLong(f.get("step")) : -1;            // (made with the secret at the setting's step)
+                    out.println("check " + ChannelFrame.checkOf(ChannelFrame.secretAt(a[1].toLowerCase(java.util.Locale.ROOT), step, a[2]).value, a[1], f));
                 } else if (a[0].equals("take")) {
                     ChannelFrame.Taken t = ChannelFrame.takeSetting(a[1], fields(a, 3), a[2]);
                     out.println("take " + (t.taken ? 1 : 0) + " " + (t.moved ? 1 : 0) + " " + t.setting.number + " " + t.setting.step + " " + t.setting.driver + " "

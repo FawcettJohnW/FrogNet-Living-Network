@@ -6,7 +6,7 @@ Specification §1
 
 The first section of the [FrogNet specification](https://fawcettinnovations.com/technicalhome.html). The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED, NOT RECOMMENDED, MAY and OPTIONAL in this document are to be interpreted as described in BCP 14 \[RFC2119\] \[RFC8174\] when, and only when, they appear in all capitals.
 
-## In force now: CroakOS r74, 30 December 2026
+## In force now: CroakOS r75, 30 December 2026
 
 ## Network Shared RAM
 
@@ -22,7 +22,7 @@ A lillypad is a local network context. A pond is a scoped membership context, co
 
 ## Implemented scope
 
-CroakOS fdf-2026-12-30-r74 runs nodes and device bridges from a region, with one forward pond and reach into the other permitted ponds. It carries Roles, each with its own protocol, cipher and secret (§12), and can stand at the edge of a site whose machines have none of it ([existing sites](https://fawcettinnovations.com/brownfield.html)). The recorded tests cover several overlapping ponds; they do not cover every depth of nesting.
+CroakOS fdf-2026-12-30-r75 runs nodes and device bridges from a region, with one forward pond and reach into the other permitted ponds. It carries Roles, each with its own protocol, cipher and secret (§12), and can stand at the edge of a site whose machines have none of it ([existing sites](https://fawcettinnovations.com/brownfield.html)). The recorded tests cover several overlapping ponds; they do not cover every depth of nesting.
 
 ## Related
 

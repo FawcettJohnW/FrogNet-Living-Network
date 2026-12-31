@@ -19,8 +19,13 @@
 //   * A Role's SETTING says its protocol (driver), the number its key is computed from (0: not sealed) and the
 //     algorithm. The program gives the Codec the setting it holds, and gives it again whenever its held read on the
 //     setting fires (setting()). The Codec holds no read and asks nobody.
-//   * The KEY is computed, never stored and never sent: the first 32 bytes of HMAC-SHA384(the Role's secret on this
-//     machine, "frognet channel key\n" + the SENDING node's FNID + "\n" + the Role + "\n" + the number).
+//   * [A_KEY_IS_ONE_CONNECTIONS_V1] (v18, 30 Dec 2026) The KEY is computed, never stored and never sent, and it is one
+//     connection's in one direction. Each end begins a connection with its OPENING, 32 random bytes of its own, once
+//     and in the clear. The key is computed from the Role's secret at its step, the Role's name, the two openings and
+//     which end is sending (connection_key). What somebody records on one connection opens nothing on another, nor
+//     sent back at the end it came from. Until v18 the key was the Role's secret and name alone, the same on every
+//     connection and both ways. Nothing sealed is written before the far end's opening has been read: pack()
+//     returns false until then, and next() gives this end's own opening first.
 //   * A SWITCH travels in the stream: the sender's next unit after its setting changed begins with the call (SWP or
 //     SWE), sealed the old way, and everything after it is the new way. Nothing is closed or opened for it.
 //   * [NO_ACK_NO_RESEND_V1] (v15, 2 Dec 2026) Nothing is acknowledged, kept or sent again. John: "Send does not need an ack
@@ -62,7 +67,7 @@
 
 namespace channel_frame {
 
-constexpr const char* BUILD = "channel-frame-cpp-v17-20261202d (the frame of channel-frame-v20-20261202d) [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] [NO_ACK_NO_RESEND_V1]";
+constexpr const char* BUILD = "channel-frame-cpp-v18-20261230a (the frame of channel-frame-v22-20261230a) [A_KEY_IS_ONE_CONNECTIONS_V1] [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] [NO_ACK_NO_RESEND_V1]";
 using Bytes = std::vector<uint8_t>;
 
 // The connection cannot go on (core/transport_driver.py's ConnectionGone): the reason is what().
@@ -98,7 +103,8 @@ Secret read_secret(const std::string& role, const std::string& dir);            
 Secret secret_at(const std::string& role, long step, const std::string& dir);             // in memory; step -1: as the file is
 Bytes next_secret(const Bytes& secret, const std::string& role, long step);
 bool keep_secret(const std::string& role, const Bytes& secret, long step, const std::string& dir);   // moves the file forward
-Bytes key_for(const Bytes& secret, const std::string& role);                              // v16: from the Role's secret and its name, nothing else
+Bytes key_for(const Bytes& secret, const std::string& role);                              // v16: the Role's own key at that step, from its secret and its name. Nothing is sealed under it: connection_key is made from it
+Bytes connection_key(const Bytes& role_key, const Bytes& opener, const Bytes& answerer, bool from_opener);   // v18: what a frame is sealed under
 std::vector<std::string> roles_held(const std::string& dir);                             // the Roles this machine holds a secret for
 std::string secret_fingerprint(const Bytes& secret);
 // The text a setting's check is made over: the Role's name, then each other field as name=value, sorted by name.
@@ -152,10 +158,11 @@ public:
     void when_owing(std::function<void()> wake) { wake_ = std::move(wake); }
 
     // The writer. Each returns one unit: bytes to put on the connection, whole and in order.
-    //   pack()   one message for a Role, behind whatever calls this end owes (a switch). (Always true since v15: nothing is sent again. Before it: false, and no
-    //            unit: this end is sending messages again because the far end asked; take next() until it has no
-    //            more, then pack.)
-    //   next()   what this end owes the far end without being asked: a switch, HERE.
+    //   pack()   one message for a Role, behind whatever calls this end owes (a switch). false, and no unit: the Role is
+    //            sealed and the far end's opening has not been read yet (opened()); take next(), feed() what arrives,
+    //            then pack.
+    //   next()   what this end owes the far end without being asked: its opening (the first thing on a connection), a
+    //            switch, HERE.
     //            false: nothing. A program that is not sending calls this after feed(), so its calls still go.
     //   undo()   the unit last returned did NOT go on the connection (none of it): this end is as it was before it.
     bool pack(const std::string& role, const Bytes& message, Bytes& unit);
@@ -170,6 +177,9 @@ public:
     const std::string& ended() const { return ended_; }
     // Any thread's: the sequences the far end has named on this connection, {its number: the Role it is for}.
     std::map<int, std::string> named();
+    // Any thread's: the far end's opening has been read, so a sealed Role can be sent ([A_KEY_IS_ONE_CONNECTIONS_V1]).
+    // when_owing()'s wake is called when it is.
+    bool opened() const { return far_open_.load(std::memory_order_acquire); }
     // Any thread's: what frames have proved for Roles since the last call ([AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1]),
     // for the program to give to its other connections. Each is given once.
     std::vector<std::pair<std::string, Setting>> take_learned();
@@ -209,8 +219,12 @@ private:
         std::map<int, uint64_t> count;
         std::deque<Item> owed;
         int last = -1;
+        bool opening_sent = false;                  // this end's opening is on the connection
         Counts counts;
     };
+    struct NotYet {};                               // a sealed Role, and the far end's opening is not here
+    Bytes key_of(const Bytes& secret, const std::string& role, bool sending) const;
+    void opening_into(Bytes& unit);
 
     std::optional<Setting> setting_of(const std::string& role);
     void hand(Item i);
@@ -245,6 +259,8 @@ private:
     std::deque<Item> handed_;
     Out o_, before_;
     bool can_undo_ = false;
+    Bytes ours_, theirs_;                           // the two ends' openings; theirs_ is written once, before far_open_
+    std::atomic<bool> far_open_{false};
     uint8_t nonce_head_[8];
     uint32_t nonce_n_ = 0;
     // the reader's

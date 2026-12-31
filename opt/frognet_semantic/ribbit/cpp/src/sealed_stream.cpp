@@ -63,6 +63,8 @@ channel_frame::Setting always_sealed(const std::optional<channel_frame::Setting>
 Stream::Stream(int fd, bool opener, std::string role, std::string far_end, std::string fnid, std::string secrets, Say say)
     : fd_(fd), opener_(opener), role_(std::move(role)), codec_(opener, std::move(far_end), std::move(fnid), std::move(secrets), std::move(say)) {
     codec_.setting(role_, always_sealed(std::nullopt));
+    std::lock_guard<std::mutex> g(write_);
+    send_owed();                                               // [A_KEY_IS_ONE_CONNECTIONS_V1] this end's opening: the first thing on the connection
 }
 
 void Stream::setting(std::optional<channel_frame::Setting> s) {
@@ -80,6 +82,16 @@ bool Stream::raw_send(const Bytes& unit) {
     }
     return true;
 }
+
+void Stream::tell_fed() { { std::lock_guard<std::mutex> g(fed_m_); fed_n_++; } fed_.notify_all(); }
+
+std::string Stream::greet() {
+    std::lock_guard<std::mutex> g(read_);
+    while (!codec_.opened()) if (!take(true)) { const std::string w = why(); return w.empty() ? "the connection ended before the far end had opened it" : w; }
+    return "";
+}
+
+bool Stream::can_send() { std::lock_guard<std::mutex> g(write_); return codec_.can_send(role_); }
 
 void Stream::set_why(const std::string& w) { std::lock_guard<std::mutex> g(why_m_); if (why_.empty()) why_ = w; }
 std::string Stream::why() const { std::lock_guard<std::mutex> g(why_m_); return why_; }
@@ -122,23 +134,35 @@ bool Stream::send_all(const char* p, size_t n) {
         while (readable(fd_, 0)) if (!take(true)) return false;
     }
     // The end that did not open the connection sends on the sequence the opener names: it reads until that is here.
-    for (;;) {
-        { std::lock_guard<std::mutex> g(write_); try { if (codec_.can_send(role_)) break; } catch (const channel_frame::Gone& e) { set_why(e.what()); return false; } }
-        std::lock_guard<std::mutex> g(read_);
-        // (another thread of this end may have read the name while this one waited for the reader's lock)
-        { std::lock_guard<std::mutex> w(write_); try { if (codec_.can_send(role_)) break; } catch (const channel_frame::Gone& e) { set_why(e.what()); return false; } }
-        if (!take(true)) return false;
-    }
+    // And neither end sends before the far end's opening is here. When another thread is this connection's reader, it
+    // is that thread that reads it: this one waits to be told something was read (tell_fed).
+    try {
+        for (;;) {
+            unsigned long long seen;
+            { std::lock_guard<std::mutex> g(fed_m_); seen = fed_n_; }
+            if (can_send()) break;
+            if (read_.try_lock()) {
+                bool ok = true;
+                { std::lock_guard<std::mutex> g(read_, std::adopt_lock); if (!can_send()) ok = take(true); }
+                tell_fed();
+                if (!ok) return false;
+                continue;
+            }
+            std::unique_lock<std::mutex> g(fed_m_);
+            fed_.wait(g, [&] { return fed_n_ != seen; });
+        }
+    } catch (const channel_frame::Gone& e) { set_why(e.what()); return false; }
     std::lock_guard<std::mutex> g(write_);
     Bytes m(reinterpret_cast<const uint8_t*>(p), reinterpret_cast<const uint8_t*>(p) + n), unit;
-    try { codec_.pack(role_, m, unit); }
+    try { if (!codec_.pack(role_, m, unit)) { set_why("a message was handed to the frame before the far end had opened the connection"); return false; } }
     catch (const channel_frame::Gone& e) { set_why(e.what()); return false; }
     return raw_send(unit);
 }
 
 long Stream::recv(char* buf, size_t want) {
+    struct Tell { Stream* s; ~Tell() { s->tell_fed(); } } leaving{this};     // (after the reader's lock is given up)
     std::lock_guard<std::mutex> g(read_);
-    while (at_ >= in_.size()) if (!take(true)) return 0;
+    while (at_ >= in_.size()) { const bool ok = take(true); tell_fed(); if (!ok) return 0; }
     const size_t n = std::min(want, in_.size() - at_);
     std::memcpy(buf, in_.data() + at_, n);
     at_ += n;
@@ -178,9 +202,7 @@ std::string hook_dialled(int fd, const std::string& api, const std::string& far)
     { auto& r = reg(); std::lock_guard<std::mutex> g(r.m); auto it = r.by_far.find(far); if (it != r.by_far.end()) u = it->second; }   // the Role of that RAM, when the program named one for its address
     if (!u) u = under_for(api);
     if (!u) return "";
-    auto ss = attach(fd, true, *u, far);
-    (void)ss;                                                  // nothing is said to find a key: each end has it
-    return "";
+    return attach(fd, true, *u, far)->greet();                 // [A_KEY_IS_ONE_CONNECTIONS_V1]
 }
 bool hook_accepted(int fd, const std::string& role, const std::string& peer) {
     Under u;

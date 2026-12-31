@@ -14,7 +14,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 The intercept, the permanent socket, the byte accounting
 
-## In force now: CroakOS r74, 30 December 2026
+## In force now: CroakOS r75, 30 December 2026
 
 ## HTTP programs
 

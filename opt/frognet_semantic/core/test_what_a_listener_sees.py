@@ -112,9 +112,11 @@ def shared(a, b, n=8):
 ok(len(set(packed.values())) == 3, "each Role's protocol encodes it differently before any cipher")
 ok(got.empty(), "every Role's machine at the far end got the message, byte for byte")
 sealed = {k: b"".join(f[2] for f in frames(b)) for k, b in seen.items()}
-nonces = [f[1] for f in frames(allb)]
+opening = frames(allb)[0]; body = frames(allb)[1:]
+ok(opening[0] == b"\x02" and len(opening[1] + opening[2]) == 32, "a connection begins with 32 random bytes from each end, which are no key and name nobody")
+nonces = [f[1] for f in body]
 ok(all(shared(a, b) == 0 for x, a in sealed.items() for y, b in sealed.items() if x < y), "no two of the six have even 8 sealed bytes in common, the same Role sending the same message twice included")
-ok(all(f[0] == b"\x01" for f in frames(allb)) and len({n[:8] for n in nonces}) == 1 and [int.from_bytes(n[8:], "big") for n in nonces] == list(range(1, len(nonces) + 1)),
+ok(all(f[0] == b"\x01" for f in body) and len({n[:8] for n in nonces}) == 1 and [int.from_bytes(n[8:], "big") for n in nonces] == list(range(1, len(nonces) + 1)),
    "outside the seal there is a frame's length and a nonce, one count for the whole connection: it does not say which Role is speaking")
 ok(not any(x in allb for x in [b"valve", b"position", b"operator"] + [r.encode() for r in ROLES] + [b"chorus", b"openqasm"]), "no word of the message, no Role's name and no protocol's name is there to be read")
 B2 = connect(ROLES, secrets, machine(["water"]))

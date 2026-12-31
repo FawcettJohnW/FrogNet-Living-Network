@@ -230,6 +230,24 @@ class Plane:
         """This plane's end of the frame (channel.Channel.codec), and the Role its bodies are for. Before the first send."""
         self.codec, self.role = codec, role
 
+    def open_channel(self, timeout_s=8.0):
+        """[A_KEY_IS_ONE_CONNECTIONS_V1] The end that opened the connection, after set_channel() and before its first body:
+        the two ends' openings cross."""
+        self.owes()
+        until = time.monotonic() + timeout_s
+        while not self.codec.opened():
+            state, body = self._recv_unit(max(0.0, until - time.monotonic()))
+            if state == TIMEOUT:
+                raise ConnectionError_("the far end did not open the channel in %.0f s: it is not under the frame, or it is on a build before channel-frame-v22" % timeout_s)
+            if state == CLOSED:
+                raise ConnectionError_("the far end closed the connection before it had opened the channel")
+            if state != FRAME or body[-1:] != self.WHOLE_UNIT:
+                continue
+            try:
+                self._ready += [m[4] for m in self.codec.feed(body[:-1])]
+            except channel_codec_gone() as e:
+                raise ConnectionError_("the frame: %s" % e)
+
     def owes(self):
         """The frame owes the far end something (the setting changed, or the reader read a call): the writer sends it."""
         self._owed = True
@@ -323,7 +341,7 @@ class Plane:
             if not self._write_owed():
                 return DROPPED
             unit = self.codec.pack(self.role, body)
-            if unit is None:                                # messages are being sent again
+            if unit is None:                                # the far end has not opened the channel yet
                 self.dropped += 1; self._owed = True
                 return DROPPED
             r = self._send_unit(unit + self.WHOLE_UNIT, kind)

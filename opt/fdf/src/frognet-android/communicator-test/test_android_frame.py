@@ -1,16 +1,27 @@
 #!/usr/bin/env python3
 # Copyright (C) 2016-2026 Fawcett Innovations LLC
 # SPDX-License-Identifier: GPL-2.0-only
-"""test_android_frame.py RIBBIT_CPP JVM_CLASSES -- the phone's frame (core/ChannelFrame.java) against the C++ library.
+"""test_android_frame.py [RIBBIT_CPP JVM_CLASSES] -- the phone's frame (core/ChannelFrame.java) against the C++ library.
 
 RIBBIT_CPP is ribbit/cpp with bin/libchannel_frame.so built (its README says how); JVM_CLASSES holds the compiled
-core and FrameProbe. One end is the Java Codec, the other the C++ Codec, in both directions, then Java at both ends.
+core and FrameProbe. Without them it uses this checkout's library and compiles the frame itself (needs javac). One end is the Java Codec, the other the C++ Codec, in both directions, then Java at both ends.
 No socket is between them: each check hands one end's bytes to the other, so the order of everything is the test's.
 The C++ library is the oracle; it was proven against core/channel_frame.py's Link (test_channel_frame_oracle.py).
 Prints one PASS or FAIL line per check and RESULT PASS|FAIL."""
 import os, random, shutil, subprocess, sys, tempfile
 
-CPP, JVM = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, *[".."] * 5))
+CPP = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(REPO, "opt", "frognet_semantic", "ribbit", "cpp")
+BUILT = None
+if len(sys.argv) > 2:
+    JVM = os.path.abspath(sys.argv[2])
+else:
+    # The frame needs nothing of Android: it and its probe are compiled here, from this checkout's source
+    BUILT = tempfile.TemporaryDirectory(prefix="android_frame.")
+    JVM, SRC = BUILT.name, os.path.join(HERE, "..", "app", "src", "main", "java")
+    subprocess.run(["javac", "-nowarn", "-d", JVM, "-sourcepath", SRC, os.path.join(SRC, "net", "frognet", "communicator", "core", "ChannelFrame.java"),
+                    os.path.join(HERE, "FrameProbe.java")], check=True)
 os.environ.setdefault("CHANNEL_FRAME_LIB", os.path.join(CPP, "bin"))
 sys.path.insert(0, os.path.join(CPP, "python"))
 import channel_codec as C  # noqa: E402
@@ -128,7 +139,14 @@ class CEnd:
         self.c.close()
 
 
+STEP = [0]
+
+
 def sealed(driver="tcp", protection="aes-256-gcm", step=None):
+    """A sealed setting with a new key: the Role's secret one step on (since v16 that is what a new key is)."""
+    if step is None:
+        STEP[0] += 1
+        step = STEP[0]
     return {"driver": driver, "number": RNG.getrandbits(62) | 1, "protection": protection, "step": step}
 
 
@@ -146,6 +164,9 @@ class Pair:
         self.b = make_b(java, False, "a", "node-b", secrets_b or secrets_a)
         self.role = role
         self.at_a, self.at_b = [], []                      # what each has taken
+        self.wire_a, self.wire_b = [], []                  # what somebody on the wire keeps of each end's
+        STEP[0] = 0
+        self.settle()                                      # [A_KEY_IS_ONE_CONNECTIONS_V1] the two openings cross
 
     def set(self, v, a=True, b=True):
         if a:
@@ -155,9 +176,10 @@ class Pair:
 
     def send(self, m, back=False):
         src, dst, got = (self.b, self.a, self.at_a) if back else (self.a, self.b, self.at_b)
-        for _ in range(4000):                              # a repeat under way goes first, a unit at a time
+        for _ in range(4000):
             u = src.pack(self.role, m)
             if u is not None:
+                (self.wire_b if back else self.wire_a).append(u)
                 got += dst.feed(u)
                 return
             self.settle()
@@ -166,9 +188,10 @@ class Pair:
     def settle(self):
         for _ in range(20000):
             moved = False
-            for src, dst, got in ((self.a, self.b, self.at_b), (self.b, self.a, self.at_a)):
+            for src, dst, got, kept in ((self.a, self.b, self.at_b, self.wire_a), (self.b, self.a, self.at_a, self.wire_b)):
                 u = src.next()
                 if u is not None:
+                    kept.append(u)
                     got += dst.feed(u)
                     moved = True
             if not moved:
@@ -212,9 +235,8 @@ def run(java, name, make_a, make_b, T):
           % (said, len(p.at_b), len(sent_a), len(p.at_a), len(sent_b)))
     p.close()
 
-    # 2 [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1] the sender switches 40 messages before the receiver's setting arrives: the
-    # sender states its number at the switch, the receiver's key is that number under the secret it holds, and all 40 are
-    # taken as they come. (Before frame v14 none was taken until the receiver's own setting arrived.)
+    # 2 [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1] the sender switches 40 messages before the receiver's setting arrives: the
+    # receiver moves the secret it holds forward at the switch, and all 40 are taken as they come.
     p = Pair(java, make_a, make_b, S)
     first = sealed()
     p.set(first)
@@ -297,7 +319,8 @@ def run(java, name, make_a, make_b, T):
     check(not p.at_a and not p.at_b, "5 %s: the two ends hold different secrets: %d and %d bodies delivered" % (said, len(p.at_b), len(p.at_a)))
     p.close()
 
-    # 6 an unsealed sender into an end whose setting is sealed: nothing taken; once the sender's setting arrives, everything
+    # 6 an unsealed sender into an end whose setting is sealed: "a hacker trying to break in" (John, 1 Dec 2026). Nothing of it
+    # is taken and nothing is said back; once the sender's own setting says sealed and it switches, what it sends is taken
     p = Pair(java, make_a, make_b, S)
     v = sealed()
     p.set(None, b=False)
@@ -305,69 +328,30 @@ def run(java, name, make_a, make_b, T):
     sent = [body(i, b"x") for i in range(5)]
     for m in sent:
         p.at_b += p.b.feed(p.a.pack(p.role, m))
-    before = len(p.at_b)
+    before, back = len(p.at_b), p.b.next()
     p.set(v, b=False)
     p.settle()
-    check(before == 0 and p.at_b == sent, "6 %s: 5 unsealed messages into an end whose setting is sealed: %d taken; after the sender's setting arrives, %d of 5, sealed" % (said, before, len(p.at_b)))
+    p.send(b"sealed now")
+    check(before == 0 and back is None and p.at_b == [b"sealed now"], "6 %s: 5 unsealed messages into an end whose setting is sealed: %d taken, nothing said back; after the sender's setting arrives what it sends is taken" % (said, before))
     p.close()
 
-    # 7 a loss asked for twice, RECEIVED for the first repeat arriving after the second has begun: each message once
+    # 7 [A_KEY_IS_ONE_CONNECTIONS_V1] what somebody recorded opens nothing on another connection, nor back at its sender
     p = Pair(java, make_a, make_b, S)
-    a, b, got, sent, asks = p.a, p.b, [], [b"hello"], []
-    v = sealed()
-    p.set(v)
-    got += b.feed(a.pack(p.role, b"hello"))
-    while True:
-        u = b.next()
-        if u is None:
-            break
-        a.feed(u)
-    for _ in range(2):
-        later = sealed()
-        a.setting(p.role, later)
-        for i in range(100):
-            sent.append(body(len(sent), b"again"))
-            got += b.feed(a.pack(p.role, sent[-1]))
-        b.setting(p.role, later)
-        while True:
-            u = b.next()
-            if u is None:
-                break
-            asks.append(u)
-    for u in asks:
-        a.feed(u)
-    late, began = [], 0
-    for _ in range(5000):
-        u = a.next()
-        if u is None:
-            if not late:
-                break
-            for x in late:
-                a.feed(x)
-            late = []
-            continue
-        got += b.feed(u)
-        while True:
-            x = b.next()
-            if x is None:
-                break
-            late.append(x)
-        if a.repeats() >= 4:                               # one AGAIN for each of the two key switches, then one for each repeat
-            began += 1
-            if began == 10:
-                for x in late:
-                    a.feed(x)
-                late = []
-    for i in range(50):
-        sent.append(body(len(sent), b"after"))
-        got += b.feed(a.pack(p.role, sent[-1]))
-        while True:
-            x = b.next()
-            if x is None:
-                break
-            a.feed(x)
-    check(got == sent, "7 %s: the receiver asks twice for one loss and says RECEIVED for the first repeat after the second has begun: %d of %d messages, each once and in order"
-          % (said, len(got), len(sent)))
+    p.set(sealed())
+    p.send(b"OPEN VALVE 4"); p.send(b"VALVE 4 IS OPEN", back=True); p.settle()
+    honest = p.at_b == [b"OPEN VALVE 4"] and p.at_a == [b"VALVE 4 IS OPEN"]
+    taken = []
+    for make, opener, kept in ((make_b, False, p.wire_a), (make_a, True, p.wire_a), (make_a, True, p.wire_b), (make_b, False, p.wire_b)):
+        e = make(java, opener, "x", "node-x", S)
+        e.setting(p.role, dict(sealed(), step=1))
+        e.next()
+        try:
+            for u in kept:
+                taken += e.feed(u)
+        except Gone:
+            pass
+        e.close()
+    check(honest and not taken, "7 %s: a recording of both directions, played to new ends of both kinds: %d message(s) taken" % (said, len(taken)))
     p.close()
 
 
@@ -435,7 +419,6 @@ def settings_and_secrets(java, T):
     own_j, own_c = os.path.join(T, "own_j"), os.path.join(T, "own_c")
     for d in (own_j, own_c):
         os.makedirs(d)
-        shutil.copy(os.path.join(S, "default"), os.path.join(d, "default"))
         shutil.copy(os.path.join(T, "role_secret"), os.path.join(d, "vault"))
     ok = True
     for step in (0, 1, 2, 5):
@@ -480,8 +463,9 @@ def main():
     T = tempfile.mkdtemp(prefix="android-frame-")
     try:
         os.makedirs(os.path.join(T, "secrets")); os.makedirs(os.path.join(T, "other"))
-        open(os.path.join(T, "secrets", "default"), "wb").write(os.urandom(48))
-        open(os.path.join(T, "other", "default"), "wb").write(os.urandom(48))
+        for d in ("secrets", "other"):                     # (a Role reads its own secret and no other, since v16)
+            for role in ("units", "mediahost"):
+                open(os.path.join(T, d, role), "wb").write(os.urandom(48))
         open(os.path.join(T, "role_secret"), "wb").write(os.urandom(40))
         java = Java()
         print("Java: %s\nC++:  %s" % (java.build, C.BUILD), flush=True)

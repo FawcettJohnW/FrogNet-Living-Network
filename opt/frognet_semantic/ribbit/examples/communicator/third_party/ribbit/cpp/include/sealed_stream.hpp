@@ -15,12 +15,10 @@
 //     channel_frame::Codec     the frame: sealing, switches, NOT OPENED and AGAIN, the secret advanced until a key opens
 //     the socket               <length> <packet ID> <data>
 //
-// The greeting. The end that opened the connection first sends an empty message (0x00) and waits until it has opened
-// one from the far end, which answers each greeting with one. Everything the frame needs to start happens inside
-// that wait: an end that knows only the Role's secret sends its greeting plain, the far end (sealed) does not take
-// it and says NOT OPENED, sealed, with its number stated; this end advances its secret until that opens, seals, and
-// sends its greeting again ([AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1], channel_frame.hpp). When greet()
-// returns, both directions are keyed. It is one round trip on a connection that stays open; nothing is polled.
+// The greeting ([A_KEY_IS_ONE_CONNECTIONS_V1], 30 Dec 2026). Each end begins the connection with its opening, 32 random bytes,
+// and nothing is sealed before the far end's has been read: the keys are this connection's own. The end that opened
+// the connection waits for it before it gives the socket to its program (greet()). It is one exchange on a connection
+// that stays open; nothing is polled. No key is looked for: each end has the Role's secret.
 //
 // A socket the program only writes still carries the far end's calls (RECEIVED, NOT OPENED): each send_all() takes
 // whatever has arrived, without waiting. A socket the program only reads still owes calls: recv() sends them.
@@ -30,6 +28,7 @@
 #pragma once
 #include "channel_frame.hpp"
 #include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -40,7 +39,7 @@
 
 namespace sealed_stream {
 
-constexpr const char* BUILD = "sealed-stream-v3-20261129b";
+constexpr const char* BUILD = "sealed-stream-v4-20261230a";
 
 class Stream : public socket_under::Io {
 public:
@@ -61,6 +60,10 @@ public:
     // Exactly n bytes. false: the connection ended first.
     bool recv_n(char* buf, size_t n);
 
+    // [A_KEY_IS_ONE_CONNECTIONS_V1] This end's opening goes on the connection when the Stream is made. greet() waits until
+    // the far end's is here, so what the program writes next is sealed at once. "" or why the connection ended first.
+    std::string greet();
+
     std::string running();                 // "driver=.. number=.. protection=.. sealed=.." for the Role, as this end sends
     std::string why() const override;
 
@@ -75,6 +78,11 @@ private:
     const std::string role_;
     channel_frame::Codec codec_;
     std::mutex write_, read_;
+    std::mutex fed_m_;                     // a writer that needs something read, while another thread is the reader
+    std::condition_variable fed_;
+    unsigned long long fed_n_ = 0;
+    void tell_fed();
+    bool can_send();
     std::string in_;                       // opened bytes not yet handed to the program
     size_t at_ = 0;
     mutable std::mutex why_m_;
@@ -96,6 +104,10 @@ private:
 struct Under { std::string role, fnid, secrets = channel_frame::DEFAULT_SECRETS; Stream::Say say = nullptr; };
 void under(const std::string& api_path, Under u);                    // the client's RAM connections for this API path
 std::optional<Under> under_for(const std::string& api_path);
+// [EVERY_RAM_SESSION_IS_UNDER_ITS_ROLES_CHANNEL_V1] a program with RAMs of more than one Role (the door's one watch over
+// several Roles' RAMs) names the Role of each RAM by its address, "host:port". An address named here comes before
+// the API path's Role.
+void under_far(const std::string& far_end, Under u);
 void host(Under u);                                                  // a host: what its accepted connections are under
 std::shared_ptr<Stream> attach(int fd, bool opener, const Under& u, const std::string& far_end);
 std::shared_ptr<Stream> of(int fd);                                  // null: this socket is read and written as it is

@@ -77,7 +77,10 @@ public final class CallCore {
         p.label = (kind == Fnav.PLANE_VIDEO ? "video" : "audio") + "->" + host + ":" + port;
         say("[DIAG-CALL] " + p.label + " connected in " + (System.nanoTime() - c0) / 1000000L + " ms");
         Channel ch = Channel.ofProcess();                         // [THE_CALL_IS_UNDER_THE_FRAME_V1] this end opened the connection
-        if (ch != null) p.setChannel(ch.codec(host + ":" + port + " " + (kind == Fnav.PLANE_VIDEO ? "video" : "audio")), ch.role);
+        if (ch != null) {
+            p.setChannel(ch.codec(host + ":" + port + " " + (kind == Fnav.PLANE_VIDEO ? "video" : "audio")), ch.role);
+            p.openChannel(8000);
+        }
         byte[] tg = tag.getBytes(StandardCharsets.US_ASCII), s = session.getBytes(StandardCharsets.UTF_8);
         byte[] pl = new byte[1 + tg.length + s.length];
         pl[0] = kind;

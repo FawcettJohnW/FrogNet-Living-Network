@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 Attack the mechanics under arbitrary topologies
 
-## In force now: CroakOS r74, 30 December 2026
+## In force now: CroakOS r75, 30 December 2026
 
 ## Red before green
 

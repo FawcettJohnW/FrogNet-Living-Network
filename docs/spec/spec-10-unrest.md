@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 Registering your own wire protocol in two functions
 
-## In force now: CroakOS r74, 30 December 2026
+## In force now: CroakOS r75, 30 December 2026
 
 ## Participants
 

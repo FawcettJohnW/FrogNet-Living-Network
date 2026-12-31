@@ -26,16 +26,18 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * [THE_FRAME_IS_A_LIBRARY_V1] The protocol layer's frame, for the phone: ribbit/cpp/src/channel_frame.cpp in Java,
- * rule for rule and byte for byte (library build channel-frame-cpp-v6, the frame of core/channel_frame.py v13).
- * The names in brackets are that file's. A Codec is one end of one connection and touches no socket: the plane hands
- * it a message and gets the bytes to put on the connection, hands it the bytes that arrived and gets the messages.
+ * [THE_FRAME_IS_A_LIBRARY_V1] The protocol layer's frame, for the phone: ribbit/cpp/src/channel_frame.cpp in Java, rule for
+ * rule and byte for byte (library build channel-frame-cpp-v18, the frame of core/channel_frame.py v22). The names in
+ * brackets are that file's. A Codec is one end of one connection and touches no socket: the plane hands it a message and
+ * gets the bytes to put on the connection, hands it the bytes that arrived and gets the messages.
  *
- *     on the connection   [length] [packet ID] [the data, sealed under the Role's current key, or not sealed]
- *     the data, opened    [the protocol's word, 4 bytes] [what that protocol packed]
+ *     first, each way     [33] [2] [32 random bytes: this end's opening]
+ *     on the connection   [length] [0: plain, 1: sealed] [12 bytes, when sealed] [the frame, sealed or not]
+ *     the frame, opened   [which message] [the protocol's word, 4 bytes] [what that protocol packed]
  *
- * The key is computed, never stored and never sent: the first 32 bytes of HMAC-SHA384(the Role's secret on this
- * device, "frognet channel key\n" + the sender's ID + "\n" + the Role + "\n" + the setting's number).
+ * [A_KEY_IS_ONE_CONNECTIONS_V1] The key is computed, never stored and never sent, and is one connection's in one direction:
+ * from the Role's secret at its step, the Role's name, the two ends' openings and which end is sending (connectionKey).
+ * (v2 of this file was the frame of v13 to v15: it could not speak to a library of v16 or later.)
  *
  * Threads, as in the C++: pack(), next() and undo() are the writer's, feed() is the reader's, setting() is anyone's.
  * The only guarded things are this end's copy of the settings and what the reader hands the writer.
@@ -43,9 +45,9 @@ import javax.crypto.spec.SecretKeySpec;
  * Java only: javax.crypto has AES-GCM, HMAC-SHA384 and (Android 9 / API 28 and later) ChaCha20-Poly1305.
  */
 public final class ChannelFrame {
-    public static final String BUILD = "channel-frame-java-v2-20261128a (the frame of channel-frame-cpp-v8-20261128b)";
+    public static final String BUILD = "channel-frame-java-v3-20261230a (the frame of channel-frame-cpp-v18-20261230a)";
     public static final String DEFAULT_PROTECTION = "aes-256-gcm";
-    public static final int MAX_FRAME = 64 << 20, STREAMS = 256, SAY_RECEIVED_EVERY = 64, TAG = 16,
+    public static final int MAX_FRAME = 64 << 20, STREAMS = 256, TAG = 16,
             MAX_STEPS_AHEAD = 100;   // John, 28 Nov 2026: "If we go too many generations (100?), it fails and must be reset by hand"
 
     /** The connection cannot go on; the reason is the message. */
@@ -68,10 +70,10 @@ public final class ChannelFrame {
 
     public interface Say { void say(String text); }
 
-    private static final String SWITCH_PROTOCOL = "SWP\u0001", SWITCH_ENCRYPTION = "SWE\u0001", NOT_OPENED = "NOT\u0001",
-            AGAIN = "AGN\u0001", RECEIVED = "RCV\u0001";
+    private static final String SWITCH_PROTOCOL = "SWP\u0001", SWITCH_ENCRYPTION = "SWE\u0001", HERE = "HRE\u0001",
+            REJECTED = "REJ\u0001", AGAIN = "AGN\u0001", RECEIVED = "RCV\u0001";
     private static final String DEFAULT_SECRET = "default", STEPPED = "FROGNET ROLE SECRET AT STEP ";
-    private static final int NAMED = 0, CHANGED = 1, LOST = 2, IN_STEP = 3, TAKEN_UP = 4, SEND_AGAIN = 5, THEY_HAVE = 6, WE_HAVE = 7, ASK = 8;
+    private static final int NAMED = 0, CHANGED = 1, SAY_HERE = 2;
     private static final Object FILES = new Object();          // reading a secret's step and replacing its file is one act
 
     private ChannelFrame() { }
@@ -93,17 +95,6 @@ public final class ChannelFrame {
         while ((z & ~0x7fL) != 0) { out.write((int) (0x80 | (z & 0x7f))); z >>>= 7; }
         out.write((int) z);
     }
-    private static byte[] withNumber(String call, long n) {
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
-        b.write(latin(call), 0, 4); varint(b, n);
-        return b.toByteArray();
-    }
-    private static long numberIn(byte[] p, int from) throws Gone {
-        long z = 0; int shift = 0;
-        for (int i = from; i < p.length; i++) { z |= (long) (p[i] & 0x7f) << shift; shift += 7; if ((p[i] & 0x80) == 0) return z; }
-        throw new Gone("a call's number does not end");
-    }
-    private static byte[] be64(long v) { byte[] o = new byte[8]; for (int i = 7; i >= 0; i--) { o[i] = (byte) v; v >>>= 8; } return o; }
     private static long packetId(long counter, int stream, boolean reply) { return (counter << 9) | ((long) stream << 1) | (reply ? 1 : 0); }
     private static String word(byte[] d) { return d.length < 4 ? "" : new String(d, 0, 4, StandardCharsets.ISO_8859_1); }
 
@@ -150,9 +141,6 @@ public final class ChannelFrame {
         for (Map.Entry<String, String> e : WORD_OF.entrySet()) NAME_OF.put(e.getValue(), e.getKey());
     }
     public static boolean driverKnown(String name) { return WORD_OF.containsKey(name); }
-    private static boolean isCall(String w) {
-        return w.equals(SWITCH_PROTOCOL) || w.equals(SWITCH_ENCRYPTION) || w.equals(NOT_OPENED) || w.equals(AGAIN) || w.equals(RECEIVED);
-    }
 
     private static byte[] packBy(String name, Map<String, byte[]> st, byte[] m) {
         if (name.equals("tcp")) return m;
@@ -315,18 +303,19 @@ public final class ChannelFrame {
         try { byte[] b = new byte[(int) r.length()]; r.readFully(b); return b; } finally { r.close(); }
     }
 
-    /** The Role's secret as its file is: [dir]/[role], or [dir]/default for a Role with no file of its own. */
+    /** The Role's secret as its file is: [dir]/[role]. [A_ROLE_READS_ITS_OWN_SECRET_AND_NO_OTHER_V1] (v16) No Role falls back
+     *  to another file; "default" is the secret of traffic that belongs to no Role. */
     public static Secret readSecret(String role, String dir) throws DoesNotOpen {
         synchronized (FILES) {
-            boolean own = role.length() > 0 && !role.equals(DEFAULT_SECRET) && new File(dir, role).isFile();
-            File path = new File(dir, own ? role : DEFAULT_SECRET);
+            final boolean own = true;
+            File path = new File(dir, role.isEmpty() ? DEFAULT_SECRET : role);
             byte[] raw;
             try { raw = readFile(path); }
             catch (IOException e) {
-                throw new DoesNotOpen("this device holds no secret for '" + role + "' and no default secret (" + path + "): it does not carry that Role's sealed traffic");
+                throw new DoesNotOpen("this device holds no secret for '" + role + "' (" + path + "): it does not carry that Role's sealed traffic");
             }
             Secret s = new Secret(); s.own = own;
-            String name = own ? role : DEFAULT_SECRET;
+            String name = role.isEmpty() ? DEFAULT_SECRET : role;
             byte[] enc = latin(ENCODED);
             if (raw.length >= enc.length && Arrays.equals(Arrays.copyOf(raw, enc.length), enc)) {   // [A_NODE_STORES_ITS_SECRETS_ENCODED_V1]
                 int nl = enc.length;
@@ -368,7 +357,7 @@ public final class ChannelFrame {
     public static void placeSecret(String name, byte[] value, long step, String dir) throws Gone {
         if (name == null || !name.matches("[a-z0-9][a-z0-9_.-]{0,63}")) throw new Gone("'" + name + "' is not the name of a secret");
         if (value == null || value.length < 32 || value.length > 65536) throw new Gone("a secret is 32 bytes to 64 KiB; this one is " + (value == null ? 0 : value.length));
-        if (step < 0 || (name.equals(DEFAULT_SECRET) && step != 0)) throw new Gone("the network's default secret has no step");
+        if (step < 0) throw new Gone("a secret's step is 0 or more");
         byte[] enc = latin(ENCODED);
         if (value.length >= enc.length && Arrays.equals(Arrays.copyOf(value, enc.length), enc))
             throw new Gone("that is a machine's stored copy of the secret '" + name + "', which only that machine can read. Take the secret from the FrogNet QR code that machine shows");
@@ -391,6 +380,15 @@ public final class ChannelFrame {
             }
             return n;
         }
+    }
+
+    /** The Roles this device holds a secret for: the names of the files in its secrets directory. */
+    static List<String> rolesHeld(String dir) {
+        List<String> held = new ArrayList<String>();
+        String[] all = new File(dir).list();
+        if (all != null) for (String n : all) if (!n.startsWith(".") && !n.contains(".encoded") && !n.endsWith(".new") && !n.endsWith(".next")) held.add(n.equals(DEFAULT_SECRET) ? "" : n);
+        java.util.Collections.sort(held);
+        return held;
     }
 
     public static byte[] nextSecret(byte[] secret, String role, long step) throws DoesNotOpen {
@@ -417,9 +415,21 @@ public final class ChannelFrame {
         }
     }
 
-    /** [KEY_AND_CHECK_USE_SHA_384_V1] the first 32 of the 48 bytes. */
-    public static byte[] keyFor(byte[] secret, String sender, String role, long number) throws DoesNotOpen {
-        return Arrays.copyOf(hmac("HmacSHA384", secret, "frognet channel key\n" + sender + "\n" + role + "\n" + number), 32);
+    /** [THE_KEY_IS_THE_ROLES_SECRET_V1] The Role's own key at its secret's step. Nothing is sealed under it: a connection's
+     *  keys are made from it (connectionKey). The first 32 of HMAC-SHA384's 48 bytes. */
+    public static byte[] keyFor(byte[] secret, String role) throws DoesNotOpen {
+        return Arrays.copyOf(hmac("HmacSHA384", secret, "frognet channel key\n" + role), 32);
+    }
+
+    /** [A_KEY_IS_ONE_CONNECTIONS_V1] What a frame is sealed under: one connection's key, in one direction, made from the
+     *  Role's own key, the two ends' openings and which end is sending (channel_frame.cpp connection_key). */
+    public static byte[] connectionKey(byte[] roleKey, byte[] openerSaid, byte[] answererSaid, boolean fromOpener) throws DoesNotOpen {
+        try {
+            Mac m = Mac.getInstance("HmacSHA384");
+            m.init(new SecretKeySpec(roleKey, "HmacSHA384"));
+            m.update(utf8("frognet connection key\n")); m.update(openerSaid); m.update(answererSaid);
+            return Arrays.copyOf(m.doFinal(utf8(fromOpener ? "opener" : "answerer")), 32);
+        } catch (GeneralSecurityException e) { throw new DoesNotOpen("this device refused an HMAC: " + e.getMessage()); }
     }
 
     /** What a screen or a log may show of a secret: 8 characters. */
@@ -477,6 +487,10 @@ public final class ChannelFrame {
     }
 
     // ------------------------------------------------------------------------------------------------------ the Codec
+    // ribbit/cpp/src/channel_frame.cpp's Codec (channel-frame-cpp-v18), rule for rule. Names in brackets are that file's.
+    //   first, each way     <33> <2> <this end's opening: 32 random bytes>
+    //   on the connection   <length> <0: plain | 1: sealed> <the frame>          sealed: <nonce, 12> <sealed bytes>
+    //   the frame, opened   <which message it is> <the protocol's word, 4 bytes> <what that protocol packed>
     public static final class Counts {
         public long sent, received, notOpened, sentAgain;
         public final long[] protocol = new long[2], encryption = new long[2], notOpenedCalls = new long[2], again = new long[2], receivedCalls = new long[2];
@@ -487,153 +501,157 @@ public final class ChannelFrame {
         }
     }
 
-    private static final class Kept { final long pid; final byte[] message; Kept(long pid, byte[] m) { this.pid = pid; this.message = m; } }
-
     private static final class Side {
-        String role = "", fnid = "", protection = DEFAULT_PROTECTION, word = "";
-        long number, count, got, skip, base, since;
-        boolean sealed, named, owed, lost, spoke;
-        long step = -1;                                // sending: the step of the Role's secret this side's key was computed at
-        boolean unsure;                                // receiving: the sender stated its number and nothing has opened under it yet
-        int ask;                                       // receiving: 1 a number was stated and nothing asked since; 2 say NOT OPENED now
-        byte[] key;
+        String role = "", protection = DEFAULT_PROTECTION, word = "";
+        long number, count, step = -1, plainRefused;
+        boolean sealed, named;
+        boolean unsure;                                // receiving: a switch of encryption was read
+        boolean plainBefore;                           // receiving: it carried plain while the Role was not sealed here
+        byte[] key, secret;                            // the key, and the Role's secret it was made from (a receiving side moves it forward at a switch)
         Map<String, byte[]> state = new HashMap<String, byte[]>();
-        ArrayList<Kept> kept = new ArrayList<Kept>();
         Side copy() {
             Side s = new Side();
-            s.role = role; s.fnid = fnid; s.protection = protection; s.word = word;
-            s.number = number; s.count = count; s.got = got; s.skip = skip; s.base = base; s.since = since;
-            s.sealed = sealed; s.named = named; s.owed = owed; s.lost = lost; s.spoke = spoke; s.key = key;
-            s.step = step; s.unsure = unsure; s.ask = ask;
+            s.role = role; s.protection = protection; s.word = word; s.number = number; s.count = count; s.step = step; s.plainRefused = plainRefused;
+            s.sealed = sealed; s.named = named; s.unsure = unsure; s.plainBefore = plainBefore; s.key = key; s.secret = secret;
             for (Map.Entry<String, byte[]> e : state.entrySet()) s.state.put(e.getKey(), e.getValue().clone());
-            s.kept = new ArrayList<Kept>(kept);
             return s;
         }
     }
 
     private static final class Item {
-        final int kind, stream; final long n; final boolean flag; final String role;
-        Item(int kind, int stream, long n, boolean flag, String role) { this.kind = kind; this.stream = stream; this.n = n; this.flag = flag; this.role = role; }
-    }
-
-    private static final class Owed {
-        final int kind, stream; long n; boolean started; final String role;
-        Owed(int kind, int stream, long n, boolean started, String role) { this.kind = kind; this.stream = stream; this.n = n; this.started = started; this.role = role; }
+        final int kind, stream; final String role;
+        Item(int kind, int stream, String role) { this.kind = kind; this.stream = stream; this.role = role; }
     }
 
     /** Everything the writer changes: copied whole for undo(). */
     private static final class Out {
         TreeMap<Integer, Side> side = new TreeMap<Integer, Side>();
         HashMap<String, Integer> stream = new HashMap<String, Integer>();
-        TreeMap<Integer, String> inRole = new TreeMap<Integer, String>();
         HashMap<Integer, Long> count = new HashMap<Integer, Long>();
-        TreeMap<Integer, Long> parked = new TreeMap<Integer, Long>();
-        HashSet<Integer> asked = new HashSet<Integer>();
-        ArrayDeque<Owed> owed = new ArrayDeque<Owed>();
+        ArrayDeque<Item> owed = new ArrayDeque<Item>();
         int last = -1;
+        boolean openingSent = false;
         Counts counts = new Counts();
         Out copy() {
             Out o = new Out();
             for (Map.Entry<Integer, Side> e : side.entrySet()) o.side.put(e.getKey(), e.getValue().copy());
-            o.stream.putAll(stream); o.inRole.putAll(inRole); o.count.putAll(count); o.parked.putAll(parked); o.asked.addAll(asked);
-            for (Owed w : owed) o.owed.add(new Owed(w.kind, w.stream, w.n, w.started, w.role));
-            o.last = last; o.counts = counts.copy();
+            o.stream.putAll(stream); o.count.putAll(count); o.owed.addAll(owed);
+            o.last = last; o.openingSent = openingSent; o.counts = counts.copy();
             return o;
         }
     }
 
+    /** A sealed Role, and the far end's opening is not here ([A_KEY_IS_ONE_CONNECTIONS_V1]). */
+    private static final class NotYet extends RuntimeException { NotYet() { super(null, null, false, false); } }
+
     public static final class Codec {
+        private static final byte[] NO_AAD = new byte[8];
+        private static final String[] ALGORITHMS = {"aes-256-gcm", "chacha20-poly1305"};
         private final boolean opener;
         private final String far, secrets;
-        private String fnid;
         private final Say say;
         private volatile Runnable wake;
         private final Object guard = new Object();             // this end's settings and what is handed to the writer; nothing else
         private final HashMap<String, Setting> settings = new HashMap<String, Setting>();
+        private final HashMap<String, Setting> learned = new HashMap<String, Setting>();   // [AN_END_THAT_IS_BEHIND_TAKES_WHAT_IT_LEARNED_V1]
         private ArrayDeque<Item> handed = new ArrayDeque<Item>();
         private Out o = new Out(), before = null;
         private final SecureRandom random = new SecureRandom();
+        private final byte[] ours = new byte[32];              // [A_KEY_IS_ONE_CONNECTIONS_V1] the two ends' openings
+        private volatile byte[] theirs = null;
         private final byte[] nonceHead = new byte[8];
         private int nonceN = 0;
         // the reader's
-        private final HashMap<Integer, Side> in = new HashMap<Integer, Side>();
+        private final TreeMap<Integer, Side> in = new TreeMap<Integer, Side>();
         private final HashMap<Integer, Long> countIn = new HashMap<Integer, Long>();
-        private int lastIn = -1;
+        private int lastIn = -1, openedLast = -1;
+        private byte[] nonceInHead = null;
+        private long nonceInN = 0;
         private byte[] buf = new byte[0];
         private int at = 0, end = 0;
-        private volatile long received, notOpened;
-        private final long[] callsIn = new long[5];
+        private volatile String ended = "";
+        private int hereIn = 0;
+        private boolean retiredSaid = false;
+        private volatile long received, rejected, protocolIn, encryptionIn;
 
         /**
          * opener: true at the end that opened the connection (it gives each Role its sequence). far: the other end's
-         * name, for what is said. sender: this device's ID, which is in every key it sends under. secrets: the
-         * directory of the Roles' secrets.
+         * name, for what is said. sender: this device's ID (it is in no key since v16). secrets: the directory of the
+         * Roles' secrets.
          */
         public Codec(boolean opener, String far, String sender, String secrets, Say say) {
-            this.opener = opener; this.far = far; this.fnid = sender == null ? "" : sender; this.secrets = secrets; this.say = say;
-            random.nextBytes(nonceHead);
+            this.opener = opener; this.far = far; this.secrets = secrets; this.say = say;
+            random.nextBytes(nonceHead); random.nextBytes(ours);
         }
 
         /** The Role's setting as the program holds it now (null: none). Call it again whenever the held read on it fires. */
         public void setting(String role, Setting s) {
-            synchronized (guard) { if (s != null) learned.remove(role); settings.put(role, s); handed.add(new Item(CHANGED, 0, 0, false, role)); }
-            Runnable w = wake; if (w != null) w.run();
+            synchronized (guard) {
+                Setting l = learned.get(role);
+                if (s != null && l != null && !(l.step > Math.max(0, s.step))) learned.remove(role);
+                settings.put(role, s); handed.add(new Item(CHANGED, 0, role));
+            }
+            wakeWriter();
         }
 
         /** Called, from the reader's thread or whoever changed a setting, when the writer owes the far end something. */
         public void whenOwing(Runnable wake) { this.wake = wake; }
+        private void wakeWriter() { Runnable w = wake; if (w != null) w.run(); }
 
         public String far() { return far; }
+        /** The far end's opening has been read, so a sealed Role can be sent ([A_KEY_IS_ONE_CONNECTIONS_V1]). */
+        public boolean opened() { return theirs != null; }
+        /** Why this connection cannot go on, or "". What this end owes because of it (HERE) is still to be written by next(). */
+        public String ended() { return ended; }
 
-        // [AN_END_THAT_HAS_JUST_STARTED_LEARNS_THE_NUMBER_V1] a Role the program gave no setting for runs what the far end stated
-        private final HashMap<String, Setting> learned = new HashMap<String, Setting>();
-        private final HashSet<Integer> triedAgain = new HashSet<Integer>();   // sequences this end asked for again
-        private Setting settingOf(String role) { synchronized (guard) { Setting s = settings.get(role); return s != null ? s : learned.get(role); } }
-        private Setting givenSetting(String role) { synchronized (guard) { return settings.get(role); } }
-
-        /** [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1] What a sender says of a Role's sequence in the clear: its number, its node's
-         *  FNID and the Role's name. When it names the sequence, and again at each switch of encryption. */
-        private static byte[] stated(Side side) {
-            byte[] f = utf8(side.fnid), r = utf8(side.role);
-            byte[] body = new byte[9 + f.length + r.length];
-            System.arraycopy(be64(side.number), 0, body, 0, 8);
-            body[8] = (byte) f.length;
-            System.arraycopy(f, 0, body, 9, f.length);
-            System.arraycopy(r, 0, body, 9 + f.length, r.length);
-            return body;
+        private Setting settingOf(String role) {
+            synchronized (guard) {
+                Setting s = settings.get(role), l = learned.get(role);
+                return l != null && (s == null || l.step > Math.max(0, s.step)) ? l : s;
+            }
         }
-
-        private void hand(Item i) {
-            boolean owes = i.kind != NAMED && i.kind != TAKEN_UP && i.kind != THEY_HAVE && i.kind != LOST;
-            synchronized (guard) { handed.add(i); }
-            Runnable w = wake; if (owes && w != null) w.run();
-        }
-
+        private void hand(Item i) { synchronized (guard) { handed.add(i); } wakeWriter(); }
         private void say(String text) { if (say != null) say.say(text); }
-
-        private String mine() throws DoesNotOpen {
-            if (fnid.isEmpty()) throw new DoesNotOpen("this device has no sender's ID: it cannot compute the key it sends a sealed Role under");
-            return fnid;
-        }
 
         private static long wantedNumber(Setting s) { return s == null ? 0 : s.number; }
         private static String wantedProtection(Setting s) { return s == null || s.protection == null || s.protection.isEmpty() ? DEFAULT_PROTECTION : s.protection; }
 
-        /** The key for this number, under this algorithm. Nothing of the key before is kept. */
-        private void rekey(Side s, long number, String protection) throws DoesNotOpen {
-            if (!protectionKnown(protection)) throw new DoesNotOpen("the channel of '" + s.role + "' names the algorithm '" + protection + "', which this device does not have");
-            s.protection = protection; s.number = number; s.key = null; s.sealed = false;
-            if (number == 0) return;
-            if (!protectionWorks(protection)) throw new DoesNotOpen("the channel of '" + s.role + "' names the algorithm '" + protection + "', which this version of Android does not have");
-            Setting held = settingOf(s.role);
-            s.key = keyFor(secretAt(lower(s.role), held != null ? held.step : -1, secrets).value, s.fnid, s.role, number);
-            s.sealed = true;
+        /** [A_KEY_IS_ONE_CONNECTIONS_V1] a Role's key on this connection, for what this end sends or for what it reads. */
+        private byte[] keyOf(byte[] secret, String role, boolean sending) throws DoesNotOpen {
+            byte[] t = theirs;
+            return connectionKey(keyFor(secret, role), opener ? ours : t, opener ? t : ours, opener == sending);
         }
 
-        // ---- the wire: one frame appended to the unit ([_put])
-        private void put(ByteArrayOutputStream unit, long pid, byte[] body) {
-            long counter = pid >>> 9; int stream = (int) ((pid >>> 1) & 0xff); boolean reply = (pid & 1) != 0;
-            boolean same = stream == o.last;
+        /** [THE_SECRET_IS_AT_THE_LATER_STEP_V1] the Role's secret and the step it is at: the later of the setting's and the file's. */
+        private Secret secretNow(String role, long want) throws DoesNotOpen {
+            Secret f = secretAt(role, -1, secrets);
+            if (want <= f.step) return f;
+            Secret s = secretAt(role, want, secrets); s.step = want;
+            return s;
+        }
+
+        private void keyNow(Side s, Setting held) throws DoesNotOpen {
+            long number = wantedNumber(held); String protection = wantedProtection(held);
+            if (number != 0 && !protectionKnown(protection)) throw new DoesNotOpen("the channel of '" + s.role + "' names the algorithm '" + protection + "', which this device does not have");
+            if (number != 0 && !protectionWorks(protection)) throw new DoesNotOpen("the channel of '" + s.role + "' names the algorithm '" + protection + "', which this version of Android does not have");
+            if (number != 0 && !opened()) throw new NotYet();
+            s.number = number; s.protection = protection; s.key = null; s.secret = null; s.sealed = false; s.step = -1;
+            if (number == 0) return;
+            Secret f = secretNow(lower(s.role), held.step);
+            s.step = f.step; s.secret = f.value; s.key = keyOf(f.value, lower(s.role), true); s.sealed = true;
+        }
+
+        private void openingInto(ByteArrayOutputStream unit) {
+            if (o.openingSent) return;
+            int was = unit.size();
+            varint(unit, 1 + ours.length); unit.write(2); unit.write(ours, 0, ours.length);
+            o.openingSent = true; o.counts.sent += unit.size() - was;
+        }
+
+        /** One frame of a Role appended to the unit ([_put]): everything of a sealed Role is inside the seal. */
+        private void put(ByteArrayOutputStream unit, Side s, long pid, byte[] data) throws Gone {
+            long counter = pid >>> 9; int stream = (int) ((pid >>> 1) & 0xff); boolean reply = (pid & 1) != 0, same = stream == o.last;
+            ByteArrayOutputStream inner = new ByteArrayOutputStream(data.length + 12);
             long x = 0;
             if (counter != 0) {
                 Long c = o.count.get(stream);
@@ -641,32 +659,24 @@ public final class ChannelFrame {
                 x = 1 + (d >= 0 ? d << 1 : ((-d) << 1) - 1);
                 o.count.put(stream, counter);
             }
-            int was = unit.size();
-            varint(unit, body.length);
-            varint(unit, (x << 2) | (reply ? 2 : 0) | (same ? 1 : 0));
-            if (!same) unit.write(stream);
-            unit.write(body, 0, body.length);
+            varint(inner, (x << 2) | (reply ? 2 : 0) | (same ? 1 : 0));
+            if (!same) inner.write(stream);
             o.last = stream;
-            o.counts.sent += unit.size() - was;
-        }
-
-        private byte[] seal(Side s, long pid, byte[] data) throws Gone {
-            if (!s.sealed) return data;
-            // 12 bytes never used twice under any key: 8 drawn for this connection (and again when the count runs out)
-            // and a count. An undone unit's nonce is not used again either: undo() does not put the count back.
-            if (++nonceN == 0) { random.nextBytes(nonceHead); nonceN = 1; }
-            byte[] nonce = new byte[12];
-            System.arraycopy(nonceHead, 0, nonce, 0, 8);
-            nonce[8] = (byte) (nonceN >>> 24); nonce[9] = (byte) (nonceN >>> 16); nonce[10] = (byte) (nonceN >>> 8); nonce[11] = (byte) nonceN;
-            try {
-                byte[] sealed = cipher(s.protection, Cipher.ENCRYPT_MODE, s.key, nonce, be64(pid)).doFinal(data);
-                byte[] out = new byte[12 + sealed.length];
-                System.arraycopy(nonce, 0, out, 0, 12);
-                System.arraycopy(sealed, 0, out, 12, sealed.length);
-                return out;
-            } catch (GeneralSecurityException e) {
-                throw new Gone("this device refused to seal with " + s.protection + ": " + e.getMessage());
+            inner.write(data, 0, data.length);
+            int was = unit.size();
+            if (!s.sealed) { varint(unit, 1 + inner.size()); unit.write(0); byte[] b = inner.toByteArray(); unit.write(b, 0, b.length); }
+            else {
+                // 12 bytes never used twice under any key: 8 drawn for this connection (and again when the count runs out)
+                // and a count. An undone unit's nonce is not used again either: undo() does not put the count back.
+                if (++nonceN == 0) { random.nextBytes(nonceHead); nonceN = 1; }
+                byte[] nonce = Arrays.copyOf(nonceHead, 12);
+                nonce[8] = (byte) (nonceN >>> 24); nonce[9] = (byte) (nonceN >>> 16); nonce[10] = (byte) (nonceN >>> 8); nonce[11] = (byte) nonceN;
+                byte[] sealed;
+                try { sealed = cipher(s.protection, Cipher.ENCRYPT_MODE, s.key, nonce, NO_AAD).doFinal(inner.toByteArray()); }
+                catch (GeneralSecurityException e) { throw new Gone("this device refused to seal with " + s.protection + ": " + e.getMessage()); }
+                varint(unit, 13 + sealed.length); unit.write(1); unit.write(nonce, 0, 12); unit.write(sealed, 0, sealed.length);
             }
+            o.counts.sent += unit.size() - was;
         }
 
         private String driverWord(Setting s, String role) throws Gone {
@@ -681,14 +691,12 @@ public final class ChannelFrame {
             return "driver=" + (name == null ? "" : name) + " number=" + number + " protection=" + (sealed ? protection : "") + " sealed=" + (sealed ? "true" : "false");
         }
 
-        private int outStream(String role, int stream) throws Gone {
-            if (stream >= 0) return stream;
+        private int outStream(String role) throws Gone {
             Integer it = o.stream.get(role);
             if (it == null) {
                 if (!opener) throw new Gone("this end did not open the connection to " + far + " and has no sequence for '" + role + "'");
                 if (o.stream.size() >= STREAMS) throw new Gone("the connection to " + far + " already carries " + STREAMS + " Roles");
-                it = o.stream.size();
-                o.stream.put(role, it);
+                it = o.stream.size(); o.stream.put(role, it);
             }
             return it;
         }
@@ -700,187 +708,102 @@ public final class ChannelFrame {
             if (!side.named) {
                 side.role = role;
                 Setting s = settingOf(role);
-                long number = wantedNumber(s);
-                // [A_SEQUENCE_NAMED_UNSEALED_SAYS_WHO_SENDS_IT_V1] the name always says who sends
-                try { side.fnid = mine(); } catch (DoesNotOpen e) { if (number != 0) throw e; side.fnid = ""; }
-                rekey(side, number, wantedProtection(s));
+                keyNow(side, s);
                 side.word = driverWord(s, role);
-                side.step = s != null ? s.step : -1;
-                put(unit, packetId(0, stream, false), stated(side));
+                put(unit, side, packetId(0, stream, false), utf8(role));
                 side.named = true;
                 say("to " + far + ", sequence " + stream + " is '" + role + "': " + runningOf(side.word, side.number, side.protection, side.sealed));
             }
             return side;
         }
 
-        private void call(ByteArrayOutputStream unit, int stream, Side s, byte[] data) throws Gone {
-            long pid = packetId(0, stream, true);
-            put(unit, pid, seal(s, pid, data));
-        }
-
-        /** Bring this end's sending for a Role to its setting: each call goes out the old way; what follows is new ([_catch_up]). */
+        /** [A_CHANGE_IS_A_POINT_IN_THE_STREAM_V1] the switch goes out the way things were; what follows is the new way. */
         private void catchUp(ByteArrayOutputStream unit, int stream, Side s) throws Gone {
             Setting held = settingOf(s.role);
             String word = driverWord(held, s.role);
             if (!word.equals(s.word)) {
-                call(unit, stream, s, latin(SWITCH_PROTOCOL));
+                put(unit, s, packetId(0, stream, true), latin(SWITCH_PROTOCOL));
                 o.counts.protocol[0]++;
                 String was = NAME_OF.get(s.word);
                 s.word = word; s.state.clear();
                 say("to " + far + " for '" + s.role + "': SWITCH PROTOCOL sent; " + was + " until here, " + NAME_OF.get(word) + " from here");
             }
             long number = wantedNumber(held); String protection = wantedProtection(held);
-            long step = held != null ? held.step : -1;
-            if (number != s.number || (number != 0 && (!protection.equals(s.protection) || step != s.step))) {
-                call(unit, stream, s, latin(SWITCH_ENCRYPTION));
+            long step = number == 0 ? -1 : held.step >= 0 ? held.step : s.step;
+            if ((number != 0) != s.sealed || (number != 0 && (!protection.equals(s.protection) || step > s.step))) {
+                put(unit, s, packetId(0, stream, true), latin(SWITCH_ENCRYPTION));
                 o.counts.encryption[0]++;
-                if (number != 0 && s.fnid.isEmpty()) s.fnid = mine();
-                rekey(s, number, protection);
-                s.step = step;
+                keyNow(s, held);
                 s.state.clear();
-                put(unit, packetId(0, stream, false), stated(s));   // [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1]
-                call(unit, stream, s, withNumber(AGAIN, s.base + s.kept.size()));   // the first thing under the new key says where this end is
-                o.counts.again[0]++;
                 say("to " + far + " for '" + s.role + "': SWITCH ENCRYPTION sent; now " + runningOf(s.word, s.number, s.protection, s.sealed));
-            }
+            } else s.number = number;
         }
 
-        private void message(ByteArrayOutputStream unit, Side s, long pid, byte[] m) throws Gone {
-            byte[] packed = packBy(NAME_OF.get(s.word), s.state, m);
-            byte[] data = new byte[4 + packed.length];
-            System.arraycopy(latin(s.word), 0, data, 0, 4);
-            System.arraycopy(packed, 0, data, 4, packed.length);
-            put(unit, pid, seal(s, pid, data));
-        }
-
-        private void askAgain(ByteArrayOutputStream unit, int stream) throws Gone {
-            Long first = o.parked.get(stream); String there = o.inRole.get(stream);
-            if (first == null || there == null) return;
-            synchronized (guard) { triedAgain.add(stream); }       // what comes again is tried against the secret held now
-            int st = outStream(there, stream);
-            Side s = outSide(unit, there, st);
-            catchUp(unit, st, s);
-            call(unit, st, s, withNumber(NOT_OPENED, first));
-            o.asked.add(stream);
-            o.counts.notOpenedCalls[0]++;
-            say("to " + far + " for '" + there + "': NOT OPENED sent: its messages from number " + first + " on did not open here; send them again");
-        }
-
-        /** What the reader, or whoever changed a setting, handed the writer: taken in the order it was handed. */
         private void takeHanded() {
-            ArrayDeque<Item> items;
-            synchronized (guard) { items = handed; handed = new ArrayDeque<Item>(); }
-            for (Item i : items) {
-                switch (i.kind) {
-                case NAMED: o.inRole.put(i.stream, i.role); if (!opener && !o.stream.containsKey(i.role)) o.stream.put(i.role, i.stream); break;
-                case CHANGED: o.owed.add(new Owed(CHANGED, 0, 0, false, i.role)); break;
-                case LOST: if (!o.parked.containsKey(i.stream)) o.parked.put(i.stream, i.n); break;
-                case IN_STEP: if (i.flag || !o.asked.contains(i.stream)) o.owed.add(new Owed(ASK, i.stream, 0, false, "")); break;
-                case TAKEN_UP: o.parked.remove(i.stream); o.asked.remove(i.stream); break;
-                case SEND_AGAIN: o.owed.add(new Owed(SEND_AGAIN, i.stream, i.n, false, "")); break;
-                case WE_HAVE: o.owed.add(new Owed(WE_HAVE, i.stream, i.n, false, "")); break;
-                case THEY_HAVE: {
-                    // [A_REPEAT_ONCE_ANNOUNCED_IS_SENT_WHOLE_V1] what a repeat under way has still to send is kept,
-                    // whatever the far end has said since that it has: sending fewer would make it skip new messages.
-                    long have = i.n;
-                    for (Owed w : o.owed) if (w.kind == SEND_AGAIN && w.started && w.stream == i.stream) have = Math.min(have, w.n);
-                    Side s = o.side.get(i.stream);
-                    if (s != null && have > s.base) {
-                        int gone = (int) Math.min(have - s.base, (long) s.kept.size());
-                        s.kept.subList(0, gone).clear();
-                        s.base += gone;
-                    }
-                    break; }
-                default: break;
-                }
-            }
+            ArrayDeque<Item> got;
+            synchronized (guard) { got = handed; handed = new ArrayDeque<Item>(); }
+            o.owed.addAll(got);
         }
 
-        /** One owed thing into the unit. False when the thing at the front is a message being sent again and callsOnly. */
-        private boolean owedInto(ByteArrayOutputStream unit, boolean callsOnly) throws Gone {
+        private boolean owedInto(ByteArrayOutputStream unit) throws Gone {
+            int was = unit.size();
             while (!o.owed.isEmpty()) {
-                Owed e = o.owed.peekFirst();
-                if (e.kind == CHANGED) {
-                    o.owed.pollFirst();
-                    for (Map.Entry<Integer, Side> kv : o.side.entrySet()) if (kv.getValue().named && kv.getValue().role.equals(e.role)) catchUp(unit, kv.getKey(), kv.getValue());
-                    for (Integer stream : new ArrayList<Integer>(o.parked.keySet())) if (e.role.equals(o.inRole.get(stream))) askAgain(unit, stream);
-                } else if (e.kind == ASK) {
-                    o.owed.pollFirst();
-                    askAgain(unit, e.stream);
-                } else if (e.kind == WE_HAVE) {
-                    o.owed.pollFirst();
-                    String r = o.inRole.get(e.stream);
-                    if (r != null) {
-                        int st = outStream(r, e.stream);
-                        Side s = outSide(unit, r, st);
-                        catchUp(unit, st, s);
-                        call(unit, st, s, withNumber(RECEIVED, e.n));
-                        o.counts.receivedCalls[0]++;
+                Item i = o.owed.pollFirst();
+                if (i.kind == NAMED) { if (!opener && !o.stream.containsKey(i.role)) o.stream.put(i.role, i.stream); }
+                else if (i.kind == CHANGED) {
+                    for (Map.Entry<Integer, Side> kv : o.side.entrySet()) if (kv.getValue().named && kv.getValue().role.equals(i.role)) catchUp(unit, kv.getKey(), kv.getValue());
+                } else {                                       // SAY_HERE [AN_END_THAT_IS_BEHIND_IS_TOLD_WHERE_THE_ROLE_IS_V1]
+                    java.util.TreeSet<String> roles = new java.util.TreeSet<String>();
+                    synchronized (guard) { roles.addAll(settings.keySet()); roles.addAll(learned.keySet()); }
+                    int said = 0;
+                    for (String role : roles) {
+                        Setting held = settingOf(role);
+                        if (wantedNumber(held) == 0) continue;
+                        try {
+                            Side t = new Side(); t.role = role; keyNow(t, held);
+                            byte[] r = utf8(role), d = new byte[4 + r.length];
+                            System.arraycopy(latin(HERE), 0, d, 0, 4); System.arraycopy(r, 0, d, 4, r.length);
+                            put(unit, t, packetId(0, STREAMS - 1, true), d);
+                            said++;
+                        } catch (DoesNotOpen ignored) { }
                     }
-                } else {                                       // SEND_AGAIN: the far end said NOT OPENED from e.n
-                    Side s = o.side.get(e.stream);
-                    if (s == null || !s.named) { o.owed.pollFirst(); continue; }
-                    if (!e.started) {
-                        if (e.n < s.base) e.n = s.base;        // asked twice for one loss: it has since said it has those
-                        if (e.n > s.base + s.kept.size())
-                            throw new Gone(far + " asks for '" + s.role + "'s messages again from number " + e.n + " and this end holds " + s.base + " to " + (s.base + s.kept.size()));
-                        // [A_KEY_FROM_A_SECRET_THAT_HAS_MOVED_IS_COMPUTED_AGAIN_V1]
-                        if (s.number != 0) {
-                            try {
-                                Setting held = settingOf(s.role);
-                                if (!Arrays.equals(keyFor(secretAt(lower(s.role), held != null ? held.step : -1, secrets).value, s.fnid, s.role, s.number), s.key)) s.step = -2;
-                            } catch (DoesNotOpen ignored) { }
-                        }
-                        catchUp(unit, e.stream, s);
-                        s.state.clear();
-                        call(unit, e.stream, s, withNumber(AGAIN, e.n));
-                        o.counts.again[0]++;
-                        say("to " + far + " for '" + s.role + "': " + (s.base + s.kept.size() - e.n) + " message(s) to send again, from number " + e.n
-                                + ", under " + runningOf(s.word, s.number, s.protection, s.sealed));
-                        e.started = true;
-                        if (e.n >= s.base + s.kept.size()) o.owed.pollFirst();
-                        return true;                           // the call is a unit of its own; the messages follow, one a unit
-                    }
-                    if (callsOnly) return false;
-                    if (e.n < s.base) throw new Gone("a repeat to " + far + " for '" + s.role + "' is at message " + e.n + " and this end keeps them only from " + s.base);
-                    if (e.n >= s.base + s.kept.size()) { o.owed.pollFirst(); continue; }
-                    Kept k = s.kept.get((int) (e.n - s.base));
-                    message(unit, s, k.pid, k.message);
-                    o.counts.sentAgain++;
-                    e.n = e.n + 1;
-                    if (e.n >= s.base + s.kept.size()) o.owed.pollFirst();
-                    return true;
+                    say("to " + far + ": what it sent opens under no key this device holds; HERE said for " + said + " sealed Role(s), and the connection is ended");
                 }
-                if (unit.size() > 0 && !callsOnly) return true;   // next(): one owed thing a unit
             }
-            return true;
+            return unit.size() != was;
         }
 
-        /** What the frame owes the far end with no message to carry it; null when nothing is owed. */
+        /** What this end owes the far end with no message to carry it: its opening first, a switch, HERE. null: nothing. */
         public byte[] next() throws Gone {
             takeHanded();
-            if (o.owed.isEmpty()) return null;
             before = o.copy();
             ByteArrayOutputStream unit = new ByteArrayOutputStream();
-            owedInto(unit, false);
-            if (unit.size() == 0) { before = null; return null; }   // what was owed needed nothing on the connection
-            return unit.toByteArray();
+            if (!o.openingSent) { openingInto(unit); return unit.toByteArray(); }
+            try { if (owedInto(unit)) return unit.toByteArray(); }
+            catch (NotYet e) { o = before; before = null; return null; }
+            if (!ended.isEmpty()) throw new Gone(ended);
+            before = null;
+            return null;
         }
 
-        /** The bytes that carry one message; null while messages are being sent again (send what next() gives first). */
+        /** The bytes that carry one message; null when the Role is sealed and the far end's opening is not here yet. */
         public byte[] pack(String role, byte[] m) throws Gone {
             takeHanded();
             Out was = o.copy();
             ByteArrayOutputStream unit = new ByteArrayOutputStream(m.length + 64);
-            if (!owedInto(unit, true) || (!o.owed.isEmpty() && o.owed.peekFirst().kind == SEND_AGAIN)) { o = was; before = null; return null; }
+            try {
+                openingInto(unit);
+                owedInto(unit);
+                if (!ended.isEmpty()) throw new Gone(ended);
+                int stream = outStream(role);
+                Side s = outSide(unit, role, stream);
+                long counter = ++s.count;
+                catchUp(unit, stream, s);
+                byte[] packed = packBy(NAME_OF.get(s.word), s.state, m), data = new byte[4 + packed.length];
+                System.arraycopy(latin(s.word), 0, data, 0, 4); System.arraycopy(packed, 0, data, 4, packed.length);
+                put(unit, s, packetId(counter, stream, false), data);
+            } catch (NotYet e) { o = was; before = null; return null; }
             before = was;
-            int stream = outStream(role, -1);
-            Side s = outSide(unit, role, stream);
-            long counter = ++s.count;
-            catchUp(unit, stream, s);
-            long pid = packetId(counter, stream, false);
-            s.kept.add(new Kept(pid, m));                      // until the far end says it has it
-            message(unit, s, pid, m);
             return unit.toByteArray();
         }
 
@@ -899,132 +822,142 @@ public final class ChannelFrame {
 
         public Counts counts() {
             Counts c = o.counts.copy();
-            c.received = received; c.notOpened = notOpened;
-            c.protocol[1] = callsIn[0]; c.encryption[1] = callsIn[1]; c.notOpenedCalls[1] = callsIn[2]; c.again[1] = callsIn[3]; c.receivedCalls[1] = callsIn[4];
+            c.received = received; c.notOpened = rejected; c.protocol[1] = protocolIn; c.encryption[1] = encryptionIn;
             return c;
         }
 
         // ------------------------------------------------------------------------------------------- receiving
-        private void rekeyIn(Side s, long number, String protection) {
-            s.owed = false;
-            try { rekey(s, number, protection); }
-            catch (DoesNotOpen e) {
-                say("from " + far + " for '" + s.role + "': " + e.getMessage() + "; its frames do not open here");
-                s.number = number; s.key = null; s.sealed = false;
-            }
+        private static byte[] tryOpen(byte[] key, String protection, byte[] body) {
+            if (!protectionWorks(protection)) return null;
+            try { return cipher(protection, Cipher.DECRYPT_MODE, key, Arrays.copyOfRange(body, 1, 13), NO_AAD).doFinal(body, 13, body.length - 13); }
+            catch (GeneralSecurityException e) { return null; }
         }
 
-        /** [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1] The sender stated its number: this end's key is that number under the secret
-         *  and algorithm it holds; if a frame then does not open, search() finds the step and the algorithm. */
-        private void rekeyStated(Side s, long number) {
-            String protection = wantedProtection(settingOf(s.role));
-            if (!protectionKnown(protection)) protection = DEFAULT_PROTECTION;
-            s.unsure = number != 0; s.ask = 1;
-            rekeyIn(s, number, protection);
-        }
-
-        /** [THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1] The secret this device holds is moved forward a step at a time, in
-         *  memory, and at each step the key for the stated number is tried on this frame under each algorithm. Nothing is
-         *  written to the secret's file here. A Role on the network's secret has no steps: only the algorithms are tried. */
-        private byte[] search(Side s, long pid, byte[] body) {
-            s.unsure = false;
-            if (s.number == 0 || body.length < 12 + TAG) return null;
-            Secret at;
-            try {
-                Setting held = givenSetting(s.role);
-                at = secretAt(lower(s.role), held != null && held.number != 0 ? held.step : -1, secrets);
-            } catch (DoesNotOpen e) {
-                say("from " + far + " for '" + s.role + "': " + e.getMessage() + "; its frames do not open here");
-                return null;
-            }
-            byte[] secret = at.value, nonce = Arrays.copyOf(body, 12), aad = be64(pid);
-            String[] algorithms = {"aes-256-gcm", "chacha20-poly1305"};
-            for (int ahead = 0; ahead <= (at.own ? MAX_STEPS_AHEAD : 0); ahead++) {
-                byte[] key;
-                try {
-                    if (ahead > 0) secret = nextSecret(secret, lower(s.role), at.step + ahead);
-                    key = keyFor(secret, s.fnid, s.role, s.number);
-                } catch (DoesNotOpen e) { return null; }
-                for (String name : algorithms) {
-                    if (!protectionWorks(name)) continue;
-                    byte[] data;
-                    try { data = cipher(name, Cipher.DECRYPT_MODE, key, nonce, aad).doFinal(body, 12, body.length - 12); }
-                    catch (GeneralSecurityException e) { continue; }
-                    s.key = key; s.protection = name; s.sealed = true;
-                    say("from " + far + " for '" + s.role + "': the sender's number " + s.number + " opens here with this device's secret moved forward " + ahead + " step(s), " + name);
-                    boolean news = false;
-                    synchronized (guard) {
-                        if (settings.get(s.role) == null) {
-                            Setting was = learned.get(s.role);
-                            Setting l = new Setting(was != null ? was.driver : "tcp", s.number, name, at.own ? at.step + ahead : -1);
-                            news = was == null || was.number != l.number || !was.protection.equals(l.protection) || was.step != l.step;
-                            learned.put(s.role, l);
-                            if (news) handed.add(new Item(CHANGED, 0, 0, false, s.role));
-                        }
-                    }
-                    if (news) {
-                        say("for '" + s.role + "': this end was given no setting for it and runs what the far end stated, number " + s.number + " with " + name
-                                + ", until it is given the Role's own setting");
-                        Runnable w = wake; if (w != null) w.run();
-                    }
-                    return data;
+        /** A secret moved forward a step at a time, its key tried at each under each algorithm ([THE_SECRET_IS_ADVANCED_UNTIL_ITS_KEY_OPENS_V1]). */
+        private byte[] walk(String role, byte[] secret, long base, byte[] body, Side f, int[] ahead) throws DoesNotOpen {
+            for (int a = 0; a <= MAX_STEPS_AHEAD; a++) {
+                if (a > 0) secret = nextSecret(secret, lower(role), base + a);
+                byte[] key = keyOf(secret, lower(role), false);
+                for (String name : ALGORITHMS) {
+                    byte[] inner = tryOpen(key, name, body);
+                    if (inner == null) continue;
+                    f.role = role; f.key = key; f.secret = secret; f.protection = name; f.sealed = true; f.step = base + a;
+                    ahead[0] = a;
+                    return inner;
                 }
-            }
-            if (s.ask == 1) s.ask = 2;                         // [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1] once for each number stated
-            say("from " + far + " for '" + s.role + "': NOTHING OPENS under the sender's number " + s.number + " with this device's secret or any of the " + MAX_STEPS_AHEAD
-                    + " steps after it. This device's secret for the Role must be set again: take it again from the FrogNet QR code");
-            return null;
-        }
-
-        /** The data of a frame, under the key and algorithm this side holds ([_open]); search() when the sender has stated a
-         *  number and nothing has opened under it yet. */
-        private byte[] open(Side s, long pid, byte[] body, int stream) {
-            for (int attempt = 0; attempt < 2; attempt++) {
-                if (!s.sealed) {
-                    String w = word(body);
-                    if (w.length() == 4 && (isCall(w) || NAME_OF.containsKey(w))) return body;
-                } else if (body.length >= 12 + TAG) {
-                    try {
-                        byte[] data = cipher(s.protection, Cipher.DECRYPT_MODE, s.key, Arrays.copyOf(body, 12), be64(pid)).doFinal(body, 12, body.length - 12);
-                        s.unsure = false;
-                        return data;
-                    } catch (GeneralSecurityException e) { /* it does not open */ }
-                }
-                if (attempt == 0 && s.number != 0) {
-                    if (!s.unsure && s.lost) { synchronized (guard) { if (triedAgain.remove(stream)) s.unsure = true; } }
-                    if (s.unsure) { byte[] data = search(s, pid, body); if (data != null) return data; }
-                }
-                if (attempt > 0 || !(s.owed || s.lost)) break;
-                if (givenSetting(s.role) == null && settingOf(s.role) == null) break;   // no setting here: the sender's stated number stands
-                Setting held = settingOf(s.role);
-                long number = wantedNumber(held); String protection = wantedProtection(held);
-                if (number == s.number && (number != 0 ? protection : "").equals(s.number != 0 ? s.protection : "")) break;
-                rekeyIn(s, number, protection);                // this end's setting has arrived since
             }
             return null;
         }
 
-        private boolean take(long[] pidOut, byte[][] bodyOut) throws Gone {
-            int p = at;
-            long[] nz = new long[2];
-            for (int which = 0; which < 2; which++) {
-                long z = 0; int shift = 0;
-                for (;;) {
-                    if (p >= end) return false;
-                    int b = buf[p++] & 0xff; z |= (long) (b & 0x7f) << shift; shift += 7;
-                    if ((b & 0x80) == 0) break;
-                    if (shift > 63) throw new Gone("a number from " + far + " does not end: the far end does not speak this frame");
+        /** What a frame proved for a Role ([learn]). */
+        private void learn(String role, Side f) {
+            boolean news = false;
+            synchronized (guard) {
+                Setting s = settings.get(role);
+                if (s == null || s.number == 0 || f.step > Math.max(0, s.step)) {
+                    Setting was = learned.get(role);
+                    Setting l = new Setting(was != null ? was.driver : s != null ? s.driver : "tcp", s == null || s.number == 0 ? 1 : s.number, f.protection, f.step);
+                    news = was == null || !was.protection.equals(l.protection) || was.step != l.step;
+                    learned.put(role, l);
+                    if (news) handed.add(new Item(CHANGED, 0, role));
                 }
-                nz[which] = z;
             }
-            long n = nz[0], z = nz[1];
-            if (n < 0 || n > MAX_FRAME) throw new Gone("a frame from " + far + " gives its length as " + n + ": the far end does not speak this frame");
+            if (news) {
+                say("for '" + role + "': this end runs what that frame proved, " + f.protection + " at step " + f.step + ", until it is given the Role's setting at that step or later");
+                wakeWriter();
+            }
+        }
+
+        private void found(String role, Side side, Side f, int ahead) {
+            if (side != null) { side.key = f.key; side.secret = f.secret; side.protection = f.protection; side.step = f.step; side.sealed = true; side.unsure = false; }
+            say("from " + far + " for '" + role + "': its frame opens with this device's secret moved forward " + ahead + " step(s), " + f.protection);
+        }
+
+        private byte[] take() throws Gone {
+            int p = at, shift = 0; long n = 0;
+            for (;;) {
+                if (p >= end) return null;
+                int b = buf[p++] & 0xff; n |= (long) (b & 0x7f) << shift; shift += 7;
+                if ((b & 0x80) == 0) break;
+                if (shift > 63) throw new Gone("a number from " + far + " does not end: the far end does not speak this frame");
+            }
+            if (n < 1 || n > MAX_FRAME) throw new Gone("a frame from " + far + " gives its length as " + n + ": the far end does not speak this frame");
+            if (end - p < n) return null;
+            byte[] body = Arrays.copyOfRange(buf, p, p + (int) n);
+            p += (int) n; received += p - at; at = p;
+            return body;
+        }
+
+        /** One frame taken in: an opening, a name, a call, or a message ([_one]). */
+        private void frame(byte[] body, List<Message> out) throws Gone {
+            if (body[0] == 2) {                                // [A_KEY_IS_ONE_CONNECTIONS_V1] the far end's opening
+                byte[] t = Arrays.copyOfRange(body, 1, body.length);
+                if (opened()) throw new Gone(far + " opened this connection a second time: refused");
+                if (Arrays.equals(t, ours)) throw new Gone(far + " gave this end's own opening back: refused");
+                if (t.length != ours.length) throw new Gone(far + " gave an opening of " + t.length + " bytes: refused");
+                theirs = t;
+                wakeWriter();
+                return;
+            }
+            String role = ""; boolean sealed = false, searched = false; Side f = null; int[] ahead = {0};
+            byte[] inner = null;
+            if (body[0] == 1) {
+                sealed = true;
+                if (!opened()) throw new Gone("a sealed frame from " + far + " came before its opening: it is on a build before channel-frame-v22, or it is not an end of this connection: refused");
+                if (body.length < 1 + 12 + TAG) throw new Gone("a sealed frame from " + far + " is " + body.length + " bytes");
+                ArrayList<Integer> order = new ArrayList<Integer>();
+                if (in.containsKey(openedLast)) order.add(openedLast);
+                for (Integer st : in.keySet()) if (st != openedLast) order.add(st);
+                for (Integer st : order) {
+                    Side x = in.get(st);
+                    if (!x.sealed) continue;
+                    inner = tryOpen(x.key, x.protection, body);
+                    if (inner != null) { role = x.role; openedLast = st; f = x; break; }
+                }
+                if (inner == null) for (Map.Entry<Integer, Side> kv : in.entrySet()) {   // [A_SWITCH_IS_COMPLETED_WHERE_IT_IS_READ_V1]
+                    Side x = kv.getValue();
+                    if (!x.unsure || !x.sealed || x.secret == null) continue;
+                    Side g = new Side();
+                    inner = walk(x.role, x.secret, x.step, body, g, ahead);
+                    if (inner != null) { f = g; role = x.role; searched = true; openedLast = kv.getKey(); learn(role, f); break; }
+                }
+                if (inner == null) {
+                    java.util.LinkedHashSet<String> roles = new java.util.LinkedHashSet<String>();
+                    for (Side x : in.values()) roles.add(x.role);
+                    synchronized (guard) { roles.addAll(settings.keySet()); roles.addAll(learned.keySet()); }
+                    roles.addAll(rolesHeld(secrets));
+                    for (String r : roles) {
+                        Side g = new Side();
+                        try {
+                            Setting held = settingOf(r);
+                            Secret from = secretNow(lower(r), held != null && held.number != 0 ? held.step : -1);
+                            inner = walk(r, from.value, from.step, body, g, ahead);
+                        } catch (DoesNotOpen e) { say("from " + far + " for '" + r + "': " + e.getMessage()); }
+                        if (inner != null) { f = g; role = r; searched = true; learn(r, f); break; }
+                    }
+                }
+                if (inner == null) {
+                    ended = "a sealed frame from " + far + " opens under no key this device holds, nor under any of the " + MAX_STEPS_AHEAD
+                            + " steps after the secrets it holds. If this device's secret is the one that is wrong, take it again from the FrogNet QR code";
+                    say(ended);
+                    hand(new Item(SAY_HERE, 0, ""));
+                    return;
+                }
+                byte[] head = Arrays.copyOfRange(body, 1, 9);
+                long n = ((body[9] & 0xFFL) << 24) | ((body[10] & 0xFFL) << 16) | ((body[11] & 0xFFL) << 8) | (body[12] & 0xFFL);
+                if (nonceInHead != null && Arrays.equals(nonceInHead, head) && n <= nonceInN) throw new Gone("a sealed frame from " + far + " was already taken on this connection: refused");
+                nonceInHead = head; nonceInN = n;
+            } else if (body[0] == 0) inner = Arrays.copyOfRange(body, 1, body.length);
+            else throw new Gone("a frame from " + far + " begins with no word this frame knows: the far end does not speak it");
+            // which message it is ([_id_in])
+            int i = 0, shift = 0; long z = 0;
+            for (;;) {
+                if (i >= inner.length || shift > 63) throw new Gone("a frame from " + far + " does not say which message it is");
+                int b = inner[i++] & 0xff; z |= (long) (b & 0x7f) << shift; shift += 7;
+                if ((b & 0x80) == 0) break;
+            }
             int stream = lastIn;
-            if ((z & 1) == 0) { if (p >= end) return false; stream = buf[p++] & 0xff; }
-            if (end - p < n) return false;
-            bodyOut[0] = Arrays.copyOfRange(buf, p, p + (int) n);
-            p += (int) n;
-            received += p - at; at = p;
+            if ((z & 1) == 0) { if (i >= inner.length) throw new Gone("a frame from " + far + " does not say which sequence it is on"); stream = inner[i++] & 0xff; }
             lastIn = stream;
             long x = z >>> 2, counter = 0;
             if (x != 0) {
@@ -1033,120 +966,64 @@ public final class ChannelFrame {
                 counter = (c == null ? 0 : c) + 1 + ((x & 1) != 0 ? -((x + 1) >>> 1) : (x >>> 1));
                 countIn.put(stream, counter);
             }
-            pidOut[0] = packetId(counter, stream, (z & 2) != 0);
-            return true;
-        }
-
-        /** One frame taken in: a name, a call, or a message ([_one]). */
-        private void frame(long pid, byte[] body, List<Message> out) throws Gone {
-            long counter = pid >>> 9; int stream = (int) ((pid >>> 1) & 0xff); boolean reply = (pid & 1) != 0;
-            if (counter == 0 && !reply) {                      // the first frame of a sequence, this direction
-                if (body.length < 9 || body.length < 9 + (body[8] & 0xff)) throw new Gone("a sequence's first frame from " + far + " is " + body.length + " bytes");
-                long number = 0; for (int i = 0; i < 8; i++) number = (number << 8) | (body[i] & 0xff);
-                int fl = body[8] & 0xff;
-                Side side = new Side();
-                side.fnid = new String(body, 9, fl, StandardCharsets.UTF_8);
-                side.role = new String(body, 9 + fl, body.length - 9 - fl, StandardCharsets.UTF_8);
-                side.named = true;
-                Side have = in.get(stream);
-                if (have != null && have.role.equals(side.role) && have.fnid.equals(side.fnid)) {
-                    // [A_SWITCH_STATES_THE_SENDERS_NUMBER_V1] the sender switched and says its number again: the sequence goes on
-                    rekeyStated(have, number);
-                    say("from " + far + " for '" + side.role + "': the sender states its number again, " + number + (number != 0 ? "" : " (not sealed)"));
-                    return;
-                }
-                in.put(stream, side);
-                hand(new Item(NAMED, stream, 0, false, side.role));
-                rekeyStated(side, number);
-                say("from " + far + ", sequence " + stream + " is '" + side.role + "', from node " + (side.fnid.isEmpty() ? "(not said)" : side.fnid)
-                        + (side.sealed ? ", sealed with " + side.protection : ", not sealed"));
+            boolean reply = (z & 2) != 0;
+            byte[] data = Arrays.copyOfRange(inner, i, inner.length);
+            String first4 = word(data);
+            if (counter == 0 && reply && first4.equals(HERE)) {
+                if (!sealed || !new String(data, 4, data.length - 4, StandardCharsets.UTF_8).equals(role)) throw new Gone("a HERE call from " + far + " that is not sealed under its Role's key: refused");
+                if (searched) found(role, null, f, ahead[0]);
+                hereIn++;                                      // [A_HERE_ENDS_THE_CONNECTION_AT_BOTH_ENDS_V1]: feed() ends it
+                return;
+            }
+            if (counter == 0 && !reply) {                      // the first frame of a sequence, this direction: its Role
+                String name = new String(data, StandardCharsets.UTF_8);
+                if (!sealed) role = name;
+                else if (!name.equals(role)) throw new Gone("a sequence from " + far + " named '" + name + "' in a frame that the key of '" + role + "' opened: refused");
+                Side s = new Side();
+                s.role = role; s.named = true;
+                if (sealed) { s.key = f.key; s.secret = f.secret; s.protection = f.protection; s.step = f.step; s.sealed = true; openedLast = stream; }
+                in.put(stream, s);
+                hand(new Item(NAMED, stream, role));
+                if (searched) found(role, s, f, ahead[0]);
+                say("from " + far + ", sequence " + stream + " is '" + role + "'" + (s.sealed ? ", sealed with " + s.protection : ", not sealed"));
                 return;
             }
             Side side = in.get(stream);
             if (side == null) throw new Gone("a frame from " + far + " on sequence " + stream + ", which nothing has named");
-            byte[] data = open(side, pid, body, stream);
-            if (data == null) {
-                // [TWO_SETTINGS_AHEAD_IS_NOT_A_STRANGER_V1] fatal only from a far end nothing of whose has ever opened
-                if (side.number == 0 && !side.owed && wantedNumber(settingOf(side.role)) == 0 && !side.spoke)
-                    throw new Gone("data from " + far + " for '" + side.role + "', which is not sealed, begins with no registered protocol's word");
-                notOpened++;
-                if (!side.lost) {
-                    side.lost = true; side.state.clear();
-                    say("from " + far + " for '" + side.role + "': a frame did not open. It goes back for a retry: nothing of this sequence is taken from message number "
-                            + side.got + " until the sender starts again");
+            if (!sealed) {                                     // [SEALED_IS_SEALED_V1] [A_SIDE_IS_PLAIN_UNTIL_ITS_SENDERS_SWITCH_IS_READ_V1]
+                boolean sealedHere = wantedNumber(settingOf(side.role)) != 0;
+                if (!sealedHere && counter != 0) side.plainBefore = true;
+                if (sealedHere && counter != 0 && !side.unsure && !side.plainBefore) {
+                    rejected++; side.plainRefused++;           // [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1]
+                    if ((side.plainRefused & (side.plainRefused - 1)) == 0)
+                        say("[SEALED_IS_SEALED_V1] from " + far + " for '" + side.role + "', which is sealed: a plain message, NOT TAKEN and not answered (" + side.plainRefused + " on this sequence so far)");
+                    return;
                 }
-                hand(new Item(LOST, stream, side.got, false, ""));
-                if (side.ask == 2) { side.ask = 0; hand(new Item(IN_STEP, stream, 0, true, "")); }   // [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1]
-                return;
-            }
-            side.spoke = true;
+                side.sealed = false; side.key = null;
+            } else if (!role.equals(side.role)) throw new Gone("a frame from " + far + " on the sequence of '" + side.role + "' that the key of '" + role + "' opened: refused");
+            else { if (searched) found(role, side, f, ahead[0]); side.unsure = false; side.plainBefore = false; }
             if (counter == 0) {                                // a call
-                String c = word(data);
-                if (c.equals(SWITCH_PROTOCOL) && data.length == 4) {
-                    callsIn[0]++; side.state.clear();
-                    say("from " + far + " for '" + side.role + "': SWITCH PROTOCOL read");
-                } else if (c.equals(SWITCH_ENCRYPTION) && data.length == 4) {
-                    callsIn[1]++;
-                    Setting held = settingOf(side.role);
-                    long number = wantedNumber(held); String protection = wantedProtection(held);
-                    if (number != side.number || (number != 0 && !protection.equals(side.protection))) {
-                        rekeyIn(side, number, protection);
-                        say("from " + far + " for '" + side.role + "': SWITCH ENCRYPTION read; this end's setting says " + (side.sealed ? "sealed with " + side.protection : "not sealed"));
-                    } else {
-                        side.owed = true;                      // the sender's setting changed and this end's has not yet
-                        say("from " + far + " for '" + side.role + "': SWITCH ENCRYPTION read before this end's setting changed; what follows goes back for a retry until it has");
-                    }
-                } else if (c.equals(AGAIN)) {
-                    callsIn[3]++;
-                    long first = numberIn(data, 4);
-                    side.state.clear();
-                    if (first > side.got) { if (side.lost) hand(new Item(IN_STEP, stream, 0, true, "")); }
-                    else if (side.lost || first < side.got) {
-                        side.lost = false; side.skip = side.got - first;
-                        hand(new Item(TAKEN_UP, stream, 0, false, ""));
-                        say("from " + far + " for '" + side.role + "': the sender starts again from message number " + first + "; this end has " + side.got);
-                    }
-                } else if (c.equals(NOT_OPENED)) {
-                    callsIn[2]++;
-                    hand(new Item(SEND_AGAIN, stream, numberIn(data, 4), false, ""));
-                } else if (c.equals(RECEIVED)) {
-                    callsIn[4]++;
-                    hand(new Item(THEY_HAVE, stream, numberIn(data, 4), false, ""));
+                if (first4.equals(SWITCH_PROTOCOL) && data.length == 4) { protocolIn++; side.state.clear(); say("from " + far + " for '" + side.role + "': SWITCH PROTOCOL read"); }
+                else if (first4.equals(SWITCH_ENCRYPTION) && data.length == 4) {
+                    encryptionIn++; side.unsure = sealed; side.plainBefore = false; side.state.clear();
+                    say("from " + far + " for '" + side.role + "': SWITCH ENCRYPTION read: what follows is the new way");
+                } else if (first4.equals(REJECTED) || first4.equals(AGAIN) || first4.equals(RECEIVED)) {
+                    if (!retiredSaid) { retiredSaid = true; say("from " + far + ": it sent an acknowledgement or send-again call of the frame before v18; this end does nothing with them"); }
                 } else throw new Gone("a call from " + far + " for '" + side.role + "' that this end does not know");
                 return;
             }
-            // [A_SEALED_ROLE_TAKES_NO_UNSEALED_MESSAGE_V1] when the setting THIS end holds for the Role is sealed, an
-            // unsealed message is not taken: it goes back for a retry like any frame that does not open.
-            if (!side.sealed && wantedNumber(settingOf(side.role)) != 0) {
-                notOpened++;
-                if (!side.lost) {
-                    side.lost = true; side.state.clear();
-                    say("from " + far + " for '" + side.role + "': an UNSEALED message, and this end's setting for the Role is sealed. It is not taken: nothing of "
-                            + "this sequence is, from message number " + side.got + ", until the sender starts again under the key");
-                    hand(new Item(LOST, stream, side.got, false, ""));
-                    // [NOT_OPENED_IS_SAID_AT_ONCE_WHEN_NOTHING_OPENS_V1] once for each number the sender states
-                    if (side.ask == 1) { side.ask = 0; hand(new Item(IN_STEP, stream, 0, true, "")); }
-                    return;
-                }
-                hand(new Item(LOST, stream, side.got, false, ""));
-                return;
-            }
-            if (side.lost) { hand(new Item(IN_STEP, stream, 0, false, "")); return; }   // it opens, and it is from before the sender started again
-            String w = word(data);
-            String name = NAME_OF.get(w);
-            if (w.length() != 4 || name == null) throw new Gone("data from " + far + " for '" + side.role + "' begins with no registered protocol's word: refused");
-            if (!w.equals(side.word)) { side.word = w; side.state.clear(); }
+            String name = NAME_OF.get(first4);
+            if (first4.length() != 4 || name == null) throw new Gone("data from " + far + " for '" + side.role + "' begins with no registered protocol's word: refused");
+            if (!first4.equals(side.word)) { side.word = first4; side.state.clear(); }
             Message m = new Message();
-            m.data = unpackBy(name, side.state, pid, data, 4);
-            if (side.skip > 0) { side.skip--; return; }        // sent again, and this end already had it
-            side.got++;
-            if (++side.since >= SAY_RECEIVED_EVERY) { side.since = 0; hand(new Item(WE_HAVE, stream, side.got, false, "")); }
+            m.data = unpackBy(name, side.state, packetId(counter, stream, reply), data, 4);
             m.role = side.role; m.sequence = stream; m.counter = counter; m.reply = reply;
             out.add(m);
         }
 
         /** The bytes that arrived, in order. The messages that opened are added to `out`. */
         public void feed(byte[] p, int off, int n, List<Message> out) throws Gone {
+            if (!ended.isEmpty()) throw new Gone(ended);
             if (at == end) { at = 0; end = 0; }
             if (buf.length - end < n) {
                 byte[] b = new byte[Math.max((end - at) + n, 4096)];
@@ -1154,9 +1031,18 @@ public final class ChannelFrame {
                 end -= at; at = 0; buf = b;
             }
             System.arraycopy(p, off, buf, end, n); end += n;
-            long[] pid = new long[1]; byte[][] body = new byte[1][];
-            while (take(pid, body)) frame(pid[0], body[0], out);
+            byte[] body;
+            while (ended.isEmpty() && (body = take()) != null) frame(body, out);
+            if (hereIn > 0 && ended.isEmpty()) {
+                ended = far + " said HERE for " + hereIn + " Role(s): it could not open what this end sent and has ended this connection. "
+                        + "This end has taken where those Roles are, and the next message opens a connection again";
+                say(ended);
+                throw new Gone(ended);
+            }
         }
+
+        /** What a frame proved here that the program's setting does not say (null: nothing beyond it): for the next connection. */
+        public Setting proved(String role) { synchronized (guard) { return learned.get(role); } }
     }
 
     static Set<String> drivers() { return WORD_OF.keySet(); }

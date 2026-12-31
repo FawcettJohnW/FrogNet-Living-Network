@@ -14,7 +14,7 @@ Watching the pond think
 
 Insertion into a brownfield enterprise
 
-## In force now: CroakOS r74, 30 December 2026
+## In force now: CroakOS r75, 30 December 2026
 
 ## Communicator
 

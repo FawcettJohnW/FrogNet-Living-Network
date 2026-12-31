@@ -610,6 +610,14 @@ def main():
     # where it must say FAIL and name that machine. About four minutes.
     results.append(_run_proc("a switch of key or algorithm is completed where it is read: nothing lost, nothing ended, whichever end is ahead (test_a_switch_is_completed_where_it_is_read_oracle)",
                              ["core/test_a_switch_is_completed_where_it_is_read_oracle.py"], retry=False))
+    # [A_KEY_IS_ONE_CONNECTIONS_V1] (30 Dec 2026) what somebody recorded opens nothing on another connection, and nothing sent
+    # back at the end it came from: the Python frame, the library, and fdf's client.
+    results.append(_run_proc("a recording of a sealed connection opens nothing anywhere else (core/test_a_recording_opens_nothing.py)",
+                             ["core/test_a_recording_opens_nothing.py"], retry=False))
+    # The phone's own copy of the frame, in Java, against the library. It stood at an older version for a month because
+    # nothing here asked. It fails, and does not skip, on a machine without javac.
+    results.append(_run_proc("the phone's frame and the library open each other's, and refuse the same things (test_android_frame.py)",
+                             ["../fdf/src/frognet-android/communicator-test/test_android_frame.py"], retry=False))
     # [THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] John, 5 Dec 2026: the SystemRam and the ControlRam sealed. The network's secret made
     # on one node, shown as its FrogNet secret line, taken on the others; the system's own traffic sealed, a new key,
     # another cipher, unsealed, from one site; after each a tuple written to each at one site is read at another.

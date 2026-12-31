@@ -6,7 +6,7 @@ Specification §17
 
 Limits of the current design and implementation, not open questions about the invariants. Key words are as defined in §1.2 \[RFC2119\] \[RFC8174\].
 
-## In force now: CroakOS r74, 30 December 2026
+## In force now: CroakOS r75, 30 December 2026
 
 ## Capacity
 
