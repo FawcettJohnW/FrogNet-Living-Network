@@ -1,16 +1,27 @@
 #!/usr/bin/env python3
 # Copyright (C) 2016-2026 Fawcett Innovations LLC
 # SPDX-License-Identifier: GPL-2.0-only
-"""test_android_frame.py RIBBIT_CPP JVM_CLASSES -- the phone's frame (core/ChannelFrame.java) against the C++ library.
+"""test_android_frame.py [RIBBIT_CPP JVM_CLASSES] -- the phone's frame (core/ChannelFrame.java) against the C++ library.
 
 RIBBIT_CPP is ribbit/cpp with bin/libchannel_frame.so built (its README says how); JVM_CLASSES holds the compiled
-core and FrameProbe. One end is the Java Codec, the other the C++ Codec, in both directions, then Java at both ends.
+core and FrameProbe. Without them it uses this checkout's library and compiles the frame itself (needs javac). One end is the Java Codec, the other the C++ Codec, in both directions, then Java at both ends.
 No socket is between them: each check hands one end's bytes to the other, so the order of everything is the test's.
 The C++ library is the oracle; it was proven against core/channel_frame.py's Link (test_channel_frame_oracle.py).
 Prints one PASS or FAIL line per check and RESULT PASS|FAIL."""
 import os, random, shutil, subprocess, sys, tempfile
 
-CPP, JVM = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, *[".."] * 5))
+CPP = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(REPO, "opt", "frognet_semantic", "ribbit", "cpp")
+BUILT = None
+if len(sys.argv) > 2:
+    JVM = os.path.abspath(sys.argv[2])
+else:
+    # The frame needs nothing of Android: it and its probe are compiled here, from this checkout's source
+    BUILT = tempfile.TemporaryDirectory(prefix="android_frame.")
+    JVM, SRC = BUILT.name, os.path.join(HERE, "..", "app", "src", "main", "java")
+    subprocess.run(["javac", "-nowarn", "-d", JVM, "-sourcepath", SRC, os.path.join(SRC, "net", "frognet", "communicator", "core", "ChannelFrame.java"),
+                    os.path.join(HERE, "FrameProbe.java")], check=True)
 os.environ.setdefault("CHANNEL_FRAME_LIB", os.path.join(CPP, "bin"))
 sys.path.insert(0, os.path.join(CPP, "python"))
 import channel_codec as C  # noqa: E402

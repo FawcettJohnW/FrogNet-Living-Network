@@ -614,6 +614,10 @@ def main():
     # back at the end it came from: the Python frame, the library, and fdf's client.
     results.append(_run_proc("a recording of a sealed connection opens nothing anywhere else (core/test_a_recording_opens_nothing.py)",
                              ["core/test_a_recording_opens_nothing.py"], retry=False))
+    # The phone's own copy of the frame, in Java, against the library. It stood at an older version for a month because
+    # nothing here asked. It fails, and does not skip, on a machine without javac.
+    results.append(_run_proc("the phone's frame and the library open each other's, and refuse the same things (test_android_frame.py)",
+                             ["../fdf/src/frognet-android/communicator-test/test_android_frame.py"], retry=False))
     # [THE_SYSTEMS_OWN_CHANNEL_IS_SEALED_V1] John, 5 Dec 2026: the SystemRam and the ControlRam sealed. The network's secret made
     # on one node, shown as its FrogNet secret line, taken on the others; the system's own traffic sealed, a new key,
     # another cipher, unsealed, from one site; after each a tuple written to each at one site is read at another.
