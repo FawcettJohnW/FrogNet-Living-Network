@@ -3860,7 +3860,7 @@ const doc = new Document({
       gloss("WireGuard", "The encrypted tunnel FrogNet uses to bridge nodes across the internet; its AllowedIPs on a node is 10.0.0.0/8; on an FD&F hub each member peer carries only the prefixes that member's verified mappings and facts give it."),
 
       new Paragraph({ spacing: { before: 360 }, alignment: AlignmentType.CENTER,
-        children: [ t("Fawcett Innovations LLC  \u00b7  john@fawcettinnovations.com  \u00b7  CAGE 1A5Y5", { size: 18, color: "777777", font: SANS }) ] }),
+        children: [ t("Fawcett Innovations LLC  \u00b7  john@fawcettinnovations.com", { size: 18, color: "777777", font: SANS }) ] }),
     ]
   }]
 });

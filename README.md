@@ -271,5 +271,5 @@ into `main`. The work of 21 to 30 December was merged on 30 December. Every resu
 [`CLAIMS.md`](CLAIMS.md), and the simulator's last run is in
 [`SIM_STATUS.md`](opt/frognet_semantic/simulation/SIM_STATUS.md).
 
-Fawcett Innovations LLC · CAGE 1A5Y5 · Burien, Washington ·
+Fawcett Innovations LLC · Burien, Washington ·
 john@fawcettinnovations.com
