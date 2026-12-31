@@ -239,6 +239,7 @@ phase "4. Node identity"
 if [[ $KEEP_ID -eq 1 ]]; then
     log "keep-identity set - keeping /etc/fnid (GUID), /etc/wireguard and the daemon's key in /var/lib/frognet-tunnel"
 else
+    nuke /etc/fnid.machine    # the hardware that GUID belongs to
     nuke /etc/fnid            # the node GUID - lives OUTSIDE /etc/frognet
     nuke /etc/wireguard       # WireGuard private keys = identity
 fi

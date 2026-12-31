@@ -307,6 +307,7 @@ FROGNET_NEVER_SHIP=(
     # Node identity. Regenerated at install by frognet-node-guid.sh --ensure.
     # Shipping it gives every cloned node the same identity.
     'etc/fnid'
+    'etc/fnid.machine'
 
     # This node's region (RINA_RAM / RINA_AREA, when it has one) and its WiFi
     # passphrase. Each node's own.

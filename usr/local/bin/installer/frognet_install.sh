@@ -963,6 +963,7 @@ log "sysctl applied from $_SYSCTL (ip_forward=$(sysctl -n net.ipv4.ip_forward))"
 # daemon announces it in the region (facts.guid); rinab's machine id reads it.
 # Identity is essential: fail LOUDLY if it can't be allocated (no masking).
 [[ -x /usr/local/bin/frognet-node-guid.sh ]] || die "frognet-node-guid.sh missing - cannot allocate node identity"
+GUID_WAS_HERE=0; [[ -s /etc/fnid ]] && GUID_WAS_HERE=1
 /usr/local/bin/frognet-node-guid.sh --ensure
 NODE_GUID="$(/usr/local/bin/frognet-node-guid.sh)"
 log "Node GUID at /etc/fnid: $NODE_GUID"
@@ -1817,7 +1818,9 @@ log "Using machine IP: $MACHINE_IP"
 # activation is unnecessary -- and on a LAN-only gateway the operator's SSH
 # rides the very interface setup_lillypad reconfigures, so activating it live
 # drops the install. Everything applies cleanly on the reboot.
-bash "$SETUP" "$NODE_NAME" "$MACHINE_IP" --norestart
+# [A_COPIED_DISK_IS_A_NEW_NODE_V1] a GUID made by this install is this machine's: setup_lillypad writes its hardware beside it
+_OWN=(); [[ "$GUID_WAS_HERE" -eq 0 ]] && _OWN=(--own-disk)
+bash "$SETUP" "$NODE_NAME" "$MACHINE_IP" --norestart "${_OWN[@]}"
 log "setup_lillypad (v4) complete (config applied; interface + services come up on reboot)"
 # No WireGuard key is made here: the tunnel daemon makes and owns
 # /var/lib/frognet-tunnel/node_private.key when the node is on a region

@@ -25,7 +25,12 @@
 # joined afterwards with fdf-region-join (/opt/fdf/var/join.env).
 #
 # Usage:
-#   sudo bash setup_lillypad_v4.bash <NetworkName> <GatewayIP> [--norestart]
+#   sudo bash setup_lillypad_v4.bash <NetworkName> <GatewayIP> [--norestart] [--copied-disk | --own-disk]
+#
+#   --copied-disk   this disk was copied from another node: this machine gets an identity of its own
+#   --own-disk      it was not: the identity on it is this machine's
+#   Neither is needed once a machine's identity has its hardware beside it (/etc/fnid.machine): a copy is then seen here.
+#   Without that record, and at a terminal, this asks. ([A_COPIED_DISK_IS_A_NEW_NODE_V1])
 #
 # Example:
 #   sudo bash setup_lillypad_v4.bash HardBox 10.101.100.1
@@ -45,6 +50,7 @@ _POS=()
 # The install reboots at the end and cron @reboot runs frognet-netstart, so
 # everything skipped here comes up on that reboot.
 NO_RESTART=0
+DISK=""          # what the caller says of this disk: copied | own | nothing said
 # [SETUP_LILLYPAD_NORESTART_V1] restart wrapper: a no-op under --norestart, since
 # the install reboots at the end and every service comes up then. Keeps SSH alive.
 svc_restart() {
@@ -57,6 +63,8 @@ svc_restart() {
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --norestart) NO_RESTART=1; shift ;;
+        --copied-disk) DISK=copied; shift ;;
+        --own-disk)    DISK=own; shift ;;
         --)       shift; while [[ $# -gt 0 ]]; do _POS+=("$1"); shift; done ;;
         -*)       die "Unknown option: $1" ;;
         *)        _POS+=("$1"); shift ;;
@@ -65,14 +73,14 @@ done
 NETWORK_NAME="${_POS[0]:-}"
 GATEWAY_IP="${_POS[1]:-}"
 
-LILLYPAD_BUILD="setup-lillypad-2026-10-14-r21"   # [EVERY_COMPONENT_LOGS_ITS_BUILD_V1]
+LILLYPAD_BUILD="setup-lillypad-2026-12-31-r22"   # [EVERY_COMPONENT_LOGS_ITS_BUILD_V1]
 log "build $LILLYPAD_BUILD"
 [[ $EUID -eq 0 ]] || die "Must run as root"
 [[ -n "$NETWORK_NAME" ]] || die "Usage: $0 <NetworkName> <GatewayIP>"
 [[ -n "$GATEWAY_IP" ]] || die "Usage: $0 <NetworkName> <GatewayIP>"
 [[ "$GATEWAY_IP" =~ ^10\.[0-9]+\.[0-9]+\.1$ ]] || die "Gateway IP must be 10.x.x.1 format"
 
-[[ ${#_POS[@]} -le 2 ]] || die "Unexpected argument: ${_POS[2]} (usage: $0 <NetworkName> <GatewayIP> [--norestart])"
+[[ ${#_POS[@]} -le 2 ]] || die "Unexpected argument: ${_POS[2]} (usage: $0 <NetworkName> <GatewayIP> [--norestart] [--copied-disk | --own-disk])"
 
 # ============================================================
 # Resolve actual interface name via mapInterfaces
@@ -126,6 +134,76 @@ log "  Gateway IP: $GATEWAY_IP"
 log "  Admin IP:   $ADMIN_IP"
 log "  Subnet: $SUBNET"
 log "  DHCP range: $DHCP_START - $DHCP_END"
+
+# ============================================================
+# Step 0: Is the identity on this disk this machine's?
+# ============================================================
+# [A_COPIED_DISK_IS_A_NEW_NODE_V1] A disk copied to another machine carries the first one's identity: its FNID
+# (/etc/fnid), its WireGuard key and its place in the region. The region holds one member for an FNID, so of the
+# machines that share one only the last to write is in it, each puts the others out, and every connection to them ends
+# (31 Dec 2026: Seattle7's disk on three machines). The name and address below are not enough.
+# /etc/fnid.machine is the hardware the FNID belongs to: the board's serial number and the addresses of the network
+# cards that are part of the machine (a USB card moves between machines and is not counted). One of them in common is
+# the same machine, so a changed board or card is not a new node, and neither is a new name.
+FNID=/etc/fnid
+FNID_MACHINE=/etc/fnid.machine
+this_machine() {
+    local f v d
+    for f in /sys/firmware/devicetree/base/serial-number /sys/class/dmi/id/product_serial /sys/class/dmi/id/board_serial; do
+        [[ -r "$f" ]] || continue
+        v="$(tr -d '\0[:space:]' < "$f")"
+        [[ "$v" =~ [1-9A-Za-z] && ${#v} -ge 6 && ! "$v" =~ ^(Default|ToBe|System|None|NotSpec|NotAppl|123456) ]] && echo "serial:$v"
+    done
+    for d in /sys/class/net/*; do
+        [[ -e "$d/device" ]] || continue
+        [[ "$(readlink -f "$d/device")" == */usb* ]] && continue
+        # the card's own address: ip says it (permaddr) when the address in use is another (a Wi-Fi card given a random one)
+        v="$(ip -o link show "${d##*/}" 2>/dev/null | sed -nE 's/.* permaddr ([0-9a-f:]{17}).*/\1/p')"
+        [[ -n "$v" ]] || v="$(cat "$d/address")"
+        [[ "$v" == 00:00:00:00:00:00 ]] || echo "mac:${v,,}"
+    done
+}
+record_this_machine() {
+    [[ -n "$HERE" ]] || { log "  WARNING: this machine shows no serial number and no built-in network card: a copy of its disk cannot be seen"; return; }
+    printf '%s\n' "$HERE" > "$FNID_MACHINE" && chmod 0444 "$FNID_MACHINE" || die "cannot write $FNID_MACHINE"
+}
+HERE="$(this_machine | sort -u)"
+if [[ -z "$DISK" && -s "$FNID" && -s "$FNID_MACHINE" && -n "$HERE" ]]; then
+    if grep -qxFf <(echo "$HERE") "$FNID_MACHINE"; then DISK=own; else
+        DISK=copied; log "Step 0: this disk's identity belongs to another machine ($(tr '\n' ' ' < "$FNID_MACHINE")); this one is $(tr '\n' ' ' <<< "$HERE")"; fi
+fi
+if [[ -z "$DISK" && -s "$FNID" && "$NO_RESTART" -eq 0 && -t 0 ]]; then
+    read -rp "[setup_lillypad] Was this disk copied from another FrogNet node? [y/N] " _ans
+    [[ "$_ans" =~ ^[Yy] ]] && DISK=copied || DISK=own
+fi
+NEW_NODE=0
+case "$DISK" in
+    copied)
+        NEW_NODE=1
+        log "Step 0: a copied disk: this machine becomes a node of its own"
+        if [[ "$NO_RESTART" -eq 0 ]]; then
+            # what announces the old identity stops first. The services of the Roles on it stay installed: joining starts them.
+            for u in $(systemctl list-units --all --plain --no-legend 'fdf-app@*.service' 'fdf-client@*.service' 2>/dev/null | awk '{print $1}') \
+                     fdf-client.service fdf-facts.service fdf-inherit.service frognet-host.service frognet-tunnel-daemon-v3.service; do
+                systemctl cat "$u" >/dev/null 2>&1 || continue
+                systemctl stop "$u" || die "systemctl stop $u failed: it would go on announcing the other node's identity"
+            done
+        fi
+        # its keys, and its place in the region (what fdf-leave removes); this machine makes and is given its own
+        rm -f /var/lib/frognet-tunnel/node_private.key /var/lib/frognet-tunnel/node_public.key
+        rm -rf /opt/fdf/var/ponds /opt/fdf/var/attention
+        rm -f /opt/fdf/var/{inherit.key,join.env,site.env,hub.json,login.json,forward,forward.want,facts.json,facts.json.lock} \
+              /opt/fdf/var/{system-space.json,system-ram.env,lan-rams.json,lan-ram.perm,lan-ram.perm.daf,lan-ram.log}
+        rm -f "$FNID_MACHINE"
+        /usr/local/bin/frognet-node-guid.sh regenerate || die "no FNID was made (above)"
+        record_this_machine
+        log "  FNID: $(cat "$FNID")" ;;
+    own)
+        [[ -s "$FNID" ]] && record_this_machine
+        log "Step 0: this disk's identity is this machine's: FNID $(cat "$FNID" 2>/dev/null || echo none)" ;;
+    *)  log "Step 0: not known whether this disk was copied from another node (no $FNID_MACHINE, nobody to ask): its identity is kept."
+        log "        If it was: run this again with --copied-disk" ;;
+esac
 
 # ============================================================
 # Step 1: Stop services that might interfere
@@ -555,6 +633,16 @@ svc_restart dnsmasq
 svc_restart frognet-proxy
 svc_restart frognet-daemon
 systemctl start frognet-transit-boot 2>/dev/null || true
+if [[ "$NEW_NODE" -eq 1 ]]; then
+    # [A_COPIED_DISK_IS_A_NEW_NODE_V1] fdf-inherit asks the node this one is connected to, and joins its region with a
+    # key of its own ([INHERITED_ADMISSION_V1]). Off a region the store's elector runs; joining turns it off again.
+    systemctl cat frognet-dbhost-elect.timer >/dev/null 2>&1 && systemctl enable --now frognet-dbhost-elect.timer
+    for u in frognet-tunnel-daemon-v3 frognet-host fdf-inherit; do
+        systemctl cat "$u" >/dev/null 2>&1 && svc_restart "$u"
+    done
+    log "This node is new to the region. It joins on the word of the node it is connected to: journalctl -u fdf-inherit -f"
+    log "  Not connected to one: /opt/fdf/bin/fdf-invite $NETWORK_NAME on the region's machine, then fdf-region-join <its line> here"
+fi
 
 # ============================================================
 # Final verification

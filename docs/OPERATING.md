@@ -385,6 +385,16 @@ node's identity, reset with `--keep-identity` first, from the checkout's root:
     sudo bash usr/local/bin/installer/frognet_reset.sh --keep-identity --yes
     sudo bash usr/local/bin/installer/frognet_install.sh --from-repo --name NODE1 --ip 10.61.61.1 --no-ssid-projection
 
+**Copy a node's disk to another machine.** Give the copy its own name and address, as root on the copy:
+
+    bash /usr/local/bin/setup_lillypad_v4.bash NAME 10.X.Y.1
+
+A copied disk carries the first node's FNID (`/etc/fnid`) and keys, and the region holds one member for an FNID: machines
+that share one put each other out of the region. The script keeps the machine's hardware beside its FNID
+(`/etc/fnid.machine`) and sees a copy by it; on a disk with no such record it asks whether the disk was copied (or takes
+`--copied-disk`, `--own-disk`). A copy is given a new FNID, its keys and its place in the region are removed, and it joins
+again through the node it is connected to. The Roles installed on it stay installed.
+
 ## 5. What is running
 
 **On the node:**
