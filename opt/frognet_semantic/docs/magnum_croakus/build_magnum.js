@@ -2892,8 +2892,8 @@ const doc = new Document({
       P([ t("Every single-machine run matches a one-thread oracle: exactly at batch 1024 and 4096, and to 6e-08 at batch 64. Waiting for data was 0.3 to 2.2 ms a step. Splitting the batch-4096 compute over two or three machines beat DDP by 2.6 and 2.2 times but lost to the fastest machine alone, because summing gradients among them cost more than the compute it saved. The planner ranks machines by compute speed; it does not yet measure links.") ]),
       P([ t("This is what the substrate was for. The mesh behaves as one machine: the data is reachable from every node, and the work goes where the capability is rather than where the data happens to sit. The full campaign, with every run identifier and the reproduction steps, is "), mono("agent_workload/PSYCHEDELIC-MESH-RESULTS-20261113.md"), t(". FrogNet itself remains what it has been throughout this book: a mesh, free, and complete without any of this.") ]),
 
-      ...partTitle("Part XV\u00be", "Fifteen Systems"),
-      lead([ t("Everything in this book was argued and then built. This part is the record of what the model has been used for: fifteen systems, some converted from an incumbent, some built new. The method is the same for every conversion. The incumbent\u2019s API is the contract and its own tests are the judge; everything between those two is rebuilt on shared memory, usually by deleting most of it.") ]),
+      ...partTitle("Part XV\u00be", "Fourteen Systems"),
+      lead([ t("Everything in this book was argued and then built. This part is the record of what the model has been used for: fourteen systems, some converted from an incumbent, some built new. The method is the same for every conversion. The incumbent\u2019s API is the contract and its own tests are the judge; everything between those two is rebuilt on shared memory, usually by deleting most of it.") ]),
 
       H1("58c.  The Record"),
       ...codeBlock([
@@ -2906,7 +2906,7 @@ const doc = new Document({
         "rlite (RINA)          converted              rlite's 30 integration tests     30 of 30",
         "Mosquitto 2.1.2       converted              Mosquitto's own suite            272 of 276, as stock",
         "lispers.net 0.643     converted              78 differential tests            6 days",
-        "Meshtastic 2.8.2      converted              its suites and stock nodes       FrogTastic-RAM",
+        "Meshtastic 2.8.2      in progress, paused    its CLI suite and stock nodes    40 of 40; FrogTastic-RAM",
         "OpenEOC               built, measured        OpenEOC's own suite              in use",
         "SuperTuxKart          converted              a race on real hardware          playable",
         "the Communicator      built                  calls on the live mesh           in use",
@@ -2917,7 +2917,7 @@ const doc = new Document({
       ]),
       P([ t("Comcast\u2019s Redirector was examined and set aside: too simple to prove anything. A conversion is worth doing when the original is real, mature and somebody else\u2019s.") ]),
       P([ t("Three results from the record, in a sentence each. Redis passes its own suite with about a tenth of the server code, and a four-primary resharding that moves keys between primaries on stock moves none on the Ribbit front. Mosquitto at QoS 1 carried 101,483 messages a second against stock\u2019s 27,485. Sourri\u2019s developer built and ran the converted version without help.") ]),
-      P([ t("Kafka is under way and is not counted in the fifteen. Its stock brokers were stood up and baselined first, and the first conversation between the brokers, the handing out of producer ids, is now one write to the memory. librdkafka\u2019s suite gives the changed brokers the result it gives stock: 179 passed, 13 skipped, 0 failed. Its record is in "), mono("ribbit/examples/kafka"), t(".") ]),
+      P([ t("Kafka is under way and is not counted in the fourteen. Its stock brokers were stood up and baselined first, and the first conversation between the brokers, the handing out of producer ids, is now one write to the memory. librdkafka\u2019s suite gives the changed brokers the result it gives stock: 179 passed, 13 skipped, 0 failed. Its record is in "), mono("ribbit/examples/kafka"), t(".") ]),
 
       H1("58c1.  WorldShepherd"),
       P([ t("Brandon Davis\u2019s WorldShepherd issues a single-use ticket for each action an AI assistant is allowed to take. Its SARA is written to work across machines through a database that every machine asks who won. On shared memory the ticket is an object with an owner. A creator makes it, the ticket manager hands it out once, and from then on it belongs to its claimant. The claimant asserts it when the memory moves and deletes it when it is done. Nobody waits on anybody, and a waiting claimant holds one read on one tuple that says tickets are available.") ]),
@@ -2944,7 +2944,8 @@ const doc = new Document({
 
       H1("58f.  FrogTastic-RAM"),
       P([ t("A Meshtastic node, with its plumbing replaced by shared memory and nothing else changed. The client API stays exactly as it is \u2014 ToRadio and FromRadio over TCP, serial and Bluetooth \u2014 and so do Meshtastic\u2019s modules. What goes is everything that moves packets between machines or repairs that movement, and every copy of another node\u2019s data: a node writes its own facts into its own cells, and every other node reads them with held reads. Its NodeDB becomes a held view of the owners\u2019 cells.") ]),
-      P([ t("Meshtastic\u2019s own end-to-end mesh test passes unmodified with multicast blackholed: zero UDP datagrams on the capture, the nodes talking only through the memory. The Python CLI passes 40 of 40, and the firmware\u2019s 88 native suites stay green. The firmware links nothing of Ribbit; a separate FrogTastic-Bridge process carries its calls to the memory over a local shared segment, so Meshtastic\u2019s GPL-3.0 and FrogNet\u2019s GPL-2.0 never meet in one binary. A FrogNet node and a stock node talk on the same network, so nodes convert one at a time.") ]),
+      P([ t("Meshtastic\u2019s own end-to-end mesh test passes unmodified with multicast blackholed: zero UDP datagrams on the capture, the nodes talking only through the memory. The Python CLI passes 40 of 40. Of the firmware\u2019s 1,505 native tests 92 fail, nearly all of them tests of the per-node copies, the relaying and the retransmission that this removes. The firmware links nothing of Ribbit; a separate FrogTastic-Bridge process carries its calls to the memory over a local shared segment, so Meshtastic\u2019s GPL-3.0 and FrogNet\u2019s GPL-2.0 never meet in one binary. A FrogNet node and a stock node talk on the same network, so nodes convert one at a time.") ]),
+      P([ b("It is a work in progress, paused in November 2026, and a good one to complete."), t(" What is left is a run with the nodes on different machines, a run over real radios, counterparts on the memory for the native tests of what was removed, the licence split for the app library, and a Role to place and move its memory. The list is at the top of its README.") ]),
 
       ...partTitle("Part XVI", "What Is Not Built Yet"),
       lead([ t("Living things evolve, and nothing evolves from one point of view. This part is the honest inventory: what is missing, what is wrong, and what I know I cannot see from here. Read it as the invitation it is. Every entry is a seam somebody could own, and the ones dated as closed were closed by exactly this process \u2014 somebody ran into the edge and said so.") ]),

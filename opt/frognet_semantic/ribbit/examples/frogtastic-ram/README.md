@@ -1,6 +1,21 @@
 # FrogTastic-RAM — a Meshtastic node's infrastructure as a library on the shared RAM
 
-**Work in progress: FrogTastic-RAM is not ready for others to test with yet.**
+**A work in progress, paused in November 2026, and a good one to complete.** This is the Meshtastic implementation. What it
+does so far is in RESULTS.md.
+
+## What is left
+
+1. **The run across machines.** `harness/coordinated.py` passes with three nodes on one computer. It needs one bundle for each
+   kind of machine, and a run with the nodes on different machines, beside stock Meshtastic over MQTT.
+2. **Real radios.** Converted and stock nodes have talked to each other over UDP multicast standing in for the air, and through
+   an MQTT broker. They have not over LoRa.
+3. **The native suites.** 92 of 1,505 tests, in 19 of the 88 suites, fail. They plant or expect a node's own copy of other
+   nodes' data, or relay and retransmission, which this removes, or marks on a peer, which are now cells a unit test has no
+   memory for. Each needs its counterpart on the memory (RESULTS.md, "No gates", lists them).
+4. **The app library.** `lib/libmeshapp.a` still links Meshtastic's generated code (GPL-3.0) with the platform (GPL-2.0-only).
+   It needs the same split the firmware already has.
+5. **A Role.** The memory is started by hand. As a Role (`docs/BUILDING-A-ROLE.md`) it would be placed, moved and sealed by
+   the system.
 
 Goal: one infrastructure library that replaces the plumbing of a Meshtastic node and is transparent to every existing
 Meshtastic application, while the same cells are open to new applications through Ribbit's own API (`Space`, API++).
@@ -28,7 +43,7 @@ study-interactions.md (every ask/answer, ack, retry and cache in stock 2.8.2, fi
     FROGTASTIC_BRIDGE_BIN=bin/frogtastic-bridge MESHTASTIC_RIBBIT=ramhost:8800 \
         front/.pio/build/native/meshtasticd -d <vfs> -c <config.yaml> -p 4403
 
-Without MESHTASTIC_RIBBIT the node is stock. `FROGTASTIC_BRIDGE_BIN` is where the firmware finds FrogTastic-Bridge (default:
+Without MESHTASTIC_RIBBIT the node holds its own memory. `FROGTASTIC_BRIDGE_BIN` is where the firmware finds FrogTastic-Bridge (default:
 `frogtastic-bridge` on PATH).
 
 ## Two programs, two licences [FROGTASTIC_SHM_TRANSPORT_V1]

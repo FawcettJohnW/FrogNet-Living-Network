@@ -41,7 +41,8 @@ in about a minute.
 
 The full gate runs the production code (the discovery, the route planner, the CroakOS binaries) across simulated
 networks: 200 members, the hardware topologies, slow links, splits and merges, and lispers.net under Ribbit-LISP.
-It takes about nine minutes:
+It takes about an hour and a half on two cores. The longest step runs every transport between machines on all twenty
+hardware topologies, and waits more than it computes. Run `setup.sh --gate` first: it also builds what the gate alone needs.
 
 ```
 ~/.frogsim/venv/bin/python3 opt/frognet_semantic/simulation/run_all.py
@@ -94,7 +95,7 @@ truths, go. A participant writes the facts it owns; others read them, query
 them, or hold a read until they change. Ribbit does not route packets and does
 not decide how its memory is reached. Its platform, default API, documents and
 examples (chat, the Communicator, lispers.net as Ribbit-LISP, Redis, MQTT, PyTorch, OpenEOC, WorldShepherd's ticket
-factory, and FrogTastic-RAM for Meshtastic nodes, a work in progress not yet ready for others to test) are in
+factory, and FrogTastic-RAM for Meshtastic nodes, a work in progress that is paused and could be completed) are in
 `opt/frognet_semantic/ribbit/`.
 
 **FrogNet is a transport and operating environment.** Nodes on connected LANs
