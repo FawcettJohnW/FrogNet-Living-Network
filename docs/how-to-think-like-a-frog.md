@@ -749,4 +749,4 @@ What remains is specific and worth naming. The relay forwards one stream, so the
 
 **CROAKUS** Chapters 45 through 51 for the Communicator and the wire under the call; chapter 50, *How the Ladder Actually Decides*, for the rules; and chapters 52 through 54, *What Is Not Built Yet*, for the rest of the honest list.
 
-Fawcett Innovations LLC · unixpro@ufie.org · (206) 335-9639 · CAGE 1A5Y5
+Fawcett Innovations LLC · john@fawcettinnovations.com · (206) 335-9639
