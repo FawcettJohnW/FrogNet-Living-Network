@@ -1,5 +1,9 @@
 # The channel frame, version 16: John's rulings of 29 November 2026
 
+**Replaced in one part on 30 December 2026.** The key is no longer made from the secret and the Role's name alone, and a
+recorded connection played back is refused by the frame: `docs/KEY-SCHEDULE.md`. John: "Do that, and do it now. This is
+critical." Everything else here stands.
+
 Status: ruled, not built. The frame in the tree is v15 (Python), v8 (C++), and the Java one that mirrors them.
 Build order: Python (`core/channel_frame.py`, the reference), then C++ (`ribbit/cpp/src/channel_frame.cpp`), then Java.
 

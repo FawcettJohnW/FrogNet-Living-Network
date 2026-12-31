@@ -1122,6 +1122,18 @@ switched, the design as built, and in its section 11.3 what is built and what is
 
 ---
 
+### 10c.0 The key now (30 Dec 2026: Python v22, C++ v18, Java v3)
+
+`[A_KEY_IS_ONE_CONNECTIONS_V1]` Each end begins a connection with its opening, 32 random bytes, once, in the clear. The key a
+Role's frame is sealed under is computed from the Role's secret at its generation, the Role's name, the two openings and
+which end is sending: one connection's key, in one direction. One pair of openings serves every Role on the connection, and
+a key change keeps it. The whole schedule, with the code and the test for each part, is `docs/KEY-SCHEDULE.md`. It replaces
+v16's rule (the secret and the name alone), under which a recording could be played into a new connection
+(`core/test_a_recording_opens_nothing.py` fails on v21). Every machine of a network moves to v22 together. A program that
+drives the library's Codec itself takes `next()` first, feeds what arrives, and packs a sealed Role once `opened()` is true.
+
+What follows is how the frame came here. Where it says what is stated on the wire or what goes into a key, 10c.0 is what is so.
+
 ### 10c.1 The frame since 28 Nov 2026 (Python v15, C++ v8, Java v2: one frame, three implementations)
 
 John, 28 Nov 2026: "all we have to do is advance the existing secret until it has a key that matches the current one,
@@ -1141,7 +1153,7 @@ code again." "the item reads the value from sealed memory, but it is its own sea
   encoded where it lies at its first read. A copy of a machine's secret file does not decode on another machine:
   a secret reaches another machine by its phrase typed there or by the FrogNet secret line (a QR code, or typed),
   never by copying the file.
-- **No key material crosses the network, while a Role runs or when its secret is changed** (20 Dec 2026;
+- **No key and no secret crosses the network, while a Role runs or when its secret is changed** (20 Dec 2026;
   `opt/frognet_semantic/docs/BUILDING-A-ROLE.md` section 11). Keys are computed at each end and never sent. The
   holders of a Role's secret are the nodes that carry its sealed traffic and any device whose gateway does not serve
   the Role; a device behind a gateway that serves the Role holds none (`fdf-app` `door_channel`). A changed secret
