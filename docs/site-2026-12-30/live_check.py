@@ -139,6 +139,7 @@ for f in pages():
     if f == "contact.html": body = rd(f); i = body.rindex("<footer"); head, t = body[:i], body[i:]
     else: head, t = "", rd(f)
     t2 = t.replace(" &middot; CAGE 1A5Y5", "").replace("CAGE 1A5Y5 · ", "").replace(" · CAGE 1A5Y5", "").replace(" (CAGE 1A5Y5)", "")
+    if not head: t2 = re.sub(r"<div><span>CAGE code</span>1A5Y5</div>\s*", "", t2)
     if t2 != t: wr(f, head + t2); _g += 1
 assert sorted(f for f in pages() if "1A5Y5" in rd(f)) == ["contact.html", "how-to-think-like-a-frog.html"], [f for f in pages() if "1A5Y5" in rd(f)]
 print("the CAGE code: gone from %d pages" % _g)
