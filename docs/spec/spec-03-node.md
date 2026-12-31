@@ -14,7 +14,7 @@ What must be hardware, and what only must be software
 
 frognet_install, the prompts, and the pond
 
-## In force now: CroakOS r74, 30 December 2026
+## In force now: CroakOS r75, 30 December 2026
 
 ## Identity
 

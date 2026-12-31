@@ -14,7 +14,7 @@ How a node finds neighbours and installs routes
 
 First boot: routes appear, and the node is on the network
 
-## In force now: CroakOS r74, 30 December 2026
+## In force now: CroakOS r75, 30 December 2026
 
 ## Fact ownership
 

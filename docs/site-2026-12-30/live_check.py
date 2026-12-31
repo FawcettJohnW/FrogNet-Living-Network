@@ -23,9 +23,9 @@ wr("assets/site.css", rd("assets/site.css").rstrip() + "\n@media(max-width:760px
 # What still spoke of October's build as the present one
 for f in pages():
     t = rd(f); a = "The source archive reviewed here is r19-a15. Read the BUILD file and startup logs on the machine you are using. A filename alone does not prove the deployed version. The packages are in the repository tree; this website archive does not contain those large release binaries."
-    if a in t: wr(f, t.replace(a, "The build now is fdf-2026-12-30-r74. Every program says its build in the first lines of its log. The packages are in the repository tree."))
-sub("specification.html", "All twenty detailed specification documents, author walkthroughs, clause ids and citations remain available below. Each now includes current implementation clauses for r19-a15 (October 12, 2026; the CroakOS build now is fdf-2026-12-30-r74) and the modern Ribbit surface, while retaining the full existing technical explanation.",
-    "Every section, author walkthrough, clause id and citation is below. A section opens with what is in force now, in CroakOS fdf-2026-12-30-r74, and the detail follows it.")
+    if a in t: wr(f, t.replace(a, "The build now is fdf-2026-12-30-r75. Every program says its build in the first lines of its log. The packages are in the repository tree."))
+sub("specification.html", "All twenty detailed specification documents, author walkthroughs, clause ids and citations remain available below. Each now includes current implementation clauses for r19-a15 (October 12, 2026; the CroakOS build now is fdf-2026-12-30-r75) and the modern Ribbit surface, while retaining the full existing technical explanation.",
+    "Every section, author walkthrough, clause id and citation is below. A section opens with what is in force now, in CroakOS fdf-2026-12-30-r75, and the detail follows it.")
 sub("capabilities.html", "Implemented r19-a15", "Implemented")
 sub("living-network.html", "r19-a15 makes both hosts-file writers use the same leaf-naming facts. Before that correction, a later runMerge could erase the PC or phone’s name even though the device remained a member.", "Both writers of the hosts file name leaves from the same facts, so a later runMerge does not erase the name of a PC or a phone that is still a member.")
 for f, sp in (("community.html", "&sect;"), ("work-with-us.html", "§")):

@@ -5,7 +5,7 @@ def _sec(h): return '<section class="section"><div class="sectionhead"><h2>%s</h
 NOW = {
 "01-scope": [
  ("Do not use UnREST as a synonym for every current protocol or infer semantic compression in the Kotlin RAW member.", "UnREST is the programming model, not a name for the protocols under it. The Kotlin member sends its requests uncompressed."),
- ("r19-a15 (October 12, 2026; now CroakOS fdf-2026-12-30-r74) includes region-driven nodes and device bridges, one forward pond and reach into other permitted ponds. Arbitrary recursive-depth qualification is not established by those tests.", "CroakOS fdf-2026-12-30-r74 runs nodes and device bridges from a region, with one forward pond and reach into the other permitted ponds. It carries Roles, each with its own protocol, cipher and secret (§12), and can stand at the edge of a site whose machines have none of it (<a href=\"brownfield.html\">existing sites</a>). The recorded tests cover several overlapping ponds; they do not cover every depth of nesting."),
+ ("r19-a15 (October 12, 2026; now CroakOS fdf-2026-12-30-r75) includes region-driven nodes and device bridges, one forward pond and reach into other permitted ponds. Arbitrary recursive-depth qualification is not established by those tests.", "CroakOS fdf-2026-12-30-r75 runs nodes and device bridges from a region, with one forward pond and reach into the other permitted ponds. It carries Roles, each with its own protocol, cipher and secret (§12), and can stand at the edge of a site whose machines have none of it (<a href=\"brownfield.html\">existing sites</a>). The recorded tests cover several overlapping ponds; they do not cover every depth of nesting."),
 ],
 "02-invariants": [
  ("The implementation does not invent an equivalent world from a fallback source. The cleanup of 12 October 2026 removed the legacy fallbacks it listed; its static gate passes with 0 violations", "The implementation does not invent an equivalent world from a fallback source. The fallbacks it once had were removed on 12 October 2026, and a static gate fails if one returns"),
@@ -99,7 +99,7 @@ NOW = {
  ("The October 11 tree retained broker runtime and installer coupling. The October 2026 cleanup removed them; its final gates ran on 13 October", "The broker, its installer steps and its enrolment were in the tree until October 2026. They were removed on 12 October, and the final gates ran on the 13th"),
 ],
 }
-_H = "In force now: CroakOS r74, 30 December 2026"
+_H = "In force now: CroakOS r75, 30 December 2026"
 _T = "<p>The clauses below are the detail: the mechanism, the reasons for it, the source it was read from and the author&rsquo;s commentary. They are in the present tense where the mechanism is in use and in the past tense where it was replaced.</p></article>"
 n = m = 0
 for f in sorted(x for x in pages() if x.startswith("spec-")):

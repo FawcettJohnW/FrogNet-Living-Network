@@ -187,7 +187,7 @@ clause("spec-13-failure.html", "Slow is not gone (December 2026)", "A session to
 
 # ---- Versions, and what the repository no longer holds
 for f in ("technicalhome.html", "implementation.html", "download.html", "press.html", "spec-01-scope.html"):
-    n = rd(f).count("fdf-2026-11-28-r56"); assert n, f; sub(f, "fdf-2026-11-28-r56", "fdf-2026-12-30-r74", n)
+    n = rd(f).count("fdf-2026-11-28-r56"); assert n, f; sub(f, "fdf-2026-11-28-r56", "fdf-2026-12-30-r75", n)
 sub("technicalhome.html", "The current architecture, November 2026:", "The current architecture, December 2026:")
 sub("technicalhome.html", '<a href="croakos-architecture.html">the network, the operating system, and the security model</a>.', '<a href="croakos-architecture.html">the network, the operating system, and the security model</a>. Every document and recording is in <a href="documents.html">one list</a>.')
 P = "docs/cleanup-2026-10"
@@ -230,7 +230,7 @@ a = "- [OpenEOC: emergency operations on CroakOS](" + U + "openeoc.html)"
 sub("llms.txt", a, "- [WorldShepherd: single-use tickets for AI actions; 2,000,000 on seven machines, each won once; none twice with the memory moved during the run](" + U + "worldshepherd.html)\n" + a)
 a = "- [CroakOS end to end: the network, the operating system, and the security model](" + U + "croakos-architecture.html)"
 sub("llms.txt", a, a + "\n- [The only viable alternative: what patching, VPNs, firewalls, diodes and monitoring leave open, what Ribbit removes, and what a CTO and a VP get](" + U + "the-case.html)\n- [Brownfield insertion: a node at the egress of an existing network, nothing behind it changed](" + U + "brownfield.html)\n- [What the system does, all of it](" + U + "features.html)\n- [What it has been put through, and what it refuses](" + U + "tests.html)\n- [A Role: defined in a file, installed with one command, adopted by every machine](" + U + "roles.html)\n- [The programming model: objects, the factory, kinds; one ticket through a split and a reunion; one operation across the wire](" + U + "objects.html)\n- [What every machine records, and playing a recorded run back in the simulator](" + U + "logging.html)\n- [A protocol and a cipher of your own on a Role, with working code](" + U + "own-protocol.html)\n- [LeapFrog: one script across many machines (design, December 2026)](" + U + "leapfrog.html)\n- [NetworkWatch: finding a compromised machine and cutting it off (design, December 2026)](" + U + "networkwatch.html)\n- [A phone or laptop on any network](" + U + "any-network.html)\n- [Every document and recording](" + U + "documents.html)")
-sub("llms.txt", "Revision 2026-11-30. CroakOS build fdf-2026-11-28-r56, on the working branch main (not main).", "Revision 2026-12-30. CroakOS build fdf-2026-12-30-r74, on the branch main, with a site's own protocol, the administrator's signature and the approval of a returning machine.")
+sub("llms.txt", "Revision 2026-11-30. CroakOS build fdf-2026-11-28-r56, on the working branch main (not main).", "Revision 2026-12-30. CroakOS build fdf-2026-12-30-r75, on the branch main, with a site's own protocol, the administrator's signature and the approval of a returning machine.")
 sub("llms.txt", "its frames are sealed under a key computed at each end;", "its frames are sealed under a key computed at each end; no key material crosses the network;")
 s = rd("sitemap.xml")
 for f in pages():
