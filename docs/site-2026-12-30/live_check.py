@@ -133,3 +133,16 @@ for f in pages():
     if f == "specification.html":
         t2, c = re.subn(r"It is the normative text for a conformance claim made against that revision, and each section(?:\u2019|&rsquo;|')s dated implementation clauses say what has changed since\.", "Each section opens with what is in force now, and the clauses after it are the detail. A conformance claim is made against a revision.", t2); assert c == 1, c
     if t2 != t: wr(f, t2)
+# The CAGE code is for a federal buyer: it stays on Contact and beside the SAM registration, and leaves everything else (John, 30 December 2026)
+_g = 0
+for f in pages():
+    if f == "contact.html": body = rd(f); i = body.rindex("<footer"); head, t = body[:i], body[i:]
+    else: head, t = "", rd(f)
+    t2 = t.replace(" &middot; CAGE 1A5Y5", "").replace("CAGE 1A5Y5 · ", "").replace(" · CAGE 1A5Y5", "").replace(" (CAGE 1A5Y5)", "")
+    if not head: t2 = re.sub(r"<div><span>CAGE code</span>1A5Y5</div>\s*", "", t2)
+    if t2 != t: wr(f, head + t2); _g += 1
+assert sorted(f for f in pages() if "1A5Y5" in rd(f)) == ["contact.html", "how-to-think-like-a-frog.html"], [f for f in pages() if "1A5Y5" in rd(f)]
+print("the CAGE code: gone from %d pages" % _g)
+sub("how-to-think-like-a-frog.html", "unixpro@ufie.org", "john@fawcettinnovations.com")
+# The full-width bands are 100vw, which counts the scrollbar too: a desktop page with a scrollbar went 8px sideways.
+wr("assets/site.css", rd("assets/site.css").rstrip() + "\nhtml,body{overflow-x:clip}\n")

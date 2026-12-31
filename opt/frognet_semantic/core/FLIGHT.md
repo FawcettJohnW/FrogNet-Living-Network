@@ -95,6 +95,11 @@ key and protocol switch) is in the record, every request, session and election, 
 the node-level tiers. Until it is, a recorded application failure is read from the record (`flight_show.py`), not
 replayed.
 
+A ticket race has a playback of its own. `ribbit/examples/worldshepherd/harness/scenario_from_logs.py` reads the
+participants' logs, and `replay_scenario.py` runs the race again on one machine: the same tickets, each claimant behind a
+link as slow as its own was, and a session ended or the memory replaced at the moment it happened. A memory that moved is
+run as one that ended and an empty one that took its place, which is what a participant sees.
+
 ## What is never written
 
 Secrets and what messages carry. A value is written only when it is a number or a short text whose name and content do
