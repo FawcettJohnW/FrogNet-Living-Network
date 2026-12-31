@@ -67,7 +67,10 @@ CF_API int cf_setting(void* c, const char* role, int present, const char* driver
     });
 }
 
-// 1: *unit holds a unit (cf_free it). 0: none (pack: messages are being sent again, take cf_next first).
+// [A_KEY_IS_ONE_CONNECTIONS_V1] 1: the far end's opening has been read, so a sealed Role can be packed.
+CF_API int cf_opened(void* c) { return static_cast<Handle*>(c)->codec->opened() ? 1 : 0; }
+// 1: *unit holds a unit (cf_free it). 0: none (pack: the Role is sealed and the far end's opening is not here yet; take
+// cf_next, feed what arrives, then pack).
 CF_API int cf_pack(void* c, const char* role, const uint8_t* m, size_t n, uint8_t** unit, size_t* unit_n, char** err) {
     return guarded(err, [&] {
         Bytes u;

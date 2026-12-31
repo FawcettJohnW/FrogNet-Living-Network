@@ -8,7 +8,7 @@ arrived. The bytes are core/channel_frame.py's, so the other end may be that fil
 
     codec = Codec(opener=True, far="media", fnid="...", secrets="/etc/frognet/channel_secrets")
     codec.setting("mediahost", {"driver": "tcp", "number": 0})        # and again whenever the held read fires
-    unit = codec.pack("mediahost", body)        # None: messages are being sent again; take next() first
+    unit = codec.pack("mediahost", body)        # None: sealed, and the far end's opening is not here (opened()): take next(), feed(), then pack
     ... the unit did not go on the connection:  codec.undo()
     for role, sequence, counter, reply, message in codec.feed(arrived): ...
     while (unit := codec.next()) is not None: ...                       # calls this end owes when it is not sending
@@ -52,6 +52,7 @@ _L.cf_named.argtypes = [_p]; _L.cf_named.restype = _p
 _L.cf_ended.argtypes = [_p]; _L.cf_ended.restype = _p
 _L.cf_learned.argtypes = [_p]; _L.cf_learned.restype = _p
 _L.cf_undo.argtypes = [_p, _e]
+_L.cf_opened.argtypes = [_p]
 _L.cf_feed.argtypes = [_p, _c, _sz, _e]
 _L.cf_message.argtypes = [_p, ctypes.POINTER(_p), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_int),
                           ctypes.POINTER(_p), ctypes.POINTER(_sz)]
@@ -164,6 +165,10 @@ class Codec:
         """A message this end sends of its own accord on a sequence the far end has already named."""
         unit, n, err = ctypes.c_void_p(), _sz(), ctypes.c_void_p()
         return self._unit(_L.cf_pack_on(self._h, role.encode(), sequence, bytes(message), len(message), ctypes.byref(unit), ctypes.byref(n), ctypes.byref(err)), unit, n, err)
+
+    def opened(self):
+        """Whether the far end's opening has been read, so a sealed Role can be packed ([A_KEY_IS_ONE_CONNECTIONS_V1])."""
+        return bool(_L.cf_opened(self._h))
 
     def last(self):
         """(sequence, counter) of the last message packed: the writer's."""

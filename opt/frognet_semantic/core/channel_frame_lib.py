@@ -34,7 +34,7 @@ if _BINDING not in sys.path:
     sys.path.insert(0, _BINDING)
 import channel_codec as CC                   # noqa: E402  (raises, with where it looked, when the library is not built)
 
-BUILD = "channel-frame-lib-v3-20261201c"
+BUILD = "channel-frame-lib-v4-20261230a"
 LIBRARY = CC.BUILD
 _NONE = object()
 
@@ -70,6 +70,7 @@ class Link:
         self.on_sent: Optional[Callable] = None      # on_sent(role, reply, bytes, protocol): a message went on the connection
         self.on_running: Optional[Callable] = None   # on_running(): what running() returns has changed
         self.sent = self.received = 0                # bytes this end has put on, and taken off, the connection
+        self._far_open = threading.Event()           # [A_KEY_IS_ONE_CONNECTIONS_V1] the far end's opening has been read, or the connection is over
         self._ending: Optional[str] = None           # why the library says the connection cannot go on, once it has
         for role in self._roles():                   # every Role this machine holds a secret for, before a frame arrives
             self._give_setting(role)
@@ -144,9 +145,29 @@ class Link:
             raise ConnectionGone("send to %s:%d: %s" % (self.far[0], self.far[1], e)) from e
         self.sent += len(unit)
 
+    def _packed(self, pack) -> bytes:
+        """The unit pack() gives. [A_KEY_IS_ONE_CONNECTIONS_V1] A sealed Role is sent once the far end's opening is here: the
+        writer waits for it, once, when a connection opens. A connection that ends first ends the wait."""
+        while True:
+            unit = pack()
+            if unit is not None:
+                return unit
+            self._owed()
+            self._far_open.wait()
+            if not self._c.opened():
+                raise ConnectionGone("the connection to %s:%d ended before the far end had opened it" % self.far)
+
+    def _owed(self) -> None:
+        while True:                                      # what this end owes without being asked: its opening, a switch, HERE
+            unit = self._c.next()
+            if unit is None:
+                return
+            self._send(unit)
+
     def _write(self) -> None:
         c = self._c
         try:
+            self._owed()
             while True:
                 item = self._todo.get()
                 kind = item[0]
@@ -163,7 +184,7 @@ class Link:
                 elif kind == "request":
                     role, message, on_id = item[1], item[2], item[3]
                     self._give_setting(role)
-                    unit = c.pack(role, message) if len(item) < 5 else c.pack_on(role, item[4], message)
+                    unit = self._packed((lambda: c.pack(role, message)) if len(item) < 5 else (lambda: c.pack_on(role, item[4], message)))
                     if on_id is not None:
                         stream, counter = c.last()
                         on_id(F.packet_id(counter, stream, False))
@@ -171,12 +192,8 @@ class Link:
                 elif kind == "reply":
                     _k, role, stream, counter, message = item
                     self._give_setting(role)
-                    self._message(c.pack_reply(role, stream, counter, message), role, True)
-                while True:                              # what this end owes without being asked: a switch, HERE
-                    unit = c.next()
-                    if unit is None:
-                        break
-                    self._send(unit)
+                    self._message(self._packed(lambda: c.pack_reply(role, stream, counter, message)), role, True)
+                self._owed()
                 self._said()
                 self._note()
         except (ConnectionGone, CC.Gone) as e:
@@ -221,6 +238,13 @@ class Link:
     # ---- receiving: one thread
     def _taken(self) -> List[tuple]:
         """The messages in the next bytes off the connection (there may be none: a name, a call, part of a frame)."""
+        try:
+            return self._read_once()
+        except BaseException:
+            self._far_open.set()                      # (a writer waiting for the far end's opening learns there is none)
+            raise
+
+    def _read_once(self) -> List[tuple]:
         if self._ending is not None:
             self._last_words()
             raise ConnectionGone(self._ending)
@@ -240,6 +264,8 @@ class Link:
             raise ConnectionGone(str(e)) from e
         self._said()
         self._take_learned()
+        if self._c.opened():
+            self._far_open.set()
         self._ending = self._c.ended() or None        # (the messages opened before it are delivered first)
         if any(m[1] not in self._in for m in got):
             self._in = self._c.named()
@@ -300,6 +326,7 @@ class Link:
 
     def close(self) -> None:
         self._todo.put(("stop",))
+        self._far_open.set()
         s, self.sock = self.sock, None
         if s is not None:
             try:

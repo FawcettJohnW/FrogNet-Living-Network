@@ -64,7 +64,7 @@ A.link.submit(R, b"two"); m = get(B)
 check(m and m[4] == b"two" and any("SWITCH ENCRYPTION read" in t for t in B.said), "2 sealed at a point in the stream: the far end, which holds the secret, opens what follows")
 # 3 nothing of a sealed Role is readable on the wire
 x, y = socket.socketpair(); raw = []
-E = End("e", x, True, at(0), 0, seal); E.link.submit(R, b"secret-message-body"); time.sleep(0.3); y.setblocking(False)
+E = End("e", x, True, at(0), 0, seal); y.sendall(b"\x21\x02" + os.urandom(32)); E.link.submit(R, b"secret-message-body"); time.sleep(0.3); y.setblocking(False)
 try: raw = y.recv(65536)
 except Exception: raw = b""
 check(raw and b"units" not in raw and b"secret-message-body" not in raw and b"TCP" not in raw.upper()[:0] + raw, "3 a sealed Role's frames show no name, no protocol word and no content (%d bytes)" % len(raw))
@@ -79,7 +79,7 @@ A.link.submit(R, b"four"); m = get(B)
 check(m and m[4] == b"four", "5 a change of cipher at a point in the stream")
 # 6 a plain message for a sealed Role is "a hacker trying to break in" (John, 1 Dec 2026): not taken, and nothing said back
 # ([A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1]; until v18 its sender was told REJECTED and sent it again)
-A2, B2, at = pair(0, 0, plain, seal)
+A2, B2, at = pair(0, 0, plain, seal); time.sleep(0.2)       # (the two openings have crossed)
 was6 = A2.link.received
 for i in range(5): A2.link.submit(R, b"plain for a sealed Role %d" % i)
 got6 = [get(B2, 0.6) for _ in range(5)]
@@ -116,10 +116,10 @@ def nosec(r): raise F.DoesNotOpen("no secret")
 B5 = End("b", B5x, False, at(0), 0, seal); B5.link._secret = nosec; B5.link._roles = lambda: []
 A5 = End("a", A5x, True, at(0), 0, seal); A5.link.submit(R, b"x"); m = get(B5, 1.0); time.sleep(0.2)
 check(m is None and B5.why and "opens under no key" in B5.why, "8 an end with no secret for the Role takes nothing of it")
-# 9 a sealed frame taken twice
+# 9 a sealed frame taken twice (on its own connection: another connection opens none of it, test_a_recording_opens_nothing.py)
 A6x, B6x = socket.socketpair(); tap, tapb = socket.socketpair()
-A6 = End("a", A6x, True, at(0), 0, seal); A6.link.submit(R, b"once"); time.sleep(0.3); B6x.setblocking(False); raw = B6x.recv(65536); B6x.setblocking(True)
-B6 = End("b", tapb, False, at(0), 0, seal); tap.sendall(raw); m = get(B6); 
+A6 = End("a", A6x, True, at(0), 0, seal); B6 = End("b", tapb, False, at(0), 0, seal); A6.link.submit(R, b"once")
+B6x.sendall(tap.recv(34)); time.sleep(0.3); raw = B6x.recv(65536); tap.sendall(raw); m = get(B6)
 # replay only the last frame (the message), which is after the name frame
 import io
 def frames(b):
@@ -226,6 +226,6 @@ body = F.PLAIN + W.link._id_out(F.packet_id(1, 0, False)) + b"TCP\x01plain after
 W.link.sock.sendall(F._varint(len(body)) + body)
 g3 = get(X, 0.8)
 check(g3 is None and X.link.rejected == 1 and X.why is None, "16 a switch call that is not under the key changes nothing: the plain message after it is rejected")
-check(F.BUILD.startswith("channel-frame-v20"), "the build is named (%s)" % F.BUILD)
+check(F.BUILD.startswith("channel-frame-v22"), "the build is named (%s)" % F.BUILD)
 print("RESULT", "PASS" if ok else "FAIL", F.BUILD)
 sys.exit(0 if ok else 1)

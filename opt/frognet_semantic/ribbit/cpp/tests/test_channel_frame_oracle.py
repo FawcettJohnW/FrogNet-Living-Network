@@ -120,17 +120,18 @@ check(ok and k["calls"]["received"] == [0, 0] and P.link.calls["received"] == [0
 # [A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1] plain messages for a sealed Role, each way: John, 1 Dec
 # 2026: "That is a hacker trying to break in." None is taken, nothing is said back, the connection stays; and once the sender's
 # own setting says sealed and it switches in its stream, what it sends is taken. (Until v18: REJECTED, and sent again sealed.)
+OPENING = 34                                    # [A_KEY_IS_ONE_CONNECTIONS_V1] what each end begins a connection with
 WANT = [b"plain for a sealed Role %d" % i for i in range(5)]
 a, b = socket.socketpair(); d1, d2 = secdir(), secdir(1)
 C = Cpp(a, True, d1, dict(plain)); P = Py(b, False, d2, seal(1))
 for w in WANT: C.send(w)
 got = [get(P.got, 0.6) for _ in WANT]; time.sleep(0.3); k = C.c.counts()
-check(not any(got) and P.link.rejected == 5 and k["received"] == 0 and C.ended is None and P.ended is None,
+check(not any(got) and P.link.rejected == 5 and k["received"] == OPENING and C.ended is None and P.ended is None,
       "the Python end holds the Role sealed: none of the C++ end's 5 plain messages is taken (%d counted), nothing is sent back to it (%d bytes), and the connection stays (%s %s)"
-      % (P.link.rejected, k["received"], C.ended, P.ended))
+      % (P.link.rejected, k["received"] - OPENING, C.ended, P.ended))
 a, b = socket.socketpair(); d1, d2 = secdir(1), secdir()
 C = Cpp(a, False, d1, seal(1)); P = Py(b, True, d2, dict(plain))
-was = P.link.received
+time.sleep(0.3); was = P.link.received          # (the two openings have crossed)
 for w in WANT: P.link.submit(R, w)
 got = [get(C.got, 0.6) for _ in WANT]; time.sleep(0.3); k = C.c.counts()
 check(not any(got) and k["not_opened"] == 5 and P.link.received == was and C.ended is None and P.ended is None,

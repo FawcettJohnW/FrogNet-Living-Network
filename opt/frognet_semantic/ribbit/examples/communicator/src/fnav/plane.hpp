@@ -124,6 +124,9 @@ public:
     // frame. A far end that does not is spoken to as before, and the codec is let go.
     void set_channel(std::shared_ptr<channel_frame::Codec> codec, std::string role, bool by_first_frame = false);
     bool framed() const { return codec_ != nullptr && !undecided_ && !plain_; }
+    // [A_KEY_IS_ONE_CONNECTIONS_V1] The end that opened the connection, after set_channel() and before its first body: the two
+    // ends' openings cross. Throws ConnectionError when the far end's is not here in timeout_ms.
+    void open_channel(int timeout_ms);
     channel_frame::Codec* channel() const { return codec_.get(); }
     size_t owed() const { return pad_.size() - pad_off_; }
 
