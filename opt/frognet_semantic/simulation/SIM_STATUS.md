@@ -1,5 +1,14 @@
 # Simulator status (last full run 2026-12-30, on r74)
 
+## 30 December 2026: the WorldShepherd reproduction trial over the wire
+
+`PACKAGE=<Brandon Davis's WS-RVP-001 ZIP> python3 simulation/reproduction_trial_tier.py`. It is run by itself, not by `run_all.py`,
+because it needs his ZIP. Three machines, each with the real proxy, daemon and Role; the Role sealed by its Admin
+(AES-256-GCM); the firewall drops the RAM's port from other machines, so a session gets there by the proxy and daemon
+or not at all. The RAM moves from New-York-1 to Seattle3B while every machine is running his package. 0.5 of
+`reproduction_trial.py`: four runs of four pass. In them each machine wrote its own facts again in the new RAM 0.3 to 0.7 s after the
+old one went. The first run, with 0.4 and unsealed, failed 2 checks (WorldShepherd's `ARCHITECTURAL-HISTORY.md`).
+
 ## 30 December 2026: the whole gate on r74
 
 `run_all.py`, 2 cores and 8 GB. Four steps failed in the full run and each was then found and run again by itself:

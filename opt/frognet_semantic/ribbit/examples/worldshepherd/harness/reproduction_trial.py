@@ -33,7 +33,7 @@ import ribbit
 import ribbit_job as J
 
 S = "ws.reproduction"
-BUILD = "reproduction-trial 0.4 2026-12-30d [A_REPRODUCTION_TRIAL_ACROSS_MACHINES_V1]"
+BUILD = "reproduction-trial 0.5 2026-12-30e [A_REPRODUCTION_TRIAL_ACROSS_MACHINES_V1]"
 # what Brandon Davis named for revision 4.1 (30 Dec 2026)
 PACKAGE = "7b5351f5b866043108d0998ec7844474990e78bb62603df613b0cb9a73768b6a"
 EXPERIMENT = "synthetic-descriptive-run-001"
@@ -194,20 +194,21 @@ class Here:
 
     def __init__(self, a):
         self.python, self.campaign, self.work = a.python, a.campaign, os.path.join(WORK, a.label)
-        self.lib = os.path.join(self.work, "jsonschema-" + JSONSCHEMA); os.makedirs(self.work, exist_ok=True)
-        self.env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.work, "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": self.lib}
-        self.look()
+        os.makedirs(self.work, exist_ok=True)
+        self.env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.work, "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
+        self.look()                                              # which Python; then its own copy of jsonschema, a part of which is compiled for one Python
+        self.lib = os.path.join(self.work, "jsonschema-%s-for-python-%s" % (JSONSCHEMA, self.version)); self.env["PYTHONPATH"] = self.lib; self.look()
         if not self.version: raise SystemExit("%s does not run here: name the Python the package is to run on with --python" % a.python)
         if tuple(int(x) for x in re.findall(r"\d+", self.version)[:2]) < (3, 12): raise SystemExit("the package needs Python 3.12 or newer and %s is %s: name a newer one with --python" % (a.python, self.version))
         if self.jsonschema != JSONSCHEMA:
-            q = "The package needs jsonschema %s and this Python has %s. Put it in %s, for this trial only? [y/N] " % (JSONSCHEMA, self.jsonschema or "none", self.lib)
+            q = "The package needs jsonschema %s and this Python has %s that loads. Put it in %s, for this trial only? [y/N] " % (JSONSCHEMA, self.jsonschema or "none", self.lib)
             if not a.yes and input(q).strip().lower() not in ("y", "yes"): raise SystemExit("jsonschema %s is not here" % JSONSCHEMA)
-            subprocess.run([a.python, "-m", "pip", "install", "-q", "--root-user-action=ignore", "--break-system-packages", "--target", self.lib, "jsonschema==" + JSONSCHEMA]); self.look()
+            subprocess.run([a.python, "-m", "pip", "install", "-q", "--root-user-action=ignore", "--break-system-packages", "--upgrade", "--target", self.lib, "jsonschema==" + JSONSCHEMA]); self.look()
             if self.jsonschema != JSONSCHEMA: raise SystemExit("jsonschema %s could not be put in %s" % (JSONSCHEMA, self.lib))
         self.is_ = {"python": self.version, "jsonschema": self.jsonschema, "system": "%s %s" % (platform.system(), platform.machine())}
 
     def look(self):
-        p = subprocess.run([self.python, "-c", "import sys\nfrom importlib.metadata import version, PackageNotFoundError\nprint(sys.version.split()[0])\ntry: print(version('jsonschema'))\nexcept PackageNotFoundError: print('')"], env=self.env, capture_output=True, text=True)
+        p = subprocess.run([self.python, "-c", "import sys\nfrom importlib.metadata import version\nprint(sys.version.split()[0])\ntry:\n import jsonschema\n print(version('jsonschema'))\nexcept ImportError: print('')"], env=self.env, capture_output=True, text=True)
         self.version, self.jsonschema = (p.stdout.split("\n") + ["", ""])[:2]
 
 

@@ -36,6 +36,10 @@ def facts(variable): return [c["instance"] for c in look.do(lambda m: m.read(TR.
 try:
     os.environ.update(FDF_HOSTS=HOSTS, FDF_APPS=T + "/a/apps", FDF_VAR=T + "/a", FROGNET_CHANNEL_SECRETS=T + "/a/channel_secrets"); sys.path.insert(0, _here)
     import reproduction_trial as TR; look = TR.Participant("the test")
+    v = subprocess.run([PY[0], "-c", "import sys; print(sys.version.split()[0])"], capture_output=True, text=True).stdout.strip(); d = "/tmp/ws-reproduction/machine-A/jsonschema-4.26.0-for-python-" + v
+    shutil.rmtree("/tmp/ws-reproduction", ignore_errors=True); subprocess.run([PY[0], "-m", "pip", "install", "-q", "--root-user-action=ignore", "--break-system-packages", "--target", d, "jsonschema==4.26.0"], check=True)
+    for f in os.listdir(d + "/rpds"):                         # a copy that says its version and does not load, as one compiled for another Python is (found 30 Dec 2026)
+        if f.endswith(".so"): os.remove(d + "/rpds/" + f)
     ms = [machine(i) for i in range(3)]
     check(wait_for(lambda: all("holding a read" in log("m-" + n) for n in "abc"), 180)[0], "three machines find the RAM where it is served (%s) and hold a read on the request" % on())
     c = controller("all")

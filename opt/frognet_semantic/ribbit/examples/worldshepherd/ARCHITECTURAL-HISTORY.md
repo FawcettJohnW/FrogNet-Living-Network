@@ -921,5 +921,10 @@ package, are classes.
 the machine's own record of it. The test looked for the words and not their order. The move is the machine's fact: its
 read is held and sees it at once.
 
+**One more, in 0.4, replaced in 0.5.** A machine said it was ready when jsonschema's version could be read. A copy compiled for another
+Python has the right version and does not load, so two machines said ready and their runs failed. It now loads it, and
+keeps a copy of its own for each version of Python. The first run over the wire (`simulation/reproduction_trial_tier.py`)
+found this. The direct test had not; it now begins with a copy that does not load.
+
 **The rule.** Passing tests do not show that the model was followed. Read the code for it separately, fact by fact: who owns
 it, who reads it, what wakes them.
