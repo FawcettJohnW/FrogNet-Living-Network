@@ -3,7 +3,8 @@
 WS_ = "opt/frognet_semantic/ribbit/examples/worldshepherd/"
 _o = open(os.path.join(REPO, "docs/site-2026-12-30/one_ticket.txt"), encoding="utf-8").read().rstrip("\n").split("\n")
 _h = [i for i, x in enumerate(_o) if not x.startswith(" ")]; assert len(_h) == 4 and _o[_h[3]] == "every answer as it should be", _h
-_pt = [pre("\n".join(x[2:] for x in _o[_h[k] + 1:_h[k + 1]])) for k in range(3)]
+_ln = lambda x: [html.escape(y) for y in re.split(r" {2,}(?=\S+(?: \S+)*$)|(?<=[a-z)]) (?=\[\[?\"|\[\]$|\"[a-z0-9-]+\"$|\d$|null$)", x.strip(), maxsplit=1)]
+_pt = [table(["what is done or read", "the memory answers"], [[a, "<code>" + b + "</code>"] for a, b in map(_ln, _o[_h[k] + 1:_h[k + 1]])]) for k in range(3)]
 page("objects.html", "One object, start to finish: how a program is built on CroakOS | CroakOS",
  "A Role is a set of objects that own their state and their behavior. A factory makes them, one participant owns each, and a new case is a new kind. One real ticket is followed through assignment, a split and a reunion, and one operation across the wire.",
  '<a href="programming.html">Programming</a> / One object, start to finish', "The programming model", "One object, start to finish.",
@@ -12,12 +13,12 @@ page("objects.html", "One object, start to finish: how a program is built on Cro
  + sec("The test", "Would you do this inside one program?", "<p>Ask that of every mechanism. Threads that share a memory do not send each other requests, wait for acknowledgements, keep copies of each other&rsquo;s variables or vote. Neither do the participants here. Where a design seems to need one of those, something has the wrong owner.</p>")
  + sec("The object", "It keeps its own state, and settles its own outcome.", "<p>The example is a ticket in the WorldShepherd Role. A ticket is permission to do one thing once, such as opening a valve. The question that matters is who has it.</p>"
   + table(["", "how the ticket does it"], [
-   ["Its state is its own", "Who made it, when it expires, and who won it. No other object holds a copy or keeps a list of who has what."],
+   ["Its state is its own", "Who made it, when it expires, and who won it. It is in the ticket and nowhere else in the memory."],
    ["It decides who wins", "The first claim takes it, in one step that can only succeed once. There is no lock, and no manager choosing between contenders."],
    ["It writes itself", "When it is won, the ticket puts its own tuple in its owner&rsquo;s family. The memory refuses anybody else who tries to write there."],
    ["It answers for itself", "Asked how it stands, it says. Asked for again after it is taken, it refuses."]])
   + "<p>Nothing stands in front of a ticket checking whether a claim is allowed. The ticket knows.</p>")
- + sec("The factory", "Something makes them. Then it lets go.", "<p>The ticket manager is a factory. It makes a ticket when one is asked for, says in one tuple that there are tickets to be had, and gives the next one to whoever asks. After that the ticket belongs to the participant that has it. The factory keeps no record of who that is, and whoever asked for the ticket to be made needs nothing more about it.</p><p>A participant with nothing to do holds a read on that one tuple. It is never sent a ticket. It learns that there are some, and asks for the next.</p>")
+ + sec("The factory", "Something makes them. Then it lets go.", "<p>The ticket manager is a factory. It makes a ticket when one is asked for, says in one tuple that there are tickets to be had, and gives the next one to whoever asks. After that the ticket belongs to the participant that has it. The factory has no further part in it, and whoever asked for it to be made needs nothing more about it.</p><p>A participant with nothing to do holds a read on that one tuple. It is never sent a ticket. It learns that there are some, and asks for the next.</p>")
  + sec("Kinds, not conditions", "Something that behaves differently is a different kind of object.", "<p>After a split, a ticket whose outcome nobody knows must not be given to anyone. That could have been a check in front of every claim. It is a kind of ticket instead, and it answers for itself:</p>"
   + pre("""class IssuedHere : public Issue {                  // made in this memory: the first claim wins it
     const char* a_new_claim(Ticket& t, const Claim* mine, const Claim*& winner) const override {
