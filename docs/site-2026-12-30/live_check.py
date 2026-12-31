@@ -144,3 +144,5 @@ for f in pages():
 assert sorted(f for f in pages() if "1A5Y5" in rd(f)) == ["contact.html", "how-to-think-like-a-frog.html"], [f for f in pages() if "1A5Y5" in rd(f)]
 print("the CAGE code: gone from %d pages" % _g)
 sub("how-to-think-like-a-frog.html", "unixpro@ufie.org", "john@fawcettinnovations.com")
+# The full-width bands are 100vw, which counts the scrollbar too: a desktop page with a scrollbar went 8px sideways.
+wr("assets/site.css", rd("assets/site.css").rstrip() + "\nbody{overflow-x:clip}\n")
