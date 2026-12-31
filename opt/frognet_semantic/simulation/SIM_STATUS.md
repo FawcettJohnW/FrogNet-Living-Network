@@ -1,4 +1,14 @@
-# Simulator status (last full run 2026-12-30, on r74)
+# Simulator status (last full run 2026-12-30, on r75)
+
+## 30 December 2026: the whole gate on r75
+
+`run_all.py`, 2 cores and 8 GB, `MALLOC_ARENA_MAX=2`, about an hour and a half: `GATE: PASS`, all 49 steps, none run a second
+time. r75 is a sealed channel's key made for one connection and one direction (`docs/KEY-SCHEDULE.md`); its own test is in the
+gate (`core/test_a_recording_opens_nothing.py`, 21 of 21). Also on r75, each passing: `brownfield_insertion_tier.py`,
+`quickstart.sh`, `netns-public-wifi-test.sh` (9 of 9), `netns-admit-kt-test.sh`, `netns-join-kt-test.sh`.
+
+The phone's own frame, in Java, was added to the gate after that run began (`communicator-test/test_android_frame.py`) and
+passes by itself. It had stood at an older version of the frame because nothing in the gate asked.
 
 ## 30 December 2026: the whole gate on r74
 
