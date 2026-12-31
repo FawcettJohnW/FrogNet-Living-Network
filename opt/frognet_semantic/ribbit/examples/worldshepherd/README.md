@@ -42,6 +42,7 @@ channel changed as it ran: none claimed twice (`RESULTS.md`).
 | `admin/role.js` | WorldShepherd's panels in the Admin app (Participants, Tickets); the app itself is `opt/fdf/src/role-admin` |
 | `harness/run_his_tests.py` | one command: Brandon's own tests, unmodified, on the memory with both stores |
 | `harness/job_run.py` | the job run across machines: holders on many machines ask the same jobs for their values, an adapter stands for a provider, a controller starts a run and gives the verdict, all through the memory |
+| `harness/reproduction_trial.py` | Brandon Davis's reproduction package (WS-RVP-001) run on several machines from one request in the memory: a clean trial, one with an altered copy, one while the RAM moves. The facts and who owns each are at the top of the file; `harness/test_a_reproduction_trial.py` runs it on the elected, moving RAM |
 | `harness/race.py` | the load test: one controller registers tickets, claimants on many machines take them, coordinated through the memory |
 | `harness/test_the_apphost_moves.py` | the service: configured, elected, served; the serving machine stops and then its RAM host is killed, with claims in flight |
 | `harness/scenario_from_logs.py`, `harness/replay_scenario.py` | the `[WS-RECORD]` lines of every machine's log into what happened, in order, and into a scenario; the scenario run again on one machine |

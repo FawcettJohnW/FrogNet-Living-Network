@@ -900,3 +900,26 @@ or the current one has no place yet and the slot holds the one it took the place
 
 **The rule.** A finding that crashes a RAM host is fixed when it is found. A list of ten findings with the crash among
 them reads as a list of ten opinions.
+
+
+## A trial program that passed its tests and was messages (30 Dec 2026, replaced before release)
+
+**What was built.** `reproduction_trial.py` 0.1 ran Brandon Davis's package on several machines. Its controller wrote a request that
+listed the machines, set a "stopped" flag in it and waited for that write to be confirmed, and had a command that told
+the machines to end. Each machine returned its files as one ZIP, in base64, in numbered pieces. Two threads shared one
+session under a lock. It also took a RAM host's address, and slept and tried again there.
+
+**What happened.** Every check passed, the RAM moving during a run included. Read against the model, each part named above
+was a message, a second owner or a place where a name belongs.
+
+**What replaced it.** 0.2: the request belongs to the controller's session and goes when it goes, so there is no stop and no
+command to end. Whoever sees the request runs it. A file is one tuple named by its path. Each thread has its own place
+in the RAM and its own facts, and there is no lock. The RAM is found by name only. The kinds of trial, and the altered
+package, are classes.
+
+**One more, in 0.2.** The working thread recorded the RAM's move when it next touched its session, seconds late, beside
+the machine's own record of it. The test looked for the words and not their order. The move is the machine's fact: its
+read is held and sees it at once.
+
+**The rule.** Passing tests do not show that the model was followed. Read the code for it separately, fact by fact: who owns
+it, who reads it, what wakes them.
