@@ -917,7 +917,7 @@ command to end. Whoever sees the request runs it. A file is one tuple named by i
 in the RAM and its own facts, and there is no lock. The RAM is found by name only. The kinds of trial, and the altered
 package, are classes.
 
-**One more, in 0.2.** The working thread recorded the RAM's move when it next touched its session, seconds late, beside
+**One more, in 0.2, replaced in 0.3.** The working thread recorded the RAM's move when it next touched its session, seconds late, beside
 the machine's own record of it. The test looked for the words and not their order. The move is the machine's fact: its
 read is held and sees it at once.
 

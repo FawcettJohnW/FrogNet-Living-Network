@@ -33,13 +33,13 @@ import ribbit
 import ribbit_job as J
 
 S = "ws.reproduction"
-BUILD = "reproduction-trial 0.3 2026-12-30c [A_REPRODUCTION_TRIAL_ACROSS_MACHINES_V1]"
+BUILD = "reproduction-trial 0.4 2026-12-30d [A_REPRODUCTION_TRIAL_ACROSS_MACHINES_V1]"
 # what Brandon Davis named for revision 4.1 (30 Dec 2026)
 PACKAGE = "7b5351f5b866043108d0998ec7844474990e78bb62603df613b0cb9a73768b6a"
 EXPERIMENT = "synthetic-descriptive-run-001"
 MANIFEST = "tools/research_validation/examples/frognet/manifest.json"
 MANIFEST_SHA = "7b927734549ec3c33d78e7b6893d1e741239f233140ef699fddb3c5ba0a8ce34"
-CAMPAIGN = "-m tools.research_validation.local_campaign"         # the package's own one command, from its README
+CAMPAIGN = "-m tools.research_validation.local_campaign --output local-campaign"     # the package's own one command, from its README
 JSONSCHEMA = "4.26.0"
 WORK = "/tmp/ws-reproduction"
 LINE = 48000                                                     # one text on the wire is under 64 KB: a longer file is a list of them, in its one tuple
