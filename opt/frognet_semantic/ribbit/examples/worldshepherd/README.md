@@ -54,6 +54,9 @@ channel changed as it ran: none claimed twice (`RESULTS.md`).
 | `Makefile` | `make`: the RAM host and the session library. `make node`: both static for the nodes, aarch64 then x86_64. `make tarballs`: one tarball a machine type. Incremental |
 | `node/` | for the nodes: `NODE.md`, `worldshepherd` (the one command), the install step |
 
+**One ticket, start to finish:** `python3 harness/one_ticket.py` runs one ticket through assignment, a split into two new
+memories, the two sides together again, and its owner being done with it. Each line is what the RAM host answered.
+
 ## Build
 
 Needs Linux, g++ with C++20, `liblz4-dev`, `libssl-dev`, Python 3.10 or later with `pytest` and `fastapi`.
