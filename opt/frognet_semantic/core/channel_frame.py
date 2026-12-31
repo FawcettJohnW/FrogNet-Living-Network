@@ -53,6 +53,7 @@ whatever Role it is for and whatever protocol that Role's channel is set to.
     sender puts on the connection for that Role after it is the new way, and every read after it is the new way.
     Each direction is its own stream: an end switches its sending when its held read on the setting wakes it
     (setting_changed), and its receiving when the call arrives.
+  * (The KEY as this bullet says it is v11's to v15's. As it is now: the v22 note below, and connection_key.)
   * The KEY ([THE_KEY_IS_COMPUTED_V1]): one for a Role in one direction of a connection, computed from the Role's
     secret on this machine, the sending node's FNID, the Role's name and the number in the Role's setting. The
     Admin sets that number, at random; a switch is "the number changed". No key is stored and none crosses a link.
@@ -99,6 +100,20 @@ a receiving side counts nothing. A plain message for a Role this end holds seale
 trying to break in": it is not taken and NOTHING is said back to its sender
 ([A_PLAIN_MESSAGE_FOR_A_SEALED_ROLE_IS_NOT_TAKEN_AND_NOT_ANSWERED_V1]); it is counted and said in this end's own log.
 An end still on an earlier build may send the three calls: they are read and nothing is done with them.
+
+v22, 30 Dec 2026, [A_KEY_IS_ONE_CONNECTIONS_V1]. From v16 to v21 a Role's key was computed from its secret and its name
+and nothing else, so it was the same on every connection, at every machine and in both directions. Somebody who could
+record a sealed connection and open one of his own could play the recording into it and have it taken, or send an end's
+own bytes back to it, holding no secret (core/test_a_recording_opens_nothing.py fails on v21 and passes here). A
+recording played back had been ruled an administrator's setup problem on 29 Nov; on 30 Dec, shown this, John: "Do that,
+and do it now. This is critical."
+Each end begins a connection with its OPENING: 32 random bytes of its own, in the clear, once. The key of a Role in one
+direction of one connection is computed from four things: the Role's secret at its step, the Role's name, the two
+openings, and which end is sending (connection_key). An opening names no machine, no Role and no step, and says nothing
+of the key to anybody without the secret. Nothing sealed is written before the far end's opening has been read: one
+exchange, when a connection opens. A sealed frame that comes before the opening, or a second opening, ends the connection.
+An end on v21 or earlier does not know an opening and ends the connection, and says so: every machine of a network moves to
+v22 together. The switch, the step and the walk of up to 100 steps are as they were.
 """
 import hashlib
 import hmac
@@ -112,7 +127,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from core import channel_protection as CP
 from core.transport_driver import ConnectionGone
 
-BUILD = "channel-frame-v21-20261205a"
+BUILD = "channel-frame-v22-20261230a"
 SECRETS = os.environ.get("FROGNET_CHANNEL_SECRETS", "/etc/frognet/channel_secrets")
 SWITCH_PROTOCOL = b"SWP\x01"
 SWITCH_ENCRYPTION = b"SWE\x01"
@@ -121,7 +136,7 @@ REJECTED = b"REJ\x01"            # + a number: "your messages from this one on w
 AGAIN = b"AGN\x01"               # + a number: "what follows starts again at this message, from an empty state"
 RECEIVED = b"RCV\x01"            # + a number: "this many of your messages are in; keep no copy of them"
 CALLS = (SWITCH_PROTOCOL, SWITCH_ENCRYPTION, HERE, REJECTED, AGAIN, RECEIVED)
-PLAIN, SEALED = b"\x00", b"\x01"  # the first byte of a frame: what follows is plain, or the cipher's nonce and sealed bytes
+PLAIN, SEALED, OPENING = b"\x00", b"\x01", b"\x02"  # the first byte of a frame: what follows is plain, or the cipher's nonce and sealed bytes
 NO_AAD = bytes(8)                # nothing outside the seal is bound to it: there is nothing outside it
 DEFAULT_PROTECTION = "aes-256-gcm"
 MAX_FRAME = 64 << 20
@@ -446,13 +461,21 @@ def fnid_here() -> str:
 
 
 def key_for(secret: bytes, role: str) -> bytes:
-    """[THE_KEY_IS_THE_ROLES_SECRET_V1] (v16) The one key a Role's traffic is sealed under while its secret is at this
-    step. John, 29 Nov 2026: "Computing the new key is deterministic. Changing the key is a point in time on the wire.
+    """[THE_KEY_IS_THE_ROLES_SECRET_V1] (v16) The Role's own key while its secret is at this step. Nothing is sealed under it:
+    a connection's keys are made from it (connection_key, v22). John, 29 Nov 2026: "Computing the new key is deterministic. Changing the key is a point in time on the wire.
     Before = one key, after = newly calculated key." "All you need is the secret key that the user itself holds."
     The first 32 bytes of HMAC-SHA384 over the Role's name, keyed with the Role's secret. Nothing that goes into it is
     on the wire: until v16 the sender's FNID and a number the Admin set went in, and both were stated in the clear.
     A new key is the secret moved forward a step (next_secret)."""
     return hmac.new(secret, b"frognet channel key\n" + role.encode("utf-8"), hashlib.sha384).digest()[:32]
+
+
+def connection_key(role_key: bytes, opener: bytes, answerer: bytes, from_opener: bool) -> bytes:
+    """[A_KEY_IS_ONE_CONNECTIONS_V1] (v22) The key a Role's frames are sealed under in one direction of one connection: the
+    first 32 bytes of HMAC-SHA384 over the two ends' openings and which end is sending, keyed with key_for(the Role's
+    secret, the Role's name). opener: the 32 bytes the end that opened the connection began with; answerer: the other's."""
+    return hmac.new(role_key, b"frognet connection key\n" + opener + answerer + (b"opener" if from_opener else b"answerer"),
+                    hashlib.sha384).digest()[:32]
 
 
 def roles_held(secrets_dir: Optional[str] = None) -> List[str]:
@@ -567,6 +590,8 @@ class Link:
         self.rejected = 0                            # frames this end did not take
         self._nonce_head, self._nonce_n = os.urandom(8), 0
         self._nonce_in: Tuple[bytes, int] = (b"", 0)
+        self._ours, self._theirs = os.urandom(32), b""       # [A_KEY_IS_ONE_CONNECTIONS_V1] the two ends' openings
+        self._far_open = threading.Event()                   # the far end's has been read, or the connection is over
         self._writer = threading.Thread(target=self._write, daemon=True, name="frame-write-%s" % (far[0],))
         self._writer.start()
 
@@ -663,6 +688,17 @@ class Link:
         return body
 
     # ---- sending
+    def _connection_key(self, role_key: bytes, sending: bool) -> bytes:
+        """[A_KEY_IS_ONE_CONNECTIONS_V1] a Role's key made this connection's, for what this end sends or for what it reads"""
+        opener, answerer = (self._ours, self._theirs) if self.opener else (self._theirs, self._ours)
+        return connection_key(role_key, opener, answerer, self.opener == sending)
+
+    def _await_far_opening(self) -> None:
+        """The writer's: nothing sealed is written before the far end's opening is here."""
+        self._far_open.wait()
+        if not self._theirs:
+            raise ConnectionGone("the connection to %s:%d ended before the far end had opened it" % self.far)
+
     def _key_now(self, side: _Side, s: dict) -> None:
         """This side's key as the Role's setting stands: computed from the Role's own secret at the step this process
         is on, and from nothing else ([THE_KEY_IS_THE_ROLES_SECRET_V1]). No key when the Role is not sealed."""
@@ -672,7 +708,9 @@ class Link:
         side.number, side.protection = number, protection
         side.step = self._step(side.role) if number else None
         side.secret = self._secret(side.role) if number else None
-        side.key = key_for(side.secret, side.role.lower()) if number else None
+        if number:
+            self._await_far_opening()
+        side.key = self._connection_key(key_for(side.secret, side.role.lower()), True) if number else None
 
     def _out_side(self, role: str, stream: Optional[int]) -> Tuple[int, _Side]:
         """This end's sending side for a Role, named on the connection before its first frame. The name is a frame of
@@ -805,6 +843,13 @@ class Link:
 
     def _write(self) -> None:
         try:
+            unit = _varint(1 + len(self._ours)) + OPENING + self._ours       # the first thing on the connection, once
+            try:
+                self.sock.sendall(unit)
+            except (OSError, AttributeError) as e:
+                self.wire_failed = True
+                raise ConnectionGone("send to %s:%d: %s" % (self.far[0], self.far[1], e)) from e
+            self.sent += len(unit)
             while True:
                 item = self._todo.get()
                 kind = item[0]
@@ -882,7 +927,7 @@ class Link:
         for ahead in range(self.MAX_STEPS_AHEAD + 1):
             if ahead:
                 secret = next_secret(secret, role.lower(), at + ahead)
-            key = key_for(secret, role.lower())
+            key = self._connection_key(key_for(secret, role.lower()), False)
             for protection in CP.PROTECTIONS:
                 inner = self._try(key, protection, nonce, sealed)
                 if inner is not None:
@@ -919,7 +964,7 @@ class Link:
             for ahead in range(self.MAX_STEPS_AHEAD + 1):
                 if ahead:
                     secret = next_secret(secret, side.role.lower(), at + ahead)
-                key = key_for(secret, side.role.lower())
+                key = self._connection_key(key_for(secret, side.role.lower()), False)
                 for protection in CP.PROTECTIONS:
                     inner = self._try(key, protection, nonce, sealed)
                     if inner is not None:
@@ -958,7 +1003,17 @@ class Link:
         """One frame taken in, on the one thread that reads this connection: a name, a call, or a message, which is
         delivered."""
         found = None
+        if body[:1] == OPENING:                              # [A_KEY_IS_ONE_CONNECTIONS_V1]
+            if self._theirs or len(body) != 1 + len(self._ours) or body[1:] == self._ours:
+                raise ConnectionGone("%s:%d %s: refused" % (self.far[0], self.far[1], "opened this connection a second time" if self._theirs
+                                     else "gave this end's own opening back" if body[1:] == self._ours else "gave an opening of %d bytes" % (len(body) - 1)))
+            self._theirs = bytes(body[1:])
+            self._far_open.set()
+            return
         if body[:1] == SEALED:
+            if not self._theirs:
+                raise ConnectionGone("a sealed frame from %s:%d came before its opening: it is on a build before channel-frame-v22, "
+                                     "or it is not an end of this connection: refused" % self.far)
             nonce = body[1:13]
             role, inner, found = self._open_sealed(body)
             head, n = nonce[:8], struct.unpack("!I", nonce[8:])[0]
@@ -1085,13 +1140,20 @@ class Link:
         while True:
             if self._ready:
                 return self._ready.pop(0)
-            self._one(self._take())
+            self._next()
 
     def pump(self) -> None:
         """Read the connection for as long as it lasts, delivering each message as it is opened. It ends by raising
         ConnectionGone with the reason."""
         while True:
+            self._next()
+
+    def _next(self) -> None:
+        try:
             self._one(self._take())
+        except BaseException:
+            self._far_open.set()                             # (a writer waiting for the far end's opening learns there is none)
+            raise
 
     def running(self) -> Dict[str, dict]:
         """What this end is sending under, for each Role it carries here: the report's content (no key, no secret)."""
@@ -1099,6 +1161,7 @@ class Link:
 
     def close(self) -> None:
         self._todo.put(("stop",))
+        self._far_open.set()
         s, self.sock = self.sock, None
         if s is not None:
             try:

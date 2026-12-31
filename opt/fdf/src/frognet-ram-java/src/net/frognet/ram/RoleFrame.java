@@ -25,10 +25,11 @@ import javax.crypto.spec.SecretKeySpec;
  * its own (RamSession, Follower). That session is under the Role's frame, sealed from its first byte, as every other
  * client's is (ribbit/cpp role_channel.cpp, sealed_stream.cpp). A RAM host that names its Role takes no other.
  *
- * This is the client's end of ribbit/cpp/src/channel_frame.cpp (channel-frame-cpp-v17) for the one case a RAM
+ * This is the client's end of ribbit/cpp/src/channel_frame.cpp (channel-frame-cpp-v18) for the one case a RAM
  * session is: this end opened the connection, one Role, sequence 0, the protocol tcp, always sealed
  * ([THE_RAM_CONNECTION_HAS_NO_UNSEALED_STATE_V1]).
  *
+ *     first, each way     [33] [0x02] [32 random bytes: this end's opening]
  *     on the connection   [length] [0x01] [12 bytes] [the data, sealed: aes-256-gcm or chacha20-poly1305]
  *     the data, opened    [which message] [the sequence, when it is not the last one's] [the bytes]
  *
@@ -36,7 +37,8 @@ import javax.crypto.spec.SecretKeySpec;
  * the admin key, which it makes from the password the admin types: the first 32 bytes of HMAC-SHA384(the admin key,
  * "fdf-channel-secret\n" + the Role) -- what every machine that has the Role makes from the admin key it holds
  * (fdf-app, [A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1]). Nothing is sent and nothing is written to a
- * file here. The key is the first 32 bytes of HMAC-SHA384(the secret, "frognet channel key\n" + the Role).
+ * file here. [A_KEY_IS_ONE_CONNECTIONS_V1] What a frame is sealed under is one connection's key, in one direction: made
+ * from the secret, the Role's name, the two ends' openings and which end is sending (connectionKey).
  *
  * The step. Each new key the Role's Admin makes moves the Role's secret forward one step:
  * HMAC-SHA384(the secret, "next\n" + the Role + "\n" + the step). A frame from the RAM host that this end's key does
@@ -48,7 +50,7 @@ import javax.crypto.spec.SecretKeySpec;
  * Threads: one thread writes a connection and one reads it.
  */
 public final class RoleFrame {
-    public static final String BUILD = "role-frame-java-v3-20261206a (a RAM session is plain: its gateway carries it on the wire)";
+    public static final String BUILD = "role-frame-java-v4-20261230a (a RAM session is plain: its gateway carries it on the wire)";
     static final int MAX_STEPS_AHEAD = 100, TAG = 16, MAX_FRAME = 64 << 20;
     private static final String[] PROTECTIONS = {"aes-256-gcm", "chacha20-poly1305"};
     private static final byte[] TCP = {'T', 'C', 'P', 1}, SWE = {'S', 'W', 'E', 1}, SWP = {'S', 'W', 'P', 1}, HRE = {'H', 'R', 'E', 1};
@@ -106,6 +108,13 @@ public final class RoleFrame {
         catch (GeneralSecurityException e) { throw new IOException("this machine cannot compute HMAC-SHA384: " + e.getMessage()); }
     }
     static byte[] keyFor(byte[] sec, String r) throws IOException { return Arrays.copyOf(hmac384(sec, "frognet channel key\n" + r), 32); }
+    static byte[] connectionKey(byte[] roleKey, byte[] openerSaid, byte[] answererSaid, boolean fromOpener) throws IOException {
+        try {
+            Mac m = Mac.getInstance("HmacSHA384"); m.init(new SecretKeySpec(roleKey, "HmacSHA384"));
+            m.update("frognet connection key\n".getBytes(StandardCharsets.UTF_8)); m.update(openerSaid); m.update(answererSaid);
+            return Arrays.copyOf(m.doFinal((fromOpener ? "opener" : "answerer").getBytes(StandardCharsets.UTF_8)), 32);
+        } catch (GeneralSecurityException e) { throw new IOException("this machine cannot compute HMAC-SHA384: " + e.getMessage()); }
+    }
     static byte[] nextSecret(byte[] sec, String r, long st) throws IOException { return hmac384(sec, "next\n" + r + "\n" + st); }
 
     private static Cipher cipher(String name, int mode, byte[] key, byte[] nonce) throws GeneralSecurityException {
@@ -140,6 +149,7 @@ public final class RoleFrame {
         private int lastIn = -1; private final java.util.HashMap<Integer, Long> countIn = new java.util.HashMap<Integer, Long>();
         private byte[] lastNonceHead; private long lastNonceN = -1;
         private byte[] ready = new byte[0]; private int at = 0;
+        private final byte[] ours = new byte[32], theirs;   // [A_KEY_IS_ONE_CONNECTIONS_V1] the two ends' openings
 
         Conn(Socket s) throws IOException {
             sock = s; rawIn = s.getInputStream(); rawOut = s.getOutputStream();
@@ -147,8 +157,14 @@ public final class RoleFrame {
                 if (role.isEmpty()) throw new IOException("no Role is named for this process's RAM sessions");
                 r = role; inSecret = secret.clone(); inStep = step; inProt = prot = protection;
             }
-            key = keyFor(inSecret, r); inKey = key;
-            RANDOM.nextBytes(nonceHead);
+            RANDOM.nextBytes(nonceHead); RANDOM.nextBytes(ours);
+            byte[] opening = new byte[34]; opening[0] = 33; opening[1] = 2; System.arraycopy(ours, 0, opening, 2, 32);
+            rawOut.write(opening); rawOut.flush();
+            byte[] first = readBody();
+            if (first == null || first.length != 33 || first[0] != 2 || Arrays.equals(Arrays.copyOfRange(first, 1, 33), ours))
+                throw new IOException("the RAM host did not open this connection" + (first == null ? "" : ": it is on a build before channel-frame-v22, or it is not the RAM host"));
+            theirs = Arrays.copyOfRange(first, 1, 33);
+            key = connectionKey(keyFor(inSecret, r), ours, theirs, true); inKey = connectionKey(keyFor(inSecret, r), ours, theirs, false);
         }
 
         // ---- the writer
@@ -210,7 +226,7 @@ public final class RoleFrame {
                 byte[] sec = inSecret;
                 for (int a = 0; a <= MAX_STEPS_AHEAD && inner == null; a++) {
                     if (a > 0) sec = nextSecret(sec, r, inStep + a);
-                    byte[] k = keyFor(sec, r);
+                    byte[] k = connectionKey(keyFor(sec, r), ours, theirs, false);
                     for (String p : PROTECTIONS) {
                         inner = open(p, k, body);
                         if (inner == null) continue;

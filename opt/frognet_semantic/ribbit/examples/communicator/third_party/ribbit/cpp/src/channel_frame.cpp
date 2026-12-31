@@ -446,6 +446,18 @@ Bytes key_for(const Bytes& secret, const std::string& role) {
     return k;
 }
 
+// [A_KEY_IS_ONE_CONNECTIONS_V1] the first 32 bytes of HMAC-SHA384 over the two ends' openings and which end is sending,
+// keyed with the Role's own key (key_for). core/channel_frame.py connection_key.
+Bytes connection_key(const Bytes& role_key, const Bytes& opener, const Bytes& answerer, bool from_opener) {
+    std::string text = "frognet connection key\n";
+    text.append(opener.begin(), opener.end());
+    text.append(answerer.begin(), answerer.end());
+    text += from_opener ? "opener" : "answerer";
+    Bytes k = hmac(EVP_sha384(), role_key, text);
+    k.resize(32);
+    return k;
+}
+
 std::string secret_fingerprint(const Bytes& secret) {
     Bytes h = hmac(EVP_sha256(), secret, "frognet channel secret fingerprint");
     return hex(h.data(), 4);
@@ -522,7 +534,23 @@ bool driver_known(const std::string& name) { return drivers().by_name.count(name
 // Everything of a sealed Role is inside the seal. A plain frame for a sealed Role is rejected.
 Codec::Codec(bool opener, std::string far, std::string fnid, std::string secrets, Say say)
     : opener_(opener), far_(std::move(far)), secrets_(std::move(secrets)), fnid_(std::move(fnid)), say_(std::move(say)) {
-    if (RAND_bytes(nonce_head_, 8) != 1) throw Gone("this machine's libcrypto gave no random bytes for the nonce");
+    ours_.resize(32);
+    if (RAND_bytes(nonce_head_, 8) != 1 || RAND_bytes(ours_.data(), int(ours_.size())) != 1) throw Gone("this machine's libcrypto gave no random bytes");
+}
+
+// [A_KEY_IS_ONE_CONNECTIONS_V1] a Role's key on this connection: for what this end sends, or for what it reads
+Bytes Codec::key_of(const Bytes& secret, const std::string& role, bool sending) const {
+    return connection_key(key_for(secret, role), opener_ ? ours_ : theirs_, opener_ ? theirs_ : ours_, opener_ == sending);
+}
+
+void Codec::opening_into(Bytes& unit) {
+    if (o_.opening_sent) return;
+    const size_t was = unit.size();
+    varint(unit, 1 + ours_.size());
+    unit.push_back(2);
+    unit.insert(unit.end(), ours_.begin(), ours_.end());
+    o_.opening_sent = true;
+    o_.counts.sent += unit.size() - was;
 }
 
 void Codec::setting(const std::string& role, std::optional<Setting> s) {
@@ -578,12 +606,13 @@ static Secret secret_now(const std::string& role, long want, const std::string& 
 void Codec::key_now(Side& s, const std::optional<Setting>& held) {
     const auto want = wanted(held);
     if (want.first && !protection_known(want.second)) throw DoesNotOpen("the channel of '" + s.role + "' names the algorithm '" + want.second + "', which this machine has not registered");
+    if (want.first && !opened()) throw NotYet{};
     s.number = want.first; s.protection = want.second; s.key.clear(); s.secret.clear(); s.sealed = false; s.step = -1;
     if (!want.first) return;
     long step = -1;
     const Secret at = secret_now(lower(s.role), held ? held->step : -1, secrets_, step);
     s.step = step;
-    s.key = key_for(at.value, lower(s.role));
+    s.key = key_of(at.value, lower(s.role), true);
     s.secret = at.value;
     s.sealed = true;
 }
@@ -738,28 +767,38 @@ void Codec::message(Bytes& unit, Side& s, uint64_t pid, const Bytes& m) {
     put(unit, s, pid, data);
 }
 
+// (What was handed to the writer is taken before the state is kept for undo(), so a unit taken back gives back what it
+// owed: it is owed again. [A_KEY_IS_ONE_CONNECTIONS_V1] made that matter at once: a Role can be sealed, or a sequence
+// named, before the far end's opening is here, and the unit that would say so is taken back and made again.)
 bool Codec::next(Bytes& unit) {
-    before_ = o_; can_undo_ = true;
-    if (!pending_.empty()) { unit.insert(unit.end(), pending_.begin(), pending_.end()); pending_.clear(); }
     take_handed();
-    if (owed_into(unit)) return true;
+    before_ = o_; can_undo_ = true;
+    if (!o_.opening_sent) { opening_into(unit); return true; }
+    const Bytes pending = pending_; const size_t was = unit.size();
+    if (!pending_.empty()) { unit.insert(unit.end(), pending_.begin(), pending_.end()); pending_.clear(); }
+    try { if (owed_into(unit) || unit.size() != was) return true; }
+    catch (const NotYet&) { o_ = before_; pending_ = pending; unit.resize(was); return false; }
     if (!ended_.empty()) throw Gone(ended_);
     return false;
 }
 
 bool Codec::one(Bytes& unit, const std::string& role, int stream, uint64_t counter, bool reply, const Bytes& m) {
-    before_ = o_; can_undo_ = true;
-    if (!pending_.empty()) { unit.insert(unit.end(), pending_.begin(), pending_.end()); pending_.clear(); }
     take_handed();
-    owed_into(unit);
-    if (!ended_.empty()) throw Gone(ended_);
-    auto sp = out_side(unit, role, stream);
-    Side& s = *sp.second;
-    if (!reply) counter = ++s.count;
-    last_sequence_ = sp.first; last_counter_ = counter;
-    catch_up(unit, sp.first, s);
-    const uint64_t pid = packet_id(counter, sp.first, reply);
-    message(unit, s, pid, m);
+    before_ = o_; can_undo_ = true;
+    const Bytes pending = pending_; const size_t was = unit.size();
+    try {
+        opening_into(unit);
+        if (!pending_.empty()) { unit.insert(unit.end(), pending_.begin(), pending_.end()); pending_.clear(); }
+        owed_into(unit);
+        if (!ended_.empty()) throw Gone(ended_);
+        auto sp = out_side(unit, role, stream);
+        Side& s = *sp.second;
+        if (!reply) counter = ++s.count;
+        catch_up(unit, sp.first, s);
+        const uint64_t pid = packet_id(counter, sp.first, reply);
+        message(unit, s, pid, m);
+        last_sequence_ = sp.first; last_counter_ = counter;
+    } catch (const NotYet&) { o_ = before_; pending_ = pending; unit.resize(was); return false; }
     return true;
 }
 
@@ -810,7 +849,7 @@ bool Codec::search(const std::string& role, const Bytes& body, Bytes& inner, Sid
         if (opened && opened->load(std::memory_order_relaxed)) return false;
         if (ahead) secret = next_secret(secret, lower(role), base + ahead);
         if (ahead < first_step) continue;
-        const Bytes key = key_for(secret, lower(role));
+        const Bytes key = key_of(secret, lower(role), false);
         for (auto& kv : protections()) {
             if (!try_open(key, kv.first, body, inner)) continue;
             found.role = role; found.key = key; found.secret = secret; found.protection = kv.first; found.sealed = true; found.step = base + ahead;
@@ -954,9 +993,13 @@ void Codec::learn(const std::string& role, const Side& f, int ahead) {
 
 // Whether this end can send the Role now: it opened the connection, or the far end has named the Role's sequence.
 bool Codec::can_send(const std::string& role) {
+    if (!opened() && wanted(setting_of(role)).first) return false;      // [A_KEY_IS_ONE_CONNECTIONS_V1]
     if (opener_) return true;
     take_handed();
-    Bytes none; owed_into(none);                               // (a NAMED handed by the reader is taken; anything owed stays owed)
+    if (!o_.opening_sent) return false;                        // (its opening goes first: next())
+    const Out was = o_;
+    Bytes none;                                                // (a NAMED handed by the reader is taken; anything owed stays owed)
+    try { owed_into(none); } catch (const NotYet&) { o_ = was; return false; }
     if (!none.empty()) { /* put back what was produced: it is sent by the next unit */ pending_.insert(pending_.end(), none.begin(), none.end()); }
     return o_.stream.count(role) != 0;
 }
@@ -989,8 +1032,19 @@ bool Codec::take(Bytes& body) {
 void Codec::frame(const Bytes& body, std::vector<Message>& out) {
     std::string role; bool sealed = false, searched = false; Side f; int ahead = 0;
     Bytes inner;
+    if (body[0] == 2) {                                         // [A_KEY_IS_ONE_CONNECTIONS_V1] the far end's opening
+        const Bytes theirs(body.begin() + 1, body.end());
+        if (opened()) throw Gone(far_ + " opened this connection a second time: refused");
+        if (theirs == ours_) throw Gone(far_ + " gave this end's own opening back: refused");
+        if (theirs.size() != ours_.size()) throw Gone(far_ + " gave an opening of " + std::to_string(theirs.size()) + " bytes: refused");
+        theirs_ = theirs;
+        far_open_.store(true, std::memory_order_release);
+        if (wake_) wake_();
+        return;
+    }
     if (body[0] == 1) {
         sealed = true;
+        if (!opened()) throw Gone("a sealed frame from " + far_ + " came before its opening: it is on a build before channel-frame-v22, or it is not an end of this connection: refused");
         if (body.size() < 1 + 12 + TAG) throw Gone("a sealed frame from " + far_ + " is " + std::to_string(body.size()) + " bytes");
         std::vector<int> order;
         if (in_.count(opened_last_)) order.push_back(opened_last_);
@@ -1017,7 +1071,7 @@ void Codec::frame(const Bytes& body, std::vector<Message>& out) {
                 Bytes secret = x.secret;
                 for (int a = 0; a <= MAX_STEPS_AHEAD && !opened; ++a) {
                     if (a) secret = next_secret(secret, lower(x.role), x.step + a);
-                    const Bytes key = key_for(secret, lower(x.role));
+                    const Bytes key = key_of(secret, lower(x.role), false);
                     for (auto& p : protections()) {
                         if (!try_open(key, p.first, body, inner)) continue;
                         f = Side(); f.role = x.role; f.key = key; f.secret = secret; f.protection = p.first; f.sealed = true; f.step = x.step + a;

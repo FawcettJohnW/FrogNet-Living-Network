@@ -133,6 +133,26 @@ public final class Plane {
     }
     public boolean framed() { return codec != null; }
 
+    /** [A_KEY_IS_ONE_CONNECTIONS_V1] The end that opened the connection, after setChannel() and before its first body: the two
+     *  ends' openings cross. */
+    public void openChannel(long timeoutMs) throws Closed {
+        ChannelFrame.Codec cd = codec;
+        if (cd == null) return;
+        synchronized (hand) { owedPending = true; hand.notifyAll(); }      // the writer sends this end's opening
+        long until = System.nanoTime() + timeoutMs * 1000000L;
+        while (!cd.opened()) {
+            int st = recvUnit(Math.max(0, (until - System.nanoTime()) / 1000000L));
+            if (st == TIMEOUT) throw new Closed("the far end did not open the channel in " + timeoutMs + " ms: it is not under the frame, or it is on a build before channel-frame-v22");
+            if (st == CLOSED) throw new Closed("the far end closed the connection before it had opened the channel");
+            byte[] unit = lastBody;
+            if (st != FRAME || unit.length == 0 || unit[unit.length - 1] != WHOLE_UNIT) continue;
+            List<ChannelFrame.Message> got = new ArrayList<ChannelFrame.Message>();
+            try { cd.feed(unit, 0, unit.length - 1, got); }
+            catch (ChannelFrame.Gone e) { throw new Closed("the frame: " + e.getMessage()); }
+            for (ChannelFrame.Message x : got) ready.addLast(x.data);
+        }
+    }
+
     /** [A_HANG_IS_THE_WORST_REPORT_V1] connecting is bounded. */
     public static Plane connect(String host, int port, int timeoutMs) throws Closed {
         try {
@@ -271,7 +291,7 @@ public final class Plane {
         ChannelFrame.Codec cd = codec;
         if (cd == null) return sendUnit(body, kind);
         byte[] unit = cd.pack(role, body);
-        if (unit == null) { dropped++; dShedFrameBusy++; return DROPPED; }   // messages are being sent again: they go first
+        if (unit == null) { dropped++; dShedFrameBusy++; return DROPPED; }   // the far end has not opened the channel yet
         int r = sendUnit(withTrailer(unit), kind);
         if (r != WHOLE) cd.undo();                                // the far end never sees it, so this end's frame forgets it
         return r;

@@ -7,12 +7,16 @@
 John, 4 Dec 2026: "ALL client-server communications are from a client to a RAM host of one sort or another. As such,
 there is a dedicated socket and all the rules apply." This is the Python twin of the Java library's RoleFrame
 (opt/fdf/src/frognet-ram-java) and of the C++ client's end (ribbit/cpp role_channel.cpp, sealed_stream.cpp): the
-client's end of ribbit/cpp/src/channel_frame.cpp (channel-frame-cpp-v17) for the one case a RAM session is -- this end
+client's end of ribbit/cpp/src/channel_frame.cpp (channel-frame-cpp-v18) for the one case a RAM session is -- this end
 opened the connection, one Role, sequence 0, the protocol tcp, always sealed
 ([THE_RAM_CONNECTION_HAS_NO_UNSEALED_STATE_V1]). A RAM host that names its Role takes no other connection.
 
+    first, each way     [33] [0x02] [32 random bytes: this end's opening]
     on the connection   [length] [0x01] [12 bytes] [the data, sealed: aes-256-gcm or chacha20-poly1305]
     the data, opened    [which message] [the sequence, when it is not the last one's] [the bytes]
+
+[A_KEY_IS_ONE_CONNECTIONS_V1] (30 Dec 2026) What a frame is sealed under is one connection's in one direction: made from the
+Role's secret, its name, the two openings and which end is sending. A Conn is made once the far end's opening is here.
 
 The secret is the one this machine holds for the Role (/etc/frognet/channel_secrets/<role>, read with the protocol
 layer's own reader, core/channel_frame.py; fdf-app made it from the admin key the machine was given). Nothing is
@@ -25,7 +29,7 @@ under its own key and ends the connection (Here): the caller opens the session o
 """
 import hashlib, hmac, os, struct, sys, threading
 
-BUILD = "roleframe-py-v1-20261205a (a RAM session's end of channel-frame-cpp-v17)"
+BUILD = "roleframe-py-v2-20261230a (a RAM session's end of channel-frame-cpp-v18)"
 MAX_STEPS_AHEAD, TAG = 100, 16
 PROTECTIONS = ("aes-256-gcm", "chacha20-poly1305")
 TCP, SWE, SWP, HRE = b"TCP\x01", b"SWE\x01", b"SWP\x01", b"HRE\x01"
@@ -48,6 +52,10 @@ def held(role):
 
 def key_for(secret, role):
     return hmac.new(secret, b"frognet channel key\n" + role.encode(), hashlib.sha384).digest()[:32]
+
+
+def connection_key(role_key, opener, answerer, from_opener):
+    return hmac.new(role_key, b"frognet connection key\n" + opener + answerer + (b"opener" if from_opener else b"answerer"), hashlib.sha384).digest()[:32]
 
 
 def next_secret(secret, role, step):
@@ -90,13 +98,23 @@ class Conn:
         self._P = P
         self.sock, self.role = sock, role.lower()
         secret, step, prot = _start(self.role)
-        self._key, self._prot = key_for(secret, self.role), prot
+        self._raw = b""
+        self._ours = os.urandom(32)
+        self.sock.sendall(_varint(33) + b"\x02" + self._ours)
+        first = self._body()
+        if first is None or len(first) != 33 or first[0] != 2 or first[1:] == self._ours:
+            raise OSError("the RAM host did not open this connection%s" % ("" if first is None else ": it is on a build before channel-frame-v22, or it is not the RAM host"))
+        self._theirs = first[1:]
+        self._key, self._prot = self._made(secret, True), prot
         self._nonce_head, self._nonce_n = os.urandom(8), 0
         self._named, self._count, self._last_out = False, 0, -1
-        self._in_key, self._in_secret, self._in_step, self._in_prot = self._key, secret, step, prot
+        self._in_key, self._in_secret, self._in_step, self._in_prot = self._made(secret, False), secret, step, prot
         self._last_in, self._count_in, self._last_nonce = -1, {}, None
-        self._ready, self._raw = b"", b""
+        self._ready = b""
         self._w, self._r = threading.Lock(), threading.Lock()
+
+    def _made(self, secret, sending):
+        return connection_key(key_for(secret, self.role), self._ours, self._theirs, sending)
 
     # ---- the writer
     def _frame(self, counter, reply, data):
@@ -164,7 +182,7 @@ class Conn:
             for a in range(MAX_STEPS_AHEAD + 1):
                 if a:
                     sec = next_secret(sec, self.role, self._in_step + a)
-                k = key_for(sec, self.role)
+                k = self._made(sec, False)
                 for p in PROTECTIONS:
                     inner = self._open(p, k, body)
                     if inner is not None:

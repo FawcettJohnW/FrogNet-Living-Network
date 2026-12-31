@@ -1,6 +1,6 @@
 <!-- Generated from the site page specification.html (https://fawcettinnovations.com/specification.html) on 2026-12-30. The site is the rendered edition; this is the same text for reading in the repository. -->
 
-**Engineering specifications, source references and implementation details.** The current architecture, December 2026: [How CroakOS works](https://fawcettinnovations.com/croakos.html) (the whole machine, with a walkthrough linked to its tests), [the simulator](https://fawcettinnovations.com/simulator.html), [every current result](https://fawcettinnovations.com/evidence.html), and the [source](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/main). The specification below is Draft 0.9 (2026-12-30). The current build is CroakOS fdf-2026-12-30-r74, on the branch `main`. Each section carries dated implementation clauses; where they differ from the older clauses, the implementation clauses govern. The whole system in one document: [the network, the operating system, and the security model](https://fawcettinnovations.com/croakos-architecture.html). Every document and recording is in [one list](https://fawcettinnovations.com/documents.html). The same text is in the repository at [docs/spec](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/main/docs/spec).
+**Engineering specifications, source references and implementation details.** The current architecture, December 2026: [How CroakOS works](https://fawcettinnovations.com/croakos.html) (the whole machine, with a walkthrough linked to its tests), [the simulator](https://fawcettinnovations.com/simulator.html), [every current result](https://fawcettinnovations.com/evidence.html), and the [source](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/main). The specification below is Draft 0.9 (2026-12-30). The current build is CroakOS fdf-2026-12-30-r75, on the branch `main`. Each section carries dated implementation clauses; where they differ from the older clauses, the implementation clauses govern. The whole system in one document: [the network, the operating system, and the security model](https://fawcettinnovations.com/croakos-architecture.html). Every document and recording is in [one list](https://fawcettinnovations.com/documents.html). The same text is in the repository at [docs/spec](https://github.com/FawcettJohnW/FrogNet-Living-Network/tree/main/docs/spec).
 
 Specification
 
@@ -70,7 +70,7 @@ Also: [CroakOS, the whole machine](https://fawcettinnovations.com/croakos.html) 
 
 ## The specification keeps its full mechanism record.
 
-Every section, author walkthrough, clause id and citation is below. A section opens with what is in force now, in CroakOS fdf-2026-12-30-r74, and the detail follows it.
+Every section, author walkthrough, clause id and citation is below. A section opens with what is in force now, in CroakOS fdf-2026-12-30-r75, and the detail follows it.
 
 [FD&F ownership and graph](https://fawcettinnovations.com/fdf.html) · [Ribbit programming discipline](https://fawcettinnovations.com/programming.html) · [Exact implementation baseline](https://fawcettinnovations.com/implementation.html) · [Current acceptance gates](https://fawcettinnovations.com/evidence.html#fdf-evidence)
 

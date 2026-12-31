@@ -88,6 +88,7 @@ class Channel:
             codec.setting(self.role, self.held)
             plane.set_channel(codec, self.role)
             self._planes.add(plane)
+        plane.open_channel()
 
     def read(self, value):
         """The setting's tuple as just read (None: there is none). Proved, kept, and every plane told."""

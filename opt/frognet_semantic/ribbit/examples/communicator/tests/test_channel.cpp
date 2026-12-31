@@ -37,7 +37,7 @@ static double now_s() { return std::chrono::duration<double>(std::chrono::steady
 static std::string secrets_dir(const std::string& name) {
     const std::string d = "/tmp/test_channel." + std::to_string(getpid()) + "." + name;
     mkdir(d.c_str(), 0700);
-    std::ofstream f(d + "/default", std::ios::binary);
+    std::ofstream f(d + "/mediahost", std::ios::binary);
     for (int i = 0; i < 48; ++i) f.put(char(rng()));
     return d;
 }
@@ -183,7 +183,7 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         auto join = [&](const std::string& name, const std::string& tag, std::shared_ptr<cf::Codec> codec) {
             auto p = std::make_unique<Plane>(Plane::connect_to("127.0.0.1", PORT, 2000));
-            if (codec) p->set_channel(codec, ROLE);
+            if (codec) { p->set_channel(codec, ROLE); p->open_channel(5000); }
             Bytes decl{PLANE_AUDIO}; decl.insert(decl.end(), tag.begin(), tag.end()); decl.insert(decl.end(), {'S', '1'});
             p->send(pack_typed(KIND_PLANE, name, decl), SendKind::Control);
             return p;
@@ -232,7 +232,7 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
         const size_t before = got.size();
         for (int i = 0; i < 25; ++i) {
-            eve->send(body_of(KIND_AUDIO, "Eve", 900000 + uint32_t(i), 160), SendKind::Audio);
+            try { eve->send(body_of(KIND_AUDIO, "Eve", 900000 + uint32_t(i), 160), SendKind::Audio); } catch (const ConnectionError&) {}   // (since v16 the server ends a connection it can open nothing of)
             john->send(body_of(KIND_AUDIO, "John", uint32_t(BLOCKS + i), 160), SendKind::Audio);
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }

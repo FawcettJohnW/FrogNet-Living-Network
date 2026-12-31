@@ -51,7 +51,7 @@ say() { echo "== $*"; }
 PKGS="g++ make file liblz4-dev libssl-dev libjemalloc-dev python3 python3-venv python3-dev mariadb-server mariadb-client
       php-cli curl iputils-ping iproute2 wireguard-tools"
 [ $GATE = 1 ] && PKGS="$PKGS socat php-mysql php-curl iptables dnsmasq-base cmake pkg-config libavcodec-dev libavformat-dev libavdevice-dev
-      libavutil-dev libswscale-dev libvpx-dev libopus-dev portaudio19-dev qt6-base-dev libgl-dev"
+      libavutil-dev libswscale-dev libvpx-dev libopus-dev portaudio19-dev qt6-base-dev libgl-dev default-jdk-headless"
 [ $LISP = 1 ] && PKGS="$PKGS tcsh python3.12 python3.12-venv libffi-dev libpcap-dev"
 [ $NETNS = 1 ] && PKGS="$PKGS golang-go git iptables"
 NEED=""; for p in $PKGS; do dpkg-query -W -f='${Status}' $p 2>/dev/null | grep -q "install ok installed" || NEED="$NEED $p"; done

@@ -1,0 +1,23 @@
+One memory
+  a held read on (worldshepherd, available) fires, carrying      ["tickets"]
+  nobody owns it yet: (worldshepherd, unassigned)                ["valve-4"]
+  Bob asks for the next ticket                                   "valve-4"
+  Carol asks for the next ticket                                 null
+  it has left (worldshepherd, unassigned)                        []
+  it wrote itself into its owner's family (ticketmanager, bob)   ["valve-4"]
+  Carol claims it by name                                        "consumed"
+The network splits. Bob is on one side, Alice and Carol on the other. Each side has a new, empty memory
+  Bob's side, before he says anything: (ticketmanager, bob)      []
+  Bob asserts what he owns: tickets that are his here            1
+  (ticketmanager, bob)                                           ["valve-4"]
+  the other side: (ticketmanager, bob)                           []
+  Carol claims it by name there                                  "absent"
+  work goes on there: Carol asks for the next ticket             "valve-9"
+The two sides are one network again, on another new memory
+  Bob asserts what he owns                                       1
+  Carol asserts what she owns                                    1
+  (ticketmanager, bob) and (ticketmanager, carol)                [["valve-4"], ["valve-9"]]
+  Carol claims Bob's by name                                     "consumed"
+  Bob is done with it                                            1
+  (ticketmanager, bob)                                           []
+every answer as it should be

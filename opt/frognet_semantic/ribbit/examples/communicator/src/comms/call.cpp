@@ -73,8 +73,10 @@ Call::Call(const std::string& host, int port, const std::string& name, const std
         // the ladder down to what the path carries and the call stays up. (The phone's sender: core/Plane.java.)
         p->set_debt_mode(true);
         p->set_label(std::string(kind == PLANE_VIDEO ? "video->" : "audio->") + host_ + ":" + std::to_string(port_));
-        if (auto ch = Channel::of_process())               // [THE_CALL_IS_UNDER_THE_FRAME_V1] this end opened the connection
+        if (auto ch = Channel::of_process()) {             // [THE_CALL_IS_UNDER_THE_FRAME_V1] this end opened the connection
             p->set_channel(ch->codec(true, host_ + ":" + std::to_string(port_) + (kind == PLANE_VIDEO ? " video" : " audio")), ch->role());
+            p->open_channel(8000);
+        }
         Bytes decl{kind};
         decl.insert(decl.end(), tag.begin(), tag.end());
         decl.insert(decl.end(), session_.begin(), session_.end());

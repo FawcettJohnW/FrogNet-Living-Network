@@ -76,7 +76,7 @@ public final class Channel {
     /** The app's channel, framed or not (null before the Communicator made it). */
     public static Channel watching() { return watching; }
 
-    /** This device's ID as a sender: it is in every key it sends under. A phone is not a FrogNet node: "comms-[name]". */
+    /** This device's ID as a sender: it names this end in reports (it is in no key since channel-frame-v16). A phone is not a FrogNet node: "comms-[name]". */
     public static String senderId(String me) { return "comms-" + me; }
 
     // ------------------------------------------------------------------------------------------------ the setting
@@ -149,7 +149,7 @@ public final class Channel {
             changedAt = new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date());
             keyTag = "";
             if (t.setting.number != 0) {
-                try { keyTag = ChannelFrame.secretFingerprint(ChannelFrame.keyFor(ChannelFrame.secretAt(ChannelFrame.lower(role), t.setting.step, secrets).value, sender, ChannelFrame.lower(role), t.setting.number)); }
+                try { keyTag = ChannelFrame.secretFingerprint(ChannelFrame.keyFor(ChannelFrame.secretAt(ChannelFrame.lower(role), t.setting.step, secrets).value, ChannelFrame.lower(role))); }
                 catch (ChannelFrame.Gone e) { keyTag = "no secret"; }
             }
             held = t.setting;

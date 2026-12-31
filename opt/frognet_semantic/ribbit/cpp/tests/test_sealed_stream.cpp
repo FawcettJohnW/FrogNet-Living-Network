@@ -70,6 +70,8 @@ int main() {
         const std::string d_ram = dir_with(role, secret, 0), d_app = dir_with(role, secret, 0);
         int tap[2]; socketpair(AF_UNIX, SOCK_STREAM, 0, tap);
         Stream w(tap[0], true, role, "ram", "", d_app);
+        std::string opening("\x21\x02", 2); opening += blob(rng, 32);      // [A_KEY_IS_ONE_CONNECTIONS_V1] the far end's opening
+        ::send(tap[1], opening.data(), opening.size(), 0);
         const std::string hello = "FNW1 HELLO token-in-the-clear-would-be-here";
         w.send_all(hello);
         char raw[4096]; const ssize_t n = ::recv(tap[1], raw, sizeof raw, 0);

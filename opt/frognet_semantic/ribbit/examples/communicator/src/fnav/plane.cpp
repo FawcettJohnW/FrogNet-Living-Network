@@ -208,6 +208,25 @@ void Plane::set_channel(std::shared_ptr<channel_frame::Codec> codec, std::string
     if (codec_) codec_->when_owing([this] { owed_pending_ = true; waker_.wake(); });   // a switch goes though nothing else is being sent
 }
 
+void Plane::open_channel(int timeout_ms) {
+    if (!codec_) return;
+    owed_pending_ = true; waker_.wake();                   // the writer sends this end's opening
+    const auto until = Clock::now() + std::chrono::milliseconds(timeout_ms);
+    Bytes body;
+    while (!codec_->opened()) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now()).count();
+        const Recv r = left > 0 ? recv_unit(body, int(left)) : Recv::Timeout;
+        if (r == Recv::Timeout) throw ConnectionError("the far end did not open the channel in " + std::to_string(timeout_ms) + " ms: it is not under the frame, or it is on a build before channel-frame-v22");
+        if (r == Recv::Closed) throw ConnectionError("the far end closed the connection before it had opened the channel");
+        if (r != Recv::Frame || body.empty() || body.back() != WHOLE_UNIT) continue;
+        body.pop_back();
+        std::vector<channel_frame::Message> out;
+        try { codec_->feed(body.data(), body.size(), out); }
+        catch (const channel_frame::Gone& e) { throw ConnectionError(std::string("the frame: ") + e.what()); }
+        for (auto& m : out) ready_.push_back(std::move(m.data));
+    }
+}
+
 // [ONE_WRITER_PER_PLANE_V1] Any thread: hand the body to this plane's writer and take its word for what became of it.
 Sent Plane::send(const Bytes& body, SendKind kind) {
     Job j{&body, kind};
@@ -289,7 +308,7 @@ Sent Plane::write_body(const Bytes& body, SendKind kind) {
     try {
         if (!write_owed()) { d.shed_frame_busy++; return Sent::Dropped; }
         Bytes unit;
-        if (!codec_->pack(role_, body, unit)) { stats.dropped++; d.shed_frame_busy++; owed_pending_ = true; return Sent::Dropped; }   // messages are being sent again
+        if (!codec_->pack(role_, body, unit)) { stats.dropped++; d.shed_frame_busy++; owed_pending_ = true; return Sent::Dropped; }   // the far end has not opened the channel yet
         unit.push_back(WHOLE_UNIT);
         const Sent r = send_unit(unit, kind);
         if (r != Sent::Whole) codec_->undo();

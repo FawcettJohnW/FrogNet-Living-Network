@@ -12,7 +12,7 @@ The author walking through this material on camera. It is commentary, not specif
 
 The surface, named honestly
 
-## In force now: CroakOS r74, 30 December 2026
+## In force now: CroakOS r75, 30 December 2026
 
 ## Local placement
 
@@ -24,7 +24,7 @@ WireGuard protects a tunnel leg. The hub terminates and forwards between legs, s
 
 ## A Role’s channel
 
-Each Role has its own protocol, cipher and secret, set by its owner in one tuple in the Role’s own memory (`core/channel_setting.py`) and switched while the Role runs. One layer, `core/channel_frame.py`, seals and opens every frame. The key is computed at each end from the Role’s secret and never crosses a link; the secret moves forward one way at every key change. A sealed frame shows its length and the cipher’s nonce. A daemon refuses a sealed Role’s request that arrives outside the frame.
+Each Role has its own protocol, cipher and secret, set by its owner in one tuple in the Role’s own memory (`core/channel_setting.py`) and switched while the Role runs. One layer, `core/channel_frame.py`, seals and opens every frame. Each end begins a connection with 32 random bytes, once. The key is computed at each end from the Role’s secret, the Role’s name, the two values and which end is sending, so it is one connection’s in one direction, and it never crosses a link (`docs/KEY-SCHEDULE.md`); the secret moves forward one way at every key change. A sealed frame shows its length and the cipher’s nonce. A daemon refuses a sealed Role’s request that arrives outside the frame.
 
 ## Admission
 
@@ -40,7 +40,7 @@ Write your own truth is an addressing rule. A participant authenticates to a Rol
 
 ## The administrator’s signature, and a machine that comes back
 
-A Role’s configuration is signed with a key computed from its administrator’s password. A member holds the public half, which checks a signature and cannot make one (`core/admin_signature.py`). A Role whose `reconnect` is `quarantine` isolates a machine that returns after a restart or a split until the administrator approves it; the list of approved machines is in the signed configuration. No key material crosses the network while a Role runs or when its secret is changed.
+A Role’s configuration is signed with a key computed from its administrator’s password. A member holds the public half, which checks a signature and cannot make one (`core/admin_signature.py`). A Role whose `reconnect` is `quarantine` isolates a machine that returns after a restart or a split until the administrator approves it; the list of approved machines is in the signed configuration. No key and no secret crosses the network while a Role runs or when its secret is changed.
 
 ## Related
 
