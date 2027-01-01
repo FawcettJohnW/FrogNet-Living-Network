@@ -10,6 +10,14 @@ gate (`core/test_a_recording_opens_nothing.py`, 21 of 21). Also on r75, each pas
 The phone's own frame, in Java, was added to the gate after that run began (`communicator-test/test_android_frame.py`) and
 passes by itself. It had stood at an older version of the frame because nothing in the gate asked.
 
+## 31 December 2026: a Role's service that started before its machine had its address
+
+`python3 simulation/role_address_tier.py`, by itself, not by `run_all.py`. On John's nodes the Admin could put WorldShepherd's RAM on
+every machine but BAMacBook: its service had read its address once, at its start, when `facts.json` had none yet. Fixed in
+fdf-app r84 (`[A_MACHINES_ADDRESS_IS_READ_WHEN_IT_IS_WRITTEN_V1]`). The tier fails on r83 and found a second fault: where
+two nodes had written a Role's configuration, a service adopted the older one (`[THE_NEWEST_CONFIGURATION_STANDS_V1]`).
+Three runs of three pass. `test_reconnect.py` passes; `test_fdf_app.py` fails at 19 and 21 on r83 and on r84 alike.
+
 ## 30 December 2026: the WorldShepherd reproduction trial over the wire
 
 `PACKAGE=<Brandon Davis's WS-RVP-001 ZIP> python3 simulation/reproduction_trial_tier.py`. It is run by itself, not by `run_all.py`,

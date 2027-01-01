@@ -106,7 +106,7 @@ Environment: FDF_HOSTS (/etc/hosts), RINA_CONTROL_RAM / RINA_SYSTEM_RAM (an api.
 """
 import hashlib, hmac, json, os, queue, random, signal, socket, subprocess, sys, threading, time
 
-BUILD_TAG = "fdf-app-2026-12-23-r83"   # [A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1][A_RAM_HOST_LEAVES_V1][ONLY_THE_ADMINISTRATOR_SIGNS_V1][A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
+BUILD_TAG = "fdf-app-2026-12-31-r84"   # [THE_NEWEST_CONFIGURATION_STANDS_V1][A_MACHINES_ADDRESS_IS_READ_WHEN_IT_IS_WRITTEN_V1][A_MACHINE_THAT_COMES_BACK_WAITS_FOR_ITS_ADMIN_V1][A_RAM_HOST_LEAVES_V1][ONLY_THE_ADMINISTRATOR_SIGNS_V1][A_WATCH_IS_CLOSED_WHEN_ITS_WAIT_ENDS_V1][A_ROLE_NAMES_ITS_PORTS_V1][A_MACHINE_SAYS_IT_IS_THE_SYSTEMRAM_V1][A_ROLES_SECRET_IS_A_PHRASE_V1][A_ROLE_SAYS_IT_SHARES_THE_TRANSPORT_V1][THE_ROLE_LOOKS_UP_ITS_SERVICE_HOST_V1][THE_HANDLER_HANDLES_THE_ROLE_V1][A_ROLES_PORT_RIDES_THE_WIRE_V1][THE_RAM_HOST_IS_GIVEN_THE_SETTING_THE_ADMIN_WROTE_V1][A_DEVICE_IS_GIVEN_ITS_ROLES_SECRET_SEALED_V1][A_ROLES_SECRET_IS_MADE_FROM_WHAT_ITS_MACHINES_ALREADY_HOLD_V1][THE_ADMIN_APP_SETS_THE_CHANNEL_V1][WHY_A_RAM_MOVED_IS_SAID_V1][A_MACHINE_REASSERTS_ITS_CAPABILITY_EVERY_MINUTE_V1][WHEN_NO_READER_V1][A_COMMAND_NAMES_THE_RAM_HOST_V1][A_RAM_HOSTS_LOG_HAS_ALL_IT_SAYS_V1][A_RAM_HOST_THAT_ENDED_IS_SAID_V1][A_MACHINE_SAYS_WHAT_IT_HOLDS_NOW_V1][A_ROLE_SAYS_WHAT_IT_IS_V1][INSTALL_CUSTOMIZE_RUN_V1][THE_ADMIN_CHANGES_THE_RAM_HOST_V1][ROLES_ON_API_V1][CAPABILITY_ANNOUNCED_V1][APP_RENAMED_V1][SERVING_SAID_V1][THE_APPS_OWN_RAM_HOST_V1][EACH_APP_ITS_OWN_SERVICE_V1]
 LIB = os.environ.get("FDF_PY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "python")
 sys.path.insert(0, LIB)
 import fdfram  # noqa: E402
@@ -954,7 +954,14 @@ class Server:
         """[APP_SERVICES_V1] the app's one configuration tuple (and its Teams' places) from databasehost-control: a newer
         seq, signed by the Admin, adopted into this machine's copy; this machine's answer in the SystemRam"""
         rm, changed = ctl_ram(), False
-        cells = {c.get("instance", ""): c["bag"] for c in rm.read(SVC, "config") if not c.get("gone") and isinstance(c.get("bag"), dict) and c["bag"]}
+        # [THE_NEWEST_CONFIGURATION_STANDS_V1] (found in the simulator, 31 Dec 2026) each node a configuration was written from
+        # has its own cell. This took the last of a list that is newest first, so the oldest: a change made from a second
+        # node was not adopted until another was made. The highest number stands, as newest_config and the election have it.
+        cells = {}
+        for c in rm.read(SVC, "config"):
+            b, i = c.get("bag"), c.get("instance", "")
+            if not c.get("gone") and isinstance(b, dict) and b and int(b.get("seq") or 0) >= int((cells.get(i) or {}).get("seq") or 0):
+                cells[i] = b
         for a, mine in served().items():
             bag = cells.get(a)
             if (mine.get("admin") or {}).get("key"):
@@ -1352,6 +1359,7 @@ class Server:
             self.start(a, r, port)
 
     def decide(self, why):
+        self.my_address()
         try:
             self.adopt()
         except fdfram.RamError as e:
@@ -1454,10 +1462,46 @@ class Server:
                 seen = now
             w.read()
 
+    def watch_facts(self):
+        """[A_MACHINES_ADDRESS_IS_READ_WHEN_IT_IS_WRITTEN_V1] (John's nodes, 31 Dec 2026: the Admin could put a RAM on every
+        machine but BAMacBook. This service had read its facts file once, at its start, when the file had no address of
+        the machine's own yet. Its tuple said "addr": "" from then on, and no election counted it as a candidate.)
+        The facts file written with another address of this machine's own is the event. The watch is set before the read."""
+        w = fdf_watch.Inotify(os.path.dirname(FACTS) or ".")
+        while True:
+            try:
+                at = dot1(facts())
+            except (OSError, ValueError):
+                at = ""
+            if at and at != self.addr:
+                self.events.put("address")
+            w.read()
+
+    def my_address(self):
+        """this machine's own address, as its facts file has it now. A RAM host here listens on the one before: it ends,
+        and serve() starts it where the machine is. A file with no address in it says nothing about where the machine is."""
+        if os.environ.get("FDF_APP_LISTEN"):
+            return
+        try:
+            f = facts()
+        except (OSError, ValueError) as e:
+            log("%s could not be read (%s); read again when it is next written" % (FACTS, e))
+            return
+        at = dot1(f)
+        if not at or at == self.addr:
+            return
+        log("this machine's address is %s (it was %s)" % (at, self.addr or "not in its facts file yet"))
+        record("address", now=at, was=self.addr)
+        for k in list(self.procs):
+            self.stop(*k, moved=True)
+        self.f, self.addr = f, at
+
     def run(self):
         log("build %s; the service of the app %s%s; machine %s at %s; databasehost-control %s, the SystemRam %s"
             % (BUILD_TAG, ONLY, "" if served() else " (NOT installed on this machine: nothing to serve until it is)", self.me, self.addr, _quiet(lambda: fdfram.control_ram().host), _quiet(lambda: fdfram.system_ram().host)))
         threading.Thread(target=self.watch_hosts, daemon=True).start()
+        if not os.environ.get("FDF_APP_LISTEN"):
+            threading.Thread(target=self.watch_facts, daemon=True).start()
         threading.Thread(target=self.watch_config, daemon=True).start()
         threading.Thread(target=self.watch_capability, daemon=True).start()
         threading.Thread(target=self.reassert_capability, daemon=True).start()
